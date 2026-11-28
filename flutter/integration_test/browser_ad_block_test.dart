@@ -1,0 +1,216 @@
+// Mac and Windows check of the Browser's ad blocker against real web views:
+// WebKit's content rule lists on the Mac, Relay's request filter and hiding
+// script over WebView2 on Windows. On the Mac run it from WSL with
+// `npm run test:mac -- browser_ad_block_test.dart`; on Windows run it from a
+// copy of flutter/ on the Windows drive with
+// `flutter test integration_test/browser_ad_block_test.dart -d windows`.
+// It uses a loopback fixture and synthetic rules from a fake service: no
+// Relay server, filter lists, or the app's settings and sign-ins.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:relay_flutter/browser_ad_block.dart';
+import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/windows_web_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+const installedBundleId = 'app.relay.flutterExperiment';
+
+// The same rules in the service's two forms (server/webkit-rules.ts and
+// server/filter-lists.ts): images under /ads/ are blocked, .ad-box hidden.
+final webkit = {
+  'version': 'abc123',
+  'lists': [
+    jsonEncode([
+      {
+        'trigger': {
+          'url-filter': '/ads/',
+          'resource-type': ['image'],
+        },
+        'action': {'type': 'block'},
+      },
+      {
+        'trigger': {
+          'url-filter': '.*',
+          'resource-type': ['document'],
+          'load-context': ['top-frame'],
+        },
+        'action': {'type': 'ignore-previous-rules'},
+      },
+    ]),
+    jsonEncode([
+      {
+        'trigger': {'url-filter': '.*'},
+        'action': {'type': 'css-display-none', 'selector': '.ad-box'},
+      },
+    ]),
+  ],
+};
+final rules = {
+  'version': 'abc123',
+  'block': [
+    {
+      'pattern': '/ads/',
+      'types': ['image'],
+    },
+  ],
+  'allow': [],
+  'allowSites': [],
+  'hide': {
+    'generic': ['.ad-box'],
+    'genericExcept': {},
+    'sites': {},
+    'noGeneric': [],
+    'noHiding': [],
+  },
+};
+
+// A 1×1 transparent PNG.
+final pixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+);
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'blocks and hides what the rules name, counts it, and stops for a site turned off',
+    (tester) async {
+      expect(Platform.isMacOS || Platform.isWindows, isTrue);
+      if (Platform.isMacOS) {
+        expect(
+          (await PackageInfo.fromPlatform()).packageName,
+          isNot(installedBundleId),
+          reason: "Run through npm run test:mac so the installed app's data stays untouched.",
+        );
+      } else {
+        final data = await Directory.systemTemp.createTemp(
+          'relay-webview-test.',
+        );
+        await registerWindowsWebView(data.path);
+      }
+
+      final served = <String>[];
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        final path = request.uri.path, response = request.response;
+        served.add(path);
+        if (path == '/page') {
+          response.headers.contentType = ContentType.html;
+          response.write(
+            '''<!doctype html><title>Ads</title>
+          <div class="ad-box">ad</div><div id="story">story</div>
+          <img src="/ads/banner.png">
+          ${[for (var i = 0; i < 200; i++) '<img src="/img/$i.png">'].join()}''',
+          );
+        } else {
+          response.headers.contentType = ContentType('image', 'png');
+          response.add(pixel);
+        }
+        await response.close();
+      });
+      final page = 'http://127.0.0.1:${server.port}/page';
+
+      final api = RelayApi(
+        Uri.parse('http://relay.invalid'),
+        client: MockClient(
+          (request) async => http.Response(
+            jsonEncode(request.url.path.endsWith('/webkit') ? webkit : rules),
+            200,
+          ),
+        ),
+      );
+      SharedPreferences.setMockInitialValues({});
+      final cache = await Directory.systemTemp.createTemp('relay-ad-block.');
+      addTearDown(() => cache.delete(recursive: true));
+      final adBlock = BrowserAdBlock(
+        api,
+        await SharedPreferences.getInstance(),
+        folder: () async => cache,
+      )..start();
+
+      // Set up as web_page.dart sets up a Browser tab.
+      var finished = 0;
+      late final PageBlocking blocking;
+      final controller = WebViewController();
+      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      if (Platform.isWindows) checkWindowsPagesAfterStart(controller.platform);
+      await controller.setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (request) async {
+            if (request.isMainFrame) await blocking.navigating(request.url);
+            return NavigationDecision.navigate;
+          },
+          onPageStarted: (url) => blocking.started(url),
+          onPageFinished: (_) => finished++,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: WebViewWidget(controller: controller)),
+        ),
+      );
+      blocking = (await adBlock.attach(controller, () {}))!;
+
+      Future<void> wait(Duration time) async {
+        final end = DateTime.now().add(time);
+        while (DateTime.now().isBefore(end)) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+        }
+      }
+
+      // Loads the page as a Browser tab does, and waits for its images.
+      Future<void> load({bool reload = false}) async {
+        served.clear();
+        final before = finished;
+        if (reload) {
+          await blocking.toggle();
+        } else {
+          await controller.loadRequest(Uri.parse(page));
+        }
+        final end = DateTime.now().add(const Duration(seconds: 20));
+        while (finished == before ||
+            served.where((path) => path.startsWith('/img/')).length < 200) {
+          if (DateTime.now().isAfter(end)) break;
+          await wait(const Duration(milliseconds: 100));
+        }
+        await wait(const Duration(seconds: 1));
+      }
+
+      Future<String> display(String selector) async =>
+          '${await controller.runJavaScriptReturningResult("getComputedStyle(document.querySelector('$selector')).display")}'
+              .replaceAll('"', '');
+
+      // The rules arrive, and on the Mac compile, after start; the first load
+      // on Windows also registers the hiding script, which the next load runs.
+      await wait(const Duration(seconds: 3));
+      await load();
+      await load();
+      expect(served.where((path) => path.startsWith('/img/')), hasLength(200));
+      expect(served, isNot(contains('/ads/banner.png')));
+      expect(blocking.blocked, greaterThanOrEqualTo(1));
+      expect(await display('.ad-box'), 'none');
+      expect(await display('#story'), 'block');
+      expect(blocking.site, '127.0.0.1');
+      expect(blocking.on, isTrue);
+
+      // Off for the site: everything loads and shows.
+      await load(reload: true);
+      expect(blocking.on, isFalse);
+      expect(served, contains('/ads/banner.png'));
+      expect(blocking.blocked, 0);
+      expect(await display('.ad-box'), 'block');
+      expect(adBlock.onFor(page), isFalse);
+    },
+  );
+}

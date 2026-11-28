@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'browser_ad_block.dart';
 import 'workspace.dart';
 
 /// The selected tab's address as the user edits it in the Browser bar. It
@@ -279,6 +280,7 @@ class BrowserBar extends StatelessWidget {
           onPressed: input.go,
           icon: const Icon(Icons.arrow_forward),
         ),
+      if (browser?.blocking case final blocking?) AdBlockShield(blocking),
       ..._readingControls(tab, zoom: wide),
     ];
   }

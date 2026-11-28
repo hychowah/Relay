@@ -31,7 +31,18 @@ class MainFlutterWindow: NSWindow {
     let downloads = BrowserDownloads(channel: FlutterMethodChannel(
       name: "app.relay/downloads", binaryMessenger: flutterViewController.engine.binaryMessenger
     ))
+    let adBlock = BrowserAdBlock(channel: FlutterMethodChannel(
+      name: "app.relay/ad-block", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ))
     browser.setMethodCallHandler { [weak self, weak flutterViewController] call, result in
+      if call.method.hasPrefix("adBlock") {
+        adBlock.perform(call, view: { identifier in
+          flutterViewController.flatMap {
+            FWFWebViewFlutterWKWebViewExternalAPI.webView(forIdentifier: identifier, withPluginRegistry: $0)
+          }
+        }, result: result)
+        return
+      }
       if call.method == "documentStartScript" || call.method == "fillScreen" {
         guard let registry = flutterViewController, let window = self,
               let arguments = call.arguments as? [String: Any],

@@ -1,0 +1,96 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+import type { Hono } from "hono";
+import { parseFilterLists } from "./filter-lists.ts";
+import { webkitRules } from "./webkit-rules.ts";
+
+/**
+ * The Browser's ad blocking rules, made once here for every client:
+ * `GET /api/ad-block/rules` gives `{version, ...RuleSet}` (see
+ * filter-lists.ts) for clients that match requests themselves, and
+ * `GET /api/ad-block/webkit` gives `{version, lists}`, WKContentRuleList
+ * JSON for the Mac. Both answer 304 to an `If-None-Match` of the current
+ * version, and 503 until a first copy of the lists exists.
+ *
+ * The lists come only from these addresses. A copy older than four days is
+ * fetched again; a fetch that fails, redirects, passes 10 MB or is not a
+ * filter list keeps the last good copy in `folder`, so a restart without the
+ * network serves what it had.
+ */
+export const filterLists = {
+  easylist: "https://easylist.to/easylist/easylist.txt",
+  easyprivacy: "https://easylist.to/easylist/easyprivacy.txt",
+  ublock: "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+};
+const maxAge = 4 * 24 * 60 * 60_000;
+const maxBytes = 10 * 1024 * 1024;
+
+export function addAdBlock(app: Hono, folder: string, { fetch = globalThis.fetch, now = Date.now } = {}) {
+  mkdirSync(folder, { recursive: true });
+  let served: { version: string; rules: Buffer; webkit: Buffer } | undefined;
+
+  const build = () => {
+    const lists = Object.keys(filterLists).flatMap((name) => {
+      try { return [{ name, text: readFileSync(copy(name), "utf8") }]; }
+      catch { return []; }
+    });
+    if (!lists.length) return;
+    const set = parseFilterLists(lists);
+    const version = createHash("sha256").update(JSON.stringify(set)).digest("hex").slice(0, 16);
+    served = {
+      version,
+      rules: gzipSync(JSON.stringify({ version, ...set })),
+      webkit: gzipSync(JSON.stringify({ version, lists: webkitRules(set) })),
+    };
+  };
+  const copy = (name: string) => resolve(folder, `${name}.txt`);
+  const age = (name: string) => {
+    try { return now() - statSync(copy(name)).mtimeMs; }
+    catch { return Infinity; }
+  };
+
+  async function download(name: string, address: string) {
+    const response = await fetch(address, { redirect: "error", signal: AbortSignal.timeout(60_000) });
+    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for await (const part of response.body) {
+      size += part.length;
+      if (size > maxBytes) throw new Error("over 10 MB");
+      parts.push(part);
+    }
+    const text = Buffer.concat(parts).toString("utf8");
+    if (!/^(\[Adblock Plus|!)/.test(text)) throw new Error("not a filter list");
+    writeFileSync(`${copy(name)}.part`, text);
+    renameSync(`${copy(name)}.part`, copy(name));
+  }
+
+  for (const [path, body] of [["/api/ad-block/rules", "rules"], ["/api/ad-block/webkit", "webkit"]] as const) {
+    app.get(path, (c) => {
+      if (!served) return c.json({ error: "The ad blocking lists are not ready yet." }, 503);
+      const etag = `"${served.version}"`;
+      if (c.req.header("If-None-Match") === etag) return c.body(null, 304, { ETag: etag });
+      return c.body(new Uint8Array(served[body]), 200, {
+        "Content-Type": "application/json", "Content-Encoding": "gzip", ETag: etag, "Cache-Control": "no-cache",
+      });
+    });
+  }
+
+  build();
+  /** Fetches the lists whose copy is old, then serves the new rules. */
+  return async function refresh() {
+    let changed = false;
+    for (const [name, address] of Object.entries(filterLists)) {
+      if (age(name) < maxAge) continue;
+      try {
+        await download(name, address);
+        changed = true;
+      } catch (error) {
+        console.warn(`The ${name} filter list could not be fetched; its last copy stays.`, error);
+      }
+    }
+    if (changed) build();
+  };
+}

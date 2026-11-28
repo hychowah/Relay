@@ -145,6 +145,9 @@ mixin BrowserSurface {
   /// recolours and removes.
   bool get canHighlight => false;
 
+  /// Desktop only. The tab's ad blocking, once its page has loaded.
+  PageBlocking? get blocking => null;
+
   /// Desktop only. Whether the tab shows a PDF in the Mac's own PDF viewer,
   /// which takes the [pdfZoomActions] through [browserAction].
   bool get pdf => false;
@@ -163,3 +166,24 @@ typedef PageFactory = PageSurface Function(
   PageSpec spec,
   void Function(bool manual) changed,
 );
+
+/// Desktop only. A Browser tab's ad blocking (browser_ad_block.dart).
+abstract interface class PageBlocking {
+  /// The site the page is on, which blocking is turned on and off for; null
+  /// on a page without one.
+  String? get site;
+  bool get on;
+
+  /// How many loads were blocked since the page started.
+  int get blocked;
+
+  /// Turns blocking off for [site], or on again, and reloads the page.
+  Future<void> toggle();
+
+  /// Call before the tab's main frame loads [url].
+  Future<void> navigating(String url);
+
+  /// Call when the tab's new page at [url] starts.
+  void started(String url);
+  void dispose();
+}

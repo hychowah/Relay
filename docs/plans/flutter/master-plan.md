@@ -263,5 +263,10 @@ real WKWebViews.
    a VPN tab's download route. On the Mac a download started inside a frame of
    a page never starts. A download from a clicked link still clears the
    agent's comment card and leaves fullscreen, as a new page would.
+25. Ad blocking passed only synthetic rules on the devices. Once the backend
+   is deployed, try real sites on the Mac and Windows (count, off switch,
+   broken sites), time the MacBook's first compile (about 45 s on the
+   second Mac), and measure the Windows hiding script on pages with many
+   frames.
 
 Browser isolation and PDF checks remain open. The Android device trial and phone work each await a separate request. See the [Windows test build](windows.md).

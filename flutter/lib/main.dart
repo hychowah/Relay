@@ -14,6 +14,7 @@ import 'chat_panel.dart';
 import 'page_press.dart';
 import 'page_stack.dart';
 import 'browser_connection.dart';
+import 'browser_ad_block.dart';
 import 'browser_downloads.dart';
 import 'relay_api.dart';
 import 'web_page.dart';
@@ -57,6 +58,7 @@ Future<void> main() async {
   final browserHistory = Platform.isMacOS || Platform.isWindows;
   final messenger = GlobalKey<ScaffoldMessengerState>();
   final downloads = browserHistory ? BrowserDownloads(messenger) : null;
+  final adBlock = browserHistory ? (BrowserAdBlock(api, prefs)..start()) : null;
   // Shown to the user's other devices beside the tabs this one saves.
   final deviceName = Platform.isMacOS
       ? 'Mac'
@@ -71,6 +73,7 @@ Future<void> main() async {
       changed,
       records: browserHistory ? api : null,
       downloads: downloads,
+      adBlock: adBlock,
     ),
     conversationId: prefs.getString('conversation'),
     pendingSession: session == null ? null : jsonDecode(session) as Json,

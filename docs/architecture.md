@@ -7,13 +7,13 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, providers | `shared/` |
+| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules, providers | `shared/` |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
 | App bridge | `public/` | `app-bridge.js`, which apps load, and the Flutter host page | nothing |
 | Flutter client | `flutter/lib/` | The main client: tabs, chat, page surfaces, settings | its own files |
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
-| Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, popup windows, downloads, site icon fetches, the window | Flutter |
+| Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, popup windows, downloads, ad blocking, site icon fetches, the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
 | Android runner | `flutter/android/app/src/` | Flutter's template host; no Relay code yet (the Android client comes later) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
@@ -46,7 +46,9 @@ The service has two entry points: `server/index.ts` serves the web page, and
   `flutter/macos/Runner/`, reached through the `app.relay/browser` channel.
   The window reports presses on a page on `app.relay/page-press`, which
   `page_press.dart` hears from startup, before any page exists, and
-  downloads on `app.relay/downloads`, which `browser_downloads.dart` hears.
+  downloads on `app.relay/downloads`, which `browser_downloads.dart` hears,
+  and blocked loads on `app.relay/ad-block`, which `browser_ad_block.dart`
+  hears.
   That file, not the runner, picks where each download goes.
 - Windows-only code: `flutter/lib/windows_web_view.dart`, behind the
   `webview_flutter` interface. Native window code: one C++ file per feature
@@ -66,6 +68,9 @@ The service has two entry points: `server/index.ts` serves the web page, and
 - `shared/` imports only `shared/`. Checked by "shared imports only shared".
 - Only `flutter/lib/windows_web_view.dart` imports `webview_all_windows`.
   Checked by "Windows web view stays in its adapter", which allows that file.
+- Only `server/filter-lists.ts` reads filter-list text; nothing from a list
+  runs in a page, and ad blocking is attached only to Browser tabs. Not
+  checked by a rule.
 - Not checked by a rule: the Flutter client talks to the service only over
   HTTP and WebSocket, and apps join only by the protocol. On the Mac every
   fetch Relay makes for a Browser tab (its PDF, its site icon) uses the tab's
