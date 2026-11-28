@@ -1,7 +1,9 @@
 // Desktop only (Windows). The official webview_flutter plugin has no Windows
 // implementation. webview_all_windows renders WebView2 into a Flutter texture,
 // so Relay's own overlays draw over pages, and it can veto main-frame
-// navigations, which the Browser's address rule needs. It implements a fork
+// navigations, which app pages need to open other sites in the system
+// browser. Browser tabs check addresses after a page starts instead; see
+// [checkWindowsPagesAfterStart]. It implements a fork
 // of webview_flutter's platform interface, so this file maps the calls Relay
 // makes through webview_flutter onto it; the rest of the app is unchanged.
 import 'dart:async';
@@ -90,6 +92,15 @@ Future<void> watchWindowsFullScreen(
   ),
 );
 
+/// Desktop only (Windows). Checks the addresses of [controller]'s pages once
+/// each starts, not before: the package stops each load to ask and then
+/// starts it again as a plain address, which drops server redirects (such as
+/// Google's sign-in link), the data of form posts and the Referer. A refused
+/// page may show for a moment until the blocked page replaces it; nothing
+/// from it reaches the app. Call it before the navigation delegate is set.
+void checkWindowsPagesAfterStart(PlatformWebViewController controller) =>
+    (controller as _Controller)._afterStart = true;
+
 /// Desktop only (Windows). Ends the page's fullscreen, if it shows one.
 Future<void> exitWindowsFullScreen(PlatformWebViewController controller) =>
     (controller as _Controller).inner.exitFullscreen();
@@ -126,12 +137,17 @@ class _Controller extends PlatformWebViewController {
   );
   // Set by [loadHtmlString] until its page asks to load; see [_shown].
   bool _ownHtml = false;
+  bool _afterStart = false;
+  _NavigationDelegate? _delegate;
+  // The last address the app's check allowed.
+  String? _checkedUrl;
 
   // The package lets the first load after Back, Forward or Reload through
   // without asking, and keeps that pass until a new document starts, which a
   // same-document move never does; a later load to any address can then use
   // it. So [_NavigationDelegate] asks the app's check again for every address
-  // a page reaches. Page events and channel messages go through [_events] in
+  // a page reaches; with [checkWindowsPagesAfterStart] that is the only check.
+  // Page events and channel messages go through [_events] in
   // order, so nothing from a page reaches the app before its address passes;
   // while [_blocked], nothing reaches it at all. No step awaits the app's own
   // handlers, so a handler may wait for [_events] itself.
@@ -190,7 +206,17 @@ class _Controller extends PlatformWebViewController {
   Future<Object> runJavaScriptReturningResult(String javaScript) async {
     await _events;
     if (_blocked) throw StateError('Relay blocked this page.');
-    return inner.runJavaScriptReturningResult(javaScript);
+    final result = await inner.runJavaScriptReturningResult(javaScript);
+    // The package reports a page's start after the page has replaced the one
+    // before, so the script may have run in a page not checked yet.
+    final delegate = _delegate, now = await inner.currentUrl() ?? '';
+    if (_afterStart &&
+        delegate != null &&
+        now != _checkedUrl &&
+        !await delegate._allowed(now)) {
+      throw StateError('Relay blocked this page.');
+    }
+    return result;
   }
 
   @override
@@ -223,10 +249,15 @@ class _Controller extends PlatformWebViewController {
   @override
   Future<void> setPlatformNavigationDelegate(
     PlatformNavigationDelegate handler,
-  ) {
+  ) async {
     final delegate = handler as _NavigationDelegate;
     delegate._controller = this;
-    return inner.setPlatformNavigationDelegate(delegate.inner);
+    _delegate = delegate;
+    // The package turns its check on only if it is set before the delegate
+    // reaches the package's controller.
+    final check = delegate._check;
+    if (check != null && !_afterStart) await delegate._checkFirst(check);
+    await inner.setPlatformNavigationDelegate(delegate.inner);
   }
 
   @override
@@ -306,6 +337,7 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
       if (controller._blocked && url == controller._blockedUrl) return;
       if (await _allowed(url)) {
         controller._blocked = false;
+        controller._checkedUrl = url;
         event();
       } else {
         controller._blocked = true;
@@ -320,33 +352,34 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
     NavigationRequestCallback onNavigationRequest,
   ) {
     _check = onNavigationRequest;
-    // The package only turns its check on if this is set before the delegate
-    // reaches the controller, which webview_flutter does without waiting.
-    final check = inner.setOnNavigationRequest((request) async {
-      // Only the page Relay itself asked for may load as a data: address.
-      if (request.isMainFrame && request.url.startsWith('data:')) {
-        final own = _controller?._ownHtml ?? false;
-        _controller?._ownHtml = false;
-        return own
-            ? all.NavigationDecision.navigate
-            : all.NavigationDecision.prevent;
-      }
-      // The package cancels the load and starts it again once allowed. Started
-      // again at once, a server redirect (such as Google's sign-in link) is
-      // dropped and the page stays as it was; 10 ms later it loads.
-      final gap = Future<void>.delayed(const Duration(milliseconds: 50));
-      final decision = await onNavigationRequest(
-        NavigationRequest(url: request.url, isMainFrame: request.isMainFrame),
-      );
-      await gap;
-      return _same(
-        all.NavigationDecision.values,
-        decision,
-        all.NavigationDecision.prevent,
-      );
-    });
-    return Future.wait([check, _listen()]);
+    return _listen();
   }
+
+  /// Lets the package stop each main-frame load until [check] allows it.
+  Future<void> _checkFirst(NavigationRequestCallback check) =>
+      inner.setOnNavigationRequest((request) async {
+        // Only the page Relay itself asked for may load as a data: address.
+        if (request.isMainFrame && request.url.startsWith('data:')) {
+          final own = _controller?._ownHtml ?? false;
+          _controller?._ownHtml = false;
+          return own
+              ? all.NavigationDecision.navigate
+              : all.NavigationDecision.prevent;
+        }
+        // The package starts an allowed load again. Started at once, a
+        // server redirect is dropped and the page stays as it was; 50 ms is
+        // enough on a loopback server, not always on the internet.
+        final gap = Future<void>.delayed(const Duration(milliseconds: 50));
+        final decision = await check(
+          NavigationRequest(url: request.url, isMainFrame: request.isMainFrame),
+        );
+        await gap;
+        return _same(
+          all.NavigationDecision.values,
+          decision,
+          all.NavigationDecision.prevent,
+        );
+      });
 
   @override
   Future<void> setOnPageStarted(PageEventCallback onPageStarted) {

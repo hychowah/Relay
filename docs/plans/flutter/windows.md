@@ -23,9 +23,20 @@ user decides otherwise.
   address, which the Browser's rule refused, so its start page never finished.
   The adapter reports it as `about:blank`, as WKWebView and Android do, and
   allows a `data:` main-frame load only right after Relay's own call.
-- **Address rule checked twice.** The package lets the first load after Back,
-  Forward or Reload through unasked, and a same-document move leaves that pass
-  for any later load. So the adapter also asks the app's own check for every
+- **Address rule after a page starts in Browser tabs** (the user's choice on
+  2026-11-28, after a first-principles review). The package's check stops a
+  load and starts it again as a plain address, which loses redirects, form
+  data and the Referer (Package limits). Browser tabs do not set it: each
+  address is checked as its page starts, a refused page is replaced by the
+  blocked page, and a read whose page changed before its start was reported
+  is refused. A refused private page may show for a moment; nothing from it
+  reaches the app. The check never kept a request from being sent: WebView2
+  sends a cancelled one anyway, and frames are not checked on any platform.
+  App pages keep the package's check, which opens other sites in the system
+  browser before they load.
+- **Address rule checked twice in app pages.** The package lets the first
+  load after Back, Forward or Reload through unasked, and a same-document
+  move leaves that pass for any later load. So the adapter also asks the app's own check for every
   address a page starts or moves to, holds page events and channel messages
   until it passes, and replaces a refused page with a blank one that the app
   cannot read. In the Windows test the package asked every time (Back after
@@ -50,8 +61,8 @@ user decides otherwise.
   another program holds F11, it does nothing. The window stays covered while
   either app full screen or a page's fullscreen wants it; F11 does nothing
   while a page's fullscreen alone covers the screen.
-- **Popups** open in the same view (the package default), so they pass the
-  same navigation check.
+- **Popups** open in the same view (the package default), so the same
+  address check covers them.
 - **Data.** WebView2 keeps its data (sign-ins, cookies, cache) in
   `%APPDATA%\Relay\Relay Flutter\WebView2`, not beside the program, so a
   reinstall keeps it. App pages and Browser tabs share it.
@@ -75,14 +86,16 @@ Measured on Windows with a loopback probe:
 - WebView2 sends a page request even when its start is cancelled, so a
   refused private page is requested though never shown or read. The Mac rule
   never covered subresources either.
-- The package cancels every allowed load and starts it again as a plain
-  address. A link request reaches the server twice: first with its Referer,
-  then without. A form POST arrives as a GET without its body, so sign-in
-  forms that post fail.
+- In app pages, the package cancels every allowed load and starts it again
+  as a plain address. A link request reaches the server twice: first with
+  its Referer, then without. A form POST arrives as a GET without its body,
+  so sign-in forms that post fail.
 - Restarted at once, an allowed server redirect is dropped and the page stays
   as it was; 10 ms later it loads (25 of 25 on a loopback probe). Google's
   sign-in link is one, so YouTube's **Sign in** did nothing (bug report of
-  2026-11-28). The adapter answers the check no sooner than 50 ms.
+  2026-11-28). The adapter answers the check no sooner than 50 ms; on the
+  internet that was not always enough (the installed build still failed), so
+  Browser tabs no longer use the check.
 
 From the package's code, not measured: 307/308 redirects lose their body; a
 cross-site link carries Strict same-site cookies like a typed address; a
@@ -110,13 +123,21 @@ page's own `history.back()` across documents adds a history entry.
   and the user opened that build. Two more builds that day added downloads
   (`f18cab2`, which the user ran) and video fullscreen (`7fbc470`, installed
   and not started by the build session).
-- `integration_test/windows_web_view_test.dart` passes on Windows: a link,
-  a server redirect and loads after Back are refused and never shown, a
-  simulated unasked load is replaced by the blocked page, an allowed redirect
-  loads (fails without the 50 ms answer), and an attachment saves nothing.
-  On 2026-11-28 a probe through the adapter and the Browser's rule reached
-  Google's sign-in page from YouTube's **Sign in**; finishing a sign-in is
-  not checked.
+- `integration_test/windows_web_view_test.dart` passes on Windows (3 of 3
+  runs on 2026-11-28). App pages: a link, a server redirect and loads after
+  Back are refused and never shown, a simulated unasked load is replaced by
+  the blocked page, an allowed redirect loads, and an attachment saves
+  nothing. Browser pages: a redirect and a form post reach the server once,
+  with the Referer and the form's data, and a private page reached by a link
+  or a redirect ends on the blocked page with no message from it, and reads
+  made every 20 ms meanwhile never return it; with the package's check put
+  back, the redirect case fails. Whether a read ever reached the private
+  page before the check (the gap the read check closes) is not known.
+- A probe set up like a Browser tab (downloads and fullscreen on, the
+  Browser's address rule) reached Google's sign-in page from YouTube's
+  **Sign in**, by a real mouse click through Flutter and by script, on
+  2026-11-28. Finishing a sign-in is not checked, nor how long a refused page
+  shows.
 - `integration_test/windows_fullscreen_test.dart` passed 3 of 3 runs on
   Windows on 2026-11-28: a page cannot take fullscreen without a click; a
   click fills the pane, the window then covers the screen, and stopping or a
@@ -152,10 +173,9 @@ and 3 wait for that.
    tab unloading after 30 minutes off screen, YouTube fullscreen alone and in
    a split pane (page fullscreen, asked for on 2026-11-28 and installed), and
    F11 full screen (asked for the same day; not installed yet)
-   and the unverified items above. Form sign-ins that post fail while the adapter sets
-   the package's check. Without it the package does not restart loads, so posts
-   should work, and only the second check would guard addresses; then a refused
-   page would load and might show until it is replaced. Neither is measured.
+   and the unverified items above. Also YouTube's **Sign in** through to a
+   signed-in page (Google may refuse sign-in inside WebView2), and how long
+   a refused private page, such as `192.168.0.1` reached by a link, shows.
 4. Port the other Mac-only features the user wants, starting with page
    capture.
    Before repeated rebuilds, keep one build folder on the Windows drive so

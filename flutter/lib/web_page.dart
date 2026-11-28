@@ -540,6 +540,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
         'source': "if (window === top && !window.opener) (window.webkit?.messageHandlers?.RelayBrowser ?? window.RelayBrowser)?.postMessage('document');",
       });
     } else if (Platform.isWindows) {
+      checkWindowsPagesAfterStart(controller.platform);
       await watchWindowsFullScreen(controller.platform, _fullScreenChanged);
     }
     await controller.setNavigationDelegate(

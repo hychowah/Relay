@@ -455,10 +455,12 @@ drive with the same `relay.appUrl` as Mac builds, replaces the program in
 (sign-ins, cookies, cache, shared by app pages and Browser tabs) stay in
 `%APPDATA%\Relay\Relay Flutter`. Close the app before rebuilding.
 
-`integration_test/windows_web_view_test.dart` checks the Browser's address rule,
-that an allowed redirect loads, that a page not given downloads saves nothing
-and that a Browser page saves each download under a new name, against a real
-WebView2 with a loopback fixture and temporary data and download folders. Run
+`integration_test/windows_web_view_test.dart` checks the address rule as app
+pages check it before a load and Browser pages once a page starts, that
+redirects and form posts reach the site whole, that a page not given
+downloads saves nothing and that a Browser page saves each download under a
+new name, against a real WebView2 with a loopback fixture and temporary data
+and download folders. Run
 it with `flutter test integration_test/windows_web_view_test.dart -d windows`
 from a copy of `flutter/` on the Windows drive.
 `integration_test/windows_fullscreen_test.dart`, run the same way, checks a

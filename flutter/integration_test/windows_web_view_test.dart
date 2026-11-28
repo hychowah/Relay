@@ -1,9 +1,11 @@
-// Windows check of the Browser address rule, allowed redirects and downloads
-// against a real WebView2, through lib/windows_web_view.dart. Run it on
+// Windows check of the address rule, as app pages check it before a load and
+// Browser pages once a page starts, and of downloads, against a real WebView2
+// through lib/windows_web_view.dart. Run it on
 // Windows from a copy of flutter/ on the Windows drive with
 // `flutter test integration_test/windows_web_view_test.dart -d windows`.
 // It uses only a loopback fixture server and a temporary WebView2 data folder:
 // no Relay server and none of the app's settings, records or sign-ins.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,13 +25,18 @@ void main() {
     final data = await Directory.systemTemp.createTemp('relay-webview-test.');
     await registerWindowsWebView(data.path);
 
-    final served = <String>[];
+    final served = <String>[], requests = <String>[];
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     final download = 'relay-download-test-${server.port}';
     server.listen((request) async {
       final path = request.uri.path, response = request.response;
+      final body = await utf8.decodeStream(request);
       served.add(path);
+      requests.add(
+        '${request.method} ${request.uri} '
+        'from ${request.headers.value('referer')} $body',
+      );
       if (path == '/redirect' || path == '/redirect-public') {
         await response.redirect(
           Uri.parse(path == '/redirect' ? '/private' : '/public?moved'),
@@ -46,10 +53,15 @@ void main() {
         response.headers.contentType = ContentType.html;
         response.write(
           path == '/private'
-              ? '<title>Private</title>PRIVATE PAGE'
+              ? '''<title>Private</title>PRIVATE PAGE
+                 <script>RelayBrowser.postMessage('private')</script>'''
+              : path == '/posted'
+              ? '<title>Posted</title>POSTED $body'
               : '''<!doctype html><title>Public</title>
                  <a id="link" href="/private">private link</a>
                  <a id="moved" href="/redirect-public">moved link</a>
+                 <form id="form" method="post" action="/posted">
+                   <input name="field" value="sent"></form>
                  <script>addEventListener('popstate', () => {
                    if (location.search === '?script') location = '/private';
                  });</script>''',
@@ -210,6 +222,83 @@ void main() {
       File('${folder.path}\\$download.txt').readAsStringSync(),
       'download',
     );
+
+    // A Browser page checks each address once its page starts, so a load is
+    // not stopped and started again: a redirect, a form's post and the
+    // Referer reach the site as from any browser, each once.
+    final browser = WebViewController();
+    checkWindowsPagesAfterStart(browser.platform);
+    final messages = <String>[], pages = <String>[];
+    await browser.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await browser.setNavigationDelegate(
+      NavigationDelegate(
+        onNavigationRequest: (request) => request.url.contains('/private')
+            ? NavigationDecision.prevent
+            : NavigationDecision.navigate,
+        onPageFinished: pages.add,
+      ),
+    );
+    await browser.addJavaScriptChannel(
+      'RelayBrowser',
+      onMessageReceived: (message) => messages.add(message.message),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WebViewWidget(
+            key: const ValueKey('browser'),
+            controller: browser,
+          ),
+        ),
+      ),
+    );
+    Future<String> shows() async {
+      try {
+        return '${await browser.runJavaScriptReturningResult('location.search + document.body.innerText')}';
+      } on Object {
+        return 'refused or replaced';
+      }
+    }
+
+    Future<void> fromPublic(String script) async {
+      await browser.loadRequest(Uri.parse('$origin/public'));
+      await wait(const Duration(seconds: 2));
+      requests.clear();
+      await browser.runJavaScript(script);
+      await wait(const Duration(seconds: 2));
+    }
+
+    await fromPublic("document.getElementById('moved').click()");
+    expect(await shows(), contains('?moved'));
+    expect(requests.where((line) => line.startsWith('GET /redirect-public')), [
+      'GET /redirect-public from $origin/public ',
+    ]);
+
+    await fromPublic("document.getElementById('form').submit()");
+    expect(await shows(), contains('POSTED field=sent'));
+    expect(requests.where((line) => line.startsWith('POST /posted')), [
+      'POST /posted from $origin/public field=sent',
+    ]);
+
+    // A private page, reached by a link or a redirect, may load, but the
+    // blocked page replaces it before anything from it reaches the app, and
+    // a read made meanwhile is refused.
+    for (final script in [
+      "document.getElementById('link').click()",
+      "location = '/redirect'",
+    ]) {
+      await browser.loadRequest(Uri.parse('$origin/public'));
+      await wait(const Duration(seconds: 2));
+      await browser.runJavaScript(script);
+      final end = DateTime.now().add(const Duration(seconds: 3));
+      while (DateTime.now().isBefore(end)) {
+        expect(await shows(), isNot(contains('PRIVATE')));
+        await wait(const Duration(milliseconds: 20));
+      }
+      expect(await shows(), contains('Relay blocked a private address'));
+      expect(pages.where((url) => url.contains('/private')), isEmpty);
+      expect(messages, isNot(contains('private')));
+    }
 
     await tester.pumpWidget(const SizedBox());
     try {
