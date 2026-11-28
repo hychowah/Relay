@@ -30,6 +30,8 @@ Future<void> registerWindowsWebView(String dataFolder) async {
 /// Chromium blocks pages from opening a data: address in the main frame.
 String _shown(String url) => url.startsWith('data:') ? 'about:blank' : url;
 
+String _host(String url) => Uri.tryParse(url)?.host ?? '';
+
 const _blockedPage =
     '<!doctype html><title>Blocked</title><body style="font:16px system-ui;'
     'padding:40px;color:#888">Relay blocked a private address in this tab.</body>';
@@ -138,9 +140,10 @@ class _Controller extends PlatformWebViewController {
   // Set by [loadHtmlString] until its page asks to load; see [_shown].
   bool _ownHtml = false;
   bool _afterStart = false;
-  _NavigationDelegate? _delegate;
-  // The last address the app's check allowed.
-  String? _checkedUrl;
+  // The last address the app's check allowed, and how many times a refused
+  // page or another site has replaced the page.
+  String _checkedUrl = '';
+  int _moves = 0;
 
   // The package lets the first load after Back, Forward or Reload through
   // without asking, and keeps that pass until a new document starts, which a
@@ -206,15 +209,18 @@ class _Controller extends PlatformWebViewController {
   Future<Object> runJavaScriptReturningResult(String javaScript) async {
     await _events;
     if (_blocked) throw StateError('Relay blocked this page.');
+    final sent = _checkedUrl, moves = _moves;
     final result = await inner.runJavaScriptReturningResult(javaScript);
+    if (!_afterStart) return result;
     // The package reports a page's start after the page has replaced the one
-    // before, so the script may have run in a page not checked yet.
-    final delegate = _delegate, now = await inner.currentUrl() ?? '';
-    if (_afterStart &&
-        delegate != null &&
-        now != _checkedUrl &&
-        !await delegate._allowed(now)) {
-      throw StateError('Relay blocked this page.');
+    // before, so the script may have run in a page not checked yet, which a
+    // page allowed since (the blocked page, say) may have replaced again.
+    // Only an answer from the site checked when it was sent is passed on.
+    await _events;
+    if (_blocked) throw StateError('Relay blocked this page.');
+    if (_moves != moves ||
+        _host(await inner.currentUrl() ?? '') != _host(sent)) {
+      throw StateError('The page changed while it was read.');
     }
     return result;
   }
@@ -252,7 +258,6 @@ class _Controller extends PlatformWebViewController {
   ) async {
     final delegate = handler as _NavigationDelegate;
     delegate._controller = this;
-    _delegate = delegate;
     // The package turns its check on only if it is set before the delegate
     // reaches the package's controller.
     final check = delegate._check;
@@ -337,10 +342,12 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
       if (controller._blocked && url == controller._blockedUrl) return;
       if (await _allowed(url)) {
         controller._blocked = false;
+        if (_host(url) != _host(controller._checkedUrl)) controller._moves++;
         controller._checkedUrl = url;
         event();
       } else {
         controller._blocked = true;
+        controller._moves++;
         controller._blockedUrl = url;
         unawaited(controller.loadHtmlString(_blockedPage));
       }

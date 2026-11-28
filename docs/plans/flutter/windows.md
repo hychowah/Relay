@@ -28,8 +28,11 @@ user decides otherwise.
   load and starts it again as a plain address, which loses redirects, form
   data and the Referer (Package limits). Browser tabs do not set it: each
   address is checked as its page starts, a refused page is replaced by the
-  blocked page, and a read whose page changed before its start was reported
-  is refused. A refused private page may show for a moment; nothing from it
+  blocked page. The package reports a page's start only after the page has
+  replaced the one before, so a script read waits for the checks pending
+  when it ends and is refused if a refused page or another site came in
+  meanwhile, or the tab is no longer on the site checked when it was sent;
+  its caller tries again. A refused private page may show for a moment; nothing from it
   reaches the app. The check never kept a request from being sent: WebView2
   sends a cancelled one anyway, and frames are not checked on any platform.
   App pages keep the package's check, which opens other sites in the system
@@ -131,8 +134,10 @@ page's own `history.back()` across documents adds a history entry.
   with the Referer and the form's data, and a private page reached by a link
   or a redirect ends on the blocked page with no message from it, and reads
   made every 20 ms meanwhile never return it; with the package's check put
-  back, the redirect case fails. Whether a read ever reached the private
-  page before the check (the gap the read check closes) is not known.
+  back, the redirect case fails. A read run in a private page before its
+  start was reported depends on WebView2's event timing; the test cannot
+  make it happen on purpose, so that refusal is checked only by reading the
+  code.
 - A probe set up like a Browser tab (downloads and fullscreen on, the
   Browser's address rule) reached Google's sign-in page from YouTube's
   **Sign in**, by a real mouse click through Flutter and by script, on
