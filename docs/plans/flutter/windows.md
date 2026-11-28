@@ -69,8 +69,8 @@ user decides otherwise.
   rules stop at 256 and the lists hold over 100,000. WebView2 tells a
   request's kind only by its headers, so a request of unknown kind meets
   only rules without types. Relay's copy of the package
-  (`flutter/packages/webview_all_windows`) lets a request it cannot pass to
-  Dart load instead of failing it.
+  (`flutter/packages/webview_all_windows`) blocks only Relay's marked
+  refusal; a request it cannot pass to Dart, or answers itself, loads.
 - **Popups** open in the same view (the package default), so the same
   address check covers them.
 - **Data.** WebView2 keeps its data (sign-ins, cookies, cache) in

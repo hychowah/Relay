@@ -180,10 +180,12 @@ abstract interface class PageBlocking {
   /// Turns blocking off for [site], or on again, and reloads the page.
   Future<void> toggle();
 
-  /// Call before the tab's main frame loads [url].
+  /// Desktop only (macOS). Call before the tab's main frame loads [url]. On
+  /// Windows the page comes from filterWindowsRequests instead.
   Future<void> navigating(String url);
 
-  /// Call when the tab's new page at [url] starts.
+  /// Desktop only (macOS). Call when the tab's new document at [url] starts,
+  /// or comes back from WebKit's back/forward cache.
   void started(String url);
   void dispose();
 }

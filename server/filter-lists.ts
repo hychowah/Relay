@@ -30,6 +30,8 @@ export interface RuleSet {
   allow: RequestRule[];
   /** Sites where nothing is blocked or hidden. */
   allowSites: string[];
+  // The Records below are keyed by selectors and sites from the lists, such
+  // as `constructor`: read them only by their own keys (Object.hasOwn).
   hide: {
     /** Selectors hidden on every site... */
     generic: string[];
@@ -119,6 +121,10 @@ export function parseFilterLists(lists: { name: string; text: string }[]): RuleS
   const allowSites = new Set<string>(), noGeneric = new Set<string>(), noHiding = new Set<string>();
   const generic = new Set<string>();
   const sites = new Map<string, Set<string>>();
+  // Sites a `~site##selector` rule leaves out; an unrestricted `##selector`
+  // from any list hides it there too.
+  const notOn = new Map<string, string[][]>();
+  const unrestricted = new Set<string>();
   const genericExcept = new Map<string, Set<string>>();
   const unhidden = new Set<string>();
   const unhiddenOn: [string, string[]][] = [];
@@ -145,7 +151,8 @@ export function parseFilterLists(lists: { name: string; text: string }[]): RuleS
           for (const site of on.sites) add(sites, site, selector);
         } else {
           generic.add(selector);
-          for (const site of on.notSites) add(genericExcept, selector, site);
+          if (!on.notSites.length) unrestricted.add(selector);
+          if (on.notSites.length) notOn.set(selector, [...notOn.get(selector) ?? [], on.notSites]);
         }
         continue;
       }
@@ -166,9 +173,14 @@ export function parseFilterLists(lists: { name: string; text: string }[]): RuleS
     const [kind, site] = key.split(" ") as [keyof typeof pages, string];
     pages[kind].delete(site);
   }
-  for (const selector of unhidden) {
-    generic.delete(selector);
-    for (const selectors of sites.values()) selectors.delete(selector);
+  for (const [selector, rules] of notOn) {
+    if (unrestricted.has(selector)) continue;
+    const leftOut = (site: string) => rules.every((notSites) => notSites.some((other) => site === other || site.endsWith(`.${other}`)));
+    for (const site of new Set(rules.flat())) if (leftOut(site)) add(genericExcept, selector, site);
+  }
+  for (const selector of unhidden) generic.delete(selector);
+  for (const selectors of sites.values()) {
+    for (const selector of selectors) if (unhidden.has(selector)) selectors.delete(selector);
   }
   for (const [selector, on] of unhiddenOn) {
     for (const site of on) {
@@ -203,6 +215,9 @@ function requestRule(line: string): ParsedRequest | undefined {
   let pattern = dollar < 0 ? body : body.slice(0, dollar);
   const options = dollar < 0 ? [] : body.slice(dollar + 1).split(",");
   if (/^\/.*\/$/.test(pattern) || !/^[\x21-\x7e]*$/.test(pattern)) return;
+  // Each wildcard can multiply the work of matching an address; no rule of
+  // today's lists has more than 4 or passes 135 characters.
+  if (pattern.length > 256 || (pattern.match(/[*^]/g)?.length ?? 0) > 4) return;
 
   const rule: RequestRule = { pattern: "" };
   const types = new Set<RequestType>(), notTypes = new Set<RequestType>();
@@ -217,7 +232,7 @@ function requestRule(line: string): ParsedRequest | undefined {
     else if (bare === "first-party" || bare === "1p") rule.party = negated ? "third" : "first";
     else if ((name === "domain" || name === "from") && value) {
       const on = siteList(value.replaceAll("|", ","));
-      if (!on) return;
+      if (!on || (!on.sites.length && !on.notSites.length)) return;
       if (on.sites.length) rule.sites = on.sites;
       else rule.notSites = on.notSites;
     } else if (name === "match-case") rule.matchCase = true;

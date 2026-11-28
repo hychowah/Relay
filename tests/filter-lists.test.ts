@@ -43,6 +43,9 @@ test("forms that run code, rewrite requests or need more than names are dropped"
     "||ads.example^$document",
     "||ads.example^$domain=example.*",
     "||ads.example^$domain=a.example|~b.a.example",
+    "||ads.example^$domain=|",
+    "*^*^*^*^*^*^*^*^~",
+    `||${"a".repeat(300)}^`,
     "!#if env_safari",
     "||only-safari.example^",
     "!#endif",
@@ -68,6 +71,10 @@ test("hiding rules and their exceptions", () => {
     "##.sponsor",
     "##.everywhere",
     "~safe.example##.promo",
+    "~b.example##.ad-banner",
+    "##.ad-banner",
+    "~a.example##.both",
+    "~b.example,~sub.a.example##.both",
     "news.example,blog.example##.news-ad",
     "news.example#@#.ad-banner",
     "blog.example#@#.news-ad",
@@ -78,8 +85,9 @@ test("hiding rules and their exceptions", () => {
     "@@||trusted.example^$document",
     "@@||trusted.example/page$document",
   ].join("\n"));
-  assert.deepEqual(set.hide.generic, [".ad-banner", ".sponsor", ".promo"]);
-  assert.deepEqual(set.hide.genericExcept, { ".ad-banner": ["news.example"], ".promo": ["safe.example"] });
+  assert.deepEqual(set.hide.generic, [".ad-banner", ".sponsor", ".promo", ".both"]);
+  // Shown only where every rule for a selector leaves the site out.
+  assert.deepEqual(set.hide.genericExcept, { ".ad-banner": ["news.example"], ".promo": ["safe.example"], ".both": ["sub.a.example"] });
   assert.deepEqual(set.hide.sites, { "news.example": [".news-ad"], "xn--n-nga1b.example": [".x"] });
   assert.deepEqual(set.hide.noGeneric, ["plain.example"]);
   assert.deepEqual(set.hide.noHiding, ["clean.example"]);
@@ -91,7 +99,7 @@ test("a selector is safe only when it cannot break out of its rule", () => {
     assert.equal(safeSelector(selector), true, selector);
   }
   for (const selector of [".a{color:red}", ".a;", "@import x", ".a\\7b", ".a /* x */", "div[style*='url(x)']",
-    "div::after", ".a:hover", '[title="x]', ".a)", "+ .x", "div:has-text(ad)", "a\u0000"]) {
+    "div::after", ".a:hover", ".a}", "div } .b", '[title="x]', ".a)", "+ .x", "div:has-text(ad)", "a\u0000"]) {
     assert.equal(safeSelector(selector), false, selector);
   }
 });

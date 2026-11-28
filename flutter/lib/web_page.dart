@@ -451,7 +451,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       // been replaced. A load that only starts, then fails, says nothing.
       await _browserChannel.invokeMethod<void>('documentStartScript', {
         'view': _webViewId,
-        'source': "if (window === top && !window.opener) (window.webkit?.messageHandlers?.RelayBrowser ?? window.RelayBrowser)?.postMessage('document');",
+        'source': "if (window === top && !window.opener) { const post = (m) => (window.webkit?.messageHandlers?.RelayBrowser ?? window.RelayBrowser)?.postMessage(m); post('document'); addEventListener('pageshow', (e) => { if (e.persisted) post('shown'); }); }",
       });
     } else if (Platform.isWindows) {
       checkWindowsPagesAfterStart(controller.platform);
@@ -474,7 +474,6 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           _nativeSelection = null;
           _menu = null;
           _url = url;
-          blocking?.started(url);
           _loading = true;
           final wasFullScreen = fullScreen;
           fullScreen = false;
@@ -582,6 +581,12 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     }
     if (message == 'document') {
       _newDocument();
+      blocking?.started(_url);
+      return;
+    }
+    // The page came back from WebKit's back/forward cache.
+    if (message == 'shown') {
+      blocking?.started(_url);
       return;
     }
     if (message.startsWith('menu:')) {

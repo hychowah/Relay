@@ -14,9 +14,10 @@ import { webkitRules } from "./webkit-rules.ts";
  * JSON for the Mac. Both answer 304 to an `If-None-Match` of the current
  * version, and 503 until a first copy of the lists exists.
  *
- * The lists come only from these addresses. A copy older than four days is
- * fetched again; a fetch that fails, redirects, passes 10 MB or is not a
- * filter list keeps the last good copy in `folder`, so a restart without the
+ * The lists come only from these addresses. A missing copy, or one older
+ * than four days, is fetched at the next `refresh`, which the caller runs
+ * hourly; a fetch that fails, redirects, passes 10 MB or is not a filter
+ * list keeps the last good copy in `folder`, so a restart without the
  * network serves what it had.
  */
 export const filterLists = {
@@ -31,19 +32,25 @@ export function addAdBlock(app: Hono, folder: string, { fetch = globalThis.fetch
   mkdirSync(folder, { recursive: true });
   let served: { version: string; rules: Buffer; webkit: Buffer } | undefined;
 
+  // A failure here keeps the rules served before: list text must never
+  // stop the service or its start.
   const build = () => {
-    const lists = Object.keys(filterLists).flatMap((name) => {
-      try { return [{ name, text: readFileSync(copy(name), "utf8") }]; }
-      catch { return []; }
-    });
-    if (!lists.length) return;
-    const set = parseFilterLists(lists);
-    const version = createHash("sha256").update(JSON.stringify(set)).digest("hex").slice(0, 16);
-    served = {
-      version,
-      rules: gzipSync(JSON.stringify({ version, ...set })),
-      webkit: gzipSync(JSON.stringify({ version, lists: webkitRules(set) })),
-    };
+    try {
+      const lists = Object.keys(filterLists).flatMap((name) => {
+        try { return [{ name, text: readFileSync(copy(name), "utf8") }]; }
+        catch { return []; }
+      });
+      if (!lists.length) return;
+      const set = parseFilterLists(lists);
+      const version = createHash("sha256").update(JSON.stringify(set)).digest("hex").slice(0, 16);
+      served = {
+        version,
+        rules: gzipSync(JSON.stringify({ version, ...set })),
+        webkit: gzipSync(JSON.stringify({ version, lists: webkitRules(set) })),
+      };
+    } catch (error) {
+      console.warn("The ad blocking rules could not be made; the previous rules stay.", error);
+    }
   };
   const copy = (name: string) => resolve(folder, `${name}.txt`);
   const age = (name: string) => {

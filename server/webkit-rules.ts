@@ -22,7 +22,10 @@ export function webkitRules(set: RuleSet): string[] {
   const unhidden = [...noHiding, ...set.allowSites].map(domain);
   const hiding: WebKitRule[] = [
     ...generic.map((selector) => ({
-      trigger: { "url-filter": ".*", ...(genericExcept[selector] && { "unless-domain": genericExcept[selector].map(domain) }) },
+      trigger: {
+        "url-filter": ".*",
+        ...(Object.hasOwn(genericExcept, selector) && { "unless-domain": genericExcept[selector].map(domain) }),
+      },
       action: hide(selector),
     })),
     ...(noGeneric.length ? [{ trigger: { "url-filter": ".*", "if-domain": noGeneric.map(domain) }, action: { type: "ignore-previous-rules" } }] : []),

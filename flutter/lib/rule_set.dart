@@ -45,9 +45,9 @@ class RuleSet {
         _onAny(pageHost, _allowSites)) {
       return false;
     }
-    final url = request.toString();
+    final url = request.toString(), lower = url.toLowerCase();
     final third = _base(request.host.toLowerCase()) != _base(pageHost);
-    bool matches(_Rule rule) => rule.matches(url, type, third, pageHost);
+    bool matches(_Rule rule) => rule.matches(url, lower, type, third, pageHost);
     return _block.any(request, url, matches) &&
         !_allow.any(request, url, matches);
   }
@@ -74,16 +74,30 @@ bool _onAny(String host, List<String> sites) =>
 
 // The site a host belongs to, near enough to tell first from third party
 // without the public suffix list: its last two labels, or three under a
-// short second-level label of a country, such as example.co.uk. Mistakes
-// call some third parties first parties, so they block less, not more.
+// country's registry label, such as example.co.uk. Mistakes call some third
+// parties first parties, so they block less, not more.
 String _base(String host) {
   final labels = host.split('.');
   if (labels.length < 3 || RegExp(r'^[0-9.]+$').hasMatch(host)) return host;
-  final take = labels.last.length == 2 && labels[labels.length - 2].length <= 3
+  final take =
+      labels.last.length == 2 && _registries.contains(labels[labels.length - 2])
       ? 3
       : 2;
   return labels.sublist(labels.length - take).join('.');
 }
+
+const _registries = {
+  'co',
+  'com',
+  'net',
+  'org',
+  'gov',
+  'edu',
+  'ac',
+  'or',
+  'ne',
+  'go',
+};
 
 class _Rule {
   _Rule(Object? json)
@@ -104,41 +118,18 @@ class _Rule {
   final Set<RequestType>? types;
   final String? party;
   final List<String>? sites, notSites;
-  // Built at the first request that needs it: most rules never do.
-  RegExp? _regExp;
-
-  bool matches(String url, RequestType? type, bool third, String pageHost) {
+  bool matches(
+    String url,
+    String lower,
+    RequestType? type,
+    bool third,
+    String pageHost,
+  ) {
     if (types != null && (type == null || !types!.contains(type))) return false;
     if (party != null && (party == 'third') != third) return false;
     if (sites != null && !_onAny(pageHost, sites!)) return false;
     if (notSites != null && _onAny(pageHost, notSites!)) return false;
-    return (_regExp ??= _toRegExp()).hasMatch(url);
-  }
-
-  RegExp _toRegExp() {
-    var rest = pattern, start = '', end = '';
-    if (rest.startsWith('||')) {
-      start = r'^[a-z][a-z0-9+.-]*://([^/:?#]*\.)?';
-      rest = rest.substring(2);
-    } else if (rest.startsWith('|')) {
-      start = '^';
-      rest = rest.substring(1);
-    }
-    if (rest.endsWith('|')) {
-      end = r'$';
-      rest = rest.substring(0, rest.length - 1);
-    }
-    final body = rest
-        .split('')
-        .map(
-          (char) => switch (char) {
-            '*' => '.*',
-            '^' => r'([^a-zA-Z0-9_.%-]|$)',
-            _ => RegExp.escape(char),
-          },
-        )
-        .join();
-    return RegExp('$start$body$end', caseSensitive: matchCase);
+    return _patternMatches(pattern, matchCase ? url : lower);
   }
 
   /// The host a `||host^` rule names, by which it is found.
@@ -205,3 +196,100 @@ class _Index {
     return _rest.any(matches);
   }
 }
+
+// Whether [url] matches an Adblock Plus [pattern], without a regular
+// expression, whose backtracking a list's wildcards could make take
+// minutes: each part between `*`s is found at its leftmost place after the
+// part before it, which is exact for these patterns and takes time in
+// proportion to the address's length for each part.
+bool _patternMatches(String pattern, String url) {
+  var rest = pattern;
+  final host = rest.startsWith('||'), start = !host && rest.startsWith('|');
+  if (host) rest = rest.substring(2);
+  if (start) rest = rest.substring(1);
+  final end = rest.endsWith('|');
+  if (end) rest = rest.substring(0, rest.length - 1);
+  final parts = rest.split('*');
+
+  // Where the first part may begin: at the start, at the start of the host
+  // or one of its labels, or anywhere.
+  final Iterable<int> firsts = start
+      ? const [0]
+      : host
+      ? _labelStarts(url)
+      : Iterable<int>.generate(url.length + 1);
+  for (final first in firsts) {
+    var at = _matchAt(parts.first, url, first);
+    if (at < 0) continue;
+    if (parts.length == 1) {
+      if (!end || at == url.length) return true;
+      continue;
+    }
+    for (var i = 1; i < parts.length && at >= 0; i++) {
+      final last = i == parts.length - 1;
+      at = last && end
+          ? _endingAt(parts[i], url, at)
+          : _find(parts[i], url, at);
+    }
+    if (at >= 0) return true;
+    // The first part's later places start no better match.
+    if (!start && !host) return false;
+  }
+  return false;
+}
+
+// The end of [part] matched at [at], or -1. `^` is a separator or the end.
+int _matchAt(String part, String url, int at) {
+  for (var i = 0; i < part.length; i++) {
+    final char = part[i];
+    if (char == '^') {
+      if (at == url.length) continue;
+      if (!_separator(url.codeUnitAt(at))) return -1;
+      at++;
+    } else {
+      if (at >= url.length || url[at] != char) return -1;
+      at++;
+    }
+  }
+  return at;
+}
+
+// The end of [part]'s leftmost match from [from] on, or -1.
+int _find(String part, String url, int from) {
+  for (var at = from; at <= url.length; at++) {
+    final matched = _matchAt(part, url, at);
+    if (matched >= 0) return matched;
+  }
+  return -1;
+}
+
+// [url]'s length when [part] matches at its very end from [from] on, or -1.
+int _endingAt(String part, String url, int from) {
+  for (var at = from; at <= url.length; at++) {
+    if (_matchAt(part, url, at) == url.length) return url.length;
+  }
+  return -1;
+}
+
+// The start of the address's host and of each label in it.
+Iterable<int> _labelStarts(String url) sync* {
+  final scheme = url.indexOf('://');
+  if (scheme < 0) return;
+  final start = scheme + 3;
+  yield start;
+  for (var i = start; i < url.length; i++) {
+    final char = url[i];
+    if (char == '/' || char == ':' || char == '?' || char == '#') return;
+    if (char == '.') yield i + 1;
+  }
+}
+
+// Any character but a letter, a digit or `_-.%`.
+bool _separator(int code) =>
+    !(code >= 0x30 && code <= 0x39 ||
+        code >= 0x41 && code <= 0x5a ||
+        code >= 0x61 && code <= 0x7a ||
+        code == 0x5f || // _
+        code == 0x2d || // -
+        code == 0x2e || // .
+        code == 0x25); // %

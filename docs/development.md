@@ -166,10 +166,12 @@ if the package gains them.
 
 `flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
 release with one change, in `windows/src/webview/resource_bridge.cc`: an
-http request the request delegate did not decide (more than 64 waiting, a
-timeout, a closed bridge) loads untouched instead of failing as HTTP 500.
-Without it a Browser page that starts many loads at once, which the ad
-blocker's filter sees, loses the extra ones. On a package upgrade, reapply
+http request is answered only by a reply marked `x-relay-refused`, the ad
+blocker's refusal (`windows_web_view.dart`); any other reply, or none (more
+than 64 waiting, a timeout, a closed bridge, the Dart bridge's own errors
+for an address it cannot read), lets the request load untouched. Without
+it a Browser page that starts many loads at once, or has an address such
+as `/m%FCnchen.html`, loses those loads. On a package upgrade, reapply
 the change, or drop the copy if the package gains it.
 
 ### Run the Flutter backend
@@ -342,17 +344,22 @@ figure changes. A tab's process comes from WebKit's private
   a person can scroll. Relay itself presses no button or key and calls no
   submit, but a page's own handlers can; a fill reports a submit seen during
   the fill.
-- Ad blocking: the backend fetches EasyList, EasyPrivacy and uBlock filters
-  from their pinned HTTPS addresses (`server/ad-block.ts`) when its copy is
-  over four days old, checked daily; a failed, redirected, oversized (over
-  10 MB) or non-list download keeps the last copy in `<data>/ad-block/`.
+- Ad blocking: the Flutter backend (`tools/flutter-experiment.ts`, not the
+  web page service) fetches EasyList, EasyPrivacy and uBlock filters from
+  their pinned HTTPS addresses (`server/ad-block.ts`) when a copy is missing
+  or over four days old, checked hourly; a failed, redirected, oversized
+  (over 10 MB) or non-list download keeps the last copy in
+  `<data>/ad-block/`. Making the rules from the three lists takes about
+  0.7 s of the event loop, at start and when a list changes.
   `server/filter-lists.ts` keeps only request rules, their exceptions and
   element hiding with plain CSS selectors, and drops scriptlets, regular
   expressions, redirects and every other option; `server/webkit-rules.ts`
   writes the Mac's WKContentRuleList JSON. Clients fetch the rules at start
-  and daily. On the Mac WebKit compiles them into the app's own content rule
-  store (removed with the test app's data after a Mac test run) and reports
-  each blocked load through a private navigation-delegate call. On Windows
+  and daily, and every ten minutes until a first check succeeds. On the Mac
+  WebKit compiles them into the app's own content rule store (removed with
+  the test app's data after a Mac test run) and reports each blocked load
+  through a private navigation-delegate call; lists WebKit refuses leave
+  the previous lists in place, and that version is not fetched again. On Windows
   `flutter/lib/rule_set.dart` decides each request through the WebView2
   package's request delegate, and `flutter/assets/page_ad_hiding.js` hides
   elements (`tests/page-ad-hiding.test.ts` checks it in Chromium). The

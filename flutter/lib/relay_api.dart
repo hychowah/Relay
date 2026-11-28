@@ -104,11 +104,14 @@ class RelayApi {
     );
   }
 
-  /// Desktop only. The Browser's ad blocking rules as JSON text, for
-  /// [engine] `webkit` (the Mac's) or `rules` (Relay's own matcher), or null
-  /// while [version] is still current. Kept out of bug reports: they are
-  /// megabytes of public lists.
-  Future<String?> adBlockRules(String engine, String? version) async {
+  /// Desktop only. The Browser's ad blocking rules as JSON text, with their
+  /// version, for [engine] `webkit` (the Mac's) or `rules` (Relay's own
+  /// matcher), or null while [version] is still current. Kept out of bug
+  /// reports: they are megabytes of public lists.
+  Future<({String version, String body})?> adBlockRules(
+    String engine,
+    String? version,
+  ) async {
     final response = await _client
         .get(
           origin.resolve('/api/ad-block/$engine'),
@@ -119,7 +122,10 @@ class RelayApi {
     if (response.statusCode != 200) {
       throw RelayApiException(response.statusCode, 'No ad blocking rules yet.');
     }
-    return utf8.decode(response.bodyBytes);
+    return (
+      version: (response.headers['etag'] ?? '').replaceAll('"', ''),
+      body: utf8.decode(response.bodyBytes),
+    );
   }
 
   Future<List<Json>> bots() async =>

@@ -46,6 +46,8 @@ class BrowserAdBlock {
   final _tabs = <_TabBlocking>{};
   // Windows only: the rules this device matches itself.
   RuleSet? _rules;
+  // Mac only: the version of lists WebKit could not compile.
+  String? _refused;
   DateTime? _checked;
 
   /// Gets the current rules now and checks for new ones every day; until a
@@ -100,11 +102,19 @@ class BrowserAdBlock {
         final version = await _browserChannel.invokeMethod<String>(
           'adBlockVersion',
         );
-        final lists = await _api.adBlockRules('webkit', version);
+        // Lists WebKit refused are not fetched again; the tabs keep the
+        // lists they had until the service has another version.
+        final lists = await _api.adBlockRules('webkit', _refused ?? version);
         final failure = lists == null
             ? null
-            : await _browserChannel.invokeMethod<String>('adBlockRules', lists);
-        if (failure != null) throw StateError(failure);
+            : await _browserChannel.invokeMethod<String>(
+                'adBlockRules',
+                lists.body,
+              );
+        if (lists != null) _refused = failure == null ? null : lists.version;
+        if (failure != null) {
+          debugPrint('WebKit refused the ad blocking lists: $failure');
+        }
       } else if (Platform.isWindows) {
         final file = File(
           '${(await _folder()).path}${Platform.pathSeparator}ad-block-rules.json',
@@ -118,7 +128,7 @@ class BrowserAdBlock {
             await file.delete();
           }
         }
-        final text = await _api.adBlockRules('rules', _rules?.version);
+        final text = (await _api.adBlockRules('rules', _rules?.version))?.body;
         if (text != null) {
           _rules = await _parse(text);
           final part = File('${file.path}.part');
@@ -207,8 +217,8 @@ class _TabBlocking implements PageBlocking {
     await _macRules(_owner.onFor(url));
   }
 
-  // A load that never replaces the page, such as a download, leaves the page
-  // and its count as they were.
+  // From the page's new document on; a load that never replaces the page,
+  // such as a download, leaves the page and its count as they were.
   @override
   void started(String url) {
     if (!Platform.isMacOS) return;
@@ -265,7 +275,11 @@ class _TabBlocking implements PageBlocking {
         _removeHiding?.call();
         _removeHiding = await addWindowsDocumentScript(
           _controller.platform,
-          _script!.replaceFirst('RELAY_DATA', rules.hidingData(_owner._off)),
+          // A JSON string, which the page parses as plain data.
+          _script!.replaceFirst(
+            'RELAY_DATA',
+            jsonEncode(rules.hidingData(_owner._off)),
+          ),
         );
       });
 

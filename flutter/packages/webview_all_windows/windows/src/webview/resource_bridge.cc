@@ -44,6 +44,13 @@ const EncodableValue* Get(const EncodableMap& map, const char* key) {
   const auto entry = map.find(EncodableValue(key));
   return entry == map.end() ? nullptr : &entry->second;
 }
+// Relay: whether a reply is Relay's own refusal of a request, which marks
+// its headers with x-relay-refused (flutter/lib/windows_web_view.dart).
+bool RelayRefused(const EncodableMap* metadata) {
+  const auto* value = metadata ? Get(*metadata, "headers") : nullptr;
+  const auto* headers = value ? std::get_if<EncodableMap>(value) : nullptr;
+  return headers && Get(*headers, "x-relay-refused");
+}
 int64_t Number(const EncodableValue* value, int64_t fallback = 0) {
   if (!value) return fallback;
   if (const auto* number = std::get_if<int64_t>(value)) return *number;
@@ -274,12 +281,11 @@ struct ResourceBridgeWindows::State {
     auto request = entry->second;
     pending.erase(entry);
     const auto* metadata = value ? std::get_if<EncodableMap>(value) : nullptr;
-    const auto* pass = metadata ? Get(*metadata, "passThrough") : nullptr;
-    // Relay: an http request Dart did not decide (more than 64 waiting, a
-    // timeout, a closed bridge) loads untouched instead of failing as 500.
-    if (kind == "http" &&
-        (!value || (enabled && pass && std::get_if<bool>(pass) &&
-                    std::get<bool>(*pass)))) {
+    // Relay: only Relay's own refusal answers an http request. Any other
+    // reply, or none (more than 64 waiting, a timeout, a closed bridge, the
+    // bridge's own errors before Relay's delegate runs), lets it load
+    // untouched rather than fail it.
+    if (kind == "http" && !(enabled && RelayRefused(metadata))) {
       request->deferral->Complete();
       request->deferral.reset();
       return;

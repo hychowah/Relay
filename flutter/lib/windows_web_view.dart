@@ -7,6 +7,7 @@
 // of webview_flutter's platform interface, so this file maps the calls Relay
 // makes through webview_flutter onto it; the rest of the app is unchanged.
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:webview_all_windows/webview_all_windows.dart' as win;
@@ -109,9 +110,10 @@ void checkWindowsPagesAfterStart(PlatformWebViewController controller) =>
 /// pages that [refuses] names, given what it loads, when WebView2 tells, and
 /// the address of the page it is for. A page's own document is never
 /// refused. [newPage] hears each page start, before the app's check of its
-/// address. A request the package cannot pass to Dart in time, with more
-/// than 64 waiting, loads unfiltered (Relay's copy of the package, in
-/// flutter/packages, lets it through rather than fail it).
+/// address. A request the package cannot pass to Dart, or answers itself
+/// (more than 64 waiting, a timeout, an address it cannot read), loads
+/// unfiltered: Relay's copy of the package, in flutter/packages, blocks only
+/// a refusal marked as [_refusal] marks it.
 Future<void> filterWindowsRequests(
   PlatformWebViewController controller, {
   required bool Function(Uri request, RequestType? type, Uri page) refuses,
@@ -128,7 +130,7 @@ Future<void> filterWindowsRequests(
         return page != null &&
                 type != _RequestKind.document &&
                 refuses(request.uri, type?.type, page)
-            ? const all.WebViewRequestDecision.block()
+            ? _refusal
             : const all.WebViewRequestDecision.allow();
       },
     ),
@@ -148,6 +150,16 @@ Future<void Function()> addWindowsDocumentScript(
   );
   return () => unawaited(inner.removeUserScript(id));
 }
+
+// The header marks the refusal for the package's native side.
+final _refusal = all.WebViewRequestDecision.respond(
+  all.WebViewResourceResponse.bytes(
+    Uint8List(0),
+    mimeType: 'text/plain',
+    statusCode: 403,
+    headers: const {'x-relay-refused': '1'},
+  ),
+);
 
 // WebView2 says what a request loads only through its headers: the
 // Sec-Fetch-Dest it sends, when it sends one, else the Accept.

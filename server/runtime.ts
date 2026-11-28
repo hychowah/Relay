@@ -6,7 +6,6 @@ import { addBrowserHistory, browserHistoryData } from "./browser-history.ts";
 import { addHighlights, highlightsData } from "./highlights.ts";
 import { addDevices } from "./devices.ts";
 import { addStoredData } from "./stored-data.ts";
-import { addAdBlock } from "./ad-block.ts";
 import { startProviderGateway } from "./provider-gateway.ts";
 import { liveProviders } from "../shared/provider.ts";
 import { Harness } from "./harness.ts";
@@ -53,10 +52,6 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   cleanStoredData();
   const cleanTimer = setInterval(cleanStoredData, 60 * 60_000);
   cleanTimer.unref();
-  const refreshAdBlock = addAdBlock(workspace.app, resolve(dataDir, "ad-block"));
-  void refreshAdBlock();
-  const adBlockTimer = setInterval(() => void refreshAdBlock(), 24 * 60 * 60_000);
-  adBlockTimer.unref();
 
   async function startAgent({ mode, model, reasoningEffort, apiKey }: ProviderUpdate) {
     const gateway = mode === "fixture" ? undefined : await startProviderGateway(liveProviders[mode], apiKey!);
@@ -125,7 +120,6 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
     async close() {
       clearInterval(trashTimer);
       clearInterval(cleanTimer);
-      clearInterval(adBlockTimer);
       await workspace.close();
       await agent.close();
       store.close();
