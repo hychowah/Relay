@@ -24,7 +24,7 @@ async function hidden(t: test.TestContext, host: string, rules = data) {
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage();
-  await page.addInitScript(script.replace("RELAY_DATA", JSON.stringify(rules)));
+  await page.addInitScript(script.replace("RELAY_DATA", JSON.stringify(JSON.stringify(rules))));
   await page.route(`https://${host}/**`, (route) => route.fulfill({ contentType: "text/html", body }));
   await page.goto(`https://${host}/page`);
   return page.evaluate(() => [...document.querySelectorAll("div")]
@@ -41,6 +41,13 @@ test("site exceptions, no-generic sites, allowed and off sites", async (t) => {
   assert.deepEqual(await hidden(t, "plain.test"), []);
   assert.deepEqual(await hidden(t, "shop.trusted.test"), []);
   assert.deepEqual(await hidden(t, "off.test"), []);
+});
+
+test("selectors named like object members are plain selectors", async (t) => {
+  // An own "__proto__" key, as the rules' JSON carries it.
+  const genericExcept = JSON.parse('{"__proto__": ["x.test"], "constructor": ["x.test"]}');
+  const rules = { ...data, generic: [".ad", "constructor", "toString", "__proto__"], genericExcept };
+  assert.deepEqual(await hidden(t, "news.test", rules), ["ad", "side"]);
 });
 
 test("a selector cannot add a rule of its own", async (t) => {

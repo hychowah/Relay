@@ -10,6 +10,7 @@ import {createFiles} from '../server/files.ts';
 import {attachBrowserProxy} from '../server/browser-proxy.ts';
 import {ProviderSettingsStore} from '../server/provider-settings.ts';
 import {addAppServers} from '../server/app-servers.ts';
+import {addAdBlock} from '../server/ad-block.ts';
 import {onlyRelayHosts, relayHosts} from '../server/relay-hosts.ts';
 
 const relayOrigin = process.env.FLUTTER_RELAY_ORIGIN || 'http://127.0.0.1:3250';
@@ -32,12 +33,18 @@ const workspace = await startWorkspace(dataDir, apps);
 workspace.app.route('/', flutterReleases(`${dataDir}/releases`));
 files.addRoutes(workspace.app);
 addAppServers(workspace.app, process.env.RELAY_SERVERS_FILE);
+// The Browser's ad blocking rules (desktop only). Hourly, so a first start
+// without the network gets the lists soon after it is back.
+const refreshAdBlock = addAdBlock(workspace.app, `${dataDir}/ad-block`);
+void refreshAdBlock();
+const adBlockTimer = setInterval(() => void refreshAdBlock(), 60 * 60_000);
+adBlockTimer.unref();
 workspace.app.use('/flutter-host.html', async (c, next) => {c.header('Cache-Control', 'no-store'); await next();});
 workspace.app.use('/*', serveStatic({root:'./public'}));
 const server = serve({fetch:onlyRelayHosts(workspace.app.fetch, relayHosts(3250, relayOrigin)), hostname:'127.0.0.1', port:3250});
 browser.attach(server);
 const proxy = attachBrowserProxy(server);
 console.log(`Flutter experiment: ${relayOrigin}`);
-async function close() {server.close();browser.close();proxy.close();await workspace.close();}
+async function close() {clearInterval(adBlockTimer);server.close();browser.close();proxy.close();await workspace.close();}
 process.once('SIGTERM',()=>void close());
 process.once('SIGINT',()=>void close());

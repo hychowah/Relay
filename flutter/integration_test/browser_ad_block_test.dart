@@ -9,6 +9,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -21,6 +22,7 @@ import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/windows_web_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 const installedBundleId = 'app.relay.flutterExperiment';
 
@@ -104,7 +106,11 @@ void main() {
       server.listen((request) async {
         final path = request.uri.path, response = request.response;
         served.add(path);
-        if (path == '/page') {
+        if (path.endsWith('nchen.html')) {
+          // An address the Dart bridge cannot decode (not UTF-8).
+          response.headers.contentType = ContentType.html;
+          response.write('<title>M</title><img src="/img/m%FCnchen.png">');
+        } else if (path == '/page') {
           response.headers.contentType = ContentType.html;
           response.write(
             '''<!doctype html><title>Ads</title>
@@ -140,6 +146,7 @@ void main() {
 
       // Set up as web_page.dart sets up a Browser tab.
       var finished = 0;
+      var shown = '';
       late final PageBlocking blocking;
       final controller = WebViewController();
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
@@ -150,7 +157,7 @@ void main() {
             if (request.isMainFrame) await blocking.navigating(request.url);
             return NavigationDecision.navigate;
           },
-          onPageStarted: (url) => blocking.started(url),
+          onPageStarted: (url) => shown = url,
           onPageFinished: (_) => finished++,
         ),
       );
@@ -187,6 +194,22 @@ void main() {
         await wait(const Duration(seconds: 1));
       }
 
+      // A Mac Browser tab hears of each new document from this script.
+      if (Platform.isMacOS) {
+        await controller.addJavaScriptChannel(
+          'RelayBrowser',
+          onMessageReceived: (message) {
+            if (message.message == 'document') blocking.started(shown);
+          },
+        );
+        await const MethodChannel('app.relay/browser')
+            .invokeMethod<void>('documentStartScript', {
+              'view': (controller.platform as WebKitWebViewController)
+                  .webViewIdentifier,
+              'source': "if (window === top) window.webkit.messageHandlers.RelayBrowser.postMessage('document');",
+            });
+      }
+
       Future<String> display(String selector) async =>
           '${await controller.runJavaScriptReturningResult("getComputedStyle(document.querySelector('$selector')).display")}'
               .replaceAll('"', '');
@@ -204,7 +227,22 @@ void main() {
       expect(blocking.site, '127.0.0.1');
       expect(blocking.on, isTrue);
 
+      // A page and an image at addresses that are not UTF-8 still load.
+      served.clear();
+      final before = finished;
+      await controller.loadRequest(
+        Uri.parse('http://127.0.0.1:${server.port}/m%FCnchen.html'),
+      );
+      final end = DateTime.now().add(const Duration(seconds: 15));
+      while (finished == before && DateTime.now().isBefore(end)) {
+        await wait(const Duration(milliseconds: 100));
+      }
+      await wait(const Duration(seconds: 1));
+      expect(served.where((path) => path.endsWith('nchen.html')), hasLength(1));
+      expect(served.where((path) => path.endsWith('nchen.png')), hasLength(1));
+
       // Off for the site: everything loads and shows.
+      await load();
       await load(reload: true);
       expect(blocking.on, isFalse);
       expect(served, contains('/ads/banner.png'));

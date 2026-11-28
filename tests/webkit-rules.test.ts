@@ -21,6 +21,14 @@ test("address patterns become WebKit regular expressions with the same matches",
   assert.doesNotMatch(urlFilter("||a.example^*ads|"), /\|/);
 });
 
+test("selectors named like object members are plain selectors", () => {
+  const set = parseFilterLists([{ name: "list", text: "! list\n##constructor\n##toString\n##__proto__\n~a.example##hasOwnProperty" }]);
+  assert.deepEqual(set.hide.generic, ["constructor", "toString", "__proto__", "hasOwnProperty"]);
+  const hiding = JSON.parse(webkitRules(set)[1]);
+  assert.deepEqual(hiding.map((rule: { trigger: Record<string, unknown> }) => rule.trigger["unless-domain"]),
+    [undefined, undefined, undefined, ["*a.example"]]);
+});
+
 test("each list puts its exceptions after the rules they undo and never blocks the page itself", () => {
   const set = parseFilterLists([{ name: "list", text: [
     "||ads.example^$script,third-party,domain=news.example",

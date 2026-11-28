@@ -58,6 +58,22 @@ void main() {
     expect(refused(set, 'https://a.example/pixel.gifs'), isFalse);
   });
 
+  test('wildcards and anchors match without backtracking', () {
+    final set = rules(
+      block: [
+        {'pattern': '/*/*/*/*/x'},
+        {'pattern': '*.gif|'},
+        {'pattern': '||cdn.*/ad^'},
+      ],
+    );
+    expect(refused(set, 'https://a.example/a/b/c/d/x'), isTrue);
+    expect(refused(set, 'https://a.example/${'a/' * 4000}y'), isFalse);
+    expect(refused(set, 'https://a.example/top.gif'), isTrue);
+    expect(refused(set, 'https://a.example/top.gif?x'), isFalse);
+    expect(refused(set, 'https://img.cdn.example/ad?id=1'), isTrue);
+    expect(refused(set, 'https://img.example/?u=cdn.example/ad'), isFalse);
+  });
+
   test('types, party and the page\'s site narrow a rule', () {
     final set = rules(
       block: [
@@ -102,6 +118,29 @@ void main() {
     );
     expect(refused(set, 'https://x.example/sponsor/1'), isFalse);
   });
+
+  test(
+    'a site\'s own subdomains are first party, a registry\'s others third',
+    () {
+      final set = rules(
+        block: [
+          {'pattern': '/track.js', 'party': 'third'},
+        ],
+      );
+      final zdf = Uri.parse('https://www.zdf.de/');
+      expect(refused(set, 'https://api.zdf.de/track.js', null, zdf), isFalse);
+      expect(refused(set, 'https://cdn.other.de/track.js', null, zdf), isTrue);
+      final shop = Uri.parse('https://shop.example.co.uk/');
+      expect(
+        refused(set, 'https://img.example.co.uk/track.js', null, shop),
+        isFalse,
+      );
+      expect(
+        refused(set, 'https://ads.other.co.uk/track.js', null, shop),
+        isTrue,
+      );
+    },
+  );
 
   test('exceptions, allowed sites and the page itself are never refused', () {
     final set = rules(
