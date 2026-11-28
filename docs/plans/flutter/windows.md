@@ -64,6 +64,13 @@ user decides otherwise.
   another program holds F11, it does nothing. The window stays covered while
   either app full screen or a page's fullscreen wants it; F11 does nothing
   while a page's fullscreen alone covers the screen.
+- **Ad blocking** decides each Browser request in Dart through the
+  package's request delegate (`rule_set.dart`): the package's own content
+  rules stop at 256 and the lists hold over 100,000. WebView2 tells a
+  request's kind only by its headers, so a request of unknown kind meets
+  only rules without types. Relay's copy of the package
+  (`flutter/packages/webview_all_windows`) lets a request it cannot pass to
+  Dart load instead of failing it.
 - **Popups** open in the same view (the package default), so the same
   address check covers them.
 - **Data.** WebView2 keeps its data (sign-ins, cookies, cache) in
@@ -99,6 +106,10 @@ Measured on Windows with a loopback probe:
   2026-11-28). The adapter answers the check no sooner than 50 ms; on the
   internet that was not always enough (the installed build still failed), so
   Browser tabs no longer use the check.
+
+- With the request delegate on, a page starting 200 image loads at once got
+  94 of them (2026-11-28): the package answers HTTP 500 once more than 64
+  wait for Dart. Its copy lets those load; then all 200 did.
 
 From the package's code, not measured: 307/308 redirects lose their body; a
 cross-site link carries Strict same-site cookies like a typed address; a

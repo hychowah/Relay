@@ -32,6 +32,8 @@ dependencies:
 dependency_overrides:
   webview_flutter_wkwebview:
     path: packages/webview_flutter_wkwebview
+  webview_all_windows:
+    path: packages/webview_all_windows
 
 dev_dependencies:
   flutter_test:
@@ -46,6 +48,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/replace.sh
+    - assets/page_ad_hiding.js
     - assets/page_forms.js
     - assets/page_fullscreen.js
     - assets/page_highlights.js

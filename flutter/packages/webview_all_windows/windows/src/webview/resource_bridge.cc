@@ -275,8 +275,11 @@ struct ResourceBridgeWindows::State {
     pending.erase(entry);
     const auto* metadata = value ? std::get_if<EncodableMap>(value) : nullptr;
     const auto* pass = metadata ? Get(*metadata, "passThrough") : nullptr;
-    if (enabled && kind == "http" && pass && std::get_if<bool>(pass) &&
-        std::get<bool>(*pass)) {
+    // Relay: an http request Dart did not decide (more than 64 waiting, a
+    // timeout, a closed bridge) loads untouched instead of failing as 500.
+    if (kind == "http" &&
+        (!value || (enabled && pass && std::get_if<bool>(pass) &&
+                    std::get<bool>(*pass)))) {
       request->deferral->Complete();
       request->deferral.reset();
       return;

@@ -668,10 +668,9 @@ packages:
   webview_all_windows:
     dependency: "direct main"
     description:
-      name: webview_all_windows
-      sha256: c3cee8124c23f6b4135e1b75b4f99cf6021cecf1fc08c2efbe3642d2e0700f05
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/webview_all_windows"
+      relative: true
+    source: path
     version: "1.5.2"
   webview_flutter:
     dependency: "direct main"

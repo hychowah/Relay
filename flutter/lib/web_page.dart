@@ -9,6 +9,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import 'browser_ad_block.dart';
 import 'browser_address.dart';
 import 'browser_comment.dart';
 import 'browser_downloads.dart';
@@ -128,16 +129,19 @@ Future<MemoryReading> readMemory(Iterable<PageSurface> pages) async {
 }
 
 /// Browser tabs keep the pages they show in the server's browsing history,
-/// and the text highlighted on them, through [records] when it is given, and
-/// save their downloads through [downloads] when it is given.
+/// and the text highlighted on them, through [records] when it is given,
+/// save their downloads through [downloads] and block ads through [adBlock].
 PageSurface createWebPage(
   PageSpec spec,
   void Function(bool) changed, {
   RelayApi? records,
   BrowserDownloads? downloads,
+  BrowserAdBlock? adBlock,
 }) {
   if (spec.report != null) return _ReportPage(spec, changed);
-  if (spec.browser) return _BrowserPage(spec, changed, records, downloads);
+  if (spec.browser) {
+    return _BrowserPage(spec, changed, records, downloads, adBlock);
+  }
   return _AppPage(spec, changed);
 }
 
@@ -285,6 +289,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     void Function(bool) changed,
     this._records,
     this._downloads,
+    this._adBlock,
   ) : super(
         spec,
         changed,
@@ -308,6 +313,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   String _title = '', _url = 'about:blank';
   final RelayApi? _records;
   final BrowserDownloads? _downloads;
+  final BrowserAdBlock? _adBlock;
+  @override
+  PageBlocking? blocking;
   late final PageTrace _trace;
   // The address this tab last counted as a visit. While a load is under way
   // its address may still pass through redirects; only the finished page counts.
@@ -454,6 +462,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
         onNavigationRequest: (request) async {
           if (!request.isMainFrame ||
               await publicPageAllowed(request.url, vpn: _vpn)) {
+            if (request.isMainFrame) await blocking?.navigating(request.url);
             return NavigationDecision.navigate;
           }
           _refused = true;
@@ -465,6 +474,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           _nativeSelection = null;
           _menu = null;
           _url = url;
+          blocking?.started(url);
           _loading = true;
           final wasFullScreen = fullScreen;
           fullScreen = false;
@@ -528,6 +538,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       ),
     );
     await _downloads?.attach(controller);
+    blocking = await _adBlock?.attach(controller, () => changed(false));
     // Public pages can only invalidate context; they cannot issue app commands.
     await controller.addJavaScriptChannel(
       'RelayBrowser',
@@ -1004,6 +1015,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   void dispose() {
     super.dispose();
     _trace.dispose();
+    blocking?.dispose();
     // A load the user has moved past, such as a tab switched to the other
     // network, ends quietly.
     if (_navigation?.isCompleted == false) _navigation!.complete();

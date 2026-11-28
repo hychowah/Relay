@@ -164,6 +164,14 @@ files), and format the output with `dart format --page-width 100` and Xcode's
 `swift-format`. On a package upgrade, reapply the additions, or drop the copy
 if the package gains them.
 
+`flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
+release with one change, in `windows/src/webview/resource_bridge.cc`: an
+http request the request delegate did not decide (more than 64 waiting, a
+timeout, a closed bridge) loads untouched instead of failing as HTTP 500.
+Without it a Browser page that starts many loads at once, which the ad
+blocker's filter sees, loses the extra ones. On a package upgrade, reapply
+the change, or drop the copy if the package gains it.
+
 ### Run the Flutter backend
 
 Start it from the repository root:
@@ -241,6 +249,8 @@ for a few seconds, `pdf_viewer_test.dart`, which opens one arXiv paper as
 a PDF and as a web page and so needs the internet on the Mac,
 `browser_downloads_test.dart`, which saves blob, attachment and public
 downloads to a temporary folder (internet needed) and closes a tab during one,
+`browser_ad_block_test.dart`, which compiles synthetic content rule lists and
+checks a blocked image, a hidden element, the count and a site turned off,
 `highlight_clicks_test.dart`, or `hover_redraw_test.dart`, which checks that
 a redraw of the window leaves a page's hover under the still mouse. These two
 use real mouse events (a debug build's runner queues them; a moved event also
@@ -332,6 +342,21 @@ figure changes. A tab's process comes from WebKit's private
   a person can scroll. Relay itself presses no button or key and calls no
   submit, but a page's own handlers can; a fill reports a submit seen during
   the fill.
+- Ad blocking: the backend fetches EasyList, EasyPrivacy and uBlock filters
+  from their pinned HTTPS addresses (`server/ad-block.ts`) when its copy is
+  over four days old, checked daily; a failed, redirected, oversized (over
+  10 MB) or non-list download keeps the last copy in `<data>/ad-block/`.
+  `server/filter-lists.ts` keeps only request rules, their exceptions and
+  element hiding with plain CSS selectors, and drops scriptlets, regular
+  expressions, redirects and every other option; `server/webkit-rules.ts`
+  writes the Mac's WKContentRuleList JSON. Clients fetch the rules at start
+  and daily. On the Mac WebKit compiles them into the app's own content rule
+  store (removed with the test app's data after a Mac test run) and reports
+  each blocked load through a private navigation-delegate call. On Windows
+  `flutter/lib/rule_set.dart` decides each request through the WebView2
+  package's request delegate, and `flutter/assets/page_ad_hiding.js` hides
+  elements (`tests/page-ad-hiding.test.ts` checks it in Chromium). The
+  sites turned off are kept per device in the app's settings.
 - Address-bar suggestions and highlights are not yet checked on Windows.
 
 ## Publish the Flutter app
@@ -463,6 +488,9 @@ new name, against a real WebView2 with a loopback fixture and temporary data
 and download folders. Run
 it with `flutter test integration_test/windows_web_view_test.dart -d windows`
 from a copy of `flutter/` on the Windows drive.
+`integration_test/browser_ad_block_test.dart`, run the same way, checks ad
+blocking with synthetic rules: a blocked image with 200 others loading at
+once, a hidden element, the count and a site turned off.
 `integration_test/windows_fullscreen_test.dart`, run the same way, checks a
 page's fullscreen in a pane and on the whole screen, and F11 full screen. It
 covers the screen for a few seconds and presses real Escape and F11 keys, so

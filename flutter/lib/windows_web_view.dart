@@ -14,6 +14,8 @@ import 'package:webview_flutter_platform_interface/webview_flutter_platform_inte
 import 'package:webview_platform_interface/webview_platform_interface.dart'
     as all;
 
+import 'rule_set.dart' show RequestType;
+
 /// Makes webview_flutter use WebView2 on Windows, keeping its data (website
 /// sign-ins, cookies, cache) in [dataFolder]. By default WebView2 keeps it
 /// beside the program, which installing a new build replaces.
@@ -103,6 +105,97 @@ Future<void> watchWindowsFullScreen(
 void checkWindowsPagesAfterStart(PlatformWebViewController controller) =>
     (controller as _Controller)._afterStart = true;
 
+/// Desktop only (Windows). Refuses each http(s) request of [controller]'s
+/// pages that [refuses] names, given what it loads, when WebView2 tells, and
+/// the address of the page it is for. A page's own document is never
+/// refused. [newPage] hears each page start, before the app's check of its
+/// address. A request the package cannot pass to Dart in time, with more
+/// than 64 waiting, loads unfiltered (Relay's copy of the package, in
+/// flutter/packages, lets it through rather than fail it).
+Future<void> filterWindowsRequests(
+  PlatformWebViewController controller, {
+  required bool Function(Uri request, RequestType? type, Uri page) refuses,
+  required void Function(Uri page) newPage,
+}) async {
+  final windows = controller as _Controller;
+  windows._newPage = newPage;
+  await windows.inner.setRequestDelegate(
+    all.WebViewRequestDelegate(
+      urlPatterns: const ['http://*', 'https://*'],
+      onRequest: (request) {
+        final page = Uri.tryParse(windows._pageUrl);
+        final type = _requestType(request.headers);
+        return page != null &&
+                type != _RequestKind.document &&
+                refuses(request.uri, type?.type, page)
+            ? const all.WebViewRequestDecision.block()
+            : const all.WebViewRequestDecision.allow();
+      },
+    ),
+  );
+}
+
+/// Desktop only (Windows). Runs [source] at the start of every later
+/// document of [controller]'s pages, in each frame; the returned function
+/// stops that.
+Future<void Function()> addWindowsDocumentScript(
+  PlatformWebViewController controller,
+  String source,
+) async {
+  final inner = (controller as _Controller).inner;
+  final id = await inner.addUserScript(
+    all.WebViewUserScript(source: source, forMainFrameOnly: false),
+  );
+  return () => unawaited(inner.removeUserScript(id));
+}
+
+// WebView2 says what a request loads only through its headers: the
+// Sec-Fetch-Dest it sends, when it sends one, else the Accept.
+enum _RequestKind {
+  document(null),
+  frame(RequestType.frame),
+  script(RequestType.script),
+  image(RequestType.image),
+  stylesheet(RequestType.stylesheet),
+  font(RequestType.font),
+  media(RequestType.media),
+  xhr(RequestType.xhr),
+  websocket(RequestType.websocket);
+
+  const _RequestKind(this.type);
+  final RequestType? type;
+}
+
+_RequestKind? _requestType(Map<String, String> headers) {
+  String? header(String name) => headers.entries
+      .where((entry) => entry.key.toLowerCase() == name)
+      .firstOrNull
+      ?.value
+      .toLowerCase();
+  final destination = header('sec-fetch-dest');
+  if (destination != null) {
+    return switch (destination) {
+      'document' => _RequestKind.document,
+      'iframe' || 'frame' => _RequestKind.frame,
+      'script' || 'worker' || 'sharedworker' => _RequestKind.script,
+      'image' => _RequestKind.image,
+      'style' => _RequestKind.stylesheet,
+      'font' => _RequestKind.font,
+      'audio' || 'video' || 'track' => _RequestKind.media,
+      'empty' => _RequestKind.xhr,
+      'websocket' => _RequestKind.websocket,
+      _ => null,
+    };
+  }
+  if (header('upgrade') == 'websocket') return _RequestKind.websocket;
+  final accept = header('accept') ?? '';
+  // A page or frame document asks for HTML first.
+  if (accept.startsWith('text/html')) return _RequestKind.document;
+  if (accept.startsWith('image/')) return _RequestKind.image;
+  if (accept.startsWith('text/css')) return _RequestKind.stylesheet;
+  return null;
+}
+
 /// Desktop only (Windows). Ends the page's fullscreen, if it shows one.
 Future<void> exitWindowsFullScreen(PlatformWebViewController controller) =>
     (controller as _Controller).inner.exitFullscreen();
@@ -140,6 +233,10 @@ class _Controller extends PlatformWebViewController {
   // Set by [loadHtmlString] until its page asks to load; see [_shown].
   bool _ownHtml = false;
   bool _afterStart = false;
+  // The address of the page its requests are for, known from the page's
+  // first event on, and who hears it change ([filterWindowsRequests]).
+  String _pageUrl = '';
+  void Function(Uri page)? _newPage;
   // The last address the app's check allowed, and how many times a refused
   // page or another site has replaced the page.
   String _checkedUrl = '';
@@ -308,14 +405,19 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
     if (_listening) return Future.value();
     _listening = true;
     return Future.wait([
-      inner.setOnPageStarted(
-        (url) => _page(url, () => _started?.call(_shown(url))),
-      ),
+      inner.setOnPageStarted((url) {
+        _controller?._pageUrl = url;
+        if (Uri.tryParse(url) case final page?) {
+          _controller?._newPage?.call(page);
+        }
+        _page(url, () => _started?.call(_shown(url)));
+      }),
       inner.setOnPageFinished(
         (url) => _page(url, () => _finished?.call(_shown(url))),
       ),
       inner.setOnUrlChange((change) {
         final url = change.url;
+        if (url != null) _controller?._pageUrl = url;
         _page(url ?? '', () {
           _urlChanged?.call(UrlChange(url: url == null ? null : _shown(url)));
         });

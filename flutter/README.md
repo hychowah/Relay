@@ -165,6 +165,17 @@ file selected, or that the download failed. A download link to a private
 address is refused like a page there. A download keeps going when its tab
 closes. App pages, popup windows and frames inside a page do not download.
 
+### Ad blocking
+
+On macOS and Windows, Browser tabs block ads and trackers with the
+EasyList, EasyPrivacy and uBlock filter lists: their loads are refused and
+the boxes they leave are hidden. Nothing from a list ever runs in a page, so
+ads that need a page script to beat, such as YouTube's video ads, may still
+play. A shield beside the address shows how many loads it blocked on the
+page. Press it to turn blocking off for that site (and its subdomains), and
+again to turn it back on; the page reloads, and this device remembers the
+choice. App pages are never filtered.
+
 ### VPN tabs
 
 On macOS only, **VPN** beside Reload sends a Browser tab's pages, its popups
