@@ -151,8 +151,9 @@ page's own `history.back()` across documents adds a history entry.
   and the user opened that build. Two more builds that day added downloads
   (`f18cab2`, which the user ran) and video fullscreen (`7fbc470`, which the
   user ran). On 2026-11-29 a build from `9dafa2f` added F11 full screen, the
-  after-start address check and ad blocking; it is installed and was not
-  started by the build session.
+  after-start address check and ad blocking, and the user ran it; a build
+  from `c179326` the same day added the VPN switch, is installed and was
+  not started by the build session.
 - `integration_test/windows_web_view_test.dart` passes on Windows (3 of 3
   runs on 2026-11-28). App pages: a link, a server redirect and loads after
   Back are refused and never shown, a simulated unasked load is replaced by
@@ -194,7 +195,7 @@ On 2026-11-23 the user said they are not testing Windows for now; items 1
 and 3 wait for that.
 
 1. With Stable 0.0.22 on the Mac and the Windows app built on 2026-11-29
-   (`9dafa2f`), check on the Mac and Windows: the
+   (`c179326`), check on the Mac and Windows: the
    chat opened last on one device opens on the other when it comes to the
    front, a new unsaved chat is not pulled back, and **Open Mac's tabs here**
    copies the Mac's tabs once. Also check Browser history and highlights on

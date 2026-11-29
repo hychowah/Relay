@@ -13,8 +13,8 @@ test and how the proxy works.
 
 On 2026-11-29 the user asked for the same switch in the Windows app (phase
 W). It is built and checked on Windows against a stand-in proxy and against
-a scratch copy of the backend's proxy; the live check waits for the backend
-deploy (Next).
+a scratch copy of the backend's proxy. The backend and the installed Windows
+app have it since `c179326` (2026-11-29); the check in the app is open (Next).
 
 | ID | Behaviour delivered |
 | --- | --- |
@@ -137,8 +137,9 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 
 ## Next
 
-Phase W is merged (`c2d284d`), not deployed and in no build. With the user's
-word, deploy the backend (the plain http forwarding is in `server/`), build
-the Windows app,
-and on Windows compare a VPN tab's address with WSL's over https and plain
-http before the user tries the switch. Close the plan when that passes.
+Phase W is deployed and built (`c179326`, 2026-11-29). Through the live
+proxy, curl from WSL and from Windows left by WSL's NordVPN address over
+https and plain http, which differs from Windows' own; plain http to the
+backend itself and to a private address got 403. Still open: the same
+comparison in a VPN tab of the installed app, and the user's trial of the
+switch. Close the plan when both pass.

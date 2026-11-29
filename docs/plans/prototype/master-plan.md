@@ -331,13 +331,13 @@ effects to the first write, access scopes and versioned migrations to
 projects, and network policy injection to the Docker executor. Revisit
 acknowledgements if bridge ownership changes and run lifecycles as needed.
 
-The [Flutter handoff](../flutter/master-plan.md#next) records the user's Mac checks of Stable 0.0.21 on 2026-11-26 and the checks still open, including the app list refresh and Mac checks for the capture animation, the Browser's PDF viewer, highlights and Stored data, which are in Stable since 0.0.17, published on 2026-11-23. The backend, last deployed at `9dafa2f` on 2026-11-29, connects the Browser on the Relay port, not 3251: builds older than 0.0.17, and a Windows app built before `acad2d8`, cannot read pages or transcripts. Windows checks wait until the user returns to Windows.
+The [Flutter handoff](../flutter/master-plan.md#next) records the user's Mac checks of Stable 0.0.21 on 2026-11-26 and the checks still open, including the app list refresh and Mac checks for the capture animation, the Browser's PDF viewer, highlights and Stored data, which are in Stable since 0.0.17, published on 2026-11-23. The backend, last deployed at `c179326` on 2026-11-29, connects the Browser on the Relay port, not 3251: builds older than 0.0.17, and a Windows app built before `acad2d8`, cannot read pages or transcripts. Windows checks wait until the user returns to Windows.
 
 The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to Claude Code or Codex sessions through a coding app in its own project. The [shell refactor](../shell-refactor/master-plan.md) is complete; the coding plan's Next holds steps.
 
 Phase 1 of the [app servers plan](../app-servers/master-plan.md) (R17) is done; its Mac check passed on 2026-11-26.
 
-Windows VPN tabs (R21) await deploy and build: [Browser VPN plan](../browser-vpn/master-plan.md#next).
+Windows VPN tabs (R21) await the user's trial: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters have run as local services, registered with the live
