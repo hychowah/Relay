@@ -69,6 +69,12 @@ void main() {
               <img src="http://127.0.0.1:${site.port}/image.png">VPN SITE'''),
           ),
           'http://vpn-site.test/icon.png' => ('200 OK', 'image/png', _png),
+          // The backend's refusal of plain http, as with NordVPN down.
+          'http://vpn-site.test/refused' => (
+            '503 Service Unavailable',
+            'text/plain',
+            <int>[],
+          ),
           _ => ('404 Not Found', 'text/plain', <int>[]),
         };
         socket.add([
@@ -151,15 +157,23 @@ void main() {
     expect(await webRtc(normal), isTrue, reason: 'A normal tab lost WebRTC.');
     expect(await webRtc(vpn), isFalse, reason: 'The VPN tab has WebRTC.');
 
-    // With the proxy gone, a public site does not load at all.
-    await proxy.close();
-    proxyOpen = false;
-    await expectLater(
-      vpn.browser!.navigate('http://example.com/'),
-      throwsA(
-        predicate((Object e) => '$e'.contains('did not load through the VPN')),
+    // A plain http page the proxy refuses, and with the proxy gone a public
+    // site, do not load and say the VPN route failed.
+    // From the load's own error, not from navigate's 30 s timeout.
+    final vpnFailed = throwsA(
+      predicate(
+        (Object e) =>
+            '$e'.contains('did not load through the VPN') &&
+            !'$e'.contains('no answer in 30 s'),
       ),
     );
+    await expectLater(
+      vpn.browser!.navigate('http://vpn-site.test/refused'),
+      vpnFailed,
+    );
+    await proxy.close();
+    proxyOpen = false;
+    await expectLater(vpn.browser!.navigate('http://example.com/'), vpnFailed);
 
     // VPN tabs share one WebView2 browser, which WebView2 will not start again
     // with another proxy: a tab naming one loads nothing. The check runs in a

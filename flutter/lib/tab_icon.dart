@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'page_surface.dart';
 import 'workspace.dart';
 
 /// The icon that stands for [tab] wherever it is listed: a Browser tab's site
@@ -42,10 +42,7 @@ class TabIcon extends StatelessWidget {
                 ? Icons.add
                 : Icons.grid_view_rounded,
           );
-    if (!tab.isBrowser ||
-        !tab.vpn ||
-        (defaultTargetPlatform != TargetPlatform.macOS &&
-            defaultTargetPlatform != TargetPlatform.windows)) {
+    if (!tab.isBrowser || !tab.vpn || !vpnTabsOpen) {
       return icon;
     }
     // The lock keeps its colour on a tab that is not selected, so the mode

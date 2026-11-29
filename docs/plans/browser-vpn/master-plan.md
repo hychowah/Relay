@@ -123,7 +123,10 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   a blank start page; the user said this is intended.
 - The update feed does not check the macOS 14 minimum.
 - On Windows a page that answers with an HTTP error, such as 404, shows the
-  VPN message: WebView2 reports it as it reports a failed route.
+  VPN message: WebView2 reports it as it reports a failed route, the proxy's
+  own refusals (503, 403, 502) included. A load whose connection is aborted
+  part way may show WebView2's error page or a read error instead, as
+  WebView2 reports that abort only after the page (untested).
 - Unverified on Windows: downloads and WebView2's PDF view in VPN tabs (they
   run in the proxied browser), and whether a page's DNS prefetch hints make
   WebView2 look names up itself (its own resolver bypasses Windows' DNS

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'browser_ad_block.dart';
+import 'page_surface.dart';
 import 'workspace.dart';
 
 /// The selected tab's address as the user edits it in the Browser bar. It
@@ -270,7 +271,7 @@ class BrowserBar extends StatelessWidget {
         onPressed: () => w.browserAction('reload'),
         icon: const Icon(Icons.refresh),
       ),
-      if (Platform.isMacOS || Platform.isWindows) _vpnSwitch(tab, label: wide),
+      if (vpnTabsOpen) _vpnSwitch(tab, label: wide),
       Expanded(
         child: tab == w.active ? _addressField() : _addressShown(context),
       ),

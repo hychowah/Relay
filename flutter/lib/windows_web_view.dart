@@ -37,7 +37,10 @@ String _dataFolder = '';
 /// pages share a WebView2 browser of their own, with its own data (sign-ins,
 /// cookies) beside the folder [registerWindowsWebView] was given, started with
 /// the first of them. All must name the same proxy; a page naming another
-/// fails to start and loads nothing.
+/// fails to start and loads nothing. "No WebRTC" holds because Windows popups
+/// open in the same view: a popup given a web view of its own would run in
+/// this browser, through the proxy, but without the script that removes
+/// WebRTC.
 PlatformWebViewControllerCreationParams windowsProxiedPage(Uri proxy) =>
     _ProxiedPage(
       win.WindowsWebViewEnvironment(
@@ -460,6 +463,14 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
   PageEventCallback? _started, _finished;
   UrlChangeCallback? _urlChanged;
   bool _listening = false;
+  // WebView2 ends a failed main-frame load on its own error page. Its error
+  // comes before the load's "finished" (webview.cc), so that "finished",
+  // which is no page the app may read, is dropped; the next page's start
+  // clears this. Both are noted as they arrive, ahead of [_page]'s queue.
+  // An aborted connection is the exception: its error comes 100 ms after
+  // "finished" (kept apart from a download), so that error page reaches the
+  // app as a page, and the load's own error may come too late to name it.
+  bool _failed = false;
 
   /// Page events are always taken from the package, so that every address a
   /// page reaches is checked again (see [_Controller._events]); they are
@@ -469,15 +480,19 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
     _listening = true;
     return Future.wait([
       inner.setOnPageStarted((url) {
+        _failed = false;
         _controller?._pageUrl = url;
         if (Uri.tryParse(url) case final page?) {
           _controller?._newPage?.call(page);
         }
         _page(url, () => _started?.call(_shown(url)));
       }),
-      inner.setOnPageFinished(
-        (url) => _page(url, () => _finished?.call(_shown(url))),
-      ),
+      inner.setOnPageFinished((url) {
+        final failed = _failed;
+        _page(url, () {
+          if (!failed) _finished?.call(_shown(url));
+        });
+      }),
       inner.setOnUrlChange((change) {
         final url = change.url;
         if (url != null) _controller?._pageUrl = url;
@@ -572,8 +587,9 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
   @override
   Future<void> setOnWebResourceError(
     WebResourceErrorCallback onWebResourceError,
-  ) => inner.setOnWebResourceError(
-    (error) => onWebResourceError(
+  ) => inner.setOnWebResourceError((error) {
+    if (error.isForMainFrame ?? false) _failed = true;
+    onWebResourceError(
       WebResourceError(
         errorCode: error.errorCode,
         description: error.description,
@@ -587,8 +603,8 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
         isForMainFrame: error.isForMainFrame,
         url: error.url == null ? null : _shown(error.url!),
       ),
-    ),
-  );
+    );
+  });
 
   @override
   Future<void> setOnUrlChange(UrlChangeCallback onUrlChange) {

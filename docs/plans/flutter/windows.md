@@ -73,6 +73,10 @@ user decides otherwise.
   refusal; a request it cannot pass to Dart, or answers itself, loads.
 - **Popups** open in the same view (the package default), so the same
   address check covers them.
+- **Failed loads.** WebView2 ends a failed main-frame load on its own error
+  page and reports the error before that page's "finished", which the
+  adapter drops, so no Windows tab reads the error page as its page (an
+  aborted connection, reported after it, is the exception).
 - **VPN tabs** run in a second WebView2 browser with its own data folder
   (`WebView2 VPN` beside the app's) started with `--proxy-server` at the
   Relay backend and `--proxy-bypass-list=<-loopback>`, so every load,
