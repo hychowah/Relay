@@ -134,10 +134,11 @@ it ("release stable"); nothing new in it has run on the Mac; Next lists both
 checks. 0.0.21 (`2040f8c`) held the [shell
 refactor](../shell-refactor/master-plan.md) and an unloaded Browser tab's
 address; the user's Mac checks of it are below. No test build is listed now.
-The backend runs `92f7bc5` since 2026-11-26; the image-results change on
-`main` (`631b701`) is not deployed there. The web page service starts from the
-main checkout at each WSL restart and runs `7769cf8` since 2026-11-27. Each
-answers only requests that name its own address (`FLUTTER_RELAY_ORIGIN`,
+The backend runs `9dafa2f` since 2026-11-29, with image results in app tool
+answers and the ad blocking rules: it fetched the three lists at start and
+serves about 107,000 request rules. The web page service starts from the main
+checkout at each WSL restart and runs `7769cf8` since 2026-11-27. Each answers
+only requests that name its own address (`FLUTTER_RELAY_ORIGIN`,
 `RELAY_ORIGIN`), and the host page frames only app pages. The backend also has
 the Files hardening, the agent's form instructions, and the closing of VPN-tab
 connections when NordVPN drops (a real drop is untested). Checked with curl
@@ -263,8 +264,9 @@ real WKWebViews.
    a VPN tab's download route. On the Mac a download started inside a frame of
    a page never starts. A download from a clicked link still clears the
    agent's comment card and leaves fullscreen, as a new page would.
-25. Ad blocking passed only synthetic rules on the devices. Once the backend
-   is deployed, try real sites on the Mac and Windows (count, off switch,
+25. Ad blocking passed only synthetic rules on the devices. The backend serves
+   the rules since 2026-11-29: try real sites on Windows (the build of that
+   day) and, once a Stable after 0.0.22 has it, on the Mac (count, off switch,
    broken sites), time the MacBook's first compile (about 45 s on the
    second Mac), and measure the Windows hiding script on pages with many
    frames.
