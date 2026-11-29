@@ -137,7 +137,8 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 
 ## Next
 
-Phase W waits for review and merge. Then, with the user's word, deploy the
-backend (the plain http forwarding is in `server/`), build the Windows app,
+Phase W is merged (`c2d284d`), not deployed and in no build. With the user's
+word, deploy the backend (the plain http forwarding is in `server/`), build
+the Windows app,
 and on Windows compare a VPN tab's address with WSL's over https and plain
 http before the user tries the switch. Close the plan when that passes.

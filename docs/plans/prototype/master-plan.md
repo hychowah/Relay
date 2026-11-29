@@ -337,7 +337,7 @@ The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to 
 
 Phase 1 of the [app servers plan](../app-servers/master-plan.md) (R17) is done; its Mac check passed on 2026-11-26.
 
-Windows VPN tabs (R21) await merge and deploy: [Browser VPN plan](../browser-vpn/master-plan.md#next).
+Windows VPN tabs (R21) await deploy and build: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters have run as local services, registered with the live
