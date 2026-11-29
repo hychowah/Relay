@@ -134,21 +134,21 @@ it ("release stable"); nothing new in it has run on the Mac; Next lists both
 checks. 0.0.21 (`2040f8c`) held the [shell
 refactor](../shell-refactor/master-plan.md) and an unloaded Browser tab's
 address; the user's Mac checks of it are below. No test build is listed now.
-The backend runs `9dafa2f` since 2026-11-29, with image results in app tool
-answers and the ad blocking rules: it fetched the three lists at start and
-serves about 107,000 request rules. The web page service starts from the main
-checkout at each WSL restart and runs `7769cf8` since 2026-11-27. Each answers
-only requests that name its own address (`FLUTTER_RELAY_ORIGIN`,
-`RELAY_ORIGIN`), and the host page frames only app pages. The backend also has
-the Files hardening, the agent's form instructions, and the closing of VPN-tab
-connections when NordVPN drops (a real drop is untested). Checked with curl
-from WSL and from Windows through both tailnet forwards: 200 at each service's
-own addresses, 403 for a foreign Host. Stable 0.0.21 on the Mac has since run
-against it. Of earlier builds the user said 0.0.19's test build all works
-well, without testing unloading, and wrote "confirm file picker is working"
-(2026-11-24; build not recorded), read as a report that it works; which checks
-below they made is not recorded. The native Mac workflow test has not been
-rerun on 0.0.20, 0.0.21 or 0.0.22.
+The backend runs `c179326` since 2026-11-29, with image results in app tool
+answers, the ad blocking rules (about 107,000 request rules from three lists)
+and plain http forwarding for Windows VPN tabs. The web page service starts
+from the main checkout at each WSL restart and runs `7769cf8` since
+2026-11-27. Each answers only requests that name its own address
+(`FLUTTER_RELAY_ORIGIN`, `RELAY_ORIGIN`), and the host page frames only app
+pages. The backend also has the Files hardening, the agent's form
+instructions, and the closing of VPN-tab connections when NordVPN drops (a
+real drop is untested). Checked with curl from WSL and from Windows through
+both tailnet forwards: 200 at each service's own addresses, 403 for a foreign
+Host. Stable 0.0.21 on the Mac has since run against it. Of earlier builds the
+user said 0.0.19's test build all works well, without testing unloading, and
+wrote "confirm file picker is working" (2026-11-24; build not recorded), read
+as a report that it works; which checks below they made is not recorded. The
+native Mac workflow test has not been rerun on 0.0.20, 0.0.21 or 0.0.22.
 
 On 2026-11-26 the user reported testing Stable 0.0.21 on the Mac, with no
 problems reported: quitting and reopening with a Browser tab and two or more
