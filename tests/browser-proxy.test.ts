@@ -183,6 +183,26 @@ test("the Browser proxy gates plain http requests as it gates tunnels, and passe
   }
 });
 
+test("the Browser proxy's close ends a refused tunnel whose client keeps its side open", async () => {
+  const server = serve({ fetch: () => new Response(null, { status: 404 }), hostname: "127.0.0.1", port: 0 });
+  const proxy = attachBrowserProxy(server, async () => {}, async (host) => [host]);
+  await once(server, "listening");
+  const socket = connect({ port: (server.address() as AddressInfo).port, host: "127.0.0.1", allowHalfOpen: true });
+  try {
+    socket.write("CONNECT nonsense HTTP/1.1\r\nHost: nonsense\r\n\r\n");
+    const [data] = await once(socket, "data");
+    assert.equal(data.toString().split("\r\n")[0], "HTTP/1.1 400 Bad Request");
+    // The server closes only once no connection is left.
+    proxy.close();
+    await Promise.race([new Promise((done) => server.close(done)), new Promise((_, fail) =>
+      setTimeout(() => fail(new Error("The refused tunnel stayed open.")), 2000).unref())]);
+  } finally {
+    socket.destroy();
+    proxy.close();
+    server.close();
+  }
+});
+
 test("a client gone during the Browser proxy's VPN check leaves no check running", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   let checks = 0;

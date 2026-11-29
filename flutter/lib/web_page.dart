@@ -310,7 +310,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     _initialize();
   }
   // Desktop only; Android ignores the flag.
-  bool get _vpn => spec.vpn && (Platform.isMacOS || Platform.isWindows);
+  bool get _vpn => spec.vpn && vpnTabsOpen;
   // A VPN tab loads nothing until its route and WebRTC setting are in place.
   bool _routed = false;
   Completer<void>? _navigation;
@@ -512,9 +512,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             if (_navigation?.isCompleted == false) _navigation!.complete();
             changed(false);
           } catch (error) {
-            // On Windows a load the proxy fails ends on WebView2's error
-            // page, before the load's error arrives.
-            _fail(_vpn && Platform.isWindows ? _vpnFailed('$error') : error);
+            _fail(error);
           }
         },
         // An address a page changes in place only refreshes the address and

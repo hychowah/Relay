@@ -66,12 +66,16 @@ export function attachBrowserProxy(server: ReturnType<typeof serve>, requireNetw
   let watch: ReturnType<typeof setInterval> | undefined;
   const stopWatch = () => { clearInterval(watch); watch = undefined; };
 
+  // Every connection the proxy answers, refused ones too, so close() ends it.
+  const track = (client: Socket) => {
+    if (clients.has(client)) return;
+    clients.add(client);
+    client.on("close", () => clients.delete(client));
+  };
+
   // The gate: the address [client] may connect to for [host], or the status it is refused with.
   const admit = async (host: string, client: Socket): Promise<{ address: string } | { refusal: string }> => {
-    if (!clients.has(client)) {
-      clients.add(client);
-      client.on("close", () => clients.delete(client));
-    }
+    track(client);
     try { await checkRoute(); }
     catch { return { refusal: "503 Service Unavailable" }; }
     // A client gone during the check would stay in [passed], and the watch with it.
@@ -91,6 +95,7 @@ export function attachBrowserProxy(server: ReturnType<typeof serve>, requireNetw
   server.on("connect", async (request: IncomingMessage, client: Socket, head: Buffer) => {
     client.on("error", () => {});
     if (closed) return client.destroy();
+    track(client);
     const target = /^\[?([^\]]*)\]?:(\d+)$/.exec(request.url ?? "");
     const port = Number(target?.[2]);
     if (!target || port > 65535) return refuse(client, "400 Bad Request");
