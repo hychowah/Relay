@@ -73,6 +73,16 @@ user decides otherwise.
   refusal; a request it cannot pass to Dart, or answers itself, loads.
 - **Popups** open in the same view (the package default), so the same
   address check covers them.
+- **VPN tabs** run in a second WebView2 browser with its own data folder
+  (`WebView2 VPN` beside the app's) started with `--proxy-server` at the
+  Relay backend and `--proxy-bypass-list=<-loopback>`, so every load,
+  loopback ones included, goes to the backend's proxy, which also forwards
+  plain http (Chromium sends it in absolute form, not as a tunnel). WebView2
+  proxies only per browser, not per profile, and Relay's copy of the package
+  adds that second browser. WebView2 ignores Chromium's
+  `--force-webrtc-ip-handling-policy` (a STUN server still found Windows' own
+  address), so a document-start script removes WebRTC in every frame
+  instead. See the [Browser VPN plan](../browser-vpn/master-plan.md).
 - **Data.** WebView2 keeps its data (sign-ins, cookies, cache) in
   `%APPDATA%\Relay\Relay Flutter\WebView2`, not beside the program, so a
   reinstall keeps it. App pages and Browser tabs share it.
@@ -83,7 +93,7 @@ user decides otherwise.
 ## Off on Windows
 
 Everything behind `Platform.isMacOS`: the PDF viewer and its highlights,
-popup windows, VPN tabs, native selection, page capture, the Safari user
+popup windows, native selection, page capture, the Safari user
 agent and in-app updates. Browser history and web page highlights are on for
 Windows, from the same server records as the Mac; neither is checked on
 Windows yet. WebView2 offers most of these (`takeScreenshot`, document-start

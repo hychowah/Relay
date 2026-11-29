@@ -1,26 +1,31 @@
 # Browser VPN tabs
-Status: complete
+Status: active
 
 ## Outcome
 
-Each Browser tab in the Mac app can send its pages out of WSL through
-NordVPN instead of the Mac's own network. The user asked for this on
-2026-11-23. Both phases are in Stable since 0.0.19, and the closing of open
+Each Browser tab in the Mac and Windows apps can send its pages out of WSL
+through NordVPN instead of the device's own network. The user asked for the
+Mac on 2026-11-23. The two Mac phases are in Stable since 0.0.19, and the closing of open
 tunnels when NordVPN drops (V08) is live since `a796aa2` (2026-11-26). The
 [Flutter README](../../../flutter/README.md) describes the switch, and the
 [development guide](../../development.md) holds the patched package, the Mac
 test and how the proxy works.
 
+On 2026-11-29 the user asked for the same switch in the Windows app (phase
+W). It is built and checked on Windows against a stand-in proxy and against
+a scratch copy of the backend's proxy; the live check waits for the backend
+deploy (Next).
+
 | ID | Behaviour delivered |
 | --- | --- |
-| V01 | Each Browser tab has a VPN switch, off for new tabs. App tabs always use the Mac's network. |
-| V02 | A VPN tab's traffic, name lookups, popups and PDFs shown in Relay's viewer go from the Mac to the Relay backend over the tailnet, then out of WSL through NordVPN. |
-| V03 | When NordVPN in WSL is off or the route fails, a VPN tab does not load and says the VPN route failed. Nothing falls back to the Mac's network. |
-| V04 | VPN tabs share one browsing profile of their own; sign-ins persist and stay apart from normal tabs. |
+| V01 | Each Browser tab on the Mac and on Windows has a VPN switch, off for new tabs. App tabs always use the device's own network. |
+| V02 | A VPN tab's traffic, name lookups, popups and, on the Mac, PDFs shown in Relay's viewer go from the device to the Relay backend, then out of WSL through NordVPN. |
+| V03 | When NordVPN in WSL is off or the route fails, a VPN tab does not load and says the VPN route failed. Nothing falls back to the device's own network. |
+| V04 | VPN tabs share one browsing profile of their own (a WebKit profile; on Windows a WebView2 data folder); sign-ins persist and stay apart from normal tabs. |
 | V05 | The switch is saved with the tab and restored on start. Switching reopens the current address in a new web view without its back history. |
 | V06 | VPN tabs reach only public internet addresses. |
-| V07 | Desktop only: the Windows build and the web page show no switch. |
-| V08 | When NordVPN drops, the backend closes all open VPN tunnels within about 2 seconds and refuses new ones until it is back. |
+| V07 | Desktop only: the web page shows no switch; the Mac and Windows apps do. |
+| V08 | When NordVPN drops, the backend closes all open VPN connections within about 2 seconds and refuses new ones until it is back. |
 
 V01, V03 and V04 were defaults chosen while planning; the user kept them.
 
@@ -29,7 +34,10 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 - **Route in the backend.** `server/browser-proxy.ts` answers HTTP CONNECT
   on the backend's existing port, attached in `tools/flutter-experiment.ts`
   beside the Browser socket. No new port, forward or service. It has
-  Relay's own boundary, the tailnet, and no password of its own.
+  Relay's own boundary, the tailnet, and no password of its own. It also
+  forwards absolute-form plain http requests, which Chromium sends instead
+  of a tunnel, one request per connection, through the same gate as tunnels;
+  they never reach the app.
 - **VPN check.** Each tunnel passes the same NordVPN check as model calls
   (`requireNordVPN`, which honours `RELAY_VPN_CHECK=off`), before any name
   lookup. Tunnels starting together share one check. While any tunnel is
@@ -49,8 +57,19 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 - **WebRTC** is off in VPN tabs through WebKit's private
   `_setPeerConnectionEnabled:`, because the tunnel carries only TCP and
   WebRTC's UDP would show the Mac's address.
-- Rejected: NordVPN on the Mac (whole device, not per tab) and a separate
-  proxy program in WSL (its own port, forward and service).
+- **Windows browser and proxy.** WebView2 sets a proxy only per browser
+  process, so VPN tabs share a second WebView2 browser with its own data
+  folder, started with `--proxy-server` and `--proxy-bypass-list=<-loopback>`
+  (`windowsProxiedPage` in `flutter/lib/windows_web_view.dart`; Relay's copy
+  of `webview_all_windows` adds the second browser). Windows looks up no
+  names for VPN tabs, and their site icon is fetched through the proxy.
+- **Windows WebRTC.** WebView2 ignores `--force-webrtc-ip-handling-policy`:
+  with it, a STUN server still found Windows' own address in a VPN tab. A
+  document-start script removes WebRTC in every frame before any load.
+- Rejected: NordVPN on the Mac (whole device, not per tab), a separate
+  proxy program in WSL (its own port, forward and service), and on Windows
+  routing each request through Dart (WebSockets, WebRTC and requests the
+  package cannot pass to Dart would leave unrouted).
 
 ## Evidence
 
@@ -70,6 +89,16 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 - By hand, reported by the user on 2026-11-26 with no problems reported:
   switching a tab both ways, a popup, a PDF, sign-in kept after a restart,
   and the VPN-down message with NordVPN in WSL off.
+- Phase W (2026-11-29): `tests/browser-proxy.test.ts` passed, with plain
+  http refused for loopback, the backend's own address, mixed names and
+  user info, 503 without a lookup while NordVPN is down, and an open request
+  closed on a drop. A scratch proxy with the real NordVPN check returned
+  WSL's VPN address to curl over http and https, passed a POST body, a large
+  upload with `Expect: 100-continue` and a redirect, and refused the backend
+  itself. On Windows, `windows_vpn_test.dart` passed (see the development
+  guide), and `windows_web_view_test.dart` still passed. A scratch Windows
+  run through the scratch proxy showed WSL's VPN address in a VPN tab over
+  https and plain http, different from Windows' own.
 
 ## Limits
 
@@ -93,5 +122,19 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   at start may come back blank. A switch that fails on an unloaded tab leaves
   a blank start page; the user said this is intended.
 - The update feed does not check the macOS 14 minimum.
-- The Windows client ignores the saved flag and loads VPN tabs over Windows'
-  network.
+- On Windows a page that answers with an HTTP error, such as 404, shows the
+  VPN message: WebView2 reports it as it reports a failed route.
+- Unverified on Windows: downloads and WebView2's PDF view in VPN tabs (they
+  run in the proxied browser), and whether a page's DNS prefetch hints make
+  WebView2 look names up itself (its own resolver bypasses Windows' DNS
+  cache, so a cache check cannot tell). WebView2's own background requests
+  from the VPN browser (Microsoft configuration and SmartScreen) go through
+  the proxy too.
+- On Windows, WebRTC is removed by a page script, not by the engine.
+
+## Next
+
+Phase W waits for review and merge. Then, with the user's word, deploy the
+backend (the plain http forwarding is in `server/`), build the Windows app,
+and on Windows compare a VPN tab's address with WSL's over https and plain
+http before the user tries the switch. Close the plan when that passes.

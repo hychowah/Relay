@@ -178,19 +178,22 @@ choice. App pages are never filtered.
 
 ### VPN tabs
 
-On macOS only, **VPN** beside Reload sends a Browser tab's pages, its popups
-and the PDFs it shows out of WSL through NordVPN, by way of the Relay backend.
-New tabs start with it off; the setting is saved with the tab. While on, the
-switch is a filled "VPN" button and the tab's icon carries a small lock. The
-site icon comes through the VPN too. Switching reopens the tab's address in a
-new web view, without its back history. Nothing falls back to the Mac's network: if the route fails, for
+On macOS and Windows, **VPN** beside Reload sends a Browser tab's pages, its
+popups and the PDFs it shows out of WSL through NordVPN, by way of the Relay
+backend. New tabs start with it off; the setting is saved with
+the tab. While on, the switch is a filled "VPN" button and the tab's icon
+carries a small lock. The site icon comes through the VPN too. Switching
+reopens the tab's address in a new web view, without its back history.
+Nothing falls back to the device's own network: if the route fails, for
 example while NordVPN in WSL is off, the page does not load and says so, and a
 VPN tab that could not be set up loads nothing. If NordVPN drops while VPN
 tabs are open, the backend closes their connections within about 2 seconds
-and nothing loads until it is back; then reload. VPN tabs share one WebKit
-profile of their own, so their sign-ins persist and stay apart from normal
-tabs. Video calls do not work in VPN tabs: the tunnel carries only TCP, and
-WebRTC's UDP would show the Mac's own address, so WebRTC is off there.
+and nothing loads until it is back; then reload. VPN tabs keep website data
+of their own (a WebKit profile on the Mac, a WebView2 data folder on
+Windows), so their sign-ins persist and stay apart from normal tabs. Video
+calls do not work in VPN tabs: the tunnel carries only TCP, and WebRTC's UDP
+would show the device's own address, so WebRTC is off there. On Windows a
+page that answers with an error, such as 404, also shows the VPN message.
 
 ### Fullscreen video
 

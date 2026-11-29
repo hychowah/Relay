@@ -21,7 +21,7 @@ class PageSpec {
   final Json? appView;
   final Json? report;
 
-  /// Desktop (macOS) only: a Browser tab whose pages go out through the Relay
+  /// Desktop only: a Browser tab whose pages go out through the Relay
   /// backend and WSL's NordVPN.
   final bool vpn;
   bool get browser => appId == WorkspaceApp.browserId;

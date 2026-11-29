@@ -13,7 +13,8 @@ import 'package:flutter/services.dart';
 ///
 /// The fetch sends no cookies, and its bytes reach only Relay's tab listings,
 /// never the page, so it needs no address rule. A VPN tab's fetch goes
-/// through the tab's own route (the Mac runner's BrowserIcon.swift).
+/// through the tab's own route: the Mac runner's BrowserIcon.swift, or on
+/// Windows [fetchIconDirectly] through the tab's proxy.
 class SiteIcon {
   SiteIcon({
     required this.address,
@@ -133,11 +134,15 @@ class SiteIcon {
   }
 }
 
-/// Fetches [url] on this device's own network, without cookies: at most
-/// 512 KB, within 10 s; null on any failure.
-Future<Uint8List?> fetchIconDirectly(Uri url) async {
+/// Fetches [url] without cookies, through the HTTP proxy at [proxy]'s host
+/// and port when given, else on this device's own network: at most 512 KB,
+/// within 10 s; null on any failure.
+Future<Uint8List?> fetchIconDirectly(Uri url, {Uri? proxy}) async {
   const largest = 512 * 1024;
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  if (proxy != null) {
+    client.findProxy = (_) => 'PROXY ${proxy.host}:${proxy.port}';
+  }
   try {
     return await () async {
       final response = await (await client.getUrl(url)).close();

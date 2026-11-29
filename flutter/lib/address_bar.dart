@@ -270,7 +270,7 @@ class BrowserBar extends StatelessWidget {
         onPressed: () => w.browserAction('reload'),
         icon: const Icon(Icons.refresh),
       ),
-      if (Platform.isMacOS) _vpnSwitch(tab, label: wide),
+      if (Platform.isMacOS || Platform.isWindows) _vpnSwitch(tab, label: wide),
       Expanded(
         child: tab == w.active ? _addressField() : _addressShown(context),
       ),
@@ -301,13 +301,15 @@ class BrowserBar extends StatelessWidget {
     );
   }
 
-  /// Desktop only (macOS). A quiet icon while the tab uses the Mac's own
-  /// network, a filled "VPN" button while it goes through NordVPN in WSL;
-  /// without its label in a narrow bar.
+  /// Desktop only. A quiet icon while the tab uses the device's own network,
+  /// a filled "VPN" button while it goes through NordVPN in WSL; without its
+  /// label in a narrow bar.
   Widget _vpnSwitch(WorkspaceTab tab, {required bool label}) {
     final on = tab.vpn;
     final tooltip = on
         ? 'VPN on: through NordVPN in WSL'
+        : Platform.isWindows
+        ? "VPN off: Windows' own network"
         : "VPN off: the Mac's own network";
     if (!on) {
       return IconButton(

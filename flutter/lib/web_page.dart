@@ -300,13 +300,17 @@ class _BrowserPage extends _WebPage with BrowserSurface {
                   websiteDataStoreIdentifier: spec.vpn ? _vpnProfile : null,
                 ),
               )
+            : Platform.isWindows && spec.vpn
+            ? WebViewController.fromPlatformCreationParams(
+                windowsProxiedPage(spec.relayOrigin),
+              )
             : null,
       ) {
     _trace = PageTrace(controller, _records, () => title);
     _initialize();
   }
-  // Desktop (macOS) only; other platforms ignore the flag.
-  bool get _vpn => spec.vpn && Platform.isMacOS;
+  // Desktop only; Android ignores the flag.
+  bool get _vpn => spec.vpn && (Platform.isMacOS || Platform.isWindows);
   // A VPN tab loads nothing until its route and WebRTC setting are in place.
   bool _routed = false;
   Completer<void>? _navigation;
@@ -371,7 +375,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
                 'url': '$url',
               })
               .catchError((Object _) => null)
-        : fetchIconDirectly(url),
+        : fetchIconDirectly(url, proxy: _vpn ? spec.relayOrigin : null),
     changed: () {
       if (!_disposed) changed(false);
     },
@@ -425,12 +429,15 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     if (_vpn) {
       // Every load of the VPN profile, popups' too, tunnels through the
       // tab's Relay backend, which sends it out of WSL through NordVPN.
-      // It also turns WebRTC off (see MainFlutterWindow.swift).
-      await _browserChannel.invokeMethod<void>('vpnProxy', {
-        'view': _webViewId,
-        'host': spec.relayOrigin.host,
-        'port': spec.relayOrigin.port,
-      });
+      // It also turns WebRTC off (see MainFlutterWindow.swift). On Windows
+      // the web view was made routed ([windowsProxiedPage]).
+      if (Platform.isMacOS) {
+        await _browserChannel.invokeMethod<void>('vpnProxy', {
+          'view': _webViewId,
+          'host': spec.relayOrigin.host,
+          'port': spec.relayOrigin.port,
+        });
+      }
       _routed = true;
     }
     if (Platform.isMacOS) {
@@ -505,7 +512,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             if (_navigation?.isCompleted == false) _navigation!.complete();
             changed(false);
           } catch (error) {
-            _fail(error);
+            // On Windows a load the proxy fails ends on WebView2's error
+            // page, before the load's error arrives.
+            _fail(_vpn && Platform.isWindows ? _vpnFailed('$error') : error);
           }
         },
         // An address a page changes in place only refreshes the address and
@@ -536,7 +545,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
         onWebResourceError: _resourceError,
       ),
     );
-    await _downloads?.attach(controller);
+    await _downloads?.attach(controller, vpn: _vpn);
     blocking = await _adBlock?.attach(controller, () => changed(false));
     // Public pages can only invalidate context; they cannot issue app commands.
     await controller.addJavaScriptChannel(

@@ -36,8 +36,9 @@ class BrowserDownloads {
 
   /// Makes [controller]'s Browser page save its downloads here. On macOS,
   /// call it after the page's navigation delegate is set: setting another
-  /// one later replaces the download handling.
-  Future<void> attach(WebViewController controller) async {
+  /// one later replaces the download handling. On Windows, [vpn] says the
+  /// page is a VPN tab's, whose names are looked up only by its proxy.
+  Future<void> attach(WebViewController controller, {bool vpn = false}) async {
     if (Platform.isMacOS) {
       final webKit = controller.platform as WebKitWebViewController;
       await _browserChannel.invokeMethod<void>(
@@ -47,7 +48,7 @@ class BrowserDownloads {
     } else if (Platform.isWindows) {
       await saveWindowsDownloads(
         controller.platform,
-        start: start,
+        start: (url, name) => start(url, name, vpn: vpn),
         ended: ended,
       );
     }

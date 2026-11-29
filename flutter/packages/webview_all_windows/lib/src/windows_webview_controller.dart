@@ -15,6 +15,7 @@ import 'package:webview_platform_interface/webview_platform_interface.dart';
 
 import 'windows_webview_cookie_manager.dart';
 import 'windows_webview_data_manager.dart';
+import 'windows_webview_environment.dart';
 
 import 'windows_webview_types.dart' as native_types;
 import 'windows_webview_native.dart' as native_webview;
@@ -72,6 +73,7 @@ class WindowsWebViewControllerCreationParams
     this.devToolsEnabled = false,
     this.browserAcceleratorKeysEnabled,
     this.downloadsEnabled,
+    this.environment,
   });
 
   /// Creates a [WindowsWebViewControllerCreationParams] from generic params.
@@ -81,7 +83,14 @@ class WindowsWebViewControllerCreationParams
     this.devToolsEnabled = false,
     this.browserAcceleratorKeysEnabled,
     this.downloadsEnabled,
+    this.environment,
   }) : super.fromPlatformWebViewControllerCreationParams(params);
+
+  /// The environment this web view and the popups it opens run in; null for the
+  /// shared one that [WindowsWebViewController.ensureEnvironment] configures.
+  /// Its web views use that environment's default profile: [profileName] and
+  /// private sessions apply to the shared environment only.
+  final WindowsWebViewEnvironment? environment;
 
   /// How popup windows should be handled.
   final WindowsPopupWindowPolicy popupWindowPolicy;
@@ -621,6 +630,9 @@ class WindowsWebViewController extends PlatformWebViewController
                              .toRadixString(16)
                              .padLeft(2, '0'),
                        ).join()),
+         environment: params is WindowsWebViewControllerCreationParams
+             ? params.environment
+             : null,
        ),
        super.implementation(
          params is WindowsWebViewControllerCreationParams

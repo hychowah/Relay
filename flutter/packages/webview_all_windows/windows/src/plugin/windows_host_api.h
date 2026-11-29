@@ -65,6 +65,14 @@ private:
   std::optional<EnvironmentConfiguration> pending_environment_configuration_;
   std::vector<EnvironmentInitializationCallback> pending_environment_callbacks_;
   std::unordered_map<int64_t, std::unique_ptr<WebviewBridge>> instances_;
+  // Relay: environments apart from the shared one, each started by its first
+  // web view and kept while the plugin lives. Callers wait while it starts.
+  struct OtherEnvironment {
+    EnvironmentConfiguration configuration;
+    std::shared_ptr<WebviewHost> host;
+    std::vector<EnvironmentInitializationCallback> waiting;
+  };
+  std::vector<OtherEnvironment> other_environments_;
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       browser_channel_;
@@ -91,8 +99,13 @@ private:
       std::function<void(ErrorOr<WindowsCreateWebViewResult> reply)> result,
       bool incognito, std::optional<std::wstring> profile_name = std::nullopt);
   void CreateWebViewWithEnvironment(
+      std::shared_ptr<WebviewHost> host,
       std::function<void(ErrorOr<WindowsCreateWebViewResult> reply)> result,
       bool incognito = false, std::optional<std::wstring> profile_name = std::nullopt);
+  // Relay: a web view in an environment of its own (WindowsWebViewEnvironment).
+  void CreateOtherEnvironmentWebView(
+      const EnvironmentConfiguration &configuration,
+      std::function<void(ErrorOr<WindowsCreateWebViewResult> reply)> result);
   std::wstring ProfileRegistryPath();
   bool ProfileDeletionPending(const std::string& name);
   void HandleProfileMethod(const flutter::MethodCall<flutter::EncodableValue>& call,

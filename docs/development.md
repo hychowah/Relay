@@ -165,14 +165,21 @@ files), and format the output with `dart format --page-width 100` and Xcode's
 if the package gains them.
 
 `flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
-release with one change, in `windows/src/webview/resource_bridge.cc`: an
+release with two changes. In `windows/src/webview/resource_bridge.cc`, an
 http request is answered only by a reply marked `x-relay-refused`, the ad
 blocker's refusal (`windows_web_view.dart`); any other reply, or none (more
 than 64 waiting, a timeout, a closed bridge, the Dart bridge's own errors
 for an address it cannot read), lets the request load untouched. Without
 it a Browser page that starts many loads at once, or has an address such
-as `/m%FCnchen.html`, loses those loads. On a package upgrade, reapply
-the change, or drop the copy if the package gains it.
+as `/m%FCnchen.html`, loses those loads. And
+`WindowsWebViewControllerCreationParams.environment` (a
+`WindowsWebViewEnvironment`) puts a web view and its popups in a WebView2
+browser of its own, with its own data folder and start-up switches, which
+VPN tabs use; the native side (`CreateOtherEnvironmentWebView` in
+`windows/src/plugin/windows_host_api.cc`, marked `Relay:`) answers
+`createEnvironmentWebView` on the package's `/browser` channel, so no pigeon
+code changes. On a package upgrade, reapply the changes, or drop the copy
+if the package gains them.
 
 ### Run the Flutter backend
 
@@ -307,14 +314,17 @@ figure changes. A tab's process comes from WebKit's private
 
 ### How some features work
 
-- VPN tabs use HTTP CONNECT on the Relay backend's existing port; the backend
-  looks names up through NordVPN and applies the Browser's address rule. It
-  repeats the NordVPN check every 2 seconds while tunnels are open and closes
-  them all when a check fails.
-  WebRTC is turned off with a private WebKit setting that also covers frames
-  (popups take the opener's settings); a macOS without that setting does not
-  load VPN tabs.
-  The Windows client ignores the VPN setting.
+- VPN tabs use the HTTP proxy on the Relay backend's existing port
+  (`server/browser-proxy.ts`): CONNECT tunnels, which WebKit uses for every
+  load, and absolute-form plain http requests, which Chromium sends for http
+  pages. Both pass one gate: the NordVPN check, names looked up through
+  NordVPN, then the Browser's address rule. It repeats the NordVPN check every
+  2 seconds while connections are open and closes them all when a check
+  fails. On the Mac, WebRTC is turned off with a private WebKit setting that
+  also covers frames (popups take the opener's settings); a macOS without
+  that setting does not load VPN tabs. On Windows, VPN tabs run in a WebView2
+  browser of their own started with the proxy (`windowsProxiedPage`), and a
+  document-start script removes WebRTC in every frame.
 - The PDF viewer is the Mac's PDFKit. Relay fetches the PDF a second time for
   it, with the tab's cookies and only from the address the tab shows; a
   redirect is not followed. The viewer reads the PDF in Relay's own process,
@@ -495,6 +505,11 @@ new name, against a real WebView2 with a loopback fixture and temporary data
 and download folders. Run
 it with `flutter test integration_test/windows_web_view_test.dart -d windows`
 from a copy of `flutter/` on the Windows drive.
+`integration_test/windows_vpn_test.dart`, run the same way, checks VPN tabs
+against a loopback stand-in for the backend's proxy: pages, a loopback image
+and the site icon reach only the proxy, WebRTC is gone (also in a fresh
+frame), a closed proxy gives the VPN message, and a tab naming another proxy
+loads nothing. It needs no Relay server or NordVPN.
 `integration_test/browser_ad_block_test.dart`, run the same way, checks ad
 blocking with synthetic rules: a blocked image with 200 others loading at
 once, a hidden element, the count and a site turned off.
