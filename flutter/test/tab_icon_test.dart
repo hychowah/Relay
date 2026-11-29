@@ -12,7 +12,7 @@ final _png = base64Decode(
 );
 
 void main() {
-  testWidgets('a Browser tab shows its site icon, a VPN tab a lock on macOS', (
+  testWidgets('a Browser tab shows its site icon, a VPN tab a lock on desktop', (
     tester,
   ) async {
     WorkspaceTab tab({bool vpn = false, bool icon = false}) =>
@@ -44,6 +44,8 @@ void main() {
     expect(find.byIcon(Icons.grid_view_rounded), findsOneWidget);
     expect(find.byIcon(Icons.lock), findsOneWidget);
     await show(TargetPlatform.windows);
+    expect(find.byIcon(Icons.lock), findsOneWidget);
+    await show(TargetPlatform.android);
     expect(find.byIcon(Icons.lock), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });

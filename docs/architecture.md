@@ -76,7 +76,10 @@ The service has two entry points: `server/index.ts` serves the web page, and
   fetch Relay makes for a Browser tab (its PDF, its site icon) uses the tab's
   route, `WKWebView.tabFetches`, so a VPN tab's fetches never leave its tunnel.
   A download runs in its tab's own data store, so it should keep the tab's
-  route (unverified for VPN tabs).
+  route (unverified for VPN tabs). On Windows a VPN tab runs in a WebView2
+  browser of its own that sends every load to the proxy
+  (`windowsProxiedPage`), so its downloads and PDFs should too (unverified),
+  and its site icon is fetched through the same proxy.
 
 ## Known debt
 

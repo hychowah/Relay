@@ -24,7 +24,40 @@ Future<void> registerWindowsWebView(String dataFolder) async {
   await win.WindowsWebViewController.ensureEnvironment(
     userDataPath: dataFolder,
   );
+  _dataFolder = dataFolder;
   WebViewPlatform.instance = _WindowsPlatform();
+}
+
+String _dataFolder = '';
+
+/// Desktop only (Windows). Creation params for a Browser page whose every load,
+/// popups', downloads' and PDFs' included, goes to the HTTP proxy at [proxy]'s
+/// host and port, loopback addresses too, and which has no WebRTC: nothing it
+/// loads leaves over Windows' own network and no name is looked up here. These
+/// pages share a WebView2 browser of their own, with its own data (sign-ins,
+/// cookies) beside the folder [registerWindowsWebView] was given, started with
+/// the first of them. All must name the same proxy; a page naming another
+/// fails to start and loads nothing.
+PlatformWebViewControllerCreationParams windowsProxiedPage(Uri proxy) =>
+    _ProxiedPage(
+      win.WindowsWebViewEnvironment(
+        '$_dataFolder VPN',
+        '--proxy-server=http://${proxy.host}:${proxy.port} '
+            '--proxy-bypass-list=<-loopback>',
+      ),
+    );
+
+// WebRTC's UDP ignores the proxy and would show Windows' own address, and
+// WebView2 ignores Chromium's switch that keeps it to the proxy
+// (--force-webrtc-ip-handling-policy), so proxied pages lose WebRTC in every
+// frame before their own scripts run.
+const _noWebRtc =
+    "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) "
+    'delete window[name];';
+
+class _ProxiedPage extends PlatformWebViewControllerCreationParams {
+  const _ProxiedPage(this.environment);
+  final win.WindowsWebViewEnvironment environment;
 }
 
 /// WebView2 loads [PlatformWebViewController.loadHtmlString] content as a
@@ -235,13 +268,20 @@ class _WindowsPlatform extends WebViewPlatform {
 }
 
 class _Controller extends PlatformWebViewController {
-  _Controller(super.params) : super.implementation();
-
   // App and report pages save nothing; [saveWindowsDownloads] turns
   // downloads on for a Browser page.
-  final inner = win.WindowsWebViewController(
-    const win.WindowsWebViewControllerCreationParams(downloadsEnabled: false),
-  );
+  _Controller(super.params)
+    : inner = win.WindowsWebViewController(
+        win.WindowsWebViewControllerCreationParams(
+          downloadsEnabled: false,
+          environment: params is _ProxiedPage ? params.environment : null,
+        ),
+      ),
+      super.implementation();
+
+  final win.WindowsWebViewController inner;
+  // A proxied page loads nothing until WebRTC is gone ([_noWebRtc]).
+  Future<void>? _webRtcGone;
   // Set by [loadHtmlString] until its page asks to load; see [_shown].
   bool _ownHtml = false;
   bool _afterStart = false;
@@ -279,23 +319,34 @@ class _Controller extends PlatformWebViewController {
   }
 
   @override
-  Future<void> loadRequest(LoadRequestParams params) => inner.loadRequest(
-    all.LoadRequestParams(
-      uri: params.uri,
-      method: _same(
-        all.LoadRequestMethod.values,
-        params.method,
-        all.LoadRequestMethod.get,
+  Future<void> loadRequest(LoadRequestParams params) => _load(
+    () => inner.loadRequest(
+      all.LoadRequestParams(
+        uri: params.uri,
+        method: _same(
+          all.LoadRequestMethod.values,
+          params.method,
+          all.LoadRequestMethod.get,
+        ),
+        headers: params.headers,
+        body: params.body,
       ),
-      headers: params.headers,
-      body: params.body,
     ),
   );
 
   @override
   Future<void> loadHtmlString(String html, {String? baseUrl}) {
     _ownHtml = true;
-    return inner.loadHtmlString(html, baseUrl: baseUrl);
+    return _load(() => inner.loadHtmlString(html, baseUrl: baseUrl));
+  }
+
+  Future<void> _load(Future<void> Function() load) async {
+    if (params is _ProxiedPage) {
+      await (_webRtcGone ??= inner.addUserScript(
+        const all.WebViewUserScript(source: _noWebRtc, forMainFrameOnly: false),
+      ));
+    }
+    await load();
   }
 
   @override

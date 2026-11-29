@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -113,4 +114,45 @@ void main() {
     await earlier;
     expect(icon.image, allOf(isNotNull, same(later)));
   });
+
+  test('a fetch given a proxy asks only the proxy, naming the site', () async {
+    // The test binding answers every HttpClient with 400; this one is real.
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final proxy = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final asked = <String>[];
+      proxy.listen((socket) {
+        socket.first.then((data) {
+          final line = latin1.decode(data).split('\r\n').first;
+          asked.add(line);
+          socket.add(
+            line.startsWith('GET')
+                ? [
+                    ...latin1.encode(
+                      'HTTP/1.1 200 OK\r\nContent-Length: ${_png.length}\r\n'
+                      'Connection: close\r\n\r\n',
+                    ),
+                    ..._png,
+                  ]
+                : latin1.encode('HTTP/1.1 403 Forbidden\r\n\r\n'),
+          );
+          return socket.close();
+        });
+      });
+      final via = Uri.parse('http://127.0.0.1:${proxy.port}');
+      try {
+        final plain = Uri.parse('http://icons.invalid/a.png');
+        expect(await fetchIconDirectly(plain, proxy: via), _png);
+        final secure = Uri.parse('https://icons.invalid/b.png');
+        expect(await fetchIconDirectly(secure, proxy: via), isNull);
+        expect(asked, [
+          'GET http://icons.invalid/a.png HTTP/1.1',
+          'CONNECT icons.invalid:443 HTTP/1.1',
+        ]);
+      } finally {
+        await proxy.close();
+      }
+    }, _RealHttp());
+  });
 }
+
+class _RealHttp extends HttpOverrides {}

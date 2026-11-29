@@ -184,6 +184,36 @@ WindowsHostApi::WindowsHostApi(flutter::TextureRegistrar *textures,
             call.method_name() == "requestProfileDeletion") {
           state->owner->HandleProfileMethod(call, std::move(result)); return;
         }
+        if (call.method_name() == "createEnvironmentWebView") {
+          // Relay: {userDataPath, additionalArguments} -> the new texture id.
+          const auto *options = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+          auto text = [options](const char *name) -> const std::string * {
+            if (!options) return nullptr;
+            const auto value = options->find(flutter::EncodableValue(name));
+            return value == options->end() ? nullptr : std::get_if<std::string>(&value->second);
+          };
+          const auto *data = text("userDataPath");
+          if (!data || data->empty()) {
+            result->Error("invalid_argument", "An environment needs a data folder of its own.");
+            return;
+          }
+          WindowsEnvironmentOptions environment;
+          environment.set_user_data_path(std::string_view(*data));
+          if (const auto *arguments = text("additionalArguments"))
+            environment.set_additional_arguments(std::string_view(*arguments));
+          auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
+          state->owner->CreateOtherEnvironmentWebView(
+              state->owner->ResolveEnvironmentConfiguration(environment),
+              [reply](ErrorOr<WindowsCreateWebViewResult> created) {
+                if (created.has_error()) {
+                  const auto &error = created.error();
+                  reply->Error(error.code(), error.message(), error.details());
+                } else {
+                  reply->Success(flutter::EncodableValue(created.value().texture_id()));
+                }
+              });
+          return;
+        }
         if (call.method_name() != "attachNewWindow") {
           result->NotImplemented();
           return;
@@ -561,7 +591,7 @@ void WindowsHostApi::CreateWebViewForMode(
   }
 
   if (webview_host_) {
-    CreateWebViewWithEnvironment(std::move(result), incognito, profile_name);
+    CreateWebViewWithEnvironment(webview_host_, std::move(result), incognito, profile_name);
     return;
   }
 
@@ -576,7 +606,7 @@ void WindowsHostApi::CreateWebViewForMode(
           result(*error);
           return;
         }
-        owner->CreateWebViewWithEnvironment(std::move(result), incognito, profile_name);
+        owner->CreateWebViewWithEnvironment(owner->webview_host_, std::move(result), incognito, profile_name);
       };
   if (pending_environment_configuration_.has_value()) {
     pending_environment_callbacks_.push_back(std::move(continue_creation));
@@ -589,6 +619,7 @@ void WindowsHostApi::CreateWebViewForMode(
 }
 
 void WindowsHostApi::CreateWebViewWithEnvironment(
+    std::shared_ptr<WebviewHost> host,
     std::function<void(webview_all_windows::ErrorOr<
                        webview_all_windows::WindowsCreateWebViewResult>
                            reply)>
@@ -604,7 +635,7 @@ void WindowsHostApi::CreateWebViewWithEnvironment(
     native_name = ManagedProfileName(*profile_name);
     if (!native_name) return result(FlutterError("profile_name_failed", "Unable to prepare the native named profile."));
   }
-  webview_host_->CreateWebview(
+  host->CreateWebview(
       parent_window_, platform_->compositor(),
       [lifetime_state = lifetime_state_, result = std::move(result), incognito, profile_name](
           std::unique_ptr<Webview> webview,
@@ -663,6 +694,62 @@ void WindowsHostApi::CreateWebViewWithEnvironment(
         result(webview_all_windows::WindowsCreateWebViewResult(texture_id));
       },
       incognito, native_name);
+}
+
+void WindowsHostApi::CreateOtherEnvironmentWebView(
+    const EnvironmentConfiguration &configuration,
+    std::function<void(ErrorOr<WindowsCreateWebViewResult> reply)> result) {
+  if (parent_window_ == nullptr || !IsWindow(parent_window_)) {
+    return result(FlutterError(kErrorCodeInvalidParentWindow,
+                               "The Flutter view window is unavailable."));
+  }
+  auto find = [this, &configuration]() {
+    return std::find_if(other_environments_.begin(), other_environments_.end(),
+        [&](const OtherEnvironment &item) { return item.configuration == configuration; });
+  };
+  auto environment = find();
+  if (environment != other_environments_.end() && environment->host) {
+    return CreateWebViewWithEnvironment(environment->host, std::move(result));
+  }
+  EnvironmentInitializationCallback proceed =
+      [lifetime_state = lifetime_state_, configuration,
+       result = std::move(result)](std::optional<FlutterError> error) mutable {
+        WindowsHostApi *const owner = lifetime_state->owner;
+        if (owner == nullptr) return;
+        if (error) return result(*error);
+        owner->CreateOtherEnvironmentWebView(configuration, std::move(result));
+      };
+  if (environment != other_environments_.end()) {
+    environment->waiting.push_back(std::move(proceed));
+    return;
+  }
+  other_environments_.push_back({configuration, nullptr, {}});
+  other_environments_.back().waiting.push_back(std::move(proceed));
+  WebviewHost::Create(
+      configuration.user_data_path, configuration.browser_exe_path,
+      configuration.additional_arguments,
+      [lifetime_state = lifetime_state_, configuration](WebviewHostCreationResult created) {
+        WindowsHostApi *const owner = lifetime_state->owner;
+        if (owner == nullptr) return;
+        auto &all = owner->other_environments_;
+        auto environment = std::find_if(all.begin(), all.end(),
+            [&](const OtherEnvironment &item) { return item.configuration == configuration; });
+        if (environment == all.end()) return;
+        auto waiting = std::move(environment->waiting);
+        environment->waiting.clear();
+        std::optional<FlutterError> error;
+        if (created.succeeded()) {
+          environment->host = std::move(created.host);
+        } else {
+          // Forgotten, so that a later web view tries again.
+          all.erase(environment);
+          error = CreateInitializationError(
+              kErrorCodeEnvironmentCreationFailed, "webview2_environment",
+              created.message.empty() ? "Creating the WebView2 environment failed." : created.message,
+              created.hresult, owner->webview_runtime_version_);
+        }
+        for (auto &callback : waiting) callback(error);
+      });
 }
 
 namespace {

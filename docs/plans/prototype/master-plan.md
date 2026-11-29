@@ -47,7 +47,7 @@ storage and export.
 | R18 | Preserve an extension path for running backtests and other app actions later. Initial integration emphasizes reading, navigation, and visualization. |
 | R19 | Provide normal chat and reusable bots with individual objectives, scope, allowed apps and memory. Share personal preferences; keep bot knowledge separate. Forward a chosen conversation with a handoff and recoverable source messages. |
 | R20 | Show meaningful app actions while the agent works: search/results, selected evidence and the final focused view with field highlights. Progress reflects actual operations. Keep chat expandable and Stop available; preserve direct manual app use. |
-| R21 | Each Mac Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
+| R21 | Each Mac and Windows Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
 
 A project is proposed to group conversations, memory, outputs, and links to
@@ -336,6 +336,8 @@ The [Flutter handoff](../flutter/master-plan.md#next) records the user's Mac che
 The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to Claude Code or Codex sessions through a coding app in its own project. The [shell refactor](../shell-refactor/master-plan.md) is complete; the coding plan's Next holds steps.
 
 Phase 1 of the [app servers plan](../app-servers/master-plan.md) (R17) is done; its Mac check passed on 2026-11-26.
+
+Windows VPN tabs (R21) await merge and deploy: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters have run as local services, registered with the live

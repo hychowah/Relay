@@ -12,6 +12,7 @@ import 'windows_webview_cookie.dart';
 import 'windows_webview_types.dart';
 import 'windows_webview_api.g.dart';
 import 'windows_webview_constants.dart';
+import 'windows_webview_environment.dart';
 
 String _singleLineNativeLogValue(Object value) {
   return value.toString().replaceAll(RegExp(r'[\r\n]+'), ' ');
@@ -589,10 +590,13 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     this.incognito = false,
     this.profileName,
     this.customSchemes = const [],
+    this.environment,
   }) : super(WebviewValue.uninitialized());
 
   final bool incognito;
   final String? profileName;
+  // Relay: see [WindowsWebViewControllerCreationParams.environment].
+  final WindowsWebViewEnvironment? environment;
   final List<String> customSchemes;
   bool _customSchemesReady = false;
   Future<bool> supportsCustomSchemes() async {
@@ -624,12 +628,21 @@ class WebviewController extends ValueNotifier<WebviewValue> {
           );
         }
       }
-      final reply = await (profileName != null
-          ? _hostApi.createProfileWebView(profileName!, incognito)
-          : incognito
-          ? _hostApi.createPrivateWebView()
-          : _hostApi.createWebView());
-      _textureId = reply.textureId;
+      final other = environment;
+      _textureId = other != null
+          ? (await _browserChannel.invokeMethod<int>(
+              'createEnvironmentWebView',
+              {
+                'userDataPath': other.userDataPath,
+                'additionalArguments': other.additionalArguments,
+              },
+            ))!
+          : (await (profileName != null
+                    ? _hostApi.createProfileWebView(profileName!, incognito)
+                    : incognito
+                    ? _hostApi.createPrivateWebView()
+                    : _hostApi.createWebView()))
+                .textureId;
       _nativeWebViewCreated = true;
       _methodChannel = MethodChannel(
         '$windowsWebViewChannelPrefix/$_textureId',

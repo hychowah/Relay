@@ -123,3 +123,89 @@ test("the Browser proxy closes its open tunnels when NordVPN drops, until it is 
     server.close();
   }
 });
+
+test("the Browser proxy gates plain http requests as it gates tunnels, and passes the app's own", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let vpnUp = true;
+  const server = serve({ fetch: () => new Response("app", { status: 200 }), hostname: "127.0.0.1", port: 0 });
+  const lookups: string[] = [];
+  // A forwarded request that passed its check stays open here, at its name lookup.
+  let lookedUp = () => {};
+  const proxy = attachBrowserProxy(server, async () => {
+    if (!vpnUp) throw new Error("NordVPN is not connected.");
+  }, async (host) => {
+    lookups.push(host);
+    if (host === "open.test") { lookedUp(); return new Promise<string[]>(() => {}); }
+    return host === "mixed.test" ? ["93.184.215.14", "10.0.0.1"] : [host];
+  });
+  let reached = 0;
+  const local = createServer((socket) => { reached++; socket.destroy(); }).listen(0, "127.0.0.1");
+  await Promise.all([once(server, "listening"), once(local, "listening")]);
+  const port = (server.address() as AddressInfo).port;
+  const send = (url: string, host: string) => {
+    const socket = connect(port, "127.0.0.1");
+    socket.write(`GET ${url} HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
+    return socket;
+  };
+  const statusOf = async (url: string, host = new URL(url).host) => {
+    const socket = send(url, host);
+    const [data] = await once(socket, "data");
+    socket.destroy();
+    return data.toString().split("\r\n")[0];
+  };
+  try {
+    const localPort = (local.address() as AddressInfo).port;
+    assert.equal(await statusOf(`http://127.0.0.1:${localPort}/`), "HTTP/1.1 403 Forbidden");
+    assert.equal(await statusOf(`http://[::ffff:127.0.0.1]:${localPort}/`), "HTTP/1.1 403 Forbidden");
+    // The backend's own address is private too, whatever the Host header says.
+    assert.equal(await statusOf(`http://127.0.0.1:${port}/`, `127.0.0.1:${port}`), "HTTP/1.1 403 Forbidden");
+    assert.equal(await statusOf("http://mixed.test/"), "HTTP/1.1 403 Forbidden");
+    assert.equal(await statusOf("http://user@public.test/", "public.test"), "HTTP/1.1 400 Bad Request");
+    assert.equal(reached, 0);
+    // An origin-form request is the app's.
+    assert.equal(await statusOf("/", `127.0.0.1:${port}`), "HTTP/1.1 200 OK");
+
+    // The watch closes an open forwarded request when NordVPN drops.
+    const reachedLookup = new Promise<void>((done) => { lookedUp = done; });
+    const held = send("http://open.test/", "open.test");
+    await reachedLookup;
+    vpnUp = false;
+    t.mock.timers.tick(2000);
+    await Promise.race([once(held, "close"), new Promise((_, fail) =>
+      setTimeout(() => fail(new Error("The request stayed open.")), 2000).unref())]);
+    // While NordVPN is down, requests get 503 and no name is looked up.
+    assert.equal(await statusOf("http://down.test/"), "HTTP/1.1 503 Service Unavailable");
+    assert.ok(!lookups.includes("down.test"));
+  } finally {
+    proxy.close();
+    server.close();
+    local.close();
+  }
+});
+
+test("a client gone during the Browser proxy's VPN check leaves no check running", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let checks = 0;
+  const server = serve({ fetch: () => new Response(null, { status: 404 }), hostname: "127.0.0.1", port: 0 });
+  const proxy = attachBrowserProxy(server, async () => {
+    checks++;
+    await new Promise((done) => setTimeout(done, 100));
+  }, async (host) => [host]);
+  await once(server, "listening");
+  const port = (server.address() as AddressInfo).port;
+  try {
+    for (const line of ["CONNECT gone.test:443 HTTP/1.1", "GET http://gone.test/ HTTP/1.1"]) {
+      const socket = connect(port, "127.0.0.1");
+      socket.write(`${line}\r\nHost: gone.test\r\n\r\n`);
+      await new Promise((done) => setTimeout(done, 20));
+      socket.destroy();
+    }
+    await new Promise((done) => setTimeout(done, 200));
+    const before = checks;
+    t.mock.timers.tick(4000);
+    assert.equal(checks, before);
+  } finally {
+    proxy.close();
+    server.close();
+  }
+});
