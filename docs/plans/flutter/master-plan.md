@@ -271,4 +271,4 @@ real WKWebViews.
    second Mac), and measure the Windows hiding script on pages with many
    frames.
 
-Browser isolation and PDF checks remain open. The Android device trial and phone work each await a separate request. See the [Windows test build](windows.md).
+Browser isolation and PDF checks remain open. See the [Windows](windows.md) and [Android](android.md) test builds.

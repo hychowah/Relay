@@ -520,3 +520,40 @@ once, a hidden element, the count and a site turned off.
 page's fullscreen in a pane and on the whole screen, and F11 full screen. It
 covers the screen for a few seconds and presses real Escape and F11 keys, so
 leave the test window in front.
+
+## Android test build
+
+A first phone build of the same client; the [Android record](plans/flutter/android.md)
+lists what is off and what is unverified. Desktop-only features stay off, as
+their code checks for macOS or Windows.
+
+The build runs on WSL. It needs `unzip`, a JDK 21 and the Android SDK's
+command-line tools with `platform-tools`, `platforms;android-36` and
+`build-tools;36.0.0` (Gradle fetches the NDK and other parts it needs). Point
+Flutter at them once, and `flutter doctor` then shows the Android toolchain:
+
+```sh
+flutter config --android-sdk <sdk folder> --jdk-dir <jdk folder>
+```
+
+Build in `flutter/` of a worktree, under caps like the tests, with the same
+`relay.appUrl` as Mac builds:
+
+```sh
+systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 \
+  -p CPUQuota=400% -p CPUWeight=20 \
+  flutter build apk --release --target-platform android-arm64 \
+  --dart-define=RELAY_URL="$(git config relay.appUrl)"
+```
+
+Gradle and the Dart compiler run at the same time: a build that reused
+Gradle's caches peaked at 3.4 GB, and the first build on this PC, which
+also downloaded, went past a 4 GB cap and was killed, so check that the
+services' slice has 6 GB free. A killed build still ended with exit status
+0; only the `✓ Built` line shows success. `android/gradle.properties` holds
+Gradle to a 2 GB heap and leaves no Gradle or Kotlin process running after
+the build. The APK is
+`build/app/outputs/flutter-apk/app-release.apk`, for 64-bit ARM phones,
+signed with this PC's debug key (`~/.android/debug.keystore`): a phone
+installs a new build over the old one only when the key is the same. The
+phone needs Tailscale to reach the backend.
