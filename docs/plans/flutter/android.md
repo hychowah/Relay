@@ -16,7 +16,12 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   Android updater wait until a phone build is worth keeping.
 - **No Android code yet.** The client already checks for macOS or Windows
   before each desktop feature, and every plugin it uses has an Android
-  version, so the first build changes no Dart.
+  version, so the first build changed no Dart.
+- **No bar over the page while idle** (the user's choice on 2026-11-30, after
+  the first phone run, where the "Open conversation" bar covered the bottom
+  of the screen). With chat closed, narrow layouts show only a slim progress
+  line with Stop while the agent works (R20); chat opens from the toolbar's
+  chat button or that line.
 
 ## Off on Android
 
@@ -45,11 +50,13 @@ parts, was killed at a 4 GB cap. The APK targets SDK 36 (minimum 24), carries
 the Flutter engine for 64-bit ARM only, verifies as signed with the debug key
 and has the `relay.appUrl` address built in. That address answered
 `/api/config` with 200 from Windows through Tailscale. No Gradle or Kotlin
-process remained after the build. Not run on a phone or an emulator.
+process remained after the build. Sent to the user's phone by Taildrop, it
+installed and ran ("ran it"); the user reported only the bar above. The
+progress line has widget tests; its look on the phone is unchecked.
 
 ## Next
 
-1. Install the APK on the phone, with Tailscale on, and check that it
-   connects, that chat sends and replies, that Room and Research open in
-   tabs, and how the chat sheet and keyboard behave.
+1. On the phone, with Tailscale on, check the progress line, that chat
+   sends and replies, that Room and Research open in tabs, and how the chat
+   sheet and keyboard behave.
 2. Then decide with the user which gaps to close first.

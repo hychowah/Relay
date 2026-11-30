@@ -14,8 +14,9 @@ Chat supports history, search and Trash, provider/model selection,
 conversation thinking effort, bots with app scopes, memory editing, forwarding,
 Markdown with citations, saved sources with their revisions and highlights,
 activity, checkpoints and app search. Desktop chat width is saved, and chat can
-fill the window on its own (chat-only mode); phones use an overlay with a
-compact progress/Stop bar.
+fill the window on its own (chat-only mode); phones use an overlay, and
+while it is closed a slim progress line with Stop shows only while the agent
+works.
 
 Devices share one server. The conversation last opened on any device opens on
 each device when it starts or comes back to the front, unless that device chose

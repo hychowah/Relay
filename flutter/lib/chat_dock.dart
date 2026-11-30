@@ -50,8 +50,8 @@ class ChatLayout extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Chat opens, as the compact bar, a chosen conversation or the end of an
-  /// area selection that moved it aside.
+  /// Chat opens from a phone's progress line, a chosen conversation or the end
+  /// of an area selection that moved it aside.
   void openChat() {
     _open = true;
     notifyListeners();
@@ -101,8 +101,9 @@ class ChatLayout extends ChangeNotifier {
   void resizeEnded() => _saveWidth?.call(_width);
 }
 
-/// Chat docked beside the [page] on a desktop, or a sheet over it on a phone
-/// with a compact bar while closed, sliding as [layout] changes. The [panel]
+/// Chat docked beside the [page] on a desktop, or a sheet over it on a phone,
+/// sliding as [layout] changes. While a phone's chat is closed, the page shows
+/// whole, with a slim progress line only while the agent works. The [panel]
 /// is mounted only while chat shows or slides; it stays built but hidden while
 /// a page fills the [screen].
 class ChatDock extends StatelessWidget {
@@ -167,7 +168,7 @@ class ChatDock extends StatelessWidget {
                 child: ExcludeFocus(excluding: layout.only, child: page),
               ),
             ),
-            if (!desktop && reveal < 1 && !screen)
+            if (!desktop && w.busy && reveal < 1 && !screen)
               Positioned(
                 left: 12,
                 right: 12,
@@ -176,7 +177,10 @@ class ChatDock extends StatelessWidget {
                   excluding: layout.open,
                   child: IgnorePointer(
                     ignoring: layout.open,
-                    child: Opacity(opacity: 1 - reveal, child: _compactChat()),
+                    child: Opacity(
+                      opacity: 1 - reveal,
+                      child: _progressLine(colors),
+                    ),
                   ),
                 ),
               ),
@@ -222,20 +226,43 @@ class ChatDock extends StatelessWidget {
     );
   }
 
-  Widget _compactChat() => Card(
-    child: Row(
-      children: [
-        Expanded(
-          child: TextButton(
-            onPressed: layout.openChat,
-            child: Text(
-              w.status ??
-                  (w.messages.isEmpty ? 'Talk to Relay' : 'Open conversation'),
+  /// The agent's progress, which opens chat, and Stop.
+  Widget _progressLine(ColorScheme colors) => Material(
+    color: colors.surfaceContainerHighest,
+    elevation: 3,
+    shape: const StadiumBorder(),
+    clipBehavior: Clip.antiAlias,
+    child: SizedBox(
+      height: 36,
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: layout.openChat,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    w.status ?? 'Working…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        if (w.busy) TextButton(onPressed: w.stop, child: const Text('Stop')),
-      ],
+          TextButton(
+            onPressed: w.stop,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(56, 36),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('Stop'),
+          ),
+        ],
+      ),
     ),
   );
 }
