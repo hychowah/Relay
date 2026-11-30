@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,8 +72,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets("a phone's compact chat bar names the chat, stops a reply and "
-      'opens chat', (tester) async {
+  testWidgets("a phone's progress line shows only while the agent works, "
+      'stops a reply and opens chat', (tester) async {
     final f = Fixture();
     await f.w.start();
     tester.view.physicalSize = const Size(390, 844);
@@ -85,7 +84,6 @@ void main() {
       RelayApp(workspace: f.w, initialChatOpen: false, saveDraft: (_) async {}),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Talk to Relay'), findsOneWidget);
     expect(find.text('Stop'), findsNothing);
 
     f.w.conversationId = 'conversation';
@@ -106,17 +104,24 @@ void main() {
       hasLength(1),
     );
     f.w.recorder.stop();
-    f.runs = [];
-    await f.w.refresh();
-    await tester.pumpAndSettle();
-    expect(find.text('Stop'), findsNothing);
 
     final panel = find.byKey(const ValueKey('conversation-panel'));
     expect(panel, findsNothing);
-    await tester.tap(find.text('Open conversation'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thinking…'));
+    // Open chat shows a running indicator while the reply runs, so it never
+    // settles.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(panel, findsOneWidget);
-    expect(find.text('Open conversation'), findsNothing);
+
+    await tester.tap(find.byTooltip('Toggle chat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thinking…'), findsOneWidget);
+    f.runs = [];
+    await f.w.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Thinking…'), findsNothing);
+    expect(find.text('Stop'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -334,7 +339,7 @@ void main() {
   });
 
   testWidgets('a page that fills the screen shows over chat only and hides a '
-      "phone's compact chat bar", (tester) async {
+      "phone's progress line", (tester) async {
     final f = Fixture();
     await f.w.start();
     final browser = await f.w.openApp(f.w.apps[0]);
@@ -353,12 +358,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    final bar = find.text('Talk to Relay');
+    f.w.conversationId = 'conversation';
+    f.runs = [
+      {'id': 'run', 'status': 'running'},
+    ];
+    await f.w.refresh();
+    await tester.pumpAndSettle();
+    final bar = find.text('Thinking…');
     expect(bar, findsOneWidget);
     await pageFullScreen(true);
     expect(bar, findsNothing);
     await pageFullScreen(false);
     expect(bar, findsOneWidget);
+    f.runs = [];
+    await f.w.refresh();
 
     tester.view.physicalSize = const Size(1400, 800);
     await tester.pumpAndSettle();
