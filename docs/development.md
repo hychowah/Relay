@@ -556,4 +556,6 @@ the build. The APK is
 `build/app/outputs/flutter-apk/app-release.apk`, for 64-bit ARM phones,
 signed with this PC's debug key (`~/.android/debug.keystore`): a phone
 installs a new build over the old one only when the key is the same. The
-phone needs Tailscale to reach the backend.
+phone needs Tailscale to reach the backend. Send the APK to it with Taildrop
+from Windows (`tailscale file cp <apk> <phone name>:`), then open it on the
+phone to install.
