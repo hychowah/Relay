@@ -115,7 +115,7 @@ approve each change before it goes live.
 
 Relay is a personal prototype in daily use. The Flutter app runs on macOS 14
 or later. Windows uses the web page while a Windows build is in testing, and
-a phone app comes later.
+an Android build is in early testing.
 
 ## Learn more
 
