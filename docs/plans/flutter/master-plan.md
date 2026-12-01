@@ -104,8 +104,8 @@ related query and nothing for an unrelated one), the ad blocking rules (about
 107,000 request rules from three lists), plain http forwarding for Windows VPN
 tabs and the closing of VPN-tab
 connections when NordVPN drops (a real drop is untested). The web page
-service starts from the main checkout at each WSL restart and runs `7769cf8`
-since 2026-11-27. Each answers only requests that name its own address
+service starts from the main checkout at each WSL restart and runs `91c24c8`
+since 2026-12-02. Each answers only requests that name its own address
 (`FLUTTER_RELAY_ORIGIN`, `RELAY_ORIGIN`), and the host page frames only app
 pages; curl from WSL and from Windows gave 200 at each service's own
 addresses and 403 for a foreign Host.
