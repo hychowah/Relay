@@ -260,12 +260,14 @@ a PDF and as a web page and so needs the internet on the Mac,
 downloads to a temporary folder (internet needed) and closes a tab during one,
 `browser_ad_block_test.dart`, which compiles synthetic content rule lists and
 checks a blocked image, a hidden element, the count and a site turned off,
-`highlight_clicks_test.dart`, or `hover_redraw_test.dart`, which checks that
-a redraw of the window leaves a page's hover under the still mouse. These two
-use real mouse events (a debug build's runner queues them; a moved event also
-moves the pointer), so the Mac must be awake, unlocked and left alone for
-about half a minute: with its lid closed, or another app in front, the app
-cannot come forward and no click arrives.
+`highlight_clicks_test.dart`, `hover_redraw_test.dart`, which checks that
+a redraw of the window leaves a page's hover under the still mouse, or
+`page_keyboard_test.dart`, which checks that a click on a page takes the
+keyboard from a Relay text field and the page's own script cannot. These
+three use real mouse events (a debug build's runner queues them, and key
+presses too; a moved event also moves the pointer), so the Mac must be
+awake, unlocked and left alone for about half a minute: with its lid closed,
+or another app in front, the app cannot come forward and no click arrives.
 Queued events never hold the mouse button down, so a PDF press always ends
 at once there; by hand, drag-select and click a highlight in a PDF, click
 elsewhere after dragging the PDF's scroll bar, and highlight on a few real
