@@ -13,6 +13,10 @@ environment, so a key exported for other tools counts as configured. By default
 live requests are sent only while the host's NordVPN client is connected; set
 `RELAY_VPN_CHECK=off` to turn that check off.
 
+The Flutter app's tab search matches pages by meaning with the OpenAI key,
+saved or from `OPENAI_API_KEY`, whichever provider runs the agent. Without
+one, or while the VPN check fails, it matches words only.
+
 ## Connect your own app
 
 Implement the [protocol](integration.md) in the app, copy `apps.example.json`,

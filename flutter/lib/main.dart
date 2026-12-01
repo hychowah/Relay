@@ -28,6 +28,7 @@ import 'workspace_tabs.dart';
 import 'page_surface.dart';
 import 'tab_memory.dart';
 import 'tab_preview.dart';
+import 'tab_search.dart';
 import 'window_capture.dart';
 
 Future<void> main() async {
@@ -65,6 +66,7 @@ Future<void> main() async {
       : Platform.isWindows
       ? 'Windows PC'
       : Platform.operatingSystem;
+  final tabSearch = TabSearch(api);
   final workspace = Workspace(
     api: api,
     deviceId: device,
@@ -74,6 +76,7 @@ Future<void> main() async {
       records: browserHistory ? api : null,
       downloads: downloads,
       adBlock: adBlock,
+      onRead: tabSearch.pageRead,
     ),
     conversationId: prefs.getString('conversation'),
     pendingSession: session == null ? null : jsonDecode(session) as Json,
@@ -143,6 +146,7 @@ Future<void> main() async {
       onClose: connection.close,
       browserHistory: browserHistory,
       messenger: messenger,
+      tabSearch: tabSearch,
     ),
   );
   unawaited(workspace.start());
@@ -164,6 +168,7 @@ class RelayApp extends StatefulWidget {
     this.updates,
     this.browserHistory = false,
     this.messenger,
+    this.tabSearch,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -183,6 +188,10 @@ class RelayApp extends StatefulWidget {
 
   /// Shows notices from outside the widget tree, such as downloads'.
   final GlobalKey<ScaffoldMessengerState>? messenger;
+
+  /// The tab search the pages report their reads to; without it the toolbar
+  /// has no search.
+  final TabSearch? tabSearch;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -229,6 +238,7 @@ class _RelayAppState extends State<RelayApp> {
       onClose: widget.onClose,
       updates: widget.updates,
       browserHistory: widget.browserHistory,
+      tabSearch: widget.tabSearch,
     ),
   );
 }
@@ -248,6 +258,7 @@ class RelayShell extends StatefulWidget {
     this.onClose,
     this.updates,
     this.browserHistory = false,
+    this.tabSearch,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -261,6 +272,7 @@ class RelayShell extends StatefulWidget {
   final VoidCallback? onClose;
   final AppUpdates? updates;
   final bool browserHistory;
+  final TabSearch? tabSearch;
   @override
   State<RelayShell> createState() => _RelayShellState();
 }
@@ -348,6 +360,7 @@ class _RelayShellState extends State<RelayShell> {
     w.recorder.removeListener(_changed);
     widget.updates?.removeListener(_changed);
     widget.updates?.dispose();
+    widget.tabSearch?.dispose();
     w.dispose();
     widget.onClose?.call();
     super.dispose();
@@ -390,6 +403,7 @@ class _RelayShellState extends State<RelayShell> {
   @override
   Widget build(BuildContext context) {
     address.follow(w.active);
+    widget.tabSearch?.follow(List.of(w.tabs));
     // Several controls open or close chat; the panel reopens as it was left.
     layout.saveOpenIfChanged();
     // A fullscreen page takes the whole screen when its tab shows alone; in
@@ -465,6 +479,13 @@ class _RelayShellState extends State<RelayShell> {
     );
   }
 
+  /// Shows [tab] alone, as a click on its chip or a tab search result does.
+  void _selectTab(WorkspaceTab tab) {
+    w.recorder.action('select tab', {'tab': tab.title});
+    layout.showPage();
+    w.select(tab, alone: true, opened: true);
+  }
+
   Widget _toolbar() => Container(
     height: 48,
     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -506,16 +527,14 @@ class _RelayShellState extends State<RelayShell> {
                         read: () => readMemory(_loadedPages()),
                       )
                     : null,
-                onSelect: (tab) {
-                  w.recorder.action('select tab', {'tab': tab.title});
-                  layout.showPage();
-                  w.select(tab, alone: true, opened: true);
-                },
+                onSelect: _selectTab,
                 onClose: w.closeTab,
               );
             },
           ),
         ),
+        if (widget.tabSearch case final search?)
+          TabSearchField(search, onSelect: _selectTab),
         IconButton(
           tooltip: 'New tab',
           onPressed: () {

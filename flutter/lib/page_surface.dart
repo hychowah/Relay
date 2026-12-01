@@ -42,6 +42,11 @@ class PageSpec {
       );
 }
 
+/// What a read of tab [tabId]'s Browser page found ([BrowserSurface.read]),
+/// with `password: true` when the page shows a password field; [vpn] says
+/// whether the tab is a VPN tab.
+typedef PageRead = void Function(String tabId, bool vpn, Json read);
+
 typedef MessageContext = ({Json fields, Json? savedSource, bool anchorsView});
 
 /// The workspace owns tab/context policy; this boundary owns native page lifetime.

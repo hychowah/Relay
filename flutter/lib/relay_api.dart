@@ -308,6 +308,38 @@ class RelayApi {
         true,
       );
 
+  /// Shares a Browser page's title and text for the tab search to match by
+  /// meaning (server/tab-search.ts). Like the history, the tab search's calls
+  /// are left out of recordings.
+  Future<void> indexTabPage(String tabId, String title, String text) =>
+      _request<void>(
+        '/api/tab-search/pages/${Uri.encodeComponent(tabId)}',
+        {'title': title, 'text': text},
+        'PUT',
+        true,
+      );
+
+  /// The tabs among [tabIds] close in meaning to [query], with their scores,
+  /// and those whose page Relay does not hold.
+  Future<({Map<String, double> scores, List<String> missing})> similarTabs(
+    String query,
+    List<String> tabIds,
+  ) async {
+    final reply = await _request<Json>(
+      '/api/tab-search/similar',
+      {'query': query, 'tabIds': tabIds},
+      'POST',
+      true,
+    );
+    return (
+      scores: {
+        for (final MapEntry(:key, :value) in (reply['scores'] as Map).entries)
+          key as String: (value as num).toDouble(),
+      },
+      missing: (reply['missing'] as List).cast<String>(),
+    );
+  }
+
   /// Every device's last saved tabs, most recently updated first.
   Future<List<Json>> devices() async =>
       (await _request<List>('/api/devices', null, null, true)).cast<Json>();
