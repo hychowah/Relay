@@ -39,8 +39,10 @@ test("tab search scores the tabs close in meaning by their closest chunk, each c
   const s = tabSearch(async (texts) => { inputs.push(...texts); return fakeEmbed(texts); });
   assert.equal((await s.index("a", "Dinner", "Chicken curry with rice")).status, 204);
   assert.equal((await s.index("b", "Lesson", `${"x".repeat(2_000)}Three guitar chords`)).status, 204);
+  // A blank page has nothing to embed; OpenAI would refuse empty text.
+  assert.equal((await s.index("blank", "", " ")).status, 204);
   assert.deepEqual(inputs, ["Dinner\nChicken curry with rice", `Lesson\n${"x".repeat(2_000)}`, "Lesson\nThree guitar chords"]);
-  assert.deepEqual(await s.similar("guitar", ["a", "b"]), { scores: { b: 1 }, missing: [] });
+  assert.deepEqual(await s.similar("guitar", ["a", "b", "blank"]), { scores: { b: 1 }, missing: [] });
   assert.deepEqual(await s.similar("bank", ["a", "b"]), { scores: {}, missing: [] });
 });
 
@@ -138,6 +140,9 @@ test("the OpenAI embedder sends the model, 512 dimensions and the key after a VP
     await assert.rejects(embed(["third"]), /did not accept the key/);
     key = undefined;
     await assert.rejects(embed(["third"]), /add an OpenAI key/);
+    const unreadable = openaiEmbedder(() => { throw new Error("ENOENT: /private/openai-key"); });
+    await assert.rejects(unreadable(["third"]), (error) =>
+      error instanceof TabSearchUnavailable && /add an OpenAI key/.test(error.message) && !/private/.test(error.message));
     assert.equal(bodies.length, 2);
     assert.equal(checks, 3);
   } finally {

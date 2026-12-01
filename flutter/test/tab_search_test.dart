@@ -166,11 +166,15 @@ void main() {
   test(
     'pages Relay forgot are shared again once, then it asks again',
     () async {
-      final relay = _Relay()..scores = {'a': .7};
+      final relay = _Relay()..scores = {'a': .7, 'vpn': .9, 'login': .9};
       final search = TabSearch(relay.api, pause: Duration.zero)..show();
       final a = _browser('a', 'Guitar lesson', 'https://video.test/a');
-      search.follow([a]);
+      final vpn = _browser('vpn', 'Bank', 'https://bank.test/', vpn: true);
+      final login = _browser('login', 'Sign in', 'https://mail.test/');
+      search.follow([a, vpn, login]);
       _read(search, a, 'Three chords');
+      _read(search, vpn, 'Balance');
+      _read(search, login, 'Inbox', more: {'password': true});
       await _settle();
       relay.held.clear();
 
@@ -190,9 +194,12 @@ void main() {
     final relay = _Relay()..scores = {'a': .7};
     final search = TabSearch(relay.api, pause: Duration.zero);
     final a = _browser('a', 'Shop', 'https://shop.test/chair');
-    search.follow([a]);
+    final vpn = _browser('vpn', 'Bank', 'https://bank.test/a', vpn: true);
+    search.follow([a, vpn]);
     _read(search, a, 'Office chair');
+    _read(search, vpn, 'Balance');
     (a.page! as FakePage).url = 'https://shop.test/desk';
+    (vpn.page! as FakePage).url = 'https://bank.test/b';
 
     search.type('chair');
     await _settle();
@@ -203,7 +210,8 @@ void main() {
     search.show();
     await _settle();
     search.type('150');
-    expect(_titles(search), ['Shop']);
+    expect(_titles(search), ['Shop', 'Bank']);
+    expect(relay.shared, ['a Office chair', 'a Desk: 150 by 80 cm']);
     search.dispose();
   });
 
@@ -226,6 +234,21 @@ void main() {
       await _settle();
       expect(_titles(search), ['Chicken curry']);
       expect(search.note, 'Matching words only. NordVPN is not connected.');
+      search.hide();
+      expect(search.note, isNull);
+
+      // With no page to share nothing is asked, and no older note stays.
+      search
+        ..show()
+        ..type('curry');
+      await _settle();
+      expect(search.note, isNotNull);
+      search.follow([
+        _browser('vpn', 'Curry house', 'https://x.test/', vpn: true),
+      ]);
+      search.type('curry');
+      await _settle();
+      expect(search.note, isNull);
       search.dispose();
     },
   );

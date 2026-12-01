@@ -74,7 +74,9 @@ The service has two entry points: `server/index.ts` serves the web page, and
   Checked by "Windows web view stays in its adapter", which allows that file.
 - Not checked by a rule: page text leaves for OpenAI only through
   `server/tab-search.ts`, and only for pages `TabSearch` shares: never from a
-  VPN tab or a page with a password field.
+  VPN tab or a page with a password field (`flutter/assets/page_password.js`;
+  a field in another site's frame or a closed shadow root, or added after
+  the read, is not seen).
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.
