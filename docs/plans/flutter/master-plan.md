@@ -97,9 +97,12 @@ site icons, menus that close on a page click, ad blocking, the fix that keeps
 the keyboard in a Relay field when a page script takes focus, and no chat bar
 on a narrow window while idle; the commit history has the earlier releases.
 Analysis, Flutter and backend tests and the type check passed on its commit. None of it has run in the installed app on the Mac; Next lists the
-checks. No test build is listed now. The backend runs `c179326` since
-2026-11-29, with the ad blocking rules (about 107,000 request rules from three
-lists), plain http forwarding for Windows VPN tabs and the closing of VPN-tab
+checks. The test build `tab-search` (`1d15e2b`, 2026-12-02) is listed; it adds
+the tab search and has not been run. The backend runs `1d15e2b` since
+2026-12-02, with tab search by meaning (a made-up page scored 0.55 for a
+related query and nothing for an unrelated one), the ad blocking rules (about
+107,000 request rules from three lists), plain http forwarding for Windows VPN
+tabs and the closing of VPN-tab
 connections when NordVPN drops (a real drop is untested). The web page
 service starts from the main checkout at each WSL restart and runs `7769cf8`
 since 2026-11-27. Each answers only requests that name its own address
