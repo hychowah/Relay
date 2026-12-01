@@ -52,11 +52,15 @@ and has the `relay.appUrl` address built in. That address answered
 `/api/config` with 200 from Windows through Tailscale. No Gradle or Kotlin
 process remained after the build. Sent to the user's phone by Taildrop, it
 installed and ran ("ran it"); the user reported only the bar above. The
-progress line has widget tests; its look on the phone is unchecked.
+progress line has widget tests; whether it was seen on the phone is not
+recorded.
+
+Of the second APK (no bar while idle), the user said "seems good"
+(2026-12-01). Which checks of Next item 1 that covered is not recorded.
 
 ## Next
 
-1. On the phone, with Tailscale on, check the progress line, that chat
-   sends and replies, that Room and Research open in tabs, and how the chat
-   sheet and keyboard behave.
+1. On the phone, with Tailscale on, check the progress line while the agent
+   works, that chat sends and replies, that Room and Research open in tabs,
+   and how the chat sheet and keyboard behave.
 2. Then decide with the user which gaps to close first.
