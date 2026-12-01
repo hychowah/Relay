@@ -54,4 +54,5 @@ flutter:
     - assets/page_fullscreen.js
     - assets/page_highlights.js
     - assets/page_icons.js
+    - assets/page_password.js
     - assets/page_trace.js

@@ -23,7 +23,9 @@ import 'workspace.dart';
 /// them.
 ///
 /// A Browser page is shared with Relay for that, and through it with OpenAI,
-/// only when it is an http(s) page outside a VPN tab with no password field.
+/// only when it is an http(s) page outside a VPN tab with no password field
+/// (assets/page_password.js; one in another site's frame, or added after the
+/// read, is not seen).
 /// A page counts only while its tab still shows its address: once the tab
 /// moves on, neither its text nor its meaning matches until the page is read
 /// again, at its load or when the search opens.
@@ -140,6 +142,7 @@ class TabSearch extends ChangeNotifier {
     _query = '';
     _results = const [];
     _meaning = const {};
+    _note = null;
     notifyListeners();
   }
 
@@ -163,7 +166,14 @@ class TabSearch extends ChangeNotifier {
       for (final tab in _tabs)
         if (_shown(tab) case final page? when page.shared) tab.id: page,
     };
-    if (shared.isEmpty) return;
+    if (shared.isEmpty) {
+      // Nothing to ask about, so no reason for words only to show.
+      if (_note != null) {
+        _note = null;
+        notifyListeners();
+      }
+      return;
+    }
     try {
       var answer = await _api.similarTabs(query, shared.keys.toList());
       // Relay forgot these pages, as after a restart: share them again and

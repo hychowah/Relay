@@ -27,12 +27,14 @@ import 'workspace_style.dart';
 
 // WebView2 (Windows) shows Relay's own HTML at a data: address where other
 // web views use about:blank; websites cannot open data: in the main frame.
-// `password` marks a page the tab search never sends to OpenAI (tab_search.dart).
-const _readPage = '''JSON.stringify({url:location.protocol==='data:'?'about:blank':location.href,title:document.title,
+// `password` marks a page the tab search never sends to OpenAI; see
+// assets/page_password.js, the [hasPassword] script.
+String _readPage(String hasPassword) =>
+    '''JSON.stringify({url:location.protocol==='data:'?'about:blank':location.href,title:document.title,
  selection:window.__relaySelection||window.getSelection()?.toString().slice(0,4000)||'',
  text:document.body?.innerText.slice(0,24000)||'',
  links:[...document.querySelectorAll('a[href]')].filter(a=>a.getClientRects().length).slice(0,60).map(a=>({text:a.innerText.slice(0,500),url:a.href.slice(0,2000)})),
- capturedAt:new Date().toISOString(),...(document.querySelector('input[type=password]')?{password:true}:{})})''';
+ capturedAt:new Date().toISOString(),...(($hasPassword)()?{password:true}:{})})''';
 // A drag changes the selection many times, and each report redraws the
 // whole workspace; Relay hears once it settles, as from the PDF viewer.
 // WKWebView clears the selection when a press on Relay takes the page's
@@ -511,7 +513,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             unawaited(opening.then((_) => _showHighlights()));
             _loading = false;
             _visit(_title);
-            _onRead?.call(spec.id, spec.vpn, read);
+            if (!_disposed) _onRead?.call(spec.id, spec.vpn, read);
             canGoBack = await controller.canGoBack();
             canGoForward = await controller.canGoForward();
             if (!_ready.isCompleted) _ready.complete();
@@ -1032,9 +1034,12 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     return result;
   }
 
+  static String? _passwordScript;
+
   Future<Json> _readDocument() async {
+    _passwordScript ??= await rootBundle.loadString('assets/page_password.js');
     final raw = await controller
-        .runJavaScriptReturningResult(_readPage)
+        .runJavaScriptReturningResult(_readPage(_passwordScript!))
         .timeout(const Duration(seconds: 20));
     dynamic data = raw is String ? jsonDecode(raw) : raw;
     if (data is String) data = jsonDecode(data);

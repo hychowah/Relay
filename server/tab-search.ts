@@ -37,8 +37,10 @@ export function addTabSearch(app: Hono, embed: Embed) {
     pages.delete(tabId);
     const request = Symbol();
     indexing.set(tabId, request);
-    const job = queue.then(() => embed(chunks(title, text)));
-    queue = job.then(() => {}, () => {});
+    // A blank page is kept with nothing to compare: OpenAI refuses empty text.
+    const parts = chunks(title, text);
+    const job = parts.length ? queue.then(() => embed(parts)) : Promise.resolve<Float32Array[]>([]);
+    if (parts.length) queue = job.then(() => {}, () => {});
     try {
       const vectors = await unavailableAs503(job);
       // A newer request for this tab replaces this one.
@@ -93,7 +95,12 @@ export class TabSearchUnavailable extends Error {}
  */
 export function openaiEmbedder(apiKey: () => string | undefined, requireNetwork = requireNordVPN): Embed {
   return async (texts) => {
-    const key = apiKey();
+    let key: string | undefined;
+    try {
+      key = apiKey();
+    } catch {
+      // Such as a key file that is gone; its path stays out of the message.
+    }
     if (!key) throw new TabSearchUnavailable("Matching words only: add an OpenAI key in Provider and model to also match by meaning.");
     let response: Response;
     try {
@@ -128,6 +135,7 @@ const related = 0.25;
 
 /** Each chunk carries the title, so a chunk deep in the page still says what page it is from. */
 function chunks(title: string, text: string) {
+  if (!title.trim() && !text.trim()) return [];
   const parts = [];
   for (let at = 0; at < text.length && parts.length < maxChunks; at += chunkLength)
     parts.push(`${title}\n${text.slice(at, at + chunkLength)}`);
