@@ -64,6 +64,13 @@ recorded.
 Of the second APK (no bar while idle), the user said "seems good"
 (2026-12-01). Which checks of Next item 1 that covered is not recorded.
 
+On 2026-12-01 a third APK, version 0.0.23 from `main` at `76ef6bb`, was
+built at the user's word under a 3 GB cap (the services' slice had about
+3.5 GB free) in about two and a half minutes. It carries the file picker
+in its Dart and native code, the same debug key and the backend address,
+and was sent to the phone by Taildrop. Whether it was installed is not
+recorded.
+
 ## Next
 
 1. On the phone, with Tailscale on, check the progress line while the agent
@@ -71,6 +78,6 @@ Of the second APK (no bar while idle), the user said "seems good"
    and how the chat sheet and keyboard behave.
 2. On the phone, check that a page's file input opens the picker and the
    page receives the picked file, and several files where the page allows
-   it. Only `flutter analyze` and a Kotlin compile have checked this; no
-   APK was built or run.
+   it. Only `flutter analyze` and the build have checked this; the APK of
+   2026-12-01 has it and has not been reported run.
 3. Then decide with the user which gaps to close first.
