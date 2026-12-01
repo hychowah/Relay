@@ -16,6 +16,7 @@ import 'browser_comment.dart';
 import 'browser_downloads.dart';
 import 'browser_transcript.dart';
 import 'highlight_menu.dart';
+import 'page_fullscreen.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
 import 'relay_api.dart';
@@ -68,9 +69,6 @@ String? safariUserAgent(String? webKitAgent, String? safariVersion) {
 
 const _browserChannel = MethodChannel('app.relay/browser');
 
-/// The Browser page filling the screen (desktop only).
-_BrowserPage? _onScreen;
-
 /// The Browser pages whose PDF shows in the Mac's PDF viewer, by web view
 /// (desktop only).
 final _pdfPages = <int, _BrowserPage>{};
@@ -95,9 +93,7 @@ Future<Object?> browserChannelCall(MethodCall call) async {
     return publicPageAllowed(popup['url'] as String, vpn: popup['vpn'] == true);
   }
   if (call.method == 'leftScreen') {
-    final page = _onScreen;
-    await page?.fillScreen(false);
-    if (page != null && !page._disposed) page.changed(false);
+    await PageFullScreen.leftScreen();
     return null;
   }
   throw MissingPluginException(call.method);
@@ -309,6 +305,12 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             : null,
       ) {
     _trace = PageTrace(controller, _records, () => title);
+    _fullScreen = PageFullScreen(
+      controller,
+      view: () => _webViewId,
+      disposed: () => _disposed,
+      changed: changed,
+    );
     _initialize();
   }
   // Desktop only; Android ignores the flag.
@@ -323,6 +325,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   @override
   PageBlocking? blocking;
   late final PageTrace _trace;
+  late final PageFullScreen _fullScreen;
   // The address this tab last counted as a visit. While a load is under way
   // its address may still pass through redirects; only the finished page counts.
   String? _visited;
@@ -451,11 +454,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       // New windows open as popup windows, checked by the address rule.
       _browserChannel.setMethodCallHandler(browserChannelCall);
       await _browserChannel.invokeMethod<int>('popups', _webViewId);
-      final script = await rootBundle.loadString('assets/page_fullscreen.js');
-      await _browserChannel.invokeMethod<void>('documentStartScript', {
-        'view': _webViewId,
-        'source': script.replaceFirst('RELAY_KEY', jsonEncode(_fullScreenKey)),
-      });
+      await _fullScreen.attach();
       // A new document in the tab says so: the page under the PDF viewer has
       // been replaced. A load that only starts, then fails, says nothing.
       await _browserChannel.invokeMethod<void>('documentStartScript', {
@@ -464,7 +463,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       });
     } else if (Platform.isWindows) {
       checkWindowsPagesAfterStart(controller.platform);
-      await watchWindowsFullScreen(controller.platform, _fullScreenChanged);
+      await _fullScreen.attach();
     }
     await controller.setNavigationDelegate(
       NavigationDelegate(
@@ -484,8 +483,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           _menu = null;
           _url = url;
           _loading = true;
-          final wasFullScreen = fullScreen;
-          fullScreen = false;
+          final wasFullScreen = _fullScreen.reset();
           if (_presentationId == null) {
             _comment = null;
             _generation++;
@@ -582,12 +580,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       }
       return;
     }
-    if (message.startsWith('fullscreen:')) {
-      final on = message == 'fullscreen:enter:$_fullScreenKey';
-      if (!on && message != 'fullscreen:exit:$_fullScreenKey') return;
-      _fullScreenChanged(on);
-      return;
-    }
+    if (_fullScreen.hears(message)) return;
     if (message == 'document') {
       _newDocument();
       blocking?.started(_url);
@@ -990,40 +983,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       (controller.platform as WebKitWebViewController).webViewIdentifier;
 
   @override
-  bool fullScreen = false;
-  final _fullScreenKey = const Uuid().v4();
-
-  void _fullScreenChanged(bool on) {
-    if (_disposed || on == fullScreen) return;
-    fullScreen = on;
-    changed(false);
-  }
+  bool get fullScreen => _fullScreen.on;
 
   @override
-  Future<void> fillScreen(bool on) async {
-    if (!Platform.isMacOS && !Platform.isWindows) return;
-    if (on) {
-      _onScreen = this;
-    } else if (_onScreen == this) {
-      _onScreen = null;
-    }
-    try {
-      if (!on && fullScreen && !_disposed) {
-        fullScreen = false;
-        await (Platform.isWindows
-            ? exitWindowsFullScreen(controller.platform)
-            : controller.runJavaScript('window.__relayExitFullscreen?.()'));
-      }
-      // Another page took the screen while this one ended its fullscreen.
-      if (!on && _onScreen != null) return;
-      await _browserChannel.invokeMethod<void>('fillScreen', {
-        if (Platform.isMacOS) 'view': _webViewId,
-        'on': on,
-      });
-    } catch (_) {
-      // A closed tab has nothing left to show or end.
-    }
-  }
+  Future<void> fillScreen(bool on) => _fullScreen.fill(on);
 
   @override
   void dispose() {
