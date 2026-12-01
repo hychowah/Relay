@@ -9,6 +9,47 @@ class MainFlutterWindow: NSWindow {
   /// Relay put the window into macOS fullscreen for it.
   private var screenPage: Int64?
   private var ownsFullScreen = false
+  // Flutter's engine gives each key a page leaves unused, such as a letter,
+  // to Relay's focused text field, but never one the page uses, such as a
+  // space. So while a field has the keyboard, a page's script focusing an
+  // element must not take it, as browsers keep it in their address bar; only
+  // the user's press on the page does (bug report of 2026-12-01). A field
+  // that lets go after that press hands the keyboard to Flutter's view, which
+  // would take it from the page again; only a press on Relay moves it there.
+  // Both are named by class, as Flutter does not publish them.
+  override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+    if Self.inPage(responder), Self.named(firstResponder, "FlutterTextInputPlugin"),
+       pressOnPage != true {
+      return false
+    }
+    if Self.named(responder, "FlutterView"), Self.inPage(firstResponder), pressOnPage != false {
+      return false
+    }
+    return super.makeFirstResponder(responder)
+  }
+
+  private static func named(_ responder: NSResponder?, _ name: String) -> Bool {
+    responder.map { String(describing: type(of: $0)) == name } ?? false
+  }
+
+  private static func inPage(_ responder: NSResponder?) -> Bool {
+    guard let view = responder as? NSView else { return false }
+    return sequence(first: view, next: { $0.superview }).contains { $0 is WKWebView }
+  }
+
+  /// The view a mouse event lands on.
+  private func hit(_ event: NSEvent) -> NSView? {
+    guard let view = contentView, let frame = view.superview else { return nil }
+    return view.hitTest(frame.convert(event.locationInWindow, from: nil))
+  }
+
+  /// For a press in this window being handled, whether it is on a page;
+  /// nil for any other event.
+  private var pressOnPage: Bool? {
+    guard let event = NSApp.currentEvent, event.window === self,
+          [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) else { return nil }
+    return Self.inPage(hit(event))
+  }
 
   override func awakeFromNib() {
     MainFlutterWindow.keepWebViewsAttached()
@@ -154,7 +195,31 @@ class MainFlutterWindow: NSWindow {
           result([
             "hit": hit.map { String(describing: Swift.type(of: $0)) } ?? "none",
             "key": window.isKeyWindow, "active": NSApp.isActive,
+            "responder": window.firstResponder.map { String(describing: Swift.type(of: $0)) } ?? "none",
           ])
+          return
+        }
+        // Mac checks type this way: each character of `text`, which only
+        // uses the keys listed, is queued as a key press and release to the
+        // window's first responder, as a user's typing is.
+        if call.method == "keys" {
+          guard let window = self, let text = call.arguments as? String else {
+            result(nil)
+            return
+          }
+          let codes: [Character: UInt16] = ["a": 0, "b": 11, "c": 8, "d": 2, " ": 49]
+          for character in text {
+            for kind in [NSEvent.EventType.keyDown, .keyUp] {
+              if let code = codes[character], let event = NSEvent.keyEvent(
+                with: kind, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: String(character),
+                charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: code) {
+                NSApp.postEvent(event, atStart: false)
+              }
+            }
+          }
+          result(nil)
           return
         }
       #endif
@@ -289,9 +354,7 @@ class MainFlutterWindow: NSWindow {
     NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
       [weak self] event in
       guard let window = self, event.window === window, let view = window.contentView,
-            let frame = view.superview,
-            let hit = view.hitTest(frame.convert(event.locationInWindow, from: nil)),
-            sequence(first: hit, next: { $0.superview }).contains(where: { $0 is WKWebView })
+            MainFlutterWindow.inPage(window.hit(event))
       else { return event }
       let point = view.convert(event.locationInWindow, from: nil)
       pagePress.invokeMethod("pressed", arguments: [

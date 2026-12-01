@@ -1,0 +1,135 @@
+// Mac check, with real mouse and key input, that only the user's press on a
+// web page takes the keyboard from Relay's text field, never the page's own
+// script. Before, a script took it while the field kept its focus, and
+// Flutter's engine gave the field each key the page left unused, so the
+// letters arrived and the spaces did not (bug report of 2026-12-01). A debug
+// build's runner queues AppKit events, as for highlight_clicks_test.dart. Run
+// it from WSL with `npm run test:mac -- page_keyboard_test.dart` on a Mac that
+// is awake, unlocked and left alone for about half a minute.
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/page_press.dart';
+import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/web_page.dart';
+import 'package:relay_flutter/window_capture.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('only a press on the page takes the keyboard from the field', (
+    tester,
+  ) async {
+    expect(Platform.isMacOS, isTrue, reason: 'Run on macOS.');
+    binding.shouldPropagateDevicePointerEvents = true;
+    addTearDown(() => binding.shouldPropagateDevicePointerEvents = false);
+    listenForPagePresses();
+    final page = createWebPage(
+      PageSpec(
+        id: 'keyboard-tab',
+        appId: 'browser',
+        name: 'Browser',
+        sessionId: 'keyboard-check',
+        relayOrigin: Uri.parse('http://127.0.0.1:9'),
+      ),
+      (_) {},
+      records: RelayApi(Uri.parse('http://127.0.0.1:9')),
+    );
+    addTearDown(page.dispose);
+    final text = TextEditingController();
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final shown = ValueNotifier(0);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: TextField(controller: text, focusNode: focus),
+              ),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: shown,
+                  builder: (_, _, _) => PageSlot(page: page),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await page.ready.timeout(const Duration(seconds: 20));
+    final controller = (page as dynamic).controller as WebViewController;
+    // A long page, so a space it receives scrolls it, as on most sites.
+    await controller.loadHtmlString(
+      '<!doctype html><title>Keys</title>'
+      '<body style="height:5000px;font:24px sans-serif;margin:40px">'
+      '<a id="link" href="#">A link</a> Words to click on.',
+      baseUrl: 'https://example.com/',
+    );
+    const channel = MethodChannel('app.relay/browser');
+
+    Future<void> settle([int ms = 300]) async {
+      final until = DateTime.now().add(Duration(milliseconds: ms));
+      while (DateTime.now().isBefore(until)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        shown.value++;
+        await tester.pump();
+      }
+    }
+
+    // Where AppKit sends each press, for a failure to report.
+    final routed = <String>[];
+    Future<void> click(Offset at) async {
+      for (final type in ['down', 'up']) {
+        final sent = await channel.invokeMethod<Map>('mouse', {
+          'type': type,
+          'x': at.dx,
+          'y': at.dy,
+        });
+        routed.add('$type $sent');
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+      await settle();
+    }
+
+    Future<void> type(String keys) async {
+      await channel.invokeMethod('keys', keys);
+      await settle(500);
+    }
+
+    Future<bool> pageHasKeyboard() async =>
+        '${await controller.runJavaScriptReturningResult('document.hasFocus()')}' ==
+        'true';
+
+    await settle(1000);
+    final field = tester.getCenter(find.byType(TextField));
+    final onPage =
+        tester.getTopLeft(find.byType(PageSlot)) + const Offset(300, 200);
+
+    await click(field);
+    await type('ab');
+    expect(text.text, 'ab', reason: '$routed');
+
+    // A press on the page keeps the keyboard there.
+    await click(onPage);
+    expect(focus.hasFocus, isFalse, reason: '$routed');
+    expect(await pageHasKeyboard(), isTrue, reason: '$routed');
+
+    // The page's own script cannot take the keyboard while the field has it.
+    await click(field);
+    expect(focus.hasFocus, isTrue, reason: '$routed');
+    await controller.runJavaScript('document.getElementById("link").focus()');
+    await settle();
+    expect(await pageHasKeyboard(), isFalse);
+    await type('c d');
+    expect(text.text, 'abc d');
+  });
+}
