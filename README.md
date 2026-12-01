@@ -18,6 +18,11 @@ connected, answers with sources, and shows the answer on the app's own screen.
 - **A built-in browser** (Flutter app). Ask about the page, a PDF or a YouTube video
   (through its transcript), capture part of the screen as an image, highlight
   text, and let the agent fill in a form for you to check and submit yourself.
+- **Find an open tab** (Flutter app). The search icon in the tab bar finds a
+  tab by its title, address or page text as you type, and by meaning once you
+  pause, through OpenAI embeddings. To match by meaning, each Browser page's
+  text goes to OpenAI as it loads, except from VPN tabs and pages with a
+  password field.
 - **Your files, read-only** (Flutter app). Share folders on your computer, and the agent
   can read and search them, but never change them.
 - **A workspace that remembers.** Tabs, split views and the conversation come

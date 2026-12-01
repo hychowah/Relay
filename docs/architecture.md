@@ -7,7 +7,7 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules, providers | `shared/` |
+| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules, tab search by meaning, providers | `shared/` |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
 | App bridge | `public/` | `app-bridge.js`, which apps load, and the Flutter host page | nothing |
@@ -72,6 +72,9 @@ The service has two entry points: `server/index.ts` serves the web page, and
 - `shared/` imports only `shared/`. Checked by "shared imports only shared".
 - Only `flutter/lib/windows_web_view.dart` imports `webview_all_windows`.
   Checked by "Windows web view stays in its adapter", which allows that file.
+- Not checked by a rule: page text leaves for OpenAI only through
+  `server/tab-search.ts`, and only for pages `TabSearch` shares: never from a
+  VPN tab or a page with a password field.
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.
@@ -110,6 +113,7 @@ the window has its own module:
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
+| `tab_search.dart` | `TabSearch` and `TabSearchField`: the toolbar's search of open tabs |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
 
 State that must outlive a region's widget, or that several regions read, is an

@@ -27,11 +27,12 @@ import 'workspace_style.dart';
 
 // WebView2 (Windows) shows Relay's own HTML at a data: address where other
 // web views use about:blank; websites cannot open data: in the main frame.
+// `password` marks a page the tab search never sends to OpenAI (tab_search.dart).
 const _readPage = '''JSON.stringify({url:location.protocol==='data:'?'about:blank':location.href,title:document.title,
  selection:window.__relaySelection||window.getSelection()?.toString().slice(0,4000)||'',
  text:document.body?.innerText.slice(0,24000)||'',
  links:[...document.querySelectorAll('a[href]')].filter(a=>a.getClientRects().length).slice(0,60).map(a=>({text:a.innerText.slice(0,500),url:a.href.slice(0,2000)})),
- capturedAt:new Date().toISOString()})''';
+ capturedAt:new Date().toISOString(),...(document.querySelector('input[type=password]')?{password:true}:{})})''';
 // A drag changes the selection many times, and each report redraws the
 // whole workspace; Relay hears once it settles, as from the PDF viewer.
 // WKWebView clears the selection when a press on Relay takes the page's
@@ -127,17 +128,19 @@ Future<MemoryReading> readMemory(Iterable<PageSurface> pages) async {
 
 /// Browser tabs keep the pages they show in the server's browsing history,
 /// and the text highlighted on them, through [records] when it is given,
-/// save their downloads through [downloads] and block ads through [adBlock].
+/// save their downloads through [downloads], block ads through [adBlock] and
+/// hand the read of each page they finish loading to [onRead].
 PageSurface createWebPage(
   PageSpec spec,
   void Function(bool) changed, {
   RelayApi? records,
   BrowserDownloads? downloads,
   BrowserAdBlock? adBlock,
+  PageRead? onRead,
 }) {
   if (spec.report != null) return _ReportPage(spec, changed);
   if (spec.browser) {
-    return _BrowserPage(spec, changed, records, downloads, adBlock);
+    return _BrowserPage(spec, changed, records, downloads, adBlock, onRead);
   }
   return _AppPage(spec, changed);
 }
@@ -288,6 +291,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     this._records,
     this._downloads,
     this._adBlock,
+    this._onRead,
   ) : super(
         spec,
         changed,
@@ -322,6 +326,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   final RelayApi? _records;
   final BrowserDownloads? _downloads;
   final BrowserAdBlock? _adBlock;
+  final PageRead? _onRead;
   @override
   PageBlocking? blocking;
   late final PageTrace _trace;
@@ -502,10 +507,11 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             // highlights. A viewer still open belonged to the page before.
             _newDocument();
             final opening = _pdfOpening = _openPdf();
-            await _readDocument();
+            final read = await _readDocument();
             unawaited(opening.then((_) => _showHighlights()));
             _loading = false;
             _visit(_title);
+            _onRead?.call(spec.id, spec.vpn, read);
             canGoBack = await controller.canGoBack();
             canGoForward = await controller.canGoForward();
             if (!_ready.isCompleted) _ready.complete();

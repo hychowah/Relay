@@ -45,10 +45,14 @@ export class ProviderSettingsStore {
   }
 
   configuration(settings: ProviderUpdate = {mode: this.mode, ...this.connection(this.mode)}): ProviderUpdate {
-    const { key, file } = this.keyEnvironment(settings.mode);
-    const apiKey = settings.mode === "fixture" ? undefined : settings.apiKey ||
-      this.connections[settings.mode]?.apiKey || (file ? readFileSync(file, "utf8").trim() : key);
+    const apiKey = settings.mode === "fixture" ? undefined : settings.apiKey || this.apiKey(settings.mode);
     return { ...settings, apiKey };
+  }
+
+  /** The key saved for [mode], else the one its environment gives, whichever provider runs the agent. */
+  apiKey(mode: Exclude<ProviderMode, "fixture">): string | undefined {
+    const { key, file } = this.keyEnvironment(mode);
+    return this.connections[mode]?.apiKey || (file ? readFileSync(file, "utf8").trim() : key);
   }
 
   status(mode: ProviderMode = this.mode): ProviderSettings {
