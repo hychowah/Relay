@@ -15,6 +15,7 @@ dependencies:
   http: ^1.6.0
   webview_flutter: ^4.14.1
   webview_flutter_wkwebview: ^3.27.2
+  webview_flutter_android: ^4.14.1
   webview_flutter_platform_interface: ^2.15.1
   # Windows only; exact pins because this young package changes fast.
   webview_all_windows: 1.5.2

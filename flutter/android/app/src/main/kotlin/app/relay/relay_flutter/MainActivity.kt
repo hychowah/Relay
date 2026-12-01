@@ -1,5 +1,62 @@
 package app.relay.relay_flutter
 
+import android.content.Intent
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    // The page waiting for the file picker; one picker opens at a time.
+    private var pending: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.relay/browser")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "chooseFiles") return@setMethodCallHandler result.notImplemented()
+                if (pending != null) return@setMethodCallHandler result.success(emptyList<String>())
+                pending = result
+                chooseFiles(
+                    call.argument<List<String>>("types") ?: emptyList(),
+                    call.argument<Boolean>("multiple") ?: false,
+                )
+            }
+    }
+
+    // A page's accept list names MIME types ("image/*") or extensions (".pdf");
+    // the picker takes MIME types only, so an unknown extension allows any file.
+    private fun chooseFiles(accept: List<String>, multiple: Boolean) {
+        val types = accept.flatMap { it.split(',') }.map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .map { if (it.startsWith('.')) MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.drop(1)) else it }
+        val known = if (types.isEmpty() || types.contains(null)) emptyList() else types.filterNotNull().distinct()
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = known.singleOrNull() ?: "*/*"
+            if (known.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, known.toTypedArray())
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+        }
+        startActivityForResult(Intent.createChooser(intent, null), CHOOSE_FILES)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != CHOOSE_FILES) return
+        val uris = mutableListOf<String>()
+        if (resultCode == RESULT_OK && data != null) {
+            val clips = data.clipData
+            if (clips != null) {
+                for (i in 0 until clips.itemCount) uris.add(clips.getItemAt(i).uri.toString())
+            } else {
+                data.data?.let { uris.add(it.toString()) }
+            }
+        }
+        pending?.success(uris)
+        pending = null
+    }
+
+    private companion object {
+        const val CHOOSE_FILES = 7301
+    }
+}
