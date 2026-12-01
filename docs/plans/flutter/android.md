@@ -14,9 +14,14 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
 - **One test APK**: a release build for 64-bit ARM, signed with this PC's
   debug key and installed by hand. A release key, an app store and an
   Android updater wait until a phone build is worth keeping.
-- **No Android code yet.** The client already checks for macOS or Windows
-  before each desktop feature, and every plugin it uses has an Android
-  version, so the first build changed no Dart.
+- **Android code only where a page needs it.** The client already checks
+  for macOS or Windows before each desktop feature, and every plugin it uses
+  has an Android version, so the first build changed no Dart.
+- **File inputs open the system picker** (2026-12-01, after the user found
+  that attaching or uploading a file did nothing). A page's
+  `<input type="file">` opens Android's file picker, which grants access to
+  the picked files only, so Relay asks for no storage permission. Taking a
+  photo from the input would need the camera permission and is left out.
 - **No bar over the page while idle** (the user's choice on 2026-11-30, after
   the first phone run, where the "Open conversation" bar covered the bottom
   of the screen). With chat closed, narrow layouts show only a slim progress
@@ -36,8 +41,6 @@ Found by reading the code; none is tested on a phone.
 
 - **PDFs.** Android's WebView shows no PDF. The Mac has its own viewer and
   WebView2 has one built in, so Research PDF reports will not show.
-- **File inputs.** `<input type="file">` needs webview_flutter_android's
-  file chooser callback, which Relay does not set.
 - **Touch.** Tab dragging, the split view and menus were built for a mouse.
   Sign-in popups and the on-screen keyboard over chat are unchecked.
 
@@ -63,4 +66,8 @@ Of the second APK (no bar while idle), the user said "seems good"
 1. On the phone, with Tailscale on, check the progress line while the agent
    works, that chat sends and replies, that Room and Research open in tabs,
    and how the chat sheet and keyboard behave.
-2. Then decide with the user which gaps to close first.
+2. On the phone, check that a page's file input opens the picker and the
+   page receives the picked file, and several files where the page allows
+   it. Only `flutter analyze` and a Kotlin compile have checked this; no
+   APK was built or run.
+3. Then decide with the user which gaps to close first.

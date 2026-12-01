@@ -15,7 +15,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, popup windows, downloads, ad blocking, site icon fetches, the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; no Relay code yet ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host, and `MainActivity.kt`: the file picker for pages' file inputs ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools, and `flutter-experiment.ts` (below) | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -50,6 +50,10 @@ The service has two entry points: `server/index.ts` serves the web page, and
   and blocked loads on `app.relay/ad-block`, which `browser_ad_block.dart`
   hears.
   That file, not the runner, picks where each download goes.
+- Android-only code: a whole feature in its own file whose first line says
+  `Android only`, started behind a `Platform` check, like
+  `android_file_chooser.dart`. Native code goes in `MainActivity.kt`,
+  answering on the `app.relay/browser` channel as the Mac window does.
 - Windows-only code: `flutter/lib/windows_web_view.dart`, behind the
   `webview_flutter` interface. Native window code: one C++ file per feature
   in `flutter/windows/runner/`, answering on the `app.relay/browser` channel

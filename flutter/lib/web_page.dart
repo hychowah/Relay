@@ -9,6 +9,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import 'android_file_chooser.dart';
 import 'browser_ad_block.dart';
 import 'browser_address.dart';
 import 'browser_comment.dart';
@@ -195,6 +196,7 @@ abstract class _WebPage extends PageSurface {
       await controller.setOnJavaScriptConfirmDialog(
         (request) => _pageDialog(request.url, request.message),
       );
+      await chooseFilesOnAndroid(controller);
       await _load();
     } catch (error) {
       _fail(error);
