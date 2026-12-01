@@ -125,19 +125,21 @@ is created, before it is shown; the user's restart check of 2026-11-26 is
 below.
 
 Stable 0.0.17 and 0.0.18 were published from `main` on 2026-11-23, 0.0.19 and
-0.0.20 on 2026-11-24, 0.0.21 on 2026-11-26 and 0.0.22 on 2026-11-27; the
-commit history has what each adds. 0.0.22 (`1fcc1d9`) adds tabs that narrow to
-share the strip and can be dragged to reorder, and each split pane's title row
-with its buttons and the drop on a pane's middle. Analysis, 171 Flutter tests,
-146 backend tests and the type check passed on its commit. The user asked for
-it ("release stable"); nothing new in it has run on the Mac; Next lists both
-checks. 0.0.21 (`2040f8c`) held the [shell
-refactor](../shell-refactor/master-plan.md) and an unloaded Browser tab's
-address; the user's Mac checks of it are below. No test build is listed now.
-The backend runs `c179326` since 2026-11-29, with image results in app tool
-answers, the ad blocking rules (about 107,000 request rules from three lists)
-and plain http forwarding for Windows VPN tabs. The web page service starts
-from the main checkout at each WSL restart and runs `7769cf8` since
+0.0.20 on 2026-11-24, 0.0.21 on 2026-11-26, 0.0.22 on 2026-11-27 and 0.0.23 on
+2026-12-01; the commit history has what each adds. 0.0.23 (`63969ea`) adds
+downloads, site icons, menus that close on a page click, ad blocking, the fix
+that keeps the keyboard in a Relay field when a page script takes focus, and
+no chat bar on a narrow window while idle. Analysis, 188 Flutter tests, 166
+backend tests and the type check passed on its commit. The user asked for it
+("release mac stable"); none of it has run in the installed app on the Mac;
+Next lists the checks. 0.0.22 (`1fcc1d9`) added tab squeezing with
+drag-to-reorder and the split panes' title rows. 0.0.21 (`2040f8c`) held the
+[shell refactor](../shell-refactor/master-plan.md) and an unloaded Browser
+tab's address; the user's Mac checks of it are below. No test build is listed
+now. The backend runs `c179326` since 2026-11-29, with image results in app
+tool answers, the ad blocking rules (about 107,000 request rules from three
+lists) and plain http forwarding for Windows VPN tabs. The web page service
+starts from the main checkout at each WSL restart and runs `7769cf8` since
 2026-11-27. Each answers only requests that name its own address
 (`FLUTTER_RELAY_ORIGIN`, `RELAY_ORIGIN`), and the host page frames only app
 pages. The backend also has the Files hardening, the agent's form
@@ -148,7 +150,7 @@ Host. Stable 0.0.21 on the Mac has since run against it. Of earlier builds the
 user said 0.0.19's test build all works well, without testing unloading, and
 wrote "confirm file picker is working" (2026-11-24; build not recorded), read
 as a report that it works; which checks below they made is not recorded. The
-native Mac workflow test has not been rerun on 0.0.20, 0.0.21 or 0.0.22.
+native Mac workflow test has not been rerun on 0.0.20 to 0.0.23.
 
 On 2026-11-26 the user reported testing Stable 0.0.21 on the Mac, with no
 problems reported: quitting and reopening with a Browser tab and two or more
@@ -174,7 +176,7 @@ real WKWebViews.
    folders beside the app and the older downloads.
 2. Republishing a test build's name leaves its earlier ZIP in the release
    folder on WSL. Remove it at publish time if that folder grows.
-3. Review Stable 0.0.22 on the Mac: the panel, tab and menu transitions and text selection. Compare any reported hitch with a fresh `npm run perf:ui`. The suite's longest waits, on tab switches, are candidates for a smoothness fix. A real Claude image reply, a Research PDF on the device and Stop during a presentation are unverified.
+3. Review Stable 0.0.23 on the Mac: the panel, tab and menu transitions and text selection. Compare any reported hitch with a fresh `npm run perf:ui`. The suite's longest waits, on tab switches, are candidates for a smoothness fix. A real Claude image reply, a Research PDF on the device and Stop during a presentation are unverified.
 4. Region capture selecting inside the active tab, and sent screenshots shown again in reopened chats, are in Stable since 0.0.9. Widget and service tests cover the crop, Escape, chat staying docked, the saved image and its Trash lifecycle; dragging over a live WKWebView and loading a saved screenshot on the Mac are unverified. The capture animation is in Stable 0.0.17: on the Mac, check that the flash and the flight to the composer run smoothly over a real page, and that the thumbnail takes over without a jump.
 5. On the Mac, check that a hidden tab's page cannot open the file chooser and
    that the chooser names the asking site.
@@ -234,7 +236,7 @@ real WKWebViews.
    check drag smoothness, then mark the 2026-11-23 report solved.
 19. Check **Updates** build times on Mac.
 20. Form filling (`browser.form`, `browser.fill`; desktop only) has passed only
-   Chromium and WSL tests. On the Mac, in Stable 0.0.22, ask
+   Chromium and WSL tests. On the Mac, in Stable 0.0.23, ask
    the real agent to fill a test form in WKWebView: the outlines show, the page
    scrolls to the first field, a React form takes the values and Relay does not
    submit. A fill aimed at a hidden tab, or made while the conversation is
@@ -244,7 +246,7 @@ real WKWebViews.
    ([decision 0003](../prototype/phases/phase-01/decisions/0003-shared-folders-and-form-filling.md)).
 21. Each split pane's title row, with **Show another tab here** and **Remove
    from split view**, and a tab dropped in a pane's middle taking its place
-   are covered only by widget tests. In Stable 0.0.22 on the Mac, check over real
+   are covered only by widget tests. In Stable 0.0.23 on the Mac, check over real
    pages that one click on a dimmed pane's button works, that the menu opens
    above a web page and takes its clicks, and how the title row looks.
 22. Tab squeezing and drag-to-reorder (Stable 0.0.22) are covered only by
@@ -266,9 +268,14 @@ real WKWebViews.
    agent's comment card and leaves fullscreen, as a new page would.
 25. Ad blocking passed only synthetic rules on the devices. The backend serves
    the rules since 2026-11-29: try real sites on Windows (the build of that
-   day) and, once a Stable after 0.0.22 has it, on the Mac (count, off switch,
+   day) and, in Stable 0.0.23, on the Mac (count, off switch,
    broken sites), time the MacBook's first compile (about 45 s on the
    second Mac), and measure the Windows hiding script on pages with many
    frames.
+26. In Stable 0.0.23 on the Mac, with a page open, type an address with
+   spaces: the spaces must arrive (bug report of 2026-12-01, open until
+   then). Separately, click blank space on a page, press a letter once and
+   click the address bar: a stray letter there would be a second bug, seen
+   so far only with a test's queued keys.
 
 Browser isolation and PDF checks remain open. See the [Windows](windows.md) and [Android](android.md) test builds.

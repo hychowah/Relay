@@ -194,7 +194,7 @@ page's own `history.back()` across documents adds a history entry.
 On 2026-11-23 the user said they are not testing Windows for now; items 1
 and 3 wait for that.
 
-1. With Stable 0.0.22 on the Mac and the Windows app built on 2026-11-29
+1. With Stable 0.0.23 on the Mac and the Windows app built on 2026-11-29
    (`c179326`), check on the Mac and Windows: the
    chat opened last on one device opens on the other when it comes to the
    front, a new unsaved chat is not pulled back, and **Open Mac's tabs here**
