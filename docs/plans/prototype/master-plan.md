@@ -4,20 +4,20 @@ Status: active
 ## State and authority
 
 Requirements reflect the user's 2026-11-15 prototype decisions and 2026-11-18
-client choice. Phase 01 remains active. The user prioritized Research Web and an early Phase 03 slice: normal chat, reusable
-bots, shared preferences, separate bot memory and conversation forwarding.
-Those features are implemented; verification evidence and remaining limits live
+client choice. Phase 01 remains active. The user prioritized Research Web and an early Phase 03 slice (normal chat, reusable
+bots, shared and separate bot memory, forwarding). These are implemented; evidence and remaining limits live
 in the [phase record](phases/phase-01/README.md).
 
 A saved requirement does not independently authorize accessing credentials,
-changing another service or deploying changes.
+restarting or changing another service, broadening tailnet access or deploying
+changes.
 
 ## Purpose
 
 Build a personal, general agent workspace similar in experience to the user's
 Grok bot, with visual app surfaces the agent can show and control. It connects
-independent apps through a small integration contract. It must extend beyond
-backtesting, stock research, and humanoid research.
+independent apps through a small integration contract and must extend beyond
+backtesting, stock research and humanoid research.
 
 Build the smallest useful prototype for the MacBook in Flutter. Keep the web
 page available on Windows and user records recoverable through documented
@@ -82,48 +82,49 @@ is defined in the [integration contract](../../integration.md).
 ## Representative behavior and acceptance
 
 **App-led research.** Open Research Web, expand chat and ask for hands with more
-than 12 DoF below USD 3,000. Desktop chat stays beside the app. The existing narrow layout collapses chat.
-Show selected meaningful steps, as the user chose, rather than every background
-read. Present relevant products and highlight the displayed price and DoF on the
-chosen model. Keep qualifications and unknowns visible; a capped text search is
-not proof of an exhaustive count. The compact panel reports real progress and
-completion; expanding it recovers the conversation. This first slice reuses native
-navigation, adds app-owned field targets and exposes published catalog evidence.
-It does not add a generic query language, currency service or cursor playback.
+than 12 DoF below USD 3,000. Desktop chat stays beside the app; the narrow
+layout collapses chat. Show selected meaningful steps, as the user chose,
+rather than every background read. Present relevant products and highlight the
+displayed price and DoF on the chosen model. Keep qualifications and unknowns
+visible; a capped text search is not proof of an exhaustive count. The compact
+panel reports real progress and completion; expanding it recovers the
+conversation. This first slice reuses native navigation, adds app-owned field
+targets and exposes published catalog evidence. It adds no generic query
+language, currency service or cursor playback.
 
-Completion evidence: synthetic question through the real harness opens the app,
-retains desktop chat, presents meaningful navigation and highlights both fields. Check
-manual intervention, Stop and reopening chat. Defer physical phone checks. Verify the
-Research Web page itself after source changes, separately from model answer quality.
-This slice extends Phase 01 and covers R01, R07–R08 and R20; existing bot/memory
+Completion evidence: a synthetic question through the real harness opens the
+app, keeps desktop chat, navigates meaningfully and highlights both fields;
+check manual intervention, Stop and reopening chat. Defer physical
+phone checks. Verify the Research Web page itself after source changes,
+separately from model answer quality. This slice extends Phase 01 and covers R01, R07–R08 and R20; existing bot/memory
 behavior remains available.
 
 **Research question.** Ask for risks in the latest research for a selected
-company. The agent finds the appropriate saved version, answers with references,
-opens that same report, and focuses the relevant section. Record whether the
-view command succeeded; a requested navigation alone is not success.
+company. The agent finds the right saved version, answers with references,
+opens that report and focuses the relevant section. Record whether the view
+command succeeded; a requested navigation alone is not success.
 
 **Current-view question.** Select content or a saved result and ask "explain
 this." Capture the originating device/tab context with the request. If the
-user changes views while work continues, handle stale view commands explicitly
-rather than acting on an unrelated current selection.
+user changes views meanwhile, handle stale view commands explicitly rather than
+acting on an unrelated selection.
 
 **Across apps.** Ask a question using research and a saved backtest. Fetch
-evidence through both integrations and open the associated views side by side
-on desktop. Retain source identities in the answer and any generated comparison.
-The future phone layout should provide equivalent access.
+evidence through both integrations and open both views side by side on desktop.
+Keep source identities in the answer and any generated comparison. The future
+phone layout should give equivalent access.
 
 **Memory.** Remember a useful preference or project decision. Inspect the saved
-item, its scope, source conversation, and updates. Edit it, then observe the
+item, its scope, source conversation and updates. Edit it, then see the
 corrected value in a new conversation. A forgotten item must not be silently
-re-created solely from the same old conversation. Treat changing app facts as
+re-created from the same old conversation. Treat changing app facts as
 information to refresh from the app, not permanent truth.
 
-**History and context.** Search/reopen old conversations, inspect messages,
-supplied app context, tool requests/results, references, and outputs. Context
-compaction can summarize working history while retaining the recorded original.
-Log available model usage and timing without recording secrets. Exact retention,
-redaction and deletion mechanics are proposed technical design details.
+**History and context.** Search and reopen old conversations; inspect messages,
+supplied app context, tool requests and results, references and outputs.
+Compaction can summarize working history while retaining the recorded original.
+Log available model usage and timing without secrets. Retention, redaction
+and deletion mechanics are proposed design details.
 
 **Generated output.** Build a chart or comparison from retrieved data, save it
 with its inputs/source references, and reopen it. Run generated code in a
@@ -132,9 +133,9 @@ restricted browser preview with no inherited app credentials.
 
 **Disconnect/restart.** Close the browser while a task runs; the host continues.
 Reconnect to see the task's actual status and results. Persist conversations,
-memories, and artifacts across service/container recreation. Following a host
-crash, show completed/interrupted status accurately; do not assume arbitrary
-commands can be replayed safely. Automatic crash resumption needs evidence.
+memories and artifacts across service/container recreation. After a host crash,
+show completed or interrupted status accurately; arbitrary commands may not be
+safe to replay, and automatic resumption needs evidence.
 
 **Unavailable app.** An app can be disconnected or incompatible without breaking
 the conversation or other apps. Report unavailable data and operations explicitly.
@@ -142,48 +143,45 @@ the conversation or other apps. Report unavailable data and operations explicitl
 ## Isolation and persistence
 
 Use a small Docker Compose deployment in WSL. Inspect existing Docker tooling
-before choosing Docker Engine inside Ubuntu or Docker Desktop WSL integration.
-Use one installation; do not assume a new engine is necessary.
+before choosing Docker Engine inside Ubuntu or Docker Desktop WSL integration;
+use one installation and do not assume a new engine is necessary.
 
 The workspace service holds provider credentials and persistent user records.
 Agent-generated commands execute separately with selected inputs and a dedicated
 output area. The executor must not receive broad home/Windows mounts, provider
-credentials, or an unrestricted Docker control socket. A trusted mechanism must
-control executor startup and mounts; the agent cannot select arbitrary host
-mounts or bypass restrictions by supplying its own runtime flags.
+credentials, or an unrestricted Docker control socket. A trusted mechanism
+controls executor startup and mounts; the agent cannot select host mounts or
+bypass restrictions with its own runtime flags.
 
 Use non-root execution, resource limits, explicit filesystem access, and
-restricted network paths appropriate to enabled tools. App API permissions
-must be enforced outside model instructions: filesystem isolation alone does
-not prevent a writable API from altering real data.
+restricted network paths for enabled tools. App API permissions must be enforced
+outside model instructions: filesystem isolation alone does not stop a writable
+API from altering real data.
 
-Keep the existing Tailscale access path and verify the actual location of its
-listener before configuring forwarding. Publish only the required workspace
-entry point. App resources and the browser-side views must also be reachable
-from each client device. Verify phone connectivity when its trial is requested.
+Keep the Tailscale access path and verify where its listener is
+before configuring forwarding. Publish only the required workspace entry
+point. App resources and browser-side views must be reachable from each client
+device. Verify phone connectivity when its trial is requested.
 
 Containers reduce impact but share a kernel and are not an absolute isolation
 guarantee. Preserve the distinction between server command isolation and
 browser preview isolation.
 
 Store conversations, memories, app registrations, and outputs in explicit
-persistent storage outside disposable container layers. Document backup/export
-and recovery for a possible rewrite. User records are never engineering scratch.
+persistent storage outside disposable container layers. Document backup, export
+and recovery. User records are never engineering scratch.
 
 ## Selected foundation
 
-Flutter owns new client features. The React/TypeScript page supports chat and
+Flutter owns new client features; the React/TypeScript page supports chat and
 opening apps in a browser. Node 24 and SQLite own the service and records.
-OpenCode 2.3.0 supplies the model/tool loop and compaction without a fork.
-The [runtime decision](phases/phase-01/decisions/0001-agent-runtime.md) records the
-bounded comparison with DeepSeek Harness. Earlier FastAPI/PydanticAI suggestions
-were provisional. Reopen the runtime choice only for a demonstrated requirement
-or maintenance problem, not for another framework survey.
+OpenCode 2.3.0 supplies the model/tool loop and compaction without a fork; the
+[runtime decision](phases/phase-01/decisions/0001-agent-runtime.md) records the
+comparison with DeepSeek Harness. Reopen the runtime choice only for a
+demonstrated requirement or maintenance problem.
 
 Existing apps retain their own stacks and expose the app-owned HTTP/view bridge
-in the [integration contract](../../integration.md). Docker Compose, WSL,
-Tailscale and DeepSeek-first configuration remain the agreed deployment choices.
-Executable agent tools require a separate isolation boundary before activation.
+in the [integration contract](../../integration.md).
 
 Implement shared client rules in the service. The [client platform decision](phases/phase-01/decisions/0002-client-platform.md)
 records the platform evidence and limits. The [Flutter plan](../flutter/master-plan.md)
@@ -194,7 +192,7 @@ owns client status.
 ### Phase 01 — Harness selection and one useful app interaction
 
 Prerequisites: this plan; read-only reference inspection; private fixtures for
-initial tests. Inspect the environment and perform the bounded harness probe.
+initial tests.
 
 Deliver the selected foundation, basic client workspace, DeepSeek configuration,
 persistent chat/tool records, device-scoped page context, and an Analysis Web
@@ -220,7 +218,7 @@ questions, and app instructions/skills.
 Exit evidence: all three apps remain independently usable; one conversation
 uses evidence from two apps and shows both views; a fourth unrelated fixture
 app joins through registration/integration only; one unavailable app leaves
-others working. Check simultaneous MacBook and Windows browser sessions for isolated navigation.
+others working. Check that simultaneous MacBook and Windows sessions navigate separately.
 
 Covers R02–R04, R07–R08, R11 and the current R01 desktop layout.
 
@@ -228,10 +226,9 @@ Covers R02–R04, R07–R08, R11 and the current R01 desktop layout.
 
 Prerequisites: persisted conversations and project identity.
 
-The user prioritized a bot/conversation slice before further app expansion:
-editable bot profiles and app permissions, shared/bot memory,
-scoped history retrieval, explicit forwarding and task checkpoints. Use the
-existing SQLite store and OpenCode compaction. Project grouping remains a later
+The first slice, before further app expansion: editable bot profiles and app
+permissions, shared/bot memory, scoped history retrieval, explicit forwarding
+and task checkpoints. Use the existing SQLite store and OpenCode compaction. Project grouping remains a later
 part of this phase; bots do not replace projects. Source-bound forwarding grants
 only messages present when forwarded. No vector service or consolidation worker
 is needed for this slice. Relay enforces scopes; the model selects useful notes.
@@ -241,9 +238,6 @@ require demonstrated demand. Reference patterns came from [Anthropic memory rese
 [Letta conversations](https://docs.letta.com/concepts/conversations), and
 [LangGraph memory](https://docs.langchain.com/oss/python/concepts/memory);
 these are not new dependencies.
-
-Implement automatic shared/project memory, inspection/edit/delete, source
-links and updates, conversation search, and inspectable tool activity.
 
 Exit evidence: demonstrate remembering, cross-conversation retrieval, correcting,
 and forgetting; test project boundaries and shared preferences; reopen full
@@ -272,8 +266,8 @@ and a third-party marketplace are outside the first prototype commitment.
 
 ## Other repositories
 
-The connected apps live in their own repositories. Their locations and operating
-notes are in the local machine notes named in AGENTS.md. A source repository is
+The connected apps live in their own repositories; the local machine notes
+named in AGENTS.md hold their locations. A source repository is
 not proof of live readiness: consult the
 [phase evidence](phases/phase-01/README.md) before claiming an integration is
 verified, and follow each repository's source/runtime rules when making changes.
@@ -290,38 +284,25 @@ External references inspected during planning:
 - [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
 
 Recheck reference versions; some OpenCode server/SDK links redirect to V1
-documentation, and DeepSeek Harness was in preview when inspected.
+documentation; DeepSeek Harness was in preview.
 
 ## Implementation readiness and handoff
-
-The [README](../../../README.md) holds operating instructions and current
-configuration behavior. The phase record holds verification; this plan holds
-requirements and the next work. Keep those responsibilities separate.
 
 Provider credentials belong in private service storage outside source control.
 An external key file and UI-managed settings are supported configuration paths.
 Do not ask the user to paste it into chat or print it. Confirm the permitted
-test usage/spend before a live benchmark; no spending budget was specified in
-planning. Missing live credentials do not block source work and fixture tests,
+test usage/spend before a live benchmark; no budget was set in planning. Missing live credentials do not block source work and fixture tests,
 but must remain an explicit verification gap.
 
-Follow the original app repositories' live-runtime and source rules. Initial
-checks use private fixtures. Reading a document here does not authorize
-restarting another service, changing live research, broadening tailnet access,
-or deploying changes.
-
-Create phase records only as needed. Update evidence and Next as work advances.
 After all required exits pass, consolidate operational/contract docs and perform
-records close-out. Do not label the prototype complete based on source alone
+records close-out. Do not call the prototype complete on source alone
 while required Mac/browser, live-provider, or integration checks remain missing.
 
 The configured DeepSeek token is authorized for testing. Live requests require
 the host's NordVPN connection unless that check is off. A DeepSeek reply
 and Claude and DeepSeek model discovery passed.
 Claude replies remain unverified; the user reports OpenAI works. See the [provider record](phases/phase-01/working/provider-connections.md).
-The [Phase 02 evidence](phases/phase-02/README.md) covers Research and Room on
-protocol v2, with v1 saved evidence retained. The [presentation evaluation](phases/phase-02/working/presentation-explanations.md)
-records explanation and restoration checks. Docker recreation and second-device
+Docker recreation and second-device
 Tailscale checks for Relay and Research Web remain open prototype exits.
 
 ## Next
@@ -331,19 +312,16 @@ effects to the first write, access scopes and versioned migrations to
 projects, and network policy injection to the Docker executor. Revisit
 acknowledgements if bridge ownership changes and run lifecycles as needed.
 
-The [Flutter handoff](../flutter/master-plan.md#next) records the user's Mac checks of Stable 0.0.21 on 2026-11-26 and the checks still open, including the app list refresh and Mac checks for the capture animation, the Browser's PDF viewer, highlights and Stored data, which are in Stable since 0.0.17, published on 2026-11-23. The backend, last deployed at `c179326` on 2026-11-29, connects the Browser on the Relay port, not 3251: builds older than 0.0.17, and a Windows app built before `acad2d8`, cannot read pages or transcripts. Windows checks wait until the user returns to Windows.
+The [Flutter handoff](../flutter/master-plan.md#next) records the user's Mac checks of Stable 0.0.21 (2026-11-26) and the checks still open. The backend, last deployed at `c179326` on 2026-11-29, connects the Browser on the Relay port, not 3251: builds older than 0.0.17, and a Windows app built before `acad2d8`, cannot read pages or transcripts. Windows checks wait until the user returns to Windows.
 
-The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to Claude Code or Codex sessions through a coding app in its own project. The [shell refactor](../shell-refactor/master-plan.md) is complete; the coding plan's Next holds steps.
-
-Phase 1 of the [app servers plan](../app-servers/master-plan.md) (R17) is done; its Mac check passed on 2026-11-26.
+The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to Claude Code or Codex sessions through a coding app in its own project; its Next holds the steps.
 
 Windows VPN tabs (R21) await the user's trial: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
-   Both stock adapters have run as local services, registered with the live
-   Flutter backend, since 2026-11-19; search through Relay returns saved
-   records and the user opened both apps on the Mac. See the
-   [Phase 02 evidence](phases/phase-02/README.md).
+   Both stock adapters run as local services registered with the live
+   Flutter backend (since 2026-11-19), and the user opened both apps on the
+   Mac. See the [Phase 02 evidence](phases/phase-02/README.md).
 2. Evaluate sourced Research Web answers, memory correction and forgetting, and retrieval of old details after compaction with the configured real provider.
 3. Establish the Compose executor boundary before enabling any file-writing, terminal or code tool.
 4. Serve the web page from the app backend so both clients share one set of records.
