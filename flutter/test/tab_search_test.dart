@@ -254,7 +254,7 @@ void main() {
   );
 
   testWidgets(
-    'the search icon opens a field whose results pick a tab, and Esc closes it',
+    'the search icon or Ctrl+Shift+F opens a field whose results pick a tab, and Esc closes it',
     (tester) async {
       final search = TabSearch(_Relay().api, pause: const Duration(days: 1));
       final tabs = [
@@ -303,6 +303,18 @@ void main() {
       expect(search.open, isFalse);
       expect(search.query, '');
       expect(find.text('Curry house'), findsNothing);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(search.open, isTrue);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
       search.dispose();
     },
   );
