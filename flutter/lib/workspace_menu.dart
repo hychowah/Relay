@@ -71,7 +71,7 @@ class ShellActions {
     _reportingBug = true;
     // The recording goes on while the user describes the bug; this marks
     // where the reproduction ended.
-    w.recorder.action('stop pressed');
+    w.recorder.stopPressed();
     try {
       // Capture before the dialog so the picture shows what the user saw.
       Uint8List? screenshot;
@@ -85,7 +85,10 @@ class ShellActions {
       // Release builds strip Size.toString, so write the numbers out.
       final window = '${size.width.round()} × ${size.height.round()}';
       final answer = await askBugReport(_context, w.recorder.events.length);
-      if (answer == null) return;
+      if (answer == null) {
+        w.recorder.resume();
+        return;
+      }
       if (!answer.save) {
         w.recorder.stop();
         return;

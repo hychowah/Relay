@@ -67,14 +67,16 @@ git config --local relay.flutterSdk /absolute/path/to/flutter
 In the Flutter app, press the record button at the top right, reproduce the
 problem or show the screen in question, then press the red record button again.
 Choose **Bug** or **Request** (something new, or a change to something that
-exists) and describe it. The recording holds your actions, each server request
-and reply (a repeated poll reply is kept once; Browser history and highlight
+exists) and describe it. The recording holds your actions, the keys you press
+until you press stop, each server request and reply (a repeated poll reply is kept once; Browser history and highlight
 requests are left out, though addresses typed in the address bar are still
 recorded as navigation), error messages, the open tabs and a screenshot of the
 whole window, at most 2,000 pixels on its longest side, with each shown page's
 own snapshot in place (a page that cannot be captured shows as a grey area
 marked "Page not captured"). Pixels are not redacted, so the picture shows
-whatever was on screen.
+whatever was on screen. Each key is named with the modifier keys held, such as
+Ctrl+Shift+F, so text you type can be read back from the report. Keys typed in
+a field that hides its text, such as the API key's, are left out.
 
 On the desktop the recording also holds a trace of each loaded Browser tab,
 which Relay cannot otherwise see inside: the link or item under the mouse each
@@ -84,10 +86,12 @@ height, wheel input, the page's focus, size and visibility, and each time the
 page's own code scrolls or focuses an element (at most every 100 ms per
 element), with the value and where in its code the call came from. Elements
 are named by tag, id, role, label (`aria-label`) or first 40 characters of
-text. Key presses are not recorded, nor text inside input fields, text areas
-and editable elements, but a name can still hold text the page shows
-elsewhere: an editor drawn from plain elements, a preview, a suggestion or a
-sent message. The trace's first note keeps the page's full address, query
+text. Each key pressed in the page is named as Relay's are, with the element
+it went to. Keys typed in a password field (`input[type=password]`) are left
+out, except in one inside a closed shadow root, which the trace cannot see.
+Text already inside input fields, text areas and editable elements is not read,
+but a name can still hold text the page shows elsewhere: an editor drawn from
+plain elements, a preview, a suggestion or a sent message. The trace's first note keeps the page's full address, query
 included, and stack lines keep the addresses of the page's scripts; the
 service's redaction goes by field name, so tokens in an address stay. A
 page's own scripts can send notes too: Relay takes only the trace's kinds of

@@ -55,6 +55,7 @@ class PageTrace {
     'script scroll',
     'page focus',
     'page blur',
+    'key',
     'resize',
     'visibility',
   };
@@ -66,7 +67,7 @@ class PageTrace {
     'method': 20, 'value': 120, 'stack': 500, 'skippedBefore': 0, //
     'x': 0, 'y': 0, 'fromX': 0, 'fromY': 0, 'afterMs': 0, 'top': 0, //
     'left': 0, 'width': 0, 'height': 0, 'dx': 0, 'dy': 0, 'events': 0, //
-    'pixelRatio': 0, 'zoom': 0, 'focused': 0,
+    'pixelRatio': 0, 'zoom': 0, 'focused': 0, 'key': 40,
   };
 
   /// Adds a batch of the page trace's notes to the bug recording. Any

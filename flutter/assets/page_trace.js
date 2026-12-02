@@ -7,8 +7,11 @@
 // window removes and adds back would change them.
 //
 // A note says which element was involved by its tag, id, role, label or
-// first few words. Key presses and the text in fields and editable elements
-// are never noted; see docs/development.md for what a name can still contain.
+// first few words. Each key pressed is noted by name, so typed text can be
+// read back from the notes, but not in an input[type=password], which the
+// trace cannot see inside a closed shadow root. The text already in fields
+// and editable elements is never read. See docs/development.md for what a
+// name can still contain.
 (() => {
   if (window.__relayTrace) return window.__relayTrace.start();
   const words = 40, jump = 40, sampleMs = 200, batchMs = 250;
@@ -136,6 +139,20 @@
   }, options);
   addEventListener("focus", (event) => event.target === window && note("page focus"), true);
   addEventListener("blur", (event) => event.target === window && note("page blur"), true);
+  // A key by name with the modifier keys held, such as "Ctrl+Shift+F", and
+  // the element it went to. Here the event's target is a shadow root's host,
+  // so the field is the first element on its path.
+  const modifiers = ["Control", "Shift", "Alt", "AltGraph", "Meta", "CapsLock", "Fn"];
+  addEventListener("keydown", (event) => {
+    if (!on || event.repeat || modifiers.includes(event.key)) return;
+    const target = event.composedPath()[0] ?? event.target;
+    try {
+      if (matches.call(target, "input[type=password]")) return;
+    } catch (_) { /* Not an element: the document. */ }
+    const key = event.key === " " ? "Space" : event.key.length === 1 ? event.key.toUpperCase() : event.key;
+    const held = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.metaKey && "Cmd", event.shiftKey && "Shift"];
+    note("key", { key: [...held.filter(Boolean), key].join("+"), target: describe(item(target)) }, event);
+  }, options);
   addEventListener("resize", () => note("resize", { width: innerWidth, height: innerHeight }));
   // The last notes before the page goes away.
   addEventListener("pagehide", () => on && flush());
