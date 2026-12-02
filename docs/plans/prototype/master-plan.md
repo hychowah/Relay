@@ -319,13 +319,11 @@ The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to 
 
 Windows VPN tabs (R21) await the user's trial. Android VPN tabs (phase A) are merged; of the phone run the user said "phone vpn is working" (2026-12-02), the single checks unrecorded: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
-Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02), which the user "already tried"; how a word query, a query only meaning matches, an app tab by title and picking a result went is not recorded. On the Mac Ctrl+Shift+F did not open it while a field or a page had the keyboard; the fix (`76f9e1e`) is merged and in that build. Of it the user said "tab-search working" (2026-12-02); its dialog and full-screen guards are unchecked.
-
-Deploy: the user said "wait until local tab search working, deploy all tgt", so the Flutter backend stays at `1d15e2b` until the local tab search is merged.
+Tab search (R23) now matches meaning on a local GPU model. On the user's "wait until local tab search working, deploy all tgt" (2026-12-02) the backend was deployed at `2712456` and the Mac test build `tab-search` rebuilt from it. The engine reported ready; through the tailnet from Windows a synthetic English page matched three related queries and not an unrelated one, nor the one word "りんご". Unchecked on the Mac: a Japanese input method query, a cross-language find, a typo, and the dialog and full-screen guards of Ctrl+Shift+F, of which the user said "tab-search working".
 
 Bug recordings name each key pressed; the user has not yet confirmed leaving out keys typed in password fields.
 
-The Mac ad blocker's ping rule refused every third-party fetch, which kept Spotify from loading. The fix (`864beb7`) is merged; Spotify on the Mac is unchecked until that deploy.
+The Mac ad blocker's ping rule refused every third-party fetch, which kept Spotify from loading. The fix (`864beb7`) is deployed; Spotify on the Mac is unchecked.
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters run as local services registered with the live

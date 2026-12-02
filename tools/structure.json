@@ -15,6 +15,7 @@
     "tests/**/*.ts",
     "tests/**/*.mjs",
     "tools/**",
+    "embedder/**/*.py",
     "flutter/lib/**/*.dart",
     "flutter/test/**/*.dart",
     "flutter/integration_test/**/*.dart",
