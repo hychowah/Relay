@@ -100,12 +100,13 @@ the card's memory, never saved or sent, and is gone when the card closes.
 
 ### Tab search
 
-The search icon in the toolbar, or Ctrl+Shift+F, searches this device's open
-tabs. Words match as you type: a tab is listed when every word is in its
-title, its address or its page's text. A word of three letters or more also
-matches when its letters come in order within one word of the title or address
-("ghub" finds GitHub), and a word of four letters or more when it is a typo
-away from one ("githbu" finds GitHub). App tabs match by title only.
+The search icon in the toolbar, or Ctrl+Shift+F (Cmd+Shift+F on the Mac),
+searches this device's open tabs. Words match as you type: a tab is listed
+when every word is in its title, its address or its page's text. A word of
+three letters or more also matches when its letters come in order within one
+word of the title or address ("ghub" finds GitHub), and a word of four letters
+or more when it is a typo away from one ("githbu" finds GitHub). App tabs
+match by title only.
 
 A moment after you pause, Relay also matches by meaning (semantic search),
 across English, Japanese and Chinese: "apple" also finds a page about りんご,
