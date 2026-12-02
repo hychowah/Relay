@@ -105,16 +105,18 @@ class ShellActions {
           'chatWidth': _layout.width,
         },
       );
-      if (_context.mounted) _showSavedReport(saved.id, saved.file);
+      if (_context.mounted) {
+        _showSavedReport(answer.category, saved.id, saved.file);
+      }
     } finally {
       _reportingBug = false;
     }
   }
 
   // A click on the notice copies the id in a form to paste into a request.
-  void _showSavedReport(String id, String file) {
+  void _showSavedReport(String category, String id, String file) {
     final messenger = ScaffoldMessenger.of(_context);
-    final copy = '(bug id: $id)';
+    final copy = '($category id: $id)';
     messenger.showSnackBar(
       SnackBar(
         content: MouseRegion(
