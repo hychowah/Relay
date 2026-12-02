@@ -258,14 +258,6 @@ Covers R13–R14, completes R12 and R16.
 Android and Windows packages, helper agents, new backtest execution, live app-data editing, scheduling, public sharing,
 and a third-party marketplace are outside the first prototype commitment.
 
-## Other repositories
-
-The connected apps live in their own repositories, located in the local
-machine notes named in AGENTS.md. A source repository is not proof of live
-readiness: consult the [phase evidence](phases/phase-01/README.md) before
-claiming an integration is verified, and follow each repository's
-source/runtime rules when changing it.
-
 ## Implementation readiness and handoff
 
 Provider credentials stay in private service storage outside source control,
@@ -274,10 +266,8 @@ into chat, and never print it. Confirm permitted spend before a live benchmark;
 none was set. Missing live credentials do not block source work and fixture
 tests but stay an explicit verification gap.
 
-The configured DeepSeek token is authorized for testing. Live requests need
-the host's NordVPN connection unless that check is off. A DeepSeek reply and
-Claude and DeepSeek model discovery passed; Claude replies remain unverified,
-and the user reports OpenAI works ([provider record](phases/phase-01/working/provider-connections.md)).
+The configured DeepSeek token is authorized for testing. A real Claude reply
+is unverified ([provider record](phases/phase-01/working/provider-connections.md)).
 Docker recreation and second-device Tailscale checks for Relay and Research
 Web remain open prototype exits.
 
@@ -287,51 +277,37 @@ Mac/browser, live-provider or integration checks are missing.
 
 ## Next
 
-Verify vision-model PNG feedback on Mac. Defer read/write effects to the first
-write, access scopes and versioned migrations to projects, and network policy
-injection to the Docker executor. Revisit acknowledgements if bridge ownership
-changes, and run lifecycles as needed.
+Open items only. Delete an item when it closes; its evidence goes in the
+closing commit.
 
-The [Flutter handoff](../flutter/master-plan.md#next) records the user's Mac
-checks of Stable 0.0.21 (2026-11-26) and the checks still open. The backend,
-last deployed at `0ad0481` on 2026-12-02, connects the Browser on the Relay
-port, not 3251: builds older than 0.0.17, and a Windows app built before
-`acad2d8`, cannot read pages or transcripts. Windows checks wait until the
-user returns to Windows.
-
-The [coding sessions plan](../coding-sessions/master-plan.md) hands requests
-to Claude Code or Codex sessions through a coding app in its own project; its
-Next holds the steps.
-
-Windows VPN tabs (R21) await the user's trial. Android VPN tabs (phase A) are
-merged; of the phone run the user said "phone vpn is working" (2026-12-02),
-the single checks unrecorded: [Browser VPN plan](../browser-vpn/master-plan.md#next).
-
-Tab search (R23) matches meaning on a local GPU model. On the user's "wait
-until local tab search working, deploy all tgt" (2026-12-02) the backend was
-deployed at `2712456` and the Mac test build `tab-search` rebuilt from it; the engine reported ready.
-Through the tailnet from Windows, a synthetic English page matched three
-related queries and not an unrelated one, nor the one word "りんご". Unchecked
-on the Mac: a Japanese input method query, a cross-language find, a typo, and
-the dialog and full-screen guards of Ctrl+Shift+F, of which the user said
-"tab-search working".
-
-Tab limits (most loaded tabs, and on the Mac most page memory) are
-widget-tested only; the Mac check is [Flutter handoff](../flutter/master-plan.md#next) item 11.
-
-Bug recordings name each key pressed; the user has not yet confirmed leaving
-out keys typed in password fields.
-
-Spotify did not load on the Mac, nor YouTube video (report of 2026-12-02
-12:09Z): the ad blocker's ping rule refused every third-party fetch, and the
-first fix never reached the Mac, whose lists stay until the rules' version
-changes. `8145c99`, deployed at `0ad0481`, changes it, but the app checked
-only daily; it now checks hourly (needs a new Mac build). Unchecked: Spotify
-and YouTube after the app restarts.
+- Mac: verify vision-model PNG feedback.
+- Mac: tab search (R23) with a Japanese input method query, a cross-language
+  find and a typo, and the dialog and full-screen guards of Ctrl+Shift+F. The
+  user said "tab-search working" (2026-12-02); these checks stay open.
+- Mac: Spotify and YouTube video load after the app restarts or gets a new
+  build (the ad blocker refused them; report of 2026-12-02).
+- Mac: the user has not confirmed that bug recordings leave out keys typed in
+  password fields.
+- Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next),
+  among them tab limits (item 11), tab search in a split pane and the tab
+  strip's end counters (item 15), and loading only the shown tab at start
+  (item 20).
+- Windows: VPN tabs (R21) await the user's trial when the user returns to
+  Windows ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
+- Android: of the VPN tabs the user said "phone vpn is working" (2026-12-02);
+  which single checks that covered is unrecorded
+  ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
+- Coding sessions: the [coding sessions plan](../coding-sessions/master-plan.md)
+  hands requests to Claude Code or Codex sessions through a coding app in its
+  own project; its Next holds the steps.
+- Defer read/write effects to the first write, access scopes and versioned
+  migrations to projects, and network policy injection to the Docker executor.
+  Revisit acknowledgements if bridge ownership changes, and run lifecycles as
+  needed.
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
-   Both stock adapters run as local services registered with the live backend
-   (since 2026-11-19), and the user opened both apps on the Mac
+   Both stock adapters run as local services registered with the live backend,
+   and the user opened both apps on the Mac
    ([Phase 02 evidence](phases/phase-02/README.md)).
 2. With the configured real provider, evaluate sourced Research Web answers,
    memory correction and forgetting, and retrieval of old details after
