@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,21 +12,30 @@ import 'workspace.dart';
 /// The open tabs that match what the user types in the tab search.
 ///
 /// Words match at once: a tab matches when every typed word is in its title,
-/// its address or its page's text, or, for a word of three letters or more,
-/// when the word's letters come in order within one word of its title or
-/// address ("ghub" finds GitHub). A match at the start of a title word ranks
-/// first, then in the title, the address, the text, and letters in order. App
-/// tabs match by title only; split tabs and blank tabs never match.
+/// its address or its page's text, or is close to one word of its title or
+/// address: its letters in order within that word ("ghub" finds GitHub), or a
+/// typo away from it ("githbu" finds GitHub). A typo is a letter added, left
+/// out, changed or swapped with its neighbour; words of three letters or
+/// fewer allow none, of up to seven letters one, longer words two. App tabs
+/// match by title only; split tabs and blank tabs never match.
 ///
-/// Once typing pauses, Relay also asks which pages are close in meaning
-/// (server/tab-search.ts). That answer only orders tabs that matched the same
-/// words, so results never jump, and adds the pages no word matched after
-/// them.
+/// Once typing pauses for [pause], Relay ranks the shared pages by meaning,
+/// in any language (server/tab-search.ts). One such question runs at a time:
+/// when it answers a query the user has since changed, the newest query is
+/// asked next and the ones typed between are never sent. Nothing is asked
+/// while an input method is still composing.
 ///
-/// A Browser page is shared with Relay for that, and through it with OpenAI,
-/// only when it is an http(s) page outside a VPN tab with no password field
-/// (assets/page_password.js; one in another site's frame, or added after the
-/// read, is not seen).
+/// A tab whose title is the query comes first, then those whose title starts
+/// with it. The rest are ranked by reciprocal rank fusion: a tab scores
+/// 1/(10 + its rank) by words plus the same by meaning, nothing from a
+/// ranking that has not found it, so a page close in meaning can rank above
+/// weak word matches. Ties keep the strip's order; at most 8 are listed.
+///
+/// A Browser page is shared with Relay, whose own GPU turns it into vectors
+/// that stay in Relay's memory, only when it is an http(s) page outside a VPN
+/// tab with no password field (assets/page_password.js; one in another site's
+/// frame, or added after the read, is not seen). Relay forgets a tab's page
+/// when the tab closes.
 /// A page counts only while its tab still shows its address: once the tab
 /// moves on, neither its text nor its meaning matches until the page is read
 /// again, at its load or when the search opens.
@@ -33,7 +43,7 @@ import 'workspace.dart';
 /// Create it before the workspace and hand [pageRead] to its pages; call
 /// [follow] with the open tabs on every shell build.
 class TabSearch extends ChangeNotifier {
-  TabSearch(this._api, {this.pause = const Duration(milliseconds: 300)});
+  TabSearch(this._api, {this.pause = const Duration(milliseconds: 50)});
   final RelayApi _api;
 
   /// How long typing pauses before Relay is asked about meaning.
@@ -43,10 +53,12 @@ class TabSearch extends ChangeNotifier {
   List<WorkspaceTab> _tabs = const [];
   bool _open = false;
   String _query = '';
+  bool _composing = false;
   List<WorkspaceTab> _results = const [];
   Map<String, double> _meaning = const {};
   String? _note;
   Timer? _pause;
+  bool _asking = false;
   // Counts the queries typed, so a late answer for an older one is dropped.
   int _typed = 0;
 
@@ -56,8 +68,8 @@ class TabSearch extends ChangeNotifier {
   /// The best matches, at most 8, best first.
   List<WorkspaceTab> get results => _results;
 
-  /// Why only words match now, such as the VPN being off; null when meaning
-  /// search answered.
+  /// Why only words match now, such as the meaning model loading; null when
+  /// meaning search answered.
   String? get note => _note;
 
   /// Takes what a page read found on tab [tabId]'s page, and shares it with
@@ -92,7 +104,11 @@ class TabSearch extends ChangeNotifier {
     _tabs = tabs;
     if (!changed) return;
     final open = {for (final tab in tabs) tab.id};
-    _pages.removeWhere((id, _) => !open.contains(id));
+    for (final id in [..._pages.keys]) {
+      if (open.contains(id)) continue;
+      _pages.remove(id);
+      unawaited(_api.forgetTabPage(id).catchError((_) {}));
+    }
     if (_open) _results = _rank();
   }
 
@@ -121,16 +137,18 @@ class TabSearch extends ChangeNotifier {
     }
   }
 
-  /// Matches [query] by words now, and by meaning once typing pauses.
-  void type(String query) {
+  /// Matches [query] by words now, and by meaning once typing pauses and the
+  /// input method is no longer [composing] it.
+  void type(String query, {bool composing = false}) {
     _query = query;
+    _composing = composing;
     _meaning = const {};
     _pause?.cancel();
-    final typed = ++_typed;
+    _typed++;
     _results = _rank();
     notifyListeners();
-    if (query.trim().isEmpty) return;
-    _pause = Timer(pause, () => unawaited(_askMeaning(query, typed)));
+    if (query.trim().isEmpty || composing) return;
+    _pause = Timer(pause, () => unawaited(_ask()));
   }
 
   /// Closes the search and forgets the query.
@@ -140,6 +158,7 @@ class TabSearch extends ChangeNotifier {
     _pause?.cancel();
     _typed++;
     _query = '';
+    _composing = false;
     _results = const [];
     _meaning = const {};
     _note = null;
@@ -149,6 +168,8 @@ class TabSearch extends ChangeNotifier {
   @override
   void dispose() {
     _pause?.cancel();
+    _typed++;
+    _open = false;
     super.dispose();
   }
 
@@ -160,6 +181,26 @@ class TabSearch extends ChangeNotifier {
 
   Future<void> _share(String tabId, _Page page) =>
       _api.indexTabPage(tabId, page.title, page.text).catchError((_) {});
+
+  /// Asks about the query, then about the newest one typed meanwhile, unless
+  /// its pause is still running and will ask itself.
+  Future<void> _ask() async {
+    if (_asking) return;
+    _asking = true;
+    try {
+      int typed;
+      do {
+        typed = _typed;
+        await _askMeaning(_query, typed);
+      } while (typed != _typed &&
+          _open &&
+          _query.trim().isNotEmpty &&
+          !_composing &&
+          !(_pause?.isActive ?? false));
+    } finally {
+      _asking = false;
+    }
+  }
 
   Future<void> _askMeaning(String query, int typed) async {
     final shared = {
@@ -200,14 +241,15 @@ class TabSearch extends ChangeNotifier {
   }
 
   List<WorkspaceTab> _rank() {
-    final words = _query
-        .toLowerCase()
+    final typed = _query.trim().toLowerCase();
+    final words = typed
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty)
         .toList();
     if (words.isEmpty) return const [];
-    final found = <({WorkspaceTab tab, double words, double meaning})>[];
-    for (final tab in _tabs) {
+    final found =
+        <({int order, WorkspaceTab tab, double words, double meaning})>[];
+    for (final (order, tab) in _tabs.indexed) {
       if (tab is SplitTab || tab.appId == null) continue;
       final page = _shown(tab);
       final meaning = page != null && page.shared
@@ -225,24 +267,45 @@ class TabSearch extends ChangeNotifier {
         score += place;
       }
       if (score > 0 || meaning > 0) {
-        found.add((tab: tab, words: score, meaning: meaning));
+        found.add((order: order, tab: tab, words: score, meaning: meaning));
       }
     }
-    // Dart's sort may reorder ties; tabs that tie keep the strip's order.
-    found.sort(
-      (a, b) => a.words != b.words
-          ? b.words.compareTo(a.words)
-          : a.meaning != b.meaning
-          ? b.meaning.compareTo(a.meaning)
-          : _tabs.indexOf(a.tab) - _tabs.indexOf(b.tab),
+    final byWords = _ranks([for (final item in found) item.words]);
+    final byMeaning = _ranks([for (final item in found) item.meaning]);
+    final ranked = [
+      for (final (index, item) in found.indexed)
+        (
+          order: item.order,
+          tab: item.tab,
+          tier: switch (item.tab.title.trim().toLowerCase()) {
+            final title when title == typed => 2,
+            final title when title.startsWith(typed) => 1,
+            _ => 0,
+          },
+          fused:
+              (item.words > 0 ? 1 / (10 + byWords[index]) : 0) +
+              (item.meaning > 0 ? 1 / (10 + byMeaning[index]) : 0),
+        ),
+    ];
+    ranked.sort(
+      (a, b) => a.tier != b.tier
+          ? b.tier - a.tier
+          : a.fused != b.fused
+          ? b.fused.compareTo(a.fused)
+          : a.order - b.order,
     );
-    return [for (final item in found.take(8)) item.tab];
+    return [for (final item in ranked.take(8)) item.tab];
   }
 }
 
+/// Each score's rank, 1 for the highest; equal scores share a rank.
+List<int> _ranks(List<double> scores) => [
+  for (final score in scores) 1 + scores.where((other) => other > score).length,
+];
+
 /// How well [word] matches: 5 at the start of a title word, 4 in the title,
-/// 3 in the address, 2 in the text, 1 for its letters in order within one
-/// word of the title or address, else 0.
+/// 3 in the address, 2 in the text, 1 when its letters come in order within
+/// one word of the title or address or it is a typo away from one, else 0.
 double _place(String word, String title, String address, String text) {
   if (RegExp(
     '(^|[^\\p{L}\\p{N}])${RegExp.escape(word)}',
@@ -256,7 +319,7 @@ double _place(String word, String title, String address, String text) {
   if (word.length >= 3 &&
       '$title $address'
           .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
-          .any((part) => _inOrder(word, part))) {
+          .any((part) => _inOrder(word, part) || _typo(word, part))) {
     return 1;
   }
   return 0;
@@ -270,13 +333,47 @@ bool _inOrder(String word, String part) {
   return at == word.length;
 }
 
+/// Whether [part] is as many typos from [word] as it allows: none for a word
+/// of three letters or fewer, one up to seven letters, two for longer words.
+/// A typo is a letter added, left out, changed, or swapped with its
+/// neighbour (optimal string alignment distance).
+bool _typo(String word, String part) {
+  final allowed = word.length <= 3 ? 0 : (word.length <= 7 ? 1 : 2);
+  if (allowed == 0 || (word.length - part.length).abs() > allowed) {
+    return false;
+  }
+  // The distance table's rows: two back, one back, and this one.
+  var before = List.filled(part.length + 1, 0);
+  var last = [for (var j = 0; j <= part.length; j++) j];
+  for (var i = 1; i <= word.length; i++) {
+    final row = List.filled(part.length + 1, i);
+    var least = i;
+    for (var j = 1; j <= part.length; j++) {
+      final changed = word[i - 1] == part[j - 1] ? 0 : 1;
+      var cost = min(min(last[j] + 1, row[j - 1] + 1), last[j - 1] + changed);
+      if (i > 1 &&
+          j > 1 &&
+          word[i - 1] == part[j - 2] &&
+          word[i - 2] == part[j - 1]) {
+        cost = min(cost, before[j - 2] + 1);
+      }
+      row[j] = cost;
+      least = min(least, cost);
+    }
+    // Every later row is at least this row's least.
+    if (least > allowed) return false;
+    (before, last) = (last, row);
+  }
+  return last[part.length] <= allowed;
+}
+
 /// A Browser page as its last read found it.
 class _Page {
   _Page(this.url, this.title, this.text, {required this.shared})
     : lowerText = text.toLowerCase();
   final String url, title, text, lowerText;
 
-  /// Whether Relay, and through it OpenAI, may have its text.
+  /// Whether Relay may have its text.
   final bool shared;
 }
 
@@ -298,11 +395,26 @@ class _TabSearchFieldState extends State<TabSearchField> {
   final _results = OverlayPortalController();
   final _link = LayerLink();
   int _highlighted = 0;
+  // The tab the user moved the highlight to, kept while the query stays.
+  String? _chosen;
+  bool _wasComposing = false;
+  String _listed = '';
+
+  bool get _composing => !_text.value.composing.isCollapsed;
 
   @override
   void initState() {
     super.initState();
     search.addListener(_changed);
+    // The controller, unlike onChanged, also reports an input method
+    // committing text it composed without changing it.
+    _text.addListener(() {
+      if (search.open &&
+          (_text.text != search.query || _composing != _wasComposing)) {
+        _wasComposing = _composing;
+        search.type(_text.text, composing: _composing);
+      }
+    });
     _focus.addListener(() {
       if (!_focus.hasFocus) search.hide();
     });
@@ -332,12 +444,30 @@ class _TabSearchFieldState extends State<TabSearchField> {
   }
 
   void _changed() {
-    if (!search.open) _text.clear();
+    if (!search.open) {
+      _wasComposing = false;
+      _text.clear();
+    }
     final listed = search.open && search.query.isNotEmpty;
     if (listed != _results.isShowing) {
       listed ? _results.show() : _results.hide();
     }
-    setState(() => _highlighted = 0);
+    if (search.query != _listed) {
+      _listed = search.query;
+      _chosen = null;
+    }
+    // Otherwise the highlight stays on the top result, which Enter picks.
+    final kept = search.results.indexWhere((tab) => tab.id == _chosen);
+    if (kept < 0) _chosen = null;
+    setState(() => _highlighted = kept < 0 ? 0 : kept);
+  }
+
+  void _move(int by) {
+    final results = search.results;
+    setState(() {
+      _highlighted = (_highlighted + by + results.length) % results.length;
+      _chosen = results[_highlighted].id;
+    });
   }
 
   @override
@@ -355,16 +485,14 @@ class _TabSearchFieldState extends State<TabSearchField> {
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // While an input method composes, its keys pick and commit its text.
+    if (event is KeyUpEvent || _composing) return KeyEventResult.ignored;
     final results = search.results;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown when results.isNotEmpty:
-        setState(() => _highlighted = (_highlighted + 1) % results.length);
+        _move(1);
       case LogicalKeyboardKey.arrowUp when results.isNotEmpty:
-        setState(
-          () => _highlighted =
-              (_highlighted - 1 + results.length) % results.length,
-        );
+        _move(-1);
       case LogicalKeyboardKey.enter when results.isNotEmpty:
         _pick(results[_highlighted.clamp(0, results.length - 1)]);
       case LogicalKeyboardKey.escape:
@@ -396,7 +524,6 @@ class _TabSearchFieldState extends State<TabSearchField> {
                       controller: _text,
                       focusNode: _focus,
                       autofocus: true,
-                      onChanged: search.type,
                       onTapOutside: (_) => search.hide(),
                       decoration: const InputDecoration(
                         hintText: 'Search tabs',

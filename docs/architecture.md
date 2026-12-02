@@ -8,6 +8,7 @@ adds, moves or removes an area.
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
 | Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules, tab search by meaning, providers | `shared/` |
+| Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
 | App bridge | `public/` | `app-bridge.js`, which apps load, and the Flutter host page | nothing |
@@ -73,11 +74,13 @@ The service has two entry points: `server/index.ts` serves the web page, and
 - `shared/` imports only `shared/`. Checked by "shared imports only shared".
 - Only `flutter/lib/windows_web_view.dart` imports `webview_all_windows`.
   Checked by "Windows web view stays in its adapter", which allows that file.
-- Not checked by a rule: page text leaves for OpenAI only through
-  `server/tab-search.ts`, and only for pages `TabSearch` shares: never from a
-  VPN tab or a page with a password field (`flutter/assets/page_password.js`;
-  a field in another site's frame or a closed shadow root, or added after
-  the read, is not seen).
+- Not checked by a rule: the text the tab search shares reaches only
+  `server/tab-search.ts` and the engine it starts (`embedder/`), never the
+  network, logs, disk or the agent, and only for pages `TabSearch` shares:
+  never from a VPN tab or a page with a password field
+  (`flutter/assets/page_password.js`; a field in another site's frame or a
+  closed shadow root, or added after the read, is not seen). The engine gets
+  no credentials and loads only pinned weights, without remote code.
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.

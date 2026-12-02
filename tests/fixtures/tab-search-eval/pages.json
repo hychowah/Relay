@@ -1,0 +1,359 @@
+[
+  {
+    "id": "en-fatigue",
+    "lang": "en",
+    "title": "Fatigue Strength of Steel: S-N Curves and Endurance Limits",
+    "url": "https://materials-notes.example.org/fatigue-strength-steel",
+    "text": "Home | Materials | Testing | Contact\n\nFatigue Strength of Steel\n\nA part can fail under loads far below its tensile strength if the load is applied and removed many times. This is fatigue. Engineers describe it with an S-N curve: stress amplitude on one axis and the number of cycles to failure on the other, usually on a log scale.\n\nMany carbon and low-alloy steels show an endurance limit: below a certain stress amplitude the specimen survives indefinitely, often taken as ten million cycles. As a rough rule, the endurance limit of a polished steel specimen is about half its ultimate tensile strength, up to around 700 MPa.\n\nReal parts do worse than polished specimens. Surface roughness, size, notches, corrosion and residual stresses all lower the fatigue strength. Designers apply Marin factors to correct for these effects, and use a Goodman or Gerber diagram when a mean stress is present.\n\nShot peening and nitriding put the surface into compression and can raise fatigue life considerably. Cracks almost always start at the surface, so surface treatment matters more than bulk hardness.\n\n© 2026 Materials Notes"
+  },
+  {
+    "id": "en-spring-steel",
+    "lang": "en",
+    "title": "Choosing a Spring Steel Grade: 1095, 5160 and 17-7 PH",
+    "url": "https://www.toolmakers-forum.example.com/spring-steel-grades",
+    "text": "Spring steels are alloys picked because they return to their original shape after large elastic deflection, cycle after cycle, for millions of cycles. Their high yield strength gives a wide elastic range, and a fine tempered martensite structure keeps cracks from starting.\n\n1095 is a plain high-carbon grade, cheap and easy to harden, used for flat springs and clips. 5160 adds chromium for toughness and is the classic leaf-spring alloy for trucks. Silicon-manganese 9255 is used for coil springs that see heavy duty. For corrosive environments, 17-7 PH stainless can be formed in the soft condition and then precipitation hardened.\n\nA spring that will flex continuously should be shot peened after heat treatment and kept free of scratches, because a small surface mark can become the origin of a crack long before the rated life.\n\nReplies (14) | Log in to reply"
+  },
+  {
+    "id": "en-harmonic",
+    "lang": "en",
+    "title": "Harmonic Drive Gearing Explained: Wave Generator, Flexspline and Circular Spline",
+    "url": "https://robotics-notes.example.com/harmonic-drive-explained",
+    "text": "A harmonic drive, also called strain wave gearing, packs a large reduction ratio into a flat, light package. It has three parts. The wave generator is an elliptical cam with a thin bearing. The flexspline is a thin-walled steel cup with external teeth. The circular spline is a rigid ring with internal teeth, usually two more than the flexspline.\n\nAs the wave generator turns, it deforms the flexspline so its teeth engage the circular spline at two opposite points. Each full turn of the input moves the flexspline back by two teeth, giving ratios from 30:1 to 320:1 in one stage.\n\nBecause many teeth are in mesh at once, the drive has almost zero backlash and high torque capacity for its weight, which is why it is common in robot joints and satellite mechanisms. The trade-offs are lower torsional stiffness at small loads, some hysteresis, and a flexspline that is a fatigue-limited part."
+  },
+  {
+    "id": "en-input-shaping",
+    "lang": "en",
+    "title": "Input Shaping in Klipper: Getting Rid of Ringing on Prints",
+    "url": "https://printer-tuning.example.net/klipper-input-shaping",
+    "text": "Ringing, also called ghosting, shows up as faint repeated echoes of sharp corners on the walls of a print. It comes from resonance: when the toolhead changes direction, the frame and belts keep oscillating at their natural frequency for a short while.\n\nInput shaping filters the commanded motion so that it does not excite that frequency. Klipper offers several shapers: ZV, MZV, EI and two-hump EI. Each trades smoothing against how wide a band of frequencies it suppresses.\n\nTo tune it, mount an ADXL345 accelerometer on the toolhead, run SHAPER_CALIBRATE, and Klipper measures the resonance on the X and Y axes and suggests a shaper and frequency. With shaping enabled you can usually raise acceleration from 3,000 to 7,000 mm/s² without visible echoes.\n\nIf the measured peaks are messy, check belt tension and loose frame screws first; a stiffer machine has a higher, cleaner resonant peak."
+  },
+  {
+    "id": "en-low-cost-mfg",
+    "lang": "en",
+    "title": "Affordable Ways to Make 1 to 500 Parts: A Guide for Small Hardware Teams",
+    "url": "https://hardware-startup.example.io/blog/affordable-part-production",
+    "text": "Blog | Guides | Newsletter\n\nWhen you need tens or a few hundred parts, steel injection molds are rarely worth it. Here is how small teams keep the cost per part down.\n\nFDM and resin printing: no tooling at all, so they win for the first few dozen parts. Print in batches overnight and design walls of even thickness.\n\nLaser cutting and sheet forming: flat patterns cut from sheet and folded on a press brake are inexpensive and fast. Online services quote in minutes.\n\nUrethane casting: a printed master and a silicone mould give 20 to 50 copies of a plastic part that look moulded.\n\nAluminium soft tooling: for a few hundred to a few thousand pieces, an aluminium mould costs a fraction of a hardened steel one.\n\nThermoforming: large thin covers can be vacuum formed over a wood or printed buck for very little money.\n\nWhatever the process, simplify the part: fewer setups, standard hole sizes and generous tolerances are the cheapest features of all.\n\nSubscribe for more guides."
+  },
+  {
+    "id": "en-cost-reduction",
+    "lang": "en",
+    "title": "Lean Manufacturing: How Factories Cut Production Costs Without Cutting Quality",
+    "url": "https://operations-review.example.com/factories-cut-production-costs",
+    "text": "Most plants that lower their unit cost do it through many small changes rather than one big investment.\n\nScrap and rework come first. Every rejected part carries the material, machine time and labour already spent on it, so a quality problem is also a cost problem.\n\nOverall equipment effectiveness shows where machine time disappears: changeovers, small stops, slow cycles. Quick changeover methods such as SMED often recover hours per week without new equipment.\n\nEnergy is the next lever: compressed-air leaks, idle machines and oversized motors waste power around the clock.\n\nValue engineering looks at the design itself. Removing a machining step, replacing a welded bracket with a bent sheet part, or consolidating fasteners saves money on every unit.\n\nFinally, consolidating suppliers and agreeing on longer contracts can lower purchase prices, but only if delivery and quality are tracked."
+  },
+  {
+    "id": "en-github",
+    "lang": "en",
+    "title": "GitHub - openarm-lab/arm-firmware: Firmware for a six-axis robot arm",
+    "url": "https://github.com/openarm-lab/arm-firmware",
+    "text": "Code Issues 12 Pull requests 3 Actions Projects Wiki Security\n\narm-firmware\n\nFirmware for a six-axis robot arm built around low-cost servo drives and a CAN bus.\n\nFeatures: trajectory planner with jerk limits, joint position and velocity control loops, homing with limit switches, a USB command shell.\n\nBuilding: install PlatformIO, then run pio run -e controller. Flash with pio run -t upload.\n\nContributing: open an issue before a large pull request. Run the unit tests with pio test.\n\nLicense: MIT\n\nAbout: Firmware for a six-axis robot arm. 214 stars, 31 forks."
+  },
+  {
+    "id": "en-ai",
+    "lang": "en",
+    "title": "What Is Artificial Intelligence? A Plain-Language Introduction",
+    "url": "https://learn.example.edu/courses/intro-artificial-intelligence",
+    "text": "Artificial intelligence is the field of building computer systems that perform tasks we usually associate with human thinking: recognising images, understanding language, planning and making decisions.\n\nMost of today's progress comes from machine learning. Instead of writing rules by hand, we show a program many examples and let it adjust its internal parameters until its predictions are good. Deep learning uses neural networks with many layers and needs large datasets and powerful graphics processors.\n\nLarge language models are neural networks trained on huge amounts of text to predict the next word. They can answer questions and write code, but they can also state wrong facts with confidence.\n\nThis course covers search, probability, supervised learning, and the ethics of automated decisions. No programming background is required."
+  },
+  {
+    "id": "en-3d-scanning",
+    "lang": "en",
+    "title": "Structured-Light 3D Scanning for Reverse Engineering",
+    "url": "https://metrology.example.com/structured-light-3d-scanning",
+    "text": "A structured-light scanner projects a sequence of stripe patterns onto an object and watches them with one or two cameras. Where the stripes bend over the surface, triangulation gives the depth of each pixel, producing a dense point cloud in a fraction of a second.\n\nFor reverse engineering, several scans are aligned into one mesh, cleaned and then rebuilt as surfaces in CAD. Shiny or dark parts need a thin coat of scanning spray.\n\nTypical desktop scanners reach an accuracy of 0.05 mm over a 200 mm field of view, enough to recreate a missing bracket or check a cast part against its model."
+  },
+  {
+    "id": "en-apple-orchard",
+    "lang": "en",
+    "title": "Growing Apple Trees at Home: Varieties, Pollination and Pruning",
+    "url": "https://garden-guide.example.org/fruit/apple-trees",
+    "text": "Apple trees are among the easiest fruit trees for a home garden, as long as you plan for pollination. Most varieties need a second, different variety flowering at the same time nearby, so plant two trees or check that a neighbour has one.\n\nChoose a rootstock for the space you have: M27 keeps a tree under two metres, while MM106 grows into a medium tree. Popular eating varieties include Fuji, Gala, Honeycrisp and Cox's Orange Pippin; Bramley is the classic cooking apple.\n\nPrune in winter to open the centre of the tree to light, and thin the young fruitlets in early summer so the remaining fruit grows larger. Harvest when the fruit comes away with a gentle twist."
+  },
+  {
+    "id": "en-macbook",
+    "lang": "en",
+    "title": "MacBook Air M5 Review: Apple's Thin Laptop Gets Faster",
+    "url": "https://techreview.example.com/reviews/macbook-air-m5",
+    "text": "Reviews | Laptops | Phones | Deals\n\nThe MacBook Air with the M5 chip keeps the fanless aluminium body and the 13 and 15 inch screens, but it is noticeably faster in exports and compiles. In our battery test it lasted 17 hours of video playback.\n\nThe keyboard and trackpad remain the best on any thin notebook. Two USB-C ports and MagSafe charging are still all you get, and the base model's 16 GB of memory is enough for most people.\n\nVerdict: the best everyday laptop for people who use macOS. Buy the 15 inch model if you work with large spreadsheets or photos.\n\nPrice: from $1,099."
+  },
+  {
+    "id": "en-river-bank",
+    "lang": "en",
+    "title": "Why River Banks Erode and How Engineers Stabilise Them",
+    "url": "https://waterways.example.gov/guides/riverbank-erosion",
+    "text": "A riverbank erodes when fast water at the outside of a bend scours the toe of the slope, the upper bank loses support and collapses in blocks. Floods, trampling by livestock and the loss of deep-rooted plants all speed this up.\n\nSoft engineering methods use willow spiling, coir rolls and replanted native vegetation to hold the soil with roots. Where the current is strong, rock armour or gabion baskets protect the toe.\n\nBefore any work on a main river, a permit is required from the waterways authority."
+  },
+  {
+    "id": "en-spring-boot",
+    "lang": "en",
+    "title": "Spring Boot Tutorial: Build a REST API in 15 Minutes",
+    "url": "https://dev-tutorials.example.com/java/spring-boot-rest-api",
+    "text": "Spring Boot lets you create a production-ready Java web service with almost no configuration. Start at the project initializer, choose Spring Web and Spring Data JPA, and download the generated project.\n\nCreate a class annotated with @RestController and a method annotated with @GetMapping(\"/books\") that returns a list. Run the application with ./mvnw spring-boot:run and open localhost:8080/books.\n\nNext, add an entity, a repository interface and an H2 in-memory database, and your API can create and read records. In the next part we add validation and tests."
+  },
+  {
+    "id": "en-stock-market",
+    "lang": "en",
+    "title": "Markets Wrap: Stocks Edge Higher as Bond Yields Ease",
+    "url": "https://markets-daily.example.com/wrap/stocks-edge-higher",
+    "text": "Equities closed modestly higher on Tuesday as government bond yields fell for a third day, lifting rate-sensitive sectors such as utilities and real estate.\n\nTechnology shares were mixed after a chipmaker's results beat estimates but its outlook disappointed. Oil slipped 1% on rising inventories, while gold held near its recent high.\n\nInvestors are watching Thursday's inflation figures, which could shape expectations for the central bank's next meeting."
+  },
+  {
+    "id": "en-sourdough",
+    "lang": "en",
+    "title": "Beginner's Sourdough Bread Recipe",
+    "url": "https://home-baking.example.com/recipes/beginner-sourdough",
+    "text": "Ingredients: 500 g bread flour, 350 g water, 100 g active starter, 10 g salt.\n\nMix the flour and water and rest for an hour. Add the starter and salt and squeeze them through the dough. Over the next three hours, do four sets of stretch and folds. When the dough has grown by about half, shape it into a round and put it in a floured basket in the fridge overnight.\n\nBake in a preheated Dutch oven at 250 °C, 20 minutes with the lid on and 25 minutes with it off, until deep brown. Let it cool for an hour before slicing."
+  },
+  {
+    "id": "en-robot-buildlog",
+    "lang": "en",
+    "title": "Robot Arm Build Log, Part 3: Wiring, Firmware and the Joint Torque Sensors",
+    "url": "https://makerjournal.example.net/robot-arm-build-log-part-3",
+    "text": "Projects | Build logs | About | RSS\n\nRobot Arm Build Log, Part 3\n\nIn part two the mechanical structure came together: six joints, aluminium links and printed covers. This part is about everything electrical, and about the torque sensors that took far longer than planned.\n\nPower and wiring\n\nThe arm runs from a 48 V supply. Each joint has its own servo drive, and the drives share a CAN bus that runs through the hollow shafts. I used twisted pair cable with a 120 ohm terminator at each end of the bus. The first version used thin silicone wire for power through the wrist, which got warm at peak current; I replaced it with 18 AWG and added a ferrite near each drive. Cable management through the rotating joints is still the weakest part of the design. I left a service loop of about one and a half turns at each joint and wrapped it in PTFE tape so it slides instead of rubbing.\n\nFirmware\n\nThe controller is a small board with a dual-core microcontroller. One core runs the 1 kHz control loop and the other handles the USB command shell and logging. Each drive runs its own current loop, and the controller sends position and velocity targets. I spent a week chasing a jitter problem that turned out to be a logging call inside the control loop. Moving logging to the second core fixed it. Homing uses a limit switch on each joint and then backs off to a known index pulse on the encoder.\n\nJoint torque sensors\n\nThe wrist and elbow have strain-gauge torque sensors made from a machined aluminium spoke wheel with four gauges in a full bridge. The amplifier is an HX711 at first, later replaced with a 24-bit converter running at 1 kHz, because the HX711 was far too slow for the loop.\n\nCalibrating them was the hard part. I clamped the link horizontally, hung known masses from a hook at a measured distance, and recorded the raw reading at each load, both loading and unloading. The response was linear to within 0.5 percent, but the zero drifted by several counts as the drive heated up. In the end I measure the zero at power-on with the arm in a known pose, and the firmware subtracts the gravity torque computed from the arm model, so the reading reflects only external contact. A temperature sensor glued next to the gauges lets me correct the remaining drift.\n\nWhat is next\n\nPart four will cover the gripper and the first attempts at force-controlled insertion: pushing a peg into a hole using the torque readings rather than position alone.\n\nComments (8)\n\nLeave a comment | Older posts | Newer posts\n\n© 2026 Maker Journal. All rights reserved. Privacy | Cookies"
+  },
+  {
+    "id": "en-football",
+    "lang": "en",
+    "title": "Match Report: Late Header Seals Derby Win for the Hosts",
+    "url": "https://sports-now.example.com/football/derby-match-report",
+    "text": "A header four minutes into stoppage time gave the home side a 2-1 victory in a tense derby on Saturday night.\n\nThe visitors had led through a first-half penalty, but the hosts pressed high after the break and equalised on the hour when their striker turned in a low cross. With the crowd urging them on, the captain rose highest from a corner to win it.\n\nThe result lifts them to third in the table, two points behind the leaders."
+  },
+  {
+    "id": "en-astronomy",
+    "lang": "en",
+    "title": "How to See the Andromeda Galaxy With Binoculars",
+    "url": "https://night-sky.example.org/guides/andromeda-binoculars",
+    "text": "The Andromeda Galaxy is the most distant object most people can see without a telescope, about 2.5 million light-years away. From a dark site in autumn it appears as a faint oval smudge.\n\nFind the Great Square of Pegasus, hop two stars along the chain of Andromeda, then turn north past two fainter stars. Binoculars such as 10x50 show its bright core and an elongated glow several Moon widths across.\n\nGive your eyes twenty minutes to adapt to the dark and avoid looking at your phone."
+  },
+  {
+    "id": "en-python-asyncio",
+    "lang": "en",
+    "title": "Python asyncio: Running Tasks Concurrently with gather and TaskGroup",
+    "url": "https://dev-tutorials.example.com/python/asyncio-concurrency",
+    "text": "asyncio lets a single Python thread run many I/O-bound operations at once. A coroutine defined with async def pauses at each await, letting the event loop run something else.\n\nTo run several coroutines concurrently, wrap them in asyncio.gather or, since Python 3.11, in an asyncio.TaskGroup, which cancels the remaining tasks if one fails.\n\nDo not call blocking functions such as time.sleep or requests.get inside a coroutine; they freeze the loop. Use asyncio.sleep and an async HTTP client, or run blocking code with asyncio.to_thread."
+  },
+  {
+    "id": "en-cnc",
+    "lang": "en",
+    "title": "CNC Milling Feeds and Speeds for Aluminium",
+    "url": "https://machinist-notes.example.com/cnc-feeds-speeds-aluminium",
+    "text": "Aluminium machines easily, but chip evacuation decides whether an end mill survives. Use a two or three flute carbide cutter with polished flutes and a high helix angle.\n\nStart around 300 to 600 metres per minute surface speed and a chip load of 0.05 to 0.1 mm per tooth for a 6 mm cutter, then adjust by sound and chip colour. Adaptive clearing toolpaths keep the engagement constant and let you use the full flute length.\n\nAir blast or mist coolant clears chips from deep pockets. If the cutter starts to weld aluminium to its edges, raise the feed rather than lowering it."
+  },
+  {
+    "id": "ja-fatigue",
+    "lang": "ja",
+    "title": "疲労強度とは？S-N曲線と疲労限度の基礎",
+    "url": "https://monozukuri-kiso.example.jp/zairyo/hirou-kyoudo",
+    "text": "ホーム ＞ 材料の基礎 ＞ 疲労強度\n\n機械部品は、引張強さよりもずっと小さい荷重でも、何度も繰り返し加わると破壊することがあります。これを疲労破壊といいます。\n\n疲労の性質はS-N曲線で表します。縦軸に応力振幅、横軸に破断までの繰返し数をとったグラフです。鉄鋼材料の多くは、ある応力以下では一千万回の繰返しでも破断しない疲労限度を持ちます。目安として、磨いた試験片の疲労限度は引張強さのおよそ半分です。\n\n実際の部品では、表面粗さ、切欠き、寸法、腐食などによって疲労強度が下がります。き裂はほとんどの場合表面から発生するため、ショットピーニングや窒化で表面に圧縮残留応力を与えると寿命が大きく延びます。平均応力がある場合はグッドマン線図で評価します。"
+  },
+  {
+    "id": "ja-harmonic",
+    "lang": "ja",
+    "title": "ハーモニックドライブの仕組みと特長",
+    "url": "https://robot-buhin.example.jp/gensokuki/harmonic-drive",
+    "text": "ハーモニックドライブは波動歯車装置とも呼ばれる減速機で、薄く軽い構造で大きな減速比が得られます。\n\n構成要素は三つです。楕円形のカムに薄肉軸受をはめたウェーブジェネレータ、外歯を持つ薄肉カップ状のフレクスプライン、内歯を持つ剛体リングのサーキュラスプラインです。サーキュラスプラインの歯数はフレクスプラインより二枚多くなっています。\n\nウェーブジェネレータが回転するとフレクスプラインが楕円状に変形し、長軸の二か所で歯がかみ合います。入力が一回転するごとに二歯分だけずれるため、一段で三十分の一から三百二十分の一の減速比になります。\n\n多くの歯が同時にかみ合うので、バックラッシがほぼゼロで、重さの割に大きなトルクを伝えられます。そのため産業用ロボットや人型ロボットの関節によく使われます。"
+  },
+  {
+    "id": "ja-injection",
+    "lang": "ja",
+    "title": "射出成形の基本：金型、ゲート、ショートショットの対策",
+    "url": "https://plastic-seikei.example.jp/kiso/shashutsu-seikei",
+    "text": "射出成形は、加熱して溶かした樹脂を高い圧力で金型に流し込み、冷やして固めることで製品を作る加工法です。同じ形の部品を短いサイクルで大量に作れるため、家電の外装から自動車部品まで幅広く使われています。\n\n成形機は、樹脂を溶かして送り出す射出ユニットと、金型を開閉して締め付ける型締めユニットからなります。金型の中では、スプルー、ランナー、ゲートを通って樹脂がキャビティに入ります。\n\nよくある不良の一つがショートショット（充填不足）です。樹脂温度や金型温度が低い、射出圧力が足りない、ガス抜きが不十分といった原因が考えられます。ほかに、ヒケ、ウェルドライン、バリ、反りなども代表的な不良です。肉厚をそろえる設計にすると、多くの不良を防げます。\n\n金型は高価なので、少量生産では割高になります。"
+  },
+  {
+    "id": "ja-apple",
+    "lang": "ja",
+    "title": "りんごの品種と美味しい食べ方",
+    "url": "https://kudamono-zukan.example.jp/ringo",
+    "text": "りんごは秋から冬にかけて旬を迎える果物で、日本では青森県と長野県が主な産地です。\n\n代表的な品種には、甘みが強く蜜が入りやすい「ふじ」、酸味とのバランスがよい「つがる」、香りの高い「王林」、果肉がしっかりした「紅玉」などがあります。紅玉は酸味が強く、アップルパイや焼きりんごに向いています。\n\n保存するときは一つずつ新聞紙で包み、冷蔵庫の野菜室に入れると長持ちします。皮の近くに栄養が多いので、よく洗って皮ごと食べるのもおすすめです。"
+  },
+  {
+    "id": "ja-ai",
+    "lang": "ja",
+    "title": "人工知能の歴史とこれから",
+    "url": "https://tech-yomimono.example.jp/jinkou-chinou-rekishi",
+    "text": "人工知能の研究は一九五〇年代に始まりました。初期には、人間が書いた規則で推論するエキスパートシステムが注目されましたが、現実の複雑さに対応しきれず、研究が停滞した時期もありました。\n\n二〇一〇年代に入ると、大量のデータと高性能な計算機を使う機械学習、特に多層のニューラルネットワークによる深層学習が画像認識や音声認識で大きな成果を上げました。\n\n最近では、大量の文章から学習した大規模言語モデルが、質問に答えたり文章を書いたりできるようになっています。一方で、誤った情報をもっともらしく出力する問題や、著作権、雇用への影響なども議論されています。"
+  },
+  {
+    "id": "ja-3dcad",
+    "lang": "ja",
+    "title": "3次元CADで始める機械設計入門",
+    "url": "https://sekkei-nyumon.example.jp/cad/sanjigen",
+    "text": "3次元CADでは、部品を立体のモデルとして作り、組み立てた状態を画面上で確認できます。二次元の図面だけで設計していたころに比べ、部品同士の干渉や組み立て順序の問題を早い段階で見つけられます。\n\n基本の流れは、スケッチで断面を描き、押し出しや回転で立体にし、穴やフィレットを加えていくことです。部品ができたらアセンブリで拘束を付けて組み合わせます。\n\n作ったモデルからはそのまま図面を出力でき、切削加工のプログラム作成や樹脂部品の試作にも使えます。"
+  },
+  {
+    "id": "ja-sakura",
+    "lang": "ja",
+    "title": "春の京都 桜の名所めぐり",
+    "url": "https://tabi-note.example.jp/kyoto/sakura-meisho",
+    "text": "京都の桜は例年三月下旬から四月上旬が見ごろです。\n\n哲学の道は、疏水沿いに約二キロにわたって桜並木が続き、散った花びらが水面を流れる花いかだも楽しめます。円山公園のしだれ桜は夜のライトアップが有名です。嵐山では渡月橋と山の桜を一度に眺められます。\n\n人気の場所は朝早くに訪れると比較的すいています。暖かくなる季節ですが、朝晩は冷えるので羽織るものを持っていきましょう。"
+  },
+  {
+    "id": "ja-curry",
+    "lang": "ja",
+    "title": "簡単チキンカレーのレシピ",
+    "url": "https://okazu-recipe.example.jp/chicken-curry",
+    "text": "材料（四人分）：鶏もも肉四百グラム、玉ねぎ二個、にんじん一本、じゃがいも二個、カレールウ半箱、水七百ミリリットル。\n\n玉ねぎは薄切りにし、あめ色になるまでじっくり炒めます。一口大に切った鶏肉を加えて色が変わるまで炒め、にんじんとじゃがいもを入れます。\n\n水を加えて二十分ほど煮込み、火を止めてからルウを溶かします。再び弱火で十分煮込めば完成です。隠し味にすりおろしたりんごやはちみつを入れると、まろやかになります。"
+  },
+  {
+    "id": "ja-cat",
+    "lang": "ja",
+    "title": "初めての猫の飼い方ガイド",
+    "url": "https://pet-kurashi.example.jp/neko/hajimete",
+    "text": "猫を迎える前に、トイレ、爪とぎ、キャリーケース、フード用と水用の食器をそろえておきましょう。\n\n家に来たばかりの猫は緊張しているので、静かな部屋で落ち着ける隠れ場所を用意し、無理に抱っこしないことが大切です。\n\n子猫のうちは一日に三、四回に分けて食事を与えます。ワクチン接種と健康診断のために、早めに動物病院を探しておきましょう。室内飼いにすると、事故や感染症のリスクを減らせます。"
+  },
+  {
+    "id": "ja-train",
+    "lang": "ja",
+    "title": "新幹線の指定席をネットで予約する方法",
+    "url": "https://tetsudo-tabi.example.jp/shinkansen-yoyaku",
+    "text": "新幹線の指定席は、駅の窓口や券売機のほか、インターネットでも予約できます。\n\n会員登録をしてクレジットカードを設定すれば、乗車日の一か月前から座席を選んで予約できます。窓側や通路側、号車まで指定できるので、家族旅行でも並んだ席を取りやすくなります。\n\n交通系ICカードを登録しておけば、紙のきっぷを受け取らずに改札を通れます。予約の変更は発車時刻の前まで何度でも可能です。"
+  },
+  {
+    "id": "ja-vibration",
+    "lang": "ja",
+    "title": "サーボモータの振動を抑える制振制御の基本",
+    "url": "https://seigyo-memo.example.jp/servo/seishin-seigyo",
+    "text": "位置決めを速くしようとして加減速を大きくすると、停止の直前に機械が揺れ、整定時間が長くなることがあります。これは機械系の共振周波数が励振されるためです。\n\n対策の一つが制振制御です。指令を整形して共振周波数の成分を取り除くインプットシェーピングや、ノッチフィルタで特定の周波数のゲインを下げる方法があります。\n\nまず周波数応答を測定して共振点を確認し、その周波数にフィルタを合わせます。機械の剛性を上げたり、負荷との慣性比を小さくしたりすることも効果的です。"
+  },
+  {
+    "id": "ja-heat",
+    "lang": "ja",
+    "title": "焼入れと焼戻し：鋼の熱処理入門",
+    "url": "https://monozukuri-kiso.example.jp/zairyo/yakiire-yakimodoshi",
+    "text": "鋼は加熱と冷却の仕方によって性質が大きく変わります。これを利用して硬さや粘り強さを調整するのが熱処理です。\n\n焼入れでは、鋼をオーステナイト化温度まで加熱し、水や油で急冷してマルテンサイトにします。非常に硬くなりますが、もろくなります。そこで焼戻しを行い、適度な温度で再加熱して粘り強さを回復させます。\n\nほかに、内部の応力を取り除いて軟らかくする焼なましや、組織を均一にする焼ならしがあります。歯車や軸では、表面だけを硬くする浸炭焼入れや高周波焼入れもよく使われます。"
+  },
+  {
+    "id": "zhs-backlash",
+    "lang": "zh-Hans",
+    "title": "齿轮侧隙的成因与测量方法",
+    "url": "https://jixie-biji.example.cn/chilun/cexi",
+    "text": "齿轮侧隙是指一对齿轮啮合时，非工作齿面之间留有的间隙。适当的侧隙可以容纳润滑油、补偿加工误差和热膨胀，避免齿轮卡死。\n\n但侧隙过大会让传动出现空程，换向时产生冲击和噪音，对机器人关节和数控机床的定位精度影响很大。\n\n侧隙的大小取决于齿厚公差、中心距偏差和装配误差。常用的测量方法有：固定一个齿轮，用百分表测量另一个齿轮的晃动量；或者在啮合处压入铅丝，再测量被压扁的厚度。\n\n为了减小侧隙，可以采用双片齿轮消隙结构、可调中心距或预紧的方法。"
+  },
+  {
+    "id": "zhs-apple",
+    "lang": "zh-Hans",
+    "title": "苹果的营养价值与挑选技巧",
+    "url": "https://jiankang-shenghuo.example.cn/shiwu/pingguo",
+    "text": "苹果是最常见的水果之一，富含膳食纤维、维生素C和多酚类物质。果皮中的营养比果肉更丰富，洗干净后连皮吃更好。\n\n挑选时，看表皮是否光滑、颜色是否均匀，用手掂一掂，同样大小的越重水分越足。闻起来有清香、按压时果肉结实的比较新鲜。\n\n常见品种有红富士、嘎啦、黄元帅和蛇果。红富士脆甜多汁，适合直接吃；口感偏面的品种适合做苹果泥给小孩吃。"
+  },
+  {
+    "id": "zhs-ai",
+    "lang": "zh-Hans",
+    "title": "人工智能入门：机器学习与深度学习有什么区别",
+    "url": "https://keji-ketang.example.cn/rengong-zhineng-rumen",
+    "text": "人工智能是让计算机完成需要人类智慧的任务的学科，例如识别图片、理解语言和做出决策。\n\n机器学习是实现人工智能的主要方法：不是由人编写规则，而是让程序从大量数据中自己总结规律。深度学习是机器学习的一个分支，使用多层神经网络，在图像识别和语音识别上取得了突破。\n\n简单来说，人工智能是目标，机器学习是方法，深度学习是其中一种特别有效的技术。学习这些内容需要一定的线性代数、概率统计和编程基础。"
+  },
+  {
+    "id": "zhs-vibration",
+    "lang": "zh-Hans",
+    "title": "伺服电机振动抑制方法总结",
+    "url": "https://dianji-jishu.example.cn/sifu/zhendong-yizhi",
+    "text": "伺服系统在高速启停时，机械结构容易发生共振，表现为电机发出啸叫、负载末端抖动、定位时间变长。\n\n常见的抑制方法有：一、降低速度环和位置环增益，但会牺牲响应速度；二、使用陷波滤波器，削弱共振频率处的增益；三、采用指令整形，在规划轨迹时就避开共振频率；四、提高机械刚性，缩短传动链，减小负载与电机的惯量比。\n\n调试时应先通过频率响应分析找到共振点，再有针对性地设置滤波器参数。"
+  },
+  {
+    "id": "zhs-bank",
+    "lang": "zh-Hans",
+    "title": "如何在银行开立个人账户",
+    "url": "https://licai-zhinan.example.cn/yinhang/kaihu",
+    "text": "开立个人银行账户需要本人携带有效身份证件到银行网点办理，部分银行也支持在手机银行上先填写资料。\n\n柜员会核实身份并询问开户用途，然后为你开通借记卡和网上银行。建议同时设置短信提醒，以便及时了解每一笔资金变动。\n\n如果长期不用的账户，可以申请销户，避免产生管理费。不要把银行卡和密码借给他人使用。"
+  },
+  {
+    "id": "zhs-sleep",
+    "lang": "zh-Hans",
+    "title": "改善睡眠质量的十个好习惯",
+    "url": "https://jiankang-shenghuo.example.cn/shuimian/hao-xiguan",
+    "text": "每天在固定的时间上床和起床，周末也尽量不要相差太多。\n\n睡前一小时放下手机，屏幕的光会推迟入睡时间。下午之后少喝咖啡和浓茶。卧室保持安静、黑暗和凉爽。\n\n白天适量运动有助于晚上入睡，但睡前两小时内不宜剧烈运动。如果躺下二十分钟仍然睡不着，可以起来做些安静的事情，有困意再回到床上。"
+  },
+  {
+    "id": "zhs-3dprint",
+    "lang": "zh-Hans",
+    "title": "3D打印入门：FDM和光固化怎么选",
+    "url": "https://chuangke-kongjian.example.cn/3d-dayin/rumen",
+    "text": "FDM打印机把塑料丝加热挤出，一层一层堆积成零件，耗材便宜，适合打印结构件和大尺寸模型。光固化打印机用紫外光逐层固化液态树脂，细节清晰、表面光滑，适合手办和牙科模型，但树脂有气味，打印后还要清洗和二次固化。\n\n初学者建议先从FDM开始，常用的PLA材料容易打印。需要耐热的零件可以选择PETG或ABS。"
+  },
+  {
+    "id": "zhs-injection",
+    "lang": "zh-Hans",
+    "title": "注塑成型常见缺陷及解决办法",
+    "url": "https://suliao-gongyi.example.cn/zhusu/quexian",
+    "text": "注塑成型是把熔融塑料高压注入模具型腔，冷却后得到制品的工艺。生产中常见的缺陷有以下几种。\n\n缺料：熔体没有充满型腔。可提高料温和注射压力，检查排气。\n缩痕：壁厚处冷却收缩不均。可延长保压时间，或修改设计使壁厚均匀。\n飞边：塑料从分型面溢出。检查锁模力和模具配合面。\n翘曲：内应力和冷却不均造成变形。调整模温和冷却水路。\n\n大部分缺陷都可以通过合理的产品设计和模具设计提前避免。"
+  },
+  {
+    "id": "zhs-football",
+    "lang": "zh-Hans",
+    "title": "联赛第十五轮：主队补时绝杀客队",
+    "url": "https://tiyu-xinwen.example.cn/zuqiu/di-shiwu-lun",
+    "text": "本轮焦点战中，主队在补时第四分钟由队长头球破门，以二比一战胜客队。\n\n上半场客队凭借点球领先。易边再战后，主队加强逼抢，第六十分钟前锋抢点扳平比分。终场前的角球机会中，队长高高跃起完成绝杀，全场球迷沸腾。\n\n赛后主队升至积分榜第三位。"
+  },
+  {
+    "id": "zhs-lowcost",
+    "lang": "zh-Hans",
+    "title": "小批量生产如何选择低成本工艺",
+    "url": "https://yingjian-chuangye.example.cn/xiao-piliang-gongyi",
+    "text": "产品刚上市时，订单往往只有几十到几百件，直接开钢模并不划算。\n\n几十件以内，可以用3D打印直接做成品。几十到一百件的塑料外壳，可以用硅胶复模加真空注型。钣金件用激光切割加折弯，不需要模具，交期也短。几百到几千件，可以考虑铝模，成本只有钢模的几分之一。\n\n无论哪种方式，简化零件结构、统一孔径、放宽公差，都是最有效的省钱办法。"
+  },
+  {
+    "id": "zht-heat",
+    "lang": "zh-Hant",
+    "title": "鋼材熱處理：淬火、回火與退火的差異",
+    "url": "https://jinshu-gongyi.example.tw/re-chuli/cuihuo-huihuo",
+    "text": "熱處理是透過加熱與冷卻來改變鋼材內部組織，以調整硬度、強度與韌性的工藝。\n\n淬火是將鋼加熱到沃斯田鐵化溫度後迅速冷卻，得到硬而脆的麻田散鐵。回火則是在淬火後重新加熱到較低溫度，降低脆性並提高韌性，兩者通常一起進行。\n\n退火是緩慢冷卻，使材料變軟並消除內應力，方便後續切削加工。正常化可使晶粒細化、組織均勻。齒輪與軸類零件常用滲碳淬火或高週波淬火，只硬化表面。"
+  },
+  {
+    "id": "zht-apple",
+    "lang": "zh-Hant",
+    "title": "蘋果的種植與採收季節",
+    "url": "https://nongye-zhishi.example.tw/guoshu/pingguo",
+    "text": "蘋果喜歡冷涼的氣候，臺灣主要種植在梨山、福壽山等高海拔地區。\n\n冬季需要足夠的低溫，果樹才能正常開花。春天開花後需要授粉，果農會在園中混種不同品種。夏季進行疏果，讓留下的果實長得更大。\n\n高山蘋果多在九月至十一月採收，果肉清脆、香氣濃郁。採收後放在冷藏庫中，可以保存數個月。"
+  },
+  {
+    "id": "zht-kyoto",
+    "lang": "zh-Hant",
+    "title": "京都三天兩夜自由行行程推薦",
+    "url": "https://lvyou-riji.example.tw/riben/jingdu-san-tian",
+    "text": "第一天從京都車站出發，參觀伏見稻荷大社的千本鳥居，下午到祇園和花見小路散步，晚上在先斗町吃晚餐。\n\n第二天前往嵐山，早上搭小火車，再走竹林小徑，中午吃湯豆腐，下午參觀金閣寺。\n\n第三天上午到清水寺，沿著二年坂、三年坂逛街買伴手禮，下午搭新幹線離開。建議購買巴士一日券，可以節省交通費。"
+  },
+  {
+    "id": "zht-tea",
+    "lang": "zh-Hant",
+    "title": "台灣烏龍茶的沖泡方法",
+    "url": "https://cha-shenghuo.example.tw/wulong/chongpao",
+    "text": "沖泡高山烏龍茶時，水溫以攝氏九十五度左右為宜。先用熱水溫壺溫杯，再放入約壺容量四分之一的茶葉。\n\n第一泡浸泡約五十秒後倒出，之後每泡增加十到十五秒。好的烏龍茶可以回沖五到七次，香氣與滋味會逐漸變化。\n\n茶葉應密封後放在陰涼乾燥處，避免受潮或吸收異味。"
+  },
+  {
+    "id": "zht-spring-steel",
+    "lang": "zh-Hant",
+    "title": "彈簧鋼的種類與應用",
+    "url": "https://jinshu-gongyi.example.tw/cailiao/tanhuang-gang",
+    "text": "彈簧鋼是指經過淬火與回火後，具有高彈性極限與良好韌性的鋼材，能在長期反覆變形後仍恢復原狀而不斷裂。\n\n常見的有高碳鋼SK85、矽錳鋼SUP6與鉻釩鋼SUP10。汽車板簧多使用SUP9或SUP10，閥門彈簧則要求更高的潔淨度與表面品質。\n\n彈簧在製作完成後，通常會進行珠擊處理，在表面形成壓應力，延長使用壽命。表面的刮痕或腐蝕坑容易成為裂紋起點，應特別注意。"
+  },
+  {
+    "id": "zht-cost",
+    "lang": "zh-Hant",
+    "title": "製造業降低成本的五個方法",
+    "url": "https://guanli-zazhi.example.tw/zhizao/jiangdi-chengben",
+    "text": "一、減少不良品：每一個報廢的產品，都包含了已經投入的材料、工時與設備成本。\n二、縮短換線時間：導入快速換模，讓小批量生產也能維持效率。\n三、節約能源：檢查壓縮空氣洩漏，關閉閒置設備。\n四、價值工程：從設計端減少加工工序與零件數量。\n五、整合供應商：以穩定的採購量換取更好的價格，同時追蹤品質與交期。\n\n成本改善需要持續進行，並以數據追蹤成效。"
+  },
+  {
+    "id": "zht-camera",
+    "lang": "zh-Hant",
+    "title": "無反光鏡相機入門：感光元件與鏡頭怎麼選",
+    "url": "https://sheying-xuetang.example.tw/rumen/wufanguangjing",
+    "text": "選購無反光鏡相機時，先決定感光元件尺寸。全片幅畫質好、高感光度雜訊低，但機身與鏡頭都比較大；APS-C體積小、價格親民，適合入門。\n\n鏡頭比機身更重要。標準變焦鏡頭適合旅遊，定焦大光圈鏡頭可以拍出背景模糊的人像。\n\n購買前最好親手握握看，確認按鍵位置與重量是否適合自己。"
+  },
+  {
+    "id": "zht-humanoid",
+    "lang": "zh-Hant",
+    "title": "人形機器人的關節設計：減速機與致動器的選擇",
+    "url": "https://jiqiren-luntan.example.tw/rendxing/guanjie-sheji",
+    "text": "人形機器人的每個關節都需要在小體積內輸出大扭矩，因此減速機的選擇非常關鍵。\n\n諧波減速器利用柔輪的彈性變形傳動，體積小、減速比大、幾乎沒有背隙，常用於手臂與手腕。行星減速機剛性高、效率好、可以承受衝擊，適合腿部等負載大的關節。\n\n近年來，準直驅致動器只用低減速比的行星齒輪，搭配大扭矩電機，讓關節可以感知外力，適合需要與人互動或跳躍的機器人。\n\n選型時要同時考慮扭矩、轉速、背隙、剛性與重量。"
+  },
+  {
+    "id": "zht-bank-loan",
+    "lang": "zh-Hant",
+    "title": "申請房屋貸款前要準備的文件",
+    "url": "https://licai-zhinan.example.tw/daikuan/fangdai-wenjian",
+    "text": "向銀行申請房屋貸款時，需要準備身分證、收入證明、扣繳憑單與存款證明，以及買賣契約書和不動產權狀影本。\n\n銀行會評估你的還款能力，通常每月房貸支出不宜超過收入的三分之一。不同銀行的利率與寬限期差異很大，建議多比較幾家。\n\n保持良好的信用紀錄，按時繳納信用卡帳單，有助於取得較低的利率。"
+  }
+]
