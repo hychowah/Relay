@@ -26,7 +26,7 @@ class WorkspaceTab {
   Json? report;
   String? error;
   final bool isBrowser;
-  // Desktop only: see [PageSpec.vpn].
+  // See [PageSpec.vpn].
   bool vpn;
 
   /// Desktop only. A Browser tab unloaded to free its memory keeps its page's
@@ -734,7 +734,7 @@ class Workspace extends ChangeNotifier {
     changed();
   }
 
-  /// Desktop only. Reopens the active Browser tab's address in a new
+  /// Reopens the active Browser tab's address in a new
   /// web view on the other network, VPN or the device's own; its back history
   /// is not kept. An unloaded tab keeps its address until the switch loads it.
   Future<void> toggleVpn() async {

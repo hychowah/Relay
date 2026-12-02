@@ -12,15 +12,26 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val vpnTabs = VpnTabs(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.relay/browser")
             .setMethodCallHandler { call, result ->
-                if (call.method != "chooseFiles") return@setMethodCallHandler result.notImplemented()
-                if (pending != null) return@setMethodCallHandler result.success(emptyList<String>())
-                pending = result
-                chooseFiles(
-                    call.argument<List<String>>("types") ?: emptyList(),
-                    call.argument<Boolean>("multiple") ?: false,
-                )
+                when (call.method) {
+                    "chooseFiles" -> {
+                        if (pending != null) return@setMethodCallHandler result.success(emptyList<String>())
+                        pending = result
+                        chooseFiles(
+                            call.argument<List<String>>("types") ?: emptyList(),
+                            call.argument<Boolean>("multiple") ?: false,
+                        )
+                    }
+                    "tabProxy" -> vpnTabs.tabProxy(call.argument<Int>("port")!!, result)
+                    "vpnPage" -> vpnTabs.vpnPage(
+                        call.argument<Number>("view")!!.toLong(),
+                        call.argument<String>("script")!!,
+                        result,
+                    )
+                    else -> result.notImplemented()
+                }
             }
     }
 

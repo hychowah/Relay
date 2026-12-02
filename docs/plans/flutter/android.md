@@ -16,7 +16,8 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   Android updater wait until a phone build is worth keeping.
 - **Android code only where a page needs it.** The client already checks
   for macOS or Windows before each desktop feature, and every plugin it uses
-  has an Android version, so the first build changed no Dart.
+  has an Android version, so the first build changed no Dart. Later
+  features added Android-only files (the file picker, VPN tabs).
 - **File inputs open the system picker** (2026-12-01, after the user found
   that attaching or uploading a file did nothing). A page's
   `<input type="file">` opens Android's file picker, which grants access to
@@ -28,12 +29,16 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   line with Stop while the agent works (R20); chat opens from the toolbar's
   chat button or that line.
 
+- **VPN tabs per tab, as on the desktop** (the user's choice on 2026-12-02,
+  over one switch for the whole app). How they work, and what is unverified,
+  is in the [Browser VPN plan](../browser-vpn/master-plan.md) (phase A).
+
 ## Off on Android
 
-The desktop-only features: VPN tabs (they open as normal tabs), ad blocking,
-downloads, Browser history, form filling (the agent is told only the desktop
-app fills forms), region screenshots, unloading hidden tabs, tab hover cards
-and self-updating (install each APK by hand).
+The desktop-only features: ad blocking, downloads, Browser history, form
+filling (the agent is told only the desktop app fills forms), region
+screenshots, unloading hidden tabs, tab hover cards and self-updating
+(install each APK by hand).
 
 ## Known gaps
 
