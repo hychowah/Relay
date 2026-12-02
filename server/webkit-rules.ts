@@ -38,11 +38,13 @@ export function webkitRules(set: RuleSet): string[] {
 
 type WebKitRule = { trigger: Record<string, unknown>; action: Record<string, string> };
 
-// WebKit names; xhr, websocket and ping are all "raw" loads to WebKit, and
-// a frame is a document loaded in a child frame.
+// WebKit names. A frame is a document loaded in a child frame. WebKit's
+// "raw" covers every fetch, XHR and WebSocket, so ping and websocket take
+// their own types: as "raw", EasyPrivacy's `*$ping,third-party` blocked every
+// third-party fetch, such as the language files the Spotify player needs.
 const resourceTypes: Record<RequestType, string> = {
   script: "script", image: "image", stylesheet: "style-sheet", font: "font", media: "media",
-  xhr: "raw", websocket: "raw", ping: "raw", frame: "document", other: "other",
+  xhr: "raw", websocket: "websocket", ping: "ping", frame: "document", other: "other",
 };
 
 function request(rule: RequestRule, action: Record<string, string>): WebKitRule {
