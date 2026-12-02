@@ -118,6 +118,30 @@ void main() {
     },
   );
 
+  test("a split pane's search lists every tab it can show until the user "
+      'types, never those the split shows, and the toolbar takes it over', () {
+    final search = TabSearch(_Relay().api);
+    final chicken = browserTab('a', 'Chicken curry', 'https://food.test/a');
+    final thai = browserTab('b', 'Thai curry', 'https://food.test/b');
+    final rice = browserTab('c', 'Rice curry', 'https://food.test/c');
+    search.follow([chicken, thai, rice, WorkspaceTab()]);
+
+    search.show(pane: thai, shownInSplit: [thai]);
+    expect(search.pane, thai);
+    expect(_titles(search), ['Chicken curry', 'Rice curry']);
+    search.type('curry');
+    expect(_titles(search), ['Chicken curry', 'Rice curry']);
+    search.type('rice');
+    expect(_titles(search), ['Rice curry']);
+
+    search.show();
+    expect((search.pane, search.query), (null, ''));
+    expect(search.results, isEmpty);
+    search.type('thai');
+    expect(_titles(search), ['Thai curry']);
+    search.dispose();
+  });
+
   test('only http pages outside VPN tabs without a password field are shared, once each', () async {
     final relay = _Relay();
     final search = TabSearch(relay.api)..show();

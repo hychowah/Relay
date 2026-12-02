@@ -9,9 +9,9 @@ import 'region_capture.dart';
 import 'relay_records.dart';
 import 'split_layout.dart';
 import 'tab_icon.dart';
+import 'tab_search.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
-import 'workspace_style.dart';
 
 /// Every tab's page in one keyed slot of one stack, so showing it alone, in a
 /// split pane or hidden only moves it and never recreates its native view.
@@ -28,6 +28,7 @@ class PageStack extends StatefulWidget {
     this.onServers,
     this.onResized, {
     super.key,
+    this.search,
   });
   final Workspace workspace;
 
@@ -45,6 +46,9 @@ class PageStack extends StatefulWidget {
   /// Opens the App servers screen for an app tab that could not load.
   final VoidCallback onServers;
   final VoidCallback onResized;
+
+  /// Finds the tab a split pane shows next; without it a pane offers none.
+  final TabSearch? search;
   @override
   State<PageStack> createState() => _PageStackState();
 }
@@ -360,15 +364,25 @@ class _PageStackState extends State<PageStack> {
               ),
             ),
           // Above the tint, so they act on their own pane in one click.
-          if (title(tab) > 0)
+          if (title(tab) > 0) ...[
+            if (widget.search case final search?)
+              Positioned(
+                key: ValueKey('pane-search-${tab.id}'),
+                left: row(tab, 0, 0).left,
+                top: row(tab, 0, 0).top,
+                right: area.right - row(tab, 0, 0).right + _PaneButtons.width,
+                height: title(tab),
+                child: _PaneSearch(w, search, tab),
+              ),
             Positioned(
               key: ValueKey('pane-buttons-${tab.id}'),
               top: row(tab, 0, 0).top,
               right: area.right - row(tab, 0, 0).right,
               width: _PaneButtons.width,
               height: title(tab),
-              child: _PaneButtons(w, tab),
+              child: _PaneButtons(w, widget.search, tab),
             ),
+          ],
         ],
         for (final (index, (branch, area, line)) in dividers.indexed)
           Positioned.fromRect(
@@ -446,13 +460,14 @@ class _PaneTitle extends StatelessWidget {
   }
 }
 
-/// A split pane's own buttons, at the end of its title row: show another tab
-/// in the pane, or take the pane out of the split. Each acts on its own pane,
-/// selected or not.
+/// A split pane's own buttons, at the end of its title row: search for
+/// another tab to show in the pane, or take the pane out of the split. Each
+/// acts on its own pane, selected or not.
 class _PaneButtons extends StatelessWidget {
-  const _PaneButtons(this.w, this.tab);
+  const _PaneButtons(this.w, this.search, this.tab);
   static const width = 66.0;
   final Workspace w;
+  final TabSearch? search;
   final WorkspaceTab tab;
 
   // Split view is desktop only, so the buttons keep a desktop size whatever
@@ -466,51 +481,25 @@ class _PaneButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final inSplit = w.shownSplit?.layout.tabs ?? const [];
-    final others = [
-      for (final other in w.tabs)
-        if (other is! SplitTab &&
-            other.appId != null &&
-            !inSplit.contains(other))
-          other,
-    ];
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        MenuAnchor(
-          animated: !MediaQuery.disableAnimationsOf(context),
-          builder: (context, controller, _) => IconButton(
-            style: _style,
-            tooltip: 'Show another tab here',
-            onPressed: () =>
-                controller.isOpen ? controller.close() : controller.open(),
-            icon: const Icon(Icons.swap_horiz),
-          ),
-          menuChildren: [
-            if (others.isNotEmpty) ...[
-              const MenuLabel('OPEN TABS'),
-              for (final other in others)
-                MenuItemButton(
-                  leadingIcon: TabIcon(other, size: 16),
-                  onPressed: () => w.showInPane(tab, other),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 240),
-                    child: Text(
-                      other.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+        if (search case final search?)
+          // Inside the field's tap region, so a second press closes the
+          // search rather than closing and opening it again.
+          TextFieldTapRegion(
+            child: IconButton(
+              style: _style,
+              tooltip: 'Show another tab here',
+              onPressed: () => search.open && search.pane == tab
+                  ? search.hide()
+                  : search.show(
+                      pane: tab,
+                      shownInSplit: w.shownSplit?.layout.tabs ?? const [],
                     ),
-                  ),
-                ),
-              const Divider(),
-            ],
-            MenuItemButton(
-              leadingIcon: const Icon(Icons.add, size: 16),
-              onPressed: () => w.showInPane(tab),
-              child: const Text('Choose an app…'),
+              icon: const Icon(Icons.swap_horiz),
             ),
-          ],
-        ),
+          ),
         const SizedBox(width: 2),
         IconButton(
           style: _style,
@@ -522,4 +511,50 @@ class _PaneButtons extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The tab search of a split pane, over its title row while open: before
+/// anything is typed it lists every tab the pane can show, and the picked
+/// tab takes the pane.
+class _PaneSearch extends StatelessWidget {
+  const _PaneSearch(this.w, this.search, this.tab);
+  final Workspace w;
+  final TabSearch search;
+  final WorkspaceTab tab;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: search,
+    builder: (context, _) => search.open && search.pane == tab
+        ? ColoredBox(
+            // The title row stays under the field.
+            color: Theme.of(context).colorScheme.surface,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TabSearchBox(
+                  search,
+                  hint: 'Search tabs to show here',
+                  compact: true,
+                  onPick: (other) => w.showInPane(tab, other),
+                  footer: ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    leading: const Icon(Icons.add, size: 16),
+                    minLeadingWidth: 16,
+                    title: const Text('Choose an app…'),
+                    onTap: () {
+                      search.hide();
+                      w.showInPane(tab);
+                    },
+                  ),
+                ),
+              ),
+            ),
+          )
+        : const SizedBox(),
+  );
 }

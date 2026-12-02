@@ -219,15 +219,16 @@ real WKWebViews, and `video_fullscreen_test.dart` checks video fullscreen.
 15. Split panes and tab strip, covered only by widget tests (Stable 0.0.22 and
     0.0.23). Over real pages on the Mac, check that one click on a dimmed
     pane's button works (each pane's title row has **Show another tab here**
-    and **Remove from split view**), that the menu opens above a web page and
-    takes its clicks, how the title row looks, and that a tab dropped in a
+    and **Remove from split view**), that the pane's tab search opens above a
+    web page, takes the keyboard and its list takes clicks and scrolls with
+    tens of tabs, how the title row looks, and that a tab dropped in a
     pane's middle takes its place. With a real mouse, drag a tab along the
     strip and check that it follows, the others make room and the order
     survives a restart; open enough tabs to check that narrow chips read well
     and the strip scrolls.
 16. Site icons in Browser tabs have passed only widget, Chromium and WSL tests
     (17 of 18 common sites gave a drawable icon). On the Mac, check icons in
-    the strip, a pane's title and **Show another tab here**, the globe for a
+    the strip, a pane's title and the tab search's list, the globe for a
     site without one, an unloaded tab keeping its icon, and a VPN tab's lock
     and icon arriving through the VPN, also for a plain-http icon (unverified
     that URLSession tunnels http through the CONNECT proxy).
