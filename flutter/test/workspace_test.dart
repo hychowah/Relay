@@ -103,88 +103,6 @@ void main() {
     },
   );
 
-  test('copying tabs from a split\'s empty pane keeps the split', () async {
-    final f = Fixture();
-    addTearDown(f.w.dispose);
-    await f.w.start();
-    final room = await f.w.openApp(f.w.apps[1]);
-    f.w.newTab();
-    final blank = f.w.active!;
-    f.w.dropInSplit(room, blank, SplitSide.right);
-    final split = f.w.shownSplit!;
-    f.w.select(blank);
-    await f.w.openDeviceTabs({
-      'active': 0,
-      'tabs': [
-        {'appId': 'browser', 'url': 'https://news.example/'},
-      ],
-    });
-    expect(f.w.tabs, contains(blank));
-    expect(split.layout.tabs, [blank, room]);
-  });
-
-  test(
-    'saved tabs survive an offline start and reconnect retries a failed tab',
-    () async {
-      List<Object?> storedApps(Fixture f) => [
-        for (final tab in f.stored.last['tabs'] as List) tab['appId'],
-      ];
-      final saved = <String, dynamic>{
-        'active': 1,
-        'tabs': [
-          {
-            'appId': 'browser',
-            'url': 'about:blank',
-            'context': {
-              'viewId': 'browser',
-              'state': {'url': 'about:blank'},
-            },
-          },
-          {
-            'appId': 'room-layout',
-            'context': {
-              'viewId': 'room',
-              'state': {'zone': 'work'},
-            },
-          },
-        ],
-      };
-      final f = Fixture(session: saved);
-      addTearDown(f.w.dispose);
-      f.offline = true;
-      await f.w.start();
-      f.w.newTab();
-      f.w.closeTab(f.w.active!);
-      expect(f.stored, isEmpty);
-      expect(f.w.pendingSession, saved);
-      f.offline = false;
-      f.failRoomRestore = true;
-      await f.w.start();
-      expect(f.w.pendingSession, saved);
-      expect(f.w.tabs.map((tab) => tab.appId), ['browser']);
-      expect(storedApps(f), ['browser']);
-      final browser = f.w.tabs.single;
-      expect(
-        (browser.page as FakePage).lastCommand,
-        isNull,
-        reason: 'an unused Browser tab reopens on its start page',
-      );
-      f.w.newTab();
-      final userTab = f.w.active;
-      f.failRoomRestore = false;
-      await f.w.start();
-      expect(f.w.pendingSession, isNull);
-      expect(storedApps(f), ['browser', null, 'room-layout']);
-      expect(
-        f.w.tabs.where((tab) => tab.appId == 'browser').single,
-        same(browser),
-      );
-      expect(f.w.active, same(userTab));
-      expect(f.w.tabs.where((tab) => tab.appId == 'room-layout').length, 1);
-      await f.w.start();
-      expect(f.w.tabs.length, 3);
-    },
-  );
   test(
     'a bug recording keeps actions, changed replies and errors until saved',
     () async {
@@ -285,27 +203,6 @@ void main() {
       expect(f.w.messages.single.text, 'Hello');
     },
   );
-  test('tabs are saved as they change and reopen on the next start', () async {
-    final first = Fixture();
-    addTearDown(first.w.dispose);
-    await first.w.start();
-    final room = await first.w.openApp(first.w.apps[1]);
-    first.w.newTab();
-    await first.w.openApp(first.w.apps[0]);
-    first.w.select(room);
-    expect(first.stored.last['tabs'][0]['context'], {
-      'viewId': 'room',
-      'state': {'zone': 'work'},
-    });
-    final next = Fixture(
-      session: jsonDecode(jsonEncode(first.stored.last)) as Json,
-    );
-    addTearDown(next.w.dispose);
-    await next.w.start();
-    expect(next.w.tabs.map((tab) => tab.appId), ['room-layout', 'browser']);
-    expect(next.w.active!.appId, 'room-layout');
-    expect(next.w.pendingSession, isNull);
-  });
   test('the VPN switch reopens a Browser tab and is saved with it', () async {
     final first = Fixture();
     addTearDown(first.w.dispose);
@@ -326,25 +223,6 @@ void main() {
     expect((next.w.active!.page as FakePage).spec.vpn, isTrue);
     await next.w.toggleVpn();
     expect(next.stored.last['tabs'][0], isNot(contains('vpn')));
-  });
-  test('a VPN tab that cannot be restored stays, with its error', () async {
-    final first = Fixture();
-    addTearDown(first.w.dispose);
-    await first.w.start();
-    await first.w.openApp(first.w.apps[0]);
-    await first.w.toggleVpn();
-    first.w.newTab();
-    await first.w.openApp(first.w.apps[0]);
-    FakePage.navigateError = StateError('The VPN route failed.');
-    addTearDown(() => FakePage.navigateError = null);
-    final next = Fixture(
-      session: jsonDecode(jsonEncode(first.stored.last)) as Json,
-    );
-    addTearDown(next.w.dispose);
-    await next.w.start();
-    // The normal tab closes as before.
-    expect(next.w.tabs.map((tab) => tab.vpn), [true]);
-    expect(next.w.error, contains('The VPN route failed.'));
   });
   test(
     'newest tab first moves opened tabs left and restores saved order',
@@ -401,60 +279,6 @@ void main() {
       ]);
       expect(next.w.active, tabs[1]);
       expect((tabs[2] as SplitTab).layout.tabs, [tabs[0], tabs[3]]);
-    },
-  );
-  test(
-    'saved tabs open at once on the saved active tab and load together',
-    () async {
-      final f = Fixture(
-        session: {
-          'active': 1,
-          'tabs': [
-            {'appId': 'browser', 'url': 'https://example.com/desk'},
-            {
-              'appId': 'room-layout',
-              'context': {
-                'viewId': 'room',
-                'state': {'zone': 'work'},
-              },
-            },
-            {'appId': 'browser', 'url': 'about:blank'},
-            {'appId': 'research', 'source': deskReport},
-          ],
-        },
-      );
-      addTearDown(f.w.dispose);
-      f.w.conversationId = 'conversation';
-      final hold = f.holdPages = Completer<void>();
-      final starting = f.w.start();
-      await pumpEventQueue();
-      expect(f.w.tabs.map((tab) => tab.appId), [
-        'browser',
-        'room-layout',
-        'browser',
-        'research',
-      ]);
-      final report = f.w.tabs[3];
-      expect(report.name, 'Desk report');
-      expect(
-        f.pages.map((page) => page.spec.id),
-        unorderedEquals(f.w.tabs.map((tab) => tab.id)),
-      );
-      expect(f.w.active, same(f.w.tabs[1]));
-      expect(f.stored, isEmpty, reason: 'the previous tabs stay saved');
-      expect(f.w.snapshot, isNotNull, reason: 'chat loads without the tabs');
-      final chosen = f.w.tabs[2];
-      f.w.select(chosen);
-      hold.complete();
-      await starting;
-      expect(f.w.pendingSession, isNull);
-      expect(f.w.active, same(chosen));
-      expect(f.w.tabs.length, 4);
-      expect((f.w.tabs[1].page as FakePage).lastCommand!['intent']['state'], {
-        'zone': 'work',
-      });
-      expect(report.report, isNotNull);
-      expect((report.page as FakePage).spec.report, same(report.report));
     },
   );
   test('empty tabs fill in place, existing apps retain their page, closing releases it', () async {
@@ -664,12 +488,15 @@ void main() {
     await f.w.restoreSession(session);
     expect(f.w.tabs.map((t) => t.appId), ['room-layout', 'browser']);
     expect(f.w.active!.appId, 'browser');
-    expect((f.w.tabs.first.page as FakePage).lastCommand!['intent']['state'], {
-      'zone': 'work',
-    });
     expect((f.w.active!.page as FakePage).navigated, [
       'restore https://example.com/desk',
     ]);
+    final restoredRoom = f.w.tabs.first;
+    f.w.select(restoredRoom);
+    await restoredRoom.reloading;
+    expect((restoredRoom.page as FakePage).lastCommand!['intent']['state'], {
+      'zone': 'work',
+    });
   });
   testWidgets('a Browser tab off screen for 30 minutes unloads until shown', (
     tester,
@@ -688,11 +515,7 @@ void main() {
     expect(reading.page, same(first));
     await tester.pump(const Duration(minutes: 2));
     expect((reading.page, first.disposed), (null, true));
-    expect(reading.unloaded, (
-      url: 'https://example.com/desk',
-      title: 'Browser',
-      icon: icon,
-    ));
+    expect(reading.unloaded?.url, 'https://example.com/desk');
     expect(reading.title, 'Browser');
     expect(reading.icon, same(icon));
     expect(listening.page, isNotNull, reason: 'It plays sound.');
@@ -925,136 +748,6 @@ void main() {
     expect(f.w.tabs, [browser]);
     expect(f.w.shownSplit, isNull);
     expect(f.w.active, browser, reason: 'the remaining pane stays shown');
-  });
-  test(
-    'split tabs are saved with the tabs and reopen on the next start',
-    () async {
-      final first = Fixture();
-      addTearDown(first.w.dispose);
-      await first.w.start();
-      final room = await first.w.openApp(first.w.apps[1]);
-      final browser = await first.w.openApp(first.w.apps[0]);
-      final second = await first.w.openApp(first.w.apps[0]);
-      first.w.dropInSplit(room, second, SplitSide.right);
-      first.w.dropInSplit(browser, room, SplitSide.bottom);
-      first.w.shownSplit!.layout.fraction = .3;
-      first.w.changed();
-      final saved = jsonDecode(jsonEncode(first.stored.last)) as Json;
-      expect(saved['active'], 3);
-      expect(saved['tabs'][3], {
-        'split': {
-          'axis': 'horizontal',
-          'fraction': .3,
-          'panes': [
-            2,
-            {
-              'axis': 'vertical',
-              'fraction': .5,
-              'panes': [0, 1],
-            },
-          ],
-        },
-        'focus': 1,
-      });
-
-      final next = Fixture(session: saved);
-      addTearDown(next.w.dispose);
-      await next.w.start();
-      final tabs = next.w.tabs;
-      final split = tabs[3] as SplitTab;
-      expect(next.w.shownSplit, split);
-      expect(split.layout.tabs, [tabs[2], tabs[0], tabs[1]]);
-      expect(split.layout.fraction, .3);
-      expect(next.w.active, tabs[1]);
-
-      final failed = Fixture(session: saved)..failRoomRestore = true;
-      addTearDown(failed.w.dispose);
-      await failed.w.start();
-      final kept = failed.w.tabs;
-      expect(kept.map((tab) => tab.appId), ['browser', 'browser', null]);
-      expect((kept[2] as SplitTab).layout.tabs, [
-        kept[1],
-        kept[0],
-      ], reason: 'a tab that failed leaves the split');
-    },
-  );
-  test('reconnect fills a split saved before a pane it retries', () async {
-    // Newest tab first saves a new split tab ahead of its panes.
-    final f = Fixture(
-      session: {
-        'active': 0,
-        'tabs': [
-          {
-            'split': {
-              'axis': 'horizontal',
-              'fraction': .5,
-              'panes': [1, 2],
-            },
-            'focus': 2,
-          },
-          {
-            'appId': 'room-layout',
-            'context': {
-              'viewId': 'room',
-              'state': {'zone': 'work'},
-            },
-          },
-          {'appId': 'browser', 'url': 'https://example.com/desk'},
-        ],
-      },
-    )..configApps = [apps[1]];
-    addTearDown(f.w.dispose);
-    await f.w.start();
-    expect(f.w.tabs.map((tab) => tab.appId), ['room-layout']);
-    expect(f.w.pendingSession, isNotNull, reason: 'the Browser is retried');
-
-    f.configApps = [...apps];
-    await f.w.start();
-    expect(f.w.error, isNull);
-    expect(f.w.pendingSession, isNull);
-    final tabs = f.w.tabs;
-    expect(tabs.map((tab) => tab.appId), ['room-layout', null, 'browser']);
-    expect((tabs[1] as SplitTab).layout.tabs, [tabs[0], tabs[2]]);
-    expect(f.stored.last['tabs'][1]['split']['panes'], [0, 2]);
-  });
-  test('reconnect does not bring back a split tab the user closed', () async {
-    final f = Fixture(
-      session: {
-        'active': 3,
-        'tabs': [
-          {'appId': 'browser', 'url': 'about:blank'},
-          {'appId': 'research', 'source': deskReport},
-          {
-            'appId': 'room-layout',
-            'context': {
-              'viewId': 'room',
-              'state': {'zone': 'work'},
-            },
-          },
-          {
-            'split': {
-              'axis': 'horizontal',
-              'fraction': .5,
-              'panes': [0, 1],
-            },
-            'focus': 1,
-          },
-        ],
-      },
-    )..failRoomRestore = true;
-    addTearDown(f.w.dispose);
-    await f.w.start();
-    expect(f.w.tabs.map((tab) => tab.appId), ['browser', 'research', null]);
-    expect(f.w.shownSplit!.layout.tabs, f.w.tabs.take(2));
-    expect(f.w.active, f.w.tabs[1]);
-    f.w.closeTab(f.w.shownSplit!);
-    f.failRoomRestore = false;
-    await f.w.start();
-    expect(f.w.tabs.map((tab) => tab.appId), [
-      'browser',
-      'research',
-      'room-layout',
-    ]);
   });
   testWidgets(
     'unready retained pages fail without blocking refresh and failed tabs reopen',

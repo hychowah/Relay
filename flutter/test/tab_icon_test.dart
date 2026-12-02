@@ -17,7 +17,7 @@ void main() {
   ) async {
     WorkspaceTab tab({bool vpn = false, bool icon = false}) =>
         WorkspaceTab(isBrowser: true, vpn: vpn)
-          ..unloaded = (
+          ..unloaded = UnloadedPage(
             url: 'https://site.test/',
             title: 'Site',
             icon: icon ? _png : null,

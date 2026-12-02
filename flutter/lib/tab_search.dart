@@ -35,10 +35,13 @@ import 'workspace.dart';
 /// that stay in Relay's memory, only when it is an http(s) page outside a VPN
 /// tab with no password field (assets/page_password.js; one in another site's
 /// frame, or added after the read, is not seen). Relay forgets a tab's page
-/// when the tab closes.
+/// when the tab closes, or when its new page may not be shared.
 /// A page counts only while its tab still shows its address: once the tab
 /// moves on, neither its text nor its meaning matches until the page is read
-/// again, at its load or when the search opens.
+/// again, at its load or when the search opens. A Browser tab restored at
+/// start keeps its id but not its text: until it loads, its words match by
+/// title and address, and its meaning matches when Relay still holds its page
+/// from before the restart.
 ///
 /// Create it before the workspace and hand [pageRead] to its pages; call
 /// [follow] with the open tabs on every shell build.
@@ -87,6 +90,11 @@ class TabSearch extends ChangeNotifier {
     );
     final before = _pages[tabId];
     _pages[tabId] = page;
+    // Relay may hold the tab's last shared page, from this run or before a
+    // restart, which a restored tab would otherwise match by.
+    if (!page.shared && before?.shared != false) {
+      unawaited(_api.forgetTabPage(tabId).catchError((_) {}));
+    }
     if (page.shared &&
         (before == null ||
             !before.shared ||
@@ -101,16 +109,40 @@ class TabSearch extends ChangeNotifier {
     final changed =
         tabs.length != _tabs.length ||
         tabs.indexed.any((item) => !identical(item.$2, _tabs[item.$1]));
+    final before = _tabs;
     _tabs = tabs;
+    // A page that moved on in place, as a single-page site does, is read
+    // again only at its next load or search; Relay forgets the page it left
+    // so that a restart cannot match the tab by it.
+    for (final tab in tabs) {
+      final page = _pages[tab.id];
+      if (page != null && page.shared && page.url != tab.address) {
+        _pages[tab.id] = _Page(page.url, page.title, page.text, shared: false);
+        unawaited(_api.forgetTabPage(tab.id).catchError((_) {}));
+      }
+    }
     if (!changed) return;
     final open = {for (final tab in tabs) tab.id};
-    for (final id in [..._pages.keys]) {
-      if (open.contains(id)) continue;
+    final closed = {
+      ..._pages.keys,
+      // A restored tab whose page Relay may hold without a read this run.
+      for (final tab in before)
+        if (tab.isBrowser) tab.id,
+    }.difference(open);
+    for (final id in closed) {
       _pages.remove(id);
       unawaited(_api.forgetTabPage(id).catchError((_) {}));
     }
     if (_open) _results = _rank();
   }
+
+  /// Whether [tab] is a Browser tab restored at start and not yet read, which
+  /// matches by the meaning Relay may hold under its id from before.
+  bool _restored(WorkspaceTab tab) =>
+      tab.isBrowser &&
+      !tab.vpn &&
+      tab.unloaded != null &&
+      !_pages.containsKey(tab.id);
 
   /// Opens the search, and reads again each loaded Browser page whose tab has
   /// moved on since its last read.
@@ -207,7 +239,12 @@ class TabSearch extends ChangeNotifier {
       for (final tab in _tabs)
         if (_shown(tab) case final page? when page.shared) tab.id: page,
     };
-    if (shared.isEmpty) {
+    final ids = [
+      ...shared.keys,
+      for (final tab in _tabs)
+        if (_restored(tab)) tab.id,
+    ];
+    if (ids.isEmpty) {
       // Nothing to ask about, so no reason for words only to show.
       if (_note != null) {
         _note = null;
@@ -216,16 +253,17 @@ class TabSearch extends ChangeNotifier {
       return;
     }
     try {
-      var answer = await _api.similarTabs(query, shared.keys.toList());
+      var answer = await _api.similarTabs(query, ids);
       // Relay forgot these pages, as after a restart: share them again and
-      // ask once more.
-      if (answer.missing.isNotEmpty) {
-        await Future.wait([
-          for (final id in answer.missing)
-            if (shared[id] case final page?) _share(id, page),
-        ]);
+      // ask once more. A restored tab's page, not read yet, cannot be.
+      final again = [
+        for (final id in answer.missing)
+          if (shared[id] case final page?) _share(id, page),
+      ];
+      if (again.isNotEmpty) {
+        await Future.wait(again);
         if (typed != _typed) return;
-        answer = await _api.similarTabs(query, shared.keys.toList());
+        answer = await _api.similarTabs(query, ids);
       }
       if (typed != _typed) return;
       _meaning = answer.scores;
@@ -252,7 +290,7 @@ class TabSearch extends ChangeNotifier {
     for (final (order, tab) in _tabs.indexed) {
       if (tab is SplitTab || tab.appId == null) continue;
       final page = _shown(tab);
-      final meaning = page != null && page.shared
+      final meaning = (page != null && page.shared) || _restored(tab)
           ? _meaning[tab.id] ?? 0.0
           : 0.0;
       final title = tab.title.toLowerCase();

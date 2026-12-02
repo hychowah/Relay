@@ -54,7 +54,12 @@ void main() {
     // The empty tab it was opened from goes; the Mac's shown tab shows.
     expect([for (final tab in f.w.tabs) tab.appId], ['browser', 'room-layout']);
     expect(f.w.active?.appId, 'room-layout');
-    expect(f.pages.first.navigated, ['restore https://news.example/today']);
+    expect(
+      [for (final page in f.pages) page.spec.appId],
+      ['room-layout'],
+      reason: 'only the shown tab loads',
+    );
+    expect(f.w.tabs.first.address, 'https://news.example/today');
     await tester.pumpWidget(const SizedBox());
   });
 

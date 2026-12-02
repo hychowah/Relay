@@ -27,7 +27,7 @@ class FakePage extends PageSurface with BrowserSurface {
     child: Text('View ${spec.name}'),
   );
   @override
-  String get title => spec.name;
+  late String title = spec.name;
   @override
   String url = 'https://example.com/desk';
   Json? transcript;

@@ -117,12 +117,16 @@ void main() {
     final tabs = [
       WorkspaceTab(appId: 'browser', isBrowser: true)..page = shown,
       WorkspaceTab(appId: 'browser', isBrowser: true)..page = hidden,
-      WorkspaceTab(
-        appId: 'browser',
-        isBrowser: true,
-      )..unloaded = (url: 'https://example.com', title: 'Unloaded', icon: null),
       WorkspaceTab(appId: 'browser', isBrowser: true)
-        ..unloaded = (url: 'https://example.org', title: 'Failed', icon: null)
+        ..unloaded = const UnloadedPage(
+          url: 'https://example.com',
+          title: 'Unloaded',
+        ),
+      WorkspaceTab(appId: 'browser', isBrowser: true)
+        ..unloaded = const UnloadedPage(
+          url: 'https://example.org',
+          title: 'Failed',
+        )
         ..error = 'Could not load https://example.org again: offline',
     ];
     final reading = (
@@ -186,7 +190,7 @@ void main() {
 
     await hover('Unloaded');
     expect(
-      find.text('Unloaded to free memory; click to load it again.'),
+      find.text('Not loaded, to save memory; click to load it.'),
       findsOneWidget,
     );
     await hover('Failed');
