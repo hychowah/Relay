@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -496,7 +497,8 @@ void main() {
   );
 
   testWidgets(
-    'Ctrl+Shift+F takes the keyboard from another field to the search',
+    'Ctrl+Shift+F, or Cmd+Shift+F on the Mac, takes the keyboard from '
+    'another field to the search',
     (tester) async {
       final search = TabSearch(_Relay().api, pause: const Duration(days: 1));
       search.follow([browserTab('a', 'Chicken curry', 'https://food.test/a')]);
@@ -512,12 +514,24 @@ void main() {
       chat.requestFocus();
       await tester.pump();
 
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
+      Future<void> pressWith(LogicalKeyboardKey modifier) async {
+        await tester.sendKeyDownEvent(modifier);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyUpEvent(modifier);
+        await tester.pumpAndSettle();
+      }
+
+      final mac = defaultTargetPlatform == TargetPlatform.macOS;
+      // The other platform's shortcut leaves the search closed.
+      await pressWith(
+        mac ? LogicalKeyboardKey.controlLeft : LogicalKeyboardKey.metaLeft,
+      );
+      expect(search.open, isFalse);
+      await pressWith(
+        mac ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft,
+      );
       expect(search.open, isTrue);
       expect(chat.hasFocus, isFalse);
       // Typed text goes where the keyboard is, without a tap.
@@ -527,6 +541,10 @@ void main() {
       chat.dispose();
       search.dispose();
     },
+    variant: TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.macOS,
+    }),
   );
 
   testWidgets(

@@ -49,7 +49,7 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R20 | Show meaningful app actions while the agent works: search/results, selected evidence and the final focused view with field highlights. Progress reflects actual operations. Keep chat expandable and Stop available; preserve direct manual app use. |
 | R21 | Each Mac, Windows and Android Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
-| R23 | A search icon in the toolbar, Ctrl+Shift+F, or a split pane's **Show another tab here**, finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). On by default; VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. |
+| R23 | A search icon in the toolbar, Ctrl+Shift+F (Cmd+Shift+F on the Mac), or a split pane's **Show another tab here**, finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). On by default; VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. |
 
 A proposed project groups conversations, memory, outputs and links to
 relevant app resources; one project may use several apps, and one app may
@@ -282,7 +282,7 @@ closing commit.
 
 - Mac: verify vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
-  find and a typo, and the dialog and full-screen guards of Ctrl+Shift+F. The
+  find and a typo, and the dialog and full-screen guards of Cmd+Shift+F. The
   user said "tab-search working" (2026-12-02); these checks stay open.
 - Mac: Spotify and YouTube video load after the app restarts or gets a new
   build (the ad blocker refused them; report of 2026-12-02).

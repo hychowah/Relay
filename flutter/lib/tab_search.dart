@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -439,8 +440,9 @@ class _Page {
 }
 
 /// The search icon in the toolbar, which opens in place into a
-/// [TabSearchBox] whose pick goes to [onSelect], and Ctrl+Shift+F, which
-/// opens it from anywhere. A split pane's search opens in the pane instead.
+/// [TabSearchBox] whose pick goes to [onSelect], and Ctrl+Shift+F
+/// (Cmd+Shift+F on the Mac), which opens it from anywhere. A split pane's
+/// search opens in the pane instead.
 class TabSearchField extends StatefulWidget {
   const TabSearchField(this.search, {super.key, required this.onSelect});
   final TabSearch search;
@@ -461,14 +463,19 @@ class _TabSearchFieldState extends State<TabSearchField> {
 
   void _changed() => setState(() {});
 
-  // Ctrl+Shift+F opens the search. A keyboard handler, unlike a Shortcuts
-  // widget, works wherever Flutter's focus is, or with none, as when a
-  // Browser page has the keyboard and leaves the key unused.
-  static const _opens = SingleActivator(
-    LogicalKeyboardKey.keyF,
-    control: true,
-    shift: true,
-  );
+  // Ctrl+Shift+F, or Cmd+Shift+F on the Mac, opens the search. A keyboard
+  // handler, unlike a Shortcuts widget, works wherever Flutter's focus is, or
+  // with none, as when a Browser page has the keyboard and leaves the key
+  // unused.
+  static SingleActivator get _opens {
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    return SingleActivator(
+      LogicalKeyboardKey.keyF,
+      control: !mac,
+      meta: mac,
+      shift: true,
+    );
+  }
 
   bool _shortcut(KeyEvent event) {
     if (!_opens.accepts(event, HardwareKeyboard.instance)) return false;
@@ -546,7 +553,7 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   final _link = LayerLink();
   final _highlightedTile = GlobalKey();
   // The search this box was opened for, so that it never closes the one
-  // opened in its place, as Ctrl+Shift+F does over a pane's search.
+  // opened in its place, as the shortcut does over a pane's search.
   late final _pane = search.pane;
   int _highlighted = 0;
   // The tab the user moved the highlight to, kept while the query stays.
