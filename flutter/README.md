@@ -3,7 +3,8 @@
 The Flutter app is Relay's main client, made for the Mac. It holds your tabs
 and the chat with the agent; your own apps and public websites show in the
 system's web views beside it. Every model call and key stays with the Relay
-service on your own machine. The app needs macOS 14 or later. Windows uses
+service on your own machine, which the app can reach over your private
+Tailscale network. The app needs macOS 14 or later. Windows uses
 Relay's web page; a Windows desktop build is in testing.
 
 To build, test or publish the app, see the [development guide](../docs/development.md).
