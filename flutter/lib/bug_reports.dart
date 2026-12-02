@@ -4,7 +4,9 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'page_surface.dart';
 import 'relay_api.dart';
+import 'workspace.dart';
 import 'workspace_style.dart';
 
 /// What a report is for, as the service saves it, with its label and icon.
@@ -18,6 +20,41 @@ String reportCategory(Json item) =>
     reportCategories.containsKey(item['category'])
     ? item['category'] as String
     : 'bug';
+
+/// Stops [w]'s recording and saves it on the server; returns the report's
+/// id and file.
+Future<({String id, String file})> saveBugReport(
+  Workspace w,
+  String description, {
+  String category = 'bug',
+  Uint8List? screenshot,
+  Json client = const {},
+}) async {
+  w.recorder.stop();
+  try {
+    final saved = await w.api.saveBugReport({
+      'description': description,
+      'category': category,
+      ...w.recorder.report,
+      'client': {
+        ...client,
+        'deviceId': w.deviceId,
+        'windowId': w.windowId,
+        'provider': w.provider,
+      },
+      'conversationId': w.conversationId,
+      'workspace': w.session(),
+      'adBlock': adBlockReport([
+        for (final tab in w.tabs) tab.loadedPage?.browser?.blocking,
+      ]),
+      if (screenshot != null) 'screenshot': base64Encode(screenshot),
+    });
+    return (id: saved['id'] as String, file: saved['file'] as String);
+  } catch (_) {
+    w.recorder.resume();
+    rethrow;
+  }
+}
 
 /// Lists the reports saved on the service, all or one category, and shows one
 /// report's description, screenshot and recorded events. Each report can be

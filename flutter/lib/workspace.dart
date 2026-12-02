@@ -1151,40 +1151,6 @@ class Workspace extends ChangeNotifier {
     }
   }
 
-  /// Stops the recording and saves it on the server; returns the report's id
-  /// and file.
-  Future<({String id, String file})> saveBugReport(
-    String description, {
-    String category = 'bug',
-    Uint8List? screenshot,
-    Json client = const {},
-  }) async {
-    recorder.stop();
-    try {
-      final saved = await api.saveBugReport({
-        'description': description,
-        'category': category,
-        ...recorder.report,
-        'client': {
-          ...client,
-          'deviceId': deviceId,
-          'windowId': windowId,
-          'provider': provider,
-        },
-        'conversationId': conversationId,
-        'workspace': session(),
-        'adBlock': adBlockReport([
-          for (final tab in tabs) tab.loadedPage?.browser?.blocking,
-        ]),
-        if (screenshot != null) 'screenshot': base64Encode(screenshot),
-      });
-      return (id: saved['id'] as String, file: saved['file'] as String);
-    } catch (_) {
-      recorder.resume();
-      rethrow;
-    }
-  }
-
   Json session() => {
     'active': switch (shownSplit ?? active) {
       final tab? => tabs.indexOf(tab),
