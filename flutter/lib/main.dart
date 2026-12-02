@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -27,6 +27,7 @@ import 'workspace_style.dart';
 import 'workspace_tabs.dart';
 import 'page_surface.dart';
 import 'tab_memory.dart';
+import 'tab_pictures.dart';
 import 'tab_preview.dart';
 import 'tab_search.dart';
 import 'tab_unloading.dart';
@@ -101,11 +102,20 @@ Future<void> main() async {
       await prefs.setBool('newestTabFirst', value);
     },
   );
+  final tabPictures = Platform.isMacOS
+      ? await TabPictures.open(
+          workspace,
+          Directory(
+            '${(await getApplicationSupportDirectory()).path}/tab-pictures',
+          ),
+        )
+      : null;
   final tabUnloading = Platform.isMacOS || Platform.isWindows
       ? TabUnloading(
           workspace,
           prefs,
           readMemory: Platform.isMacOS ? readMemory : null,
+          beforeUnload: tabPictures?.keep,
         )
       : null;
   final connection = BrowserConnection(
@@ -154,6 +164,7 @@ Future<void> main() async {
       messenger: messenger,
       tabSearch: tabSearch,
       tabUnloading: tabUnloading,
+      tabPictures: tabPictures,
     ),
   );
   unawaited(workspace.start());
@@ -177,6 +188,7 @@ class RelayApp extends StatefulWidget {
     this.messenger,
     this.tabSearch,
     this.tabUnloading,
+    this.tabPictures,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -204,6 +216,10 @@ class RelayApp extends StatefulWidget {
   /// Desktop only. Unloads tabs off screen; without it the menu has no Tab
   /// limits.
   final TabUnloading? tabUnloading;
+
+  /// Desktop only (macOS). Pictures of tab pages for hover cards and the tab
+  /// search; without it neither shows one.
+  final TabPictures? tabPictures;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -252,6 +268,7 @@ class _RelayAppState extends State<RelayApp> {
       browserHistory: widget.browserHistory,
       tabSearch: widget.tabSearch,
       tabUnloading: widget.tabUnloading,
+      tabPictures: widget.tabPictures,
     ),
   );
 }
@@ -273,6 +290,7 @@ class RelayShell extends StatefulWidget {
     this.browserHistory = false,
     this.tabSearch,
     this.tabUnloading,
+    this.tabPictures,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -288,6 +306,7 @@ class RelayShell extends StatefulWidget {
   final bool browserHistory;
   final TabSearch? tabSearch;
   final TabUnloading? tabUnloading;
+  final TabPictures? tabPictures;
   @override
   State<RelayShell> createState() => _RelayShellState();
 }
@@ -378,6 +397,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.updates?.dispose();
     widget.tabSearch?.dispose();
     widget.tabUnloading?.dispose();
+    widget.tabPictures?.dispose();
     w.dispose();
     widget.onClose?.call();
     super.dispose();
@@ -471,6 +491,7 @@ class _RelayShellState extends State<RelayShell> {
                     () => actions.run(WorkspaceAction.servers),
                     _redraw,
                     search: widget.tabSearch,
+                    pictures: widget.tabPictures,
                   );
                   return ChatDock(
                     layout,
@@ -538,13 +559,15 @@ class _RelayShellState extends State<RelayShell> {
                 onMove: w.moveTab,
                 onLeaveSplit: w.leaveSplit,
                 memory: memory,
-                hoverCard: Platform.isMacOS
-                    ? (tab, shown) => TabPreview(
-                        tab: tab,
-                        shown: shown,
-                        read: () => readMemory(_loadedPages()),
-                      )
-                    : null,
+                hoverCard: switch (widget.tabPictures) {
+                  final pictures? => (tab, shown) => TabPreview(
+                    tab: tab,
+                    shown: shown,
+                    pictures: pictures,
+                    read: () => readMemory(_loadedPages()),
+                  ),
+                  null => null,
+                },
                 onSelect: _selectTab,
                 onClose: w.closeTab,
               );
@@ -552,7 +575,11 @@ class _RelayShellState extends State<RelayShell> {
           ),
         ),
         if (widget.tabSearch case final search?)
-          TabSearchField(search, onSelect: _selectTab),
+          TabSearchField(
+            search,
+            onSelect: _selectTab,
+            pictures: widget.tabPictures,
+          ),
         IconButton(
           tooltip: 'New tab',
           onPressed: () {

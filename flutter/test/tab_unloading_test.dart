@@ -19,12 +19,14 @@ Future<TabUnloading> unloading(
   Fixture f, {
   Map<String, Object> saved = const {},
   Future<MemoryReading> Function(Iterable<PageSurface>)? readMemory,
+  Future<void> Function(WorkspaceTab)? beforeUnload,
 }) async {
   SharedPreferences.setMockInitialValues(saved);
   final unloading = TabUnloading(
     f.w,
     await SharedPreferences.getInstance(),
     readMemory: readMemory,
+    beforeUnload: beforeUnload,
   );
   addTearDown(unloading.dispose);
   return unloading;
@@ -224,5 +226,32 @@ void main() {
       (prefs.getInt('maxLoadedTabs'), prefs.getInt('maxTabMemoryMB')),
       (null, 1536),
     );
+  });
+
+  testWidgets('a tab hears it will unload while it has its page, and one '
+      'shown meanwhile stays', (tester) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    late final WorkspaceTab shownMeanwhile;
+    final heard = <String, PageSurface?>{};
+    await unloading(
+      f,
+      saved: {'maxLoadedTabs': 1},
+      beforeUnload: (tab) async {
+        heard[tab.id] = tab.page;
+        if (tab == shownMeanwhile) f.w.select(tab);
+      },
+    );
+    await f.w.loadConfig();
+    final first = await f.w.openApp(f.w.apps[0]);
+    final page = first.page;
+    shownMeanwhile = await f.w.openApp(f.w.apps[0]);
+    await f.w.openApp(f.w.apps[0]);
+    await tester.pump();
+
+    expect(heard[first.id], same(page));
+    expect(heard[shownMeanwhile.id], same(shownMeanwhile.page));
+    expect(first.page, isNull);
+    expect(shownMeanwhile.page, isNotNull);
   });
 }

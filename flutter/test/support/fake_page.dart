@@ -56,6 +56,14 @@ class FakePage extends PageSurface with BrowserSurface {
   bool get canCapture => frame != null;
   @override
   Future<Uint8List> snapshot() async => frame!;
+  PagePicture? picture;
+  int previews = 0;
+  @override
+  Future<PagePicture?> preview() async {
+    previews++;
+    return picture;
+  }
+
   @override
   Future<Json> read() async => {'text': 'Desk: 150 by 80 cm', 'url': url};
   bool sound = false;

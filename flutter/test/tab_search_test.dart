@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -8,11 +9,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/workspace.dart';
 
 import 'support/browser_tab.dart';
 import 'support/fake_page.dart';
+import 'support/fixture.dart';
 
 /// Relay's side of the tab search: the pages shared with it and its answers.
 class _Relay {
@@ -599,4 +602,62 @@ void main() {
       search.dispose();
     },
   );
+
+  testWidgets('the highlighted result shows its tab\'s picture', (
+    tester,
+  ) async {
+    final search = TabSearch(_Relay().api, pause: const Duration(days: 1));
+    addTearDown(search.dispose);
+    final tabs = [
+      browserTab('a', 'Chicken curry', 'https://food.test/a'),
+      browserTab('b', 'Thai curry', 'https://food.test/b'),
+    ];
+    for (final (i, tab) in tabs.indexed) {
+      (tab.page as FakePage).picture = (
+        jpeg: Uint8List.fromList([i]),
+        password: false,
+      );
+    }
+    search.follow(tabs);
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    final folder = Directory.systemTemp.createTempSync('tab-pictures');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final pictures = (await tester.runAsync(
+      () => TabPictures.open(f.w, folder),
+    ))!;
+    addTearDown(pictures.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(
+            actions: [
+              TabSearchField(search, onSelect: (_) {}, pictures: pictures),
+            ],
+          ),
+        ),
+      ),
+    );
+    List<int>? shown() =>
+        switch (tester.widgetList<Image>(find.byType(Image))) {
+          final images when images.length == 1 =>
+            (images.single.image as MemoryImage).bytes,
+          _ => null,
+        };
+
+    await tester.tap(find.byTooltip('Search tabs'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'curry');
+    await tester.pump();
+    expect(shown(), isNull, reason: 'Captured once the highlight rests.');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(shown(), [0]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(shown(), [1]);
+    expect([for (final tab in tabs) (tab.page as FakePage).previews], [1, 1]);
+  });
 }

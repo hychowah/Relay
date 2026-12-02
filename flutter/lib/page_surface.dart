@@ -70,6 +70,11 @@ typedef OpenInNewTab = void Function(
 
 typedef MessageContext = ({Json fields, Json? savedSource, bool anchorsView});
 
+/// A page picture: a JPEG at most 240 pixels wide, too coarse to read the
+/// page's text, and whether the page had a password field when it was taken
+/// (assets/page_password.js).
+typedef PagePicture = ({Uint8List jpeg, bool password});
+
 /// The workspace owns tab/context policy; this boundary owns native page lifetime.
 abstract class PageSurface {
   Widget get widget;
@@ -83,9 +88,9 @@ abstract class PageSurface {
   Future<Uint8List> snapshot() =>
       throw UnsupportedError('Page capture is unavailable.');
 
-  /// Desktop only (macOS). A small picture of the page for its tab's hover
-  /// card; null where there is none.
-  Future<Uint8List?> preview() async => null;
+  /// Desktop only (macOS). A picture of the page as it is now; null where
+  /// there is none (a PDF in Relay's viewer, another platform).
+  Future<PagePicture?> preview() async => null;
   Future<Json> present(Json command);
   Future<Json> presentOnCurrentView(Json command) =>
       present({...command, 'expectedGeneration': context?['generation'] ?? 0});

@@ -84,6 +84,9 @@ class Workspace extends ChangeNotifier {
 
   int _uses = 0;
   final recorder = BugRecorder();
+
+  /// The saved session still to restore; null once restored, when the open
+  /// tabs are the record.
   Json? pendingSession;
   final Future<void> Function(Json)? storeSession;
   // Saving waits for the first restore attempt, so a start that is offline or
@@ -309,14 +312,15 @@ class Workspace extends ChangeNotifier {
     final token = active?.token ?? tab.token;
     active = tab;
     tab.token = manual ? _uuid.v4() : token;
-    for (final shown in _shown) {
+    for (final shown in shownTabs) {
       shown.used = ++_uses;
       if (shown.unloaded != null) unawaited(_reload(shown));
     }
     changed();
   }
 
-  List<WorkspaceTab> get _shown => shownSplit?.layout.tabs ?? [?active];
+  /// The tabs on screen: the shown split's panes, else the active tab.
+  List<WorkspaceTab> get shownTabs => shownSplit?.layout.tabs ?? [?active];
 
   /// Desktop only. Loaded tabs that may unload now, least recently used
   /// first: off screen, not loading, holding their own page.
@@ -327,7 +331,7 @@ class Workspace extends ChangeNotifier {
       tab.loadedPage != null &&
       tab.reloading == null &&
       !tab._loading &&
-      !_shown.contains(tab);
+      !shownTabs.contains(tab);
 
   /// Desktop only. Unloads [tab] to free its page's memory. Like a restored
   /// tab, it keeps what loading it again needs (a Browser tab its address,
@@ -852,7 +856,7 @@ class Workspace extends ChangeNotifier {
         'The expanded conversation covers the page; show the workspace to fill its form.',
       );
     }
-    final shown = splitShown ? _shown : [?active];
+    final shown = splitShown ? shownTabs : [?active];
     final tab = shown.where((tab) => tab.id == tabId).firstOrNull;
     if (tab == null || !tab.isBrowser) {
       throw StateError('Open that tab to fill its form.');
@@ -1328,7 +1332,7 @@ class Workspace extends ChangeNotifier {
       select(selected);
     }
     changed();
-    await Future.wait([for (final tab in _shown) ?tab.reloading]);
+    await Future.wait([for (final tab in shownTabs) ?tab.reloading]);
     return complete;
   }
 

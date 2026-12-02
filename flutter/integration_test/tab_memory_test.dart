@@ -152,7 +152,7 @@ void main() {
         const Duration(minutes: 2) - DateTime.now().difference(hiddenAt);
     if (left > Duration.zero) await Future<void>.delayed(left);
     await tester.pump();
-    final bytes = await heavy.preview();
+    final bytes = (await heavy.preview())?.jpeg;
     expect(bytes, isNotNull, reason: 'A hidden tab must give a picture.');
     final picture = (await (await ui.instantiateImageCodec(
       bytes!,
@@ -167,7 +167,7 @@ void main() {
       '${picture.width}x${picture.height}, ${bytes.length ~/ 1024} KB, '
       'middle red $red blue $blue',
     );
-    expect(picture.width, inInclusiveRange(240, 480));
+    expect(picture.width, 240);
     expect((blue > 150, red < 80), (true, true), reason: 'The page is blue.');
   });
 }

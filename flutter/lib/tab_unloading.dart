@@ -21,7 +21,8 @@ typedef TabLimits = ({int? tabs, int? megabytes});
 /// (macOS), loaded pages using more than [limits].megabytes, counting a
 /// shared web process once and leaving out Relay's own window. Tabs on
 /// screen, and Browser tabs playing sound, never unload; an unloaded tab
-/// stays in the strip and loads again when shown. Create after the
+/// stays in the strip and loads again when shown. Each unload first awaits
+/// beforeUnload, while the tab still has its page. Create after the
 /// workspace; dispose before it.
 class TabUnloading {
   TabUnloading(
@@ -29,6 +30,7 @@ class TabUnloading {
     this._prefs, {
     this.silentFor = const Duration(minutes: 30),
     this._readMemory,
+    this._beforeUnload,
   }) {
     _limits = (
       tabs: _prefs.getInt(_tabsKey),
@@ -49,6 +51,8 @@ class TabUnloading {
   /// A Browser tab off screen and silent this long unloads.
   final Duration silentFor;
   Future<MemoryReading> Function(Iterable<PageSurface>)? _readMemory;
+  // Runs just before a tab unloads, while it still has its page.
+  final Future<void> Function(WorkspaceTab)? _beforeUnload;
   late TabLimits _limits;
   late final Timer _silenceTimer;
   Timer? _memoryTimer;
@@ -143,7 +147,9 @@ class TabUnloading {
       if (_disposed || (extraTabs <= 0 && extraBytes <= 0)) return;
       // Another rule, or the agent, may have taken its page meanwhile.
       final page = tab.page, used = tab.used;
-      if (await _playing(tab) || tab.used != used || !_w.unload(tab)) continue;
+      if (await _playing(tab) || tab.used != used) continue;
+      await _beforeUnload?.call(tab);
+      if (_disposed || tab.used != used || !_w.unload(tab)) continue;
       extraTabs--;
       final use = pages.remove(page);
       if (use != null && !pages.values.any((p) => p.process == use.process)) {
@@ -170,7 +176,9 @@ class TabUnloading {
             ? Duration.zero
             : (seen?.used == used ? seen!.time : Duration.zero) + step;
         _silent[tab] = (used: used, time: time);
-        if (time >= silentFor) _w.unload(tab);
+        if (time < silentFor) continue;
+        await _beforeUnload?.call(tab);
+        if (!_disposed && tab.used == used) _w.unload(tab);
       }
     } finally {
       _sweeping = false;

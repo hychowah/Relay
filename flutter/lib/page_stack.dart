@@ -9,6 +9,7 @@ import 'region_capture.dart';
 import 'relay_records.dart';
 import 'split_layout.dart';
 import 'tab_icon.dart';
+import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
@@ -29,6 +30,7 @@ class PageStack extends StatefulWidget {
     this.onResized, {
     super.key,
     this.search,
+    this.pictures,
   });
   final Workspace workspace;
 
@@ -49,6 +51,9 @@ class PageStack extends StatefulWidget {
 
   /// Finds the tab a split pane shows next; without it a pane offers none.
   final TabSearch? search;
+
+  /// Desktop only (macOS). Pictures of tabs for a pane's search.
+  final TabPictures? pictures;
   @override
   State<PageStack> createState() => _PageStackState();
 }
@@ -372,7 +377,7 @@ class _PageStackState extends State<PageStack> {
                 top: row(tab, 0, 0).top,
                 right: area.right - row(tab, 0, 0).right + _PaneButtons.width,
                 height: title(tab),
-                child: _PaneSearch(w, search, tab),
+                child: _PaneSearch(w, search, tab, widget.pictures),
               ),
             Positioned(
               key: ValueKey('pane-buttons-${tab.id}'),
@@ -517,10 +522,11 @@ class _PaneButtons extends StatelessWidget {
 /// anything is typed it lists every tab the pane can show, and the picked
 /// tab takes the pane.
 class _PaneSearch extends StatelessWidget {
-  const _PaneSearch(this.w, this.search, this.tab);
+  const _PaneSearch(this.w, this.search, this.tab, this.pictures);
   final Workspace w;
   final TabSearch search;
   final WorkspaceTab tab;
+  final TabPictures? pictures;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -537,6 +543,7 @@ class _PaneSearch extends StatelessWidget {
                   search,
                   hint: 'Search tabs to show here',
                   compact: true,
+                  pictures: pictures,
                   onPick: (other) => w.showInPane(tab, other),
                   footer: ListTile(
                     dense: true,
