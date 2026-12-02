@@ -160,26 +160,31 @@ void main() {
     expect(left('Room layout'), start);
     expect(width('Research'), rest);
 
-    // A tab moved from the far end of a scrolled strip is scrolled into view.
-    // The strip scrolls only once its tabs are at their narrowest.
+    // Once the tabs are at their narrowest, counters stand for those that do
+    // not fit. A tab picked from the far end's list moves to the left end,
+    // and the strip shows it there.
     for (var i = 0; i < 14; i++) {
       f.w.newTab();
     }
     await tester.pumpAndSettle();
-    final strip = tester.state<ScrollableState>(
+    Finder counter(String side) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Tooltip &&
+          (widget.message?.endsWith('to the $side') ?? false),
+    );
+    expect(counter('left'), findsNothing);
+    await tester.tap(counter('right'));
+    await tester.pumpAndSettle();
+    await tester.tap(
       find.descendant(
-        of: find.byType(WorkspaceTabs),
-        matching: find.byType(Scrollable),
+        of: find.byType(MenuItemButton),
+        matching: find.text('Room layout'),
       ),
     );
-    strip.position.jumpTo(strip.position.maxScrollExtent);
-    await tester.pumpAndSettle();
-    expect(strip.position.pixels, greaterThan(0));
-    await tester.tap(chip('Room layout'));
     await tester.pumpAndSettle();
     expect(f.w.tabs.first, room);
-    expect(strip.position.pixels, 0);
-    expect(left('Room layout'), end);
+    expect(counter('left'), findsNothing);
+    expect(left('Room layout'), lessThan(left('Research')));
     await tester.pumpWidget(const SizedBox());
   });
 

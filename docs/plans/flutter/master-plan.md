@@ -224,8 +224,9 @@ real WKWebViews, and `video_fullscreen_test.dart` checks video fullscreen.
     tens of tabs, how the title row looks, and that a tab dropped in a
     pane's middle takes its place. With a real mouse, drag a tab along the
     strip and check that it follows, the others make room and the order
-    survives a restart; open enough tabs to check that narrow chips read well
-    and the strip scrolls.
+    survives a restart; open enough tabs to check that narrow chips read well,
+    the end counters' lists pick and close tabs, and the wheel and a
+    trackpad swipe move along the strip one tab at a time.
 16. Site icons in Browser tabs have passed only widget, Chromium and WSL tests
     (17 of 18 common sites gave a drawable icon). On the Mac, check icons in
     the strip, a pane's title and the tab search's list, the globe for a
