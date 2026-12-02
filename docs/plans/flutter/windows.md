@@ -127,7 +127,8 @@ Measured on Windows with a loopback probe:
   94 of them (2026-11-28): the package answers HTTP 500 once more than 64
   wait for Dart. Its copy lets those load; then all 200 did.
 
-From the package's code, not measured: 307/308 redirects lose their body; a
+From the package's code, not measured: a form posted to a new window opens
+its address as a GET without its body; 307/308 redirects lose their body; a
 cross-site link carries Strict same-site cookies like a typed address; a
 page's own `history.back()` across documents adds a history entry.
 

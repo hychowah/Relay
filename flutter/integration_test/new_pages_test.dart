@@ -1,8 +1,9 @@
 // Mac check of the pages a Browser tab's page opens, popup windows and new
-// tabs, against real WKWebViews. Run it from WSL
-// with `npm run test:mac -- new_pages_test.dart`, which builds under its
+// tabs, against real WKWebViews. Run it from WSL with
+// `npm run test:mac -- new_pages_test.dart`, which builds under its
 // own bundle id so it cannot read or write the installed app's settings and
 // data. It uses only a loopback fixture server: no Relay server, no records.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -32,7 +33,11 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     server.listen((request) async {
-      requests.add(request.uri.path);
+      requests.add(
+        request.uri.path == '/posted'
+            ? '/posted ${request.method} ${await utf8.decoder.bind(request).join()}'
+            : request.uri.path,
+      );
       request.response.headers.contentType = ContentType.html;
       // The popup reports its size, then on request says goodbye and closes.
       request.response.write(
@@ -193,10 +198,37 @@ void main() {
       expect(page.url, 'about:blank', reason: '$script left the opener');
     }
 
-    // Closing the tab closes its popups.
+    // Closing the tab closes its popups, opened before the form below leaves
+    // the opener.
     await controller.runJavaScript('openPopup()');
     await title('message ready 480x520', 'The second popup did not load');
     expect(await openPopups(), 1);
+
+    // A form posted to a new tab loads in its own tab with its data, as a new
+    // tab gets only an address. The tab's address rule refuses the loopback
+    // fixture, so a delegate that allows every load stands in for this case.
+    newTabs.clear();
+    await controller.setNavigationDelegate(
+      NavigationDelegate(
+        onNavigationRequest: (_) => NavigationDecision.navigate,
+      ),
+    );
+    await controller.runJavaScript('''
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.target = '_blank';
+      form.action = '$fixture/posted';
+      form.innerHTML = '<input name="field" value="kept">';
+      document.body.append(form);
+      form.submit();''');
+    await until(
+      () async => requests.any((path) => path.startsWith('/posted')),
+      'The posted form did not reach the server',
+    );
+    expect(requests.last, '/posted POST field=kept');
+    expect(newTabs, isEmpty, reason: 'A posted form must not open a new tab');
+    expect(await openPopups(), 1, reason: 'The open popup must stay');
+
     page.dispose();
     disposed = true;
     await until(
