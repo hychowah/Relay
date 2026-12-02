@@ -15,7 +15,7 @@ import 'support/fixture.dart';
 void main() {
   testWidgets(
     'closing the report question goes on recording, Discard saves nothing, '
-    'a saved report says where it went, and a click copies its id',
+    'a saved report says where it went, and a click copies its id and kind',
     (tester) async {
       final f = Fixture();
       await f.w.start();
@@ -87,6 +87,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(copied, '(bug id: report)');
       expect(find.text('Copied (bug id: report)'), findsOneWidget);
+
+      // A request is copied as one, once the Copied notice has gone.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Record a bug or request'));
+      await tester.pump();
+      await stop();
+      await tester.tap(find.text('Request'));
+      await tester.pump();
+      await tester.tap(find.text('Save on server'));
+      await tester.pumpAndSettle();
+      await tester.tap(notice);
+      await tester.pumpAndSettle();
+      expect(copied, '(request id: report)');
       await tester.pumpWidget(const SizedBox());
     },
   );
