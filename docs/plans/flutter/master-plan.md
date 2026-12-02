@@ -97,8 +97,10 @@ site icons, menus that close on a page click, ad blocking, the fix that keeps
 the keyboard in a Relay field when a page script takes focus, and no chat bar
 on a narrow window while idle; the commit history has the earlier releases.
 Analysis, Flutter and backend tests and the type check passed on its commit. None of it has run in the installed app on the Mac; Next lists the
-checks. The test build `tab-search` (`1d15e2b`, 2026-12-02) is listed; it adds
-the tab search and has not been run. The backend runs `1d15e2b` since
+checks. The test build `tab-search` is listed; the user "already tried" its
+first build (`1d15e2b`, tab search). Republished the same day at `767e455`,
+it adds Ctrl+Shift+F and the code Android VPN tabs share with the desktop;
+that build has not been reported run. The backend runs `1d15e2b` since
 2026-12-02, with tab search by meaning (a made-up page scored 0.55 for a
 related query and nothing for an unrelated one), the ad blocking rules (about
 107,000 request rules from three lists), plain http forwarding for Windows VPN

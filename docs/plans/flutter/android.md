@@ -77,6 +77,10 @@ in its Dart and native code, the same debug key and the backend address,
 and was sent to the phone by Taildrop. Whether it was installed is not
 recorded.
 
+On 2026-12-02 a fourth APK, still 0.0.23, with VPN tabs went to the phone
+by Taildrop; the [Browser VPN plan](../browser-vpn/master-plan.md#next)
+holds the user's report.
+
 ## Next
 
 1. On the phone, with Tailscale on, check the progress line while the agent
