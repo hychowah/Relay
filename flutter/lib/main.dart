@@ -29,6 +29,7 @@ import 'page_surface.dart';
 import 'tab_memory.dart';
 import 'tab_preview.dart';
 import 'tab_search.dart';
+import 'tab_unloading.dart';
 import 'window_capture.dart';
 
 Future<void> main() async {
@@ -97,11 +98,14 @@ Future<void> main() async {
     saveNewestTabFirst: (value) async {
       await prefs.setBool('newestTabFirst', value);
     },
-    // Desktop only.
-    unloadAfter: Platform.isMacOS || Platform.isWindows
-        ? const Duration(minutes: 30)
-        : null,
   );
+  final tabUnloading = Platform.isMacOS || Platform.isWindows
+      ? TabUnloading(
+          workspace,
+          prefs,
+          readMemory: Platform.isMacOS ? readMemory : null,
+        )
+      : null;
   final connection = BrowserConnection(
     api.origin,
     workspace.browserSessionId,
@@ -147,6 +151,7 @@ Future<void> main() async {
       browserHistory: browserHistory,
       messenger: messenger,
       tabSearch: tabSearch,
+      tabUnloading: tabUnloading,
     ),
   );
   unawaited(workspace.start());
@@ -169,6 +174,7 @@ class RelayApp extends StatefulWidget {
     this.browserHistory = false,
     this.messenger,
     this.tabSearch,
+    this.tabUnloading,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -192,6 +198,10 @@ class RelayApp extends StatefulWidget {
   /// The tab search the pages report their reads to; without it the toolbar
   /// has no search.
   final TabSearch? tabSearch;
+
+  /// Desktop only. Unloads tabs off screen; without it the menu has no Tab
+  /// limits.
+  final TabUnloading? tabUnloading;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -239,6 +249,7 @@ class _RelayAppState extends State<RelayApp> {
       updates: widget.updates,
       browserHistory: widget.browserHistory,
       tabSearch: widget.tabSearch,
+      tabUnloading: widget.tabUnloading,
     ),
   );
 }
@@ -259,6 +270,7 @@ class RelayShell extends StatefulWidget {
     this.updates,
     this.browserHistory = false,
     this.tabSearch,
+    this.tabUnloading,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -273,6 +285,7 @@ class RelayShell extends StatefulWidget {
   final AppUpdates? updates;
   final bool browserHistory;
   final TabSearch? tabSearch;
+  final TabUnloading? tabUnloading;
   @override
   State<RelayShell> createState() => _RelayShellState();
 }
@@ -302,6 +315,7 @@ class _RelayShellState extends State<RelayShell> {
     layout,
     chat.flush,
     _selectedConversation,
+    tabUnloading: widget.tabUnloading,
   );
 
   int lastPresentation = 0;
@@ -361,6 +375,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.updates?.removeListener(_changed);
     widget.updates?.dispose();
     widget.tabSearch?.dispose();
+    widget.tabUnloading?.dispose();
     w.dispose();
     widget.onClose?.call();
     super.dispose();

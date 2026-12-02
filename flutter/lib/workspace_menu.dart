@@ -13,6 +13,7 @@ import 'provider_settings.dart';
 import 'shared_folders.dart';
 import 'stored_data.dart';
 import 'tab_memory.dart';
+import 'tab_unloading.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
 import 'workspace_dialogs.dart';
@@ -35,6 +36,7 @@ enum WorkspaceAction {
   updates,
   reconnect,
   chat,
+  tabLimits,
 }
 
 /// Runs each [WorkspaceAction] for the workspace menu and the shell's other
@@ -48,10 +50,15 @@ class ShellActions {
     this._updates,
     this._layout,
     this._saveDraftNow,
-    this._onConversationChosen,
-  );
+    this._onConversationChosen, {
+    this.tabUnloading,
+  });
   final BuildContext _context;
   final Workspace workspace;
+
+  /// Desktop only. What Tab limits sets; without it the menu has no Tab
+  /// limits.
+  final TabUnloading? tabUnloading;
   final AppUpdates? _updates;
   final ChatLayout _layout;
   // The shell's draft, saved at once before an update restarts the app.
@@ -223,6 +230,11 @@ class ShellActions {
           await w.start();
         case WorkspaceAction.chat:
           _layout.showChatOnly();
+        case WorkspaceAction.tabLimits:
+          await showDialog<void>(
+            context: _context,
+            builder: (_) => TabLimitsDialog(tabUnloading!),
+          );
       }
     } catch (e) {
       w.error = e.toString();
@@ -231,8 +243,8 @@ class ShellActions {
   }
 }
 
-/// The toolbar's workspace menu: its actions, Appearance, Newest tab first
-/// and the update entry, with a dot while an update is ready.
+/// The toolbar's workspace menu: its actions, Appearance, Newest tab first,
+/// Tab limits and the update entry, with a dot while an update is ready.
 class WorkspaceMenu extends StatefulWidget {
   const WorkspaceMenu(
     this.actions,
@@ -356,6 +368,13 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
         onChanged: (value) => w.setNewestTabFirst(value!),
         child: const Text('Newest tab first'),
       ),
+      if (widget.actions.tabUnloading != null)
+        actionItem(
+          widget.actions,
+          WorkspaceAction.tabLimits,
+          'Tab limits…',
+          Icons.memory_rounded,
+        ),
       actionItem(
         widget.actions,
         WorkspaceAction.stored,

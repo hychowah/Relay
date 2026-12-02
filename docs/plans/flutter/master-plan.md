@@ -192,7 +192,11 @@ real WKWebViews, and `video_fullscreen_test.dart` checks video fullscreen.
     accepting that this loses unsent typed text and closes the tab's popups.
     Check on the Mac: a hidden page unloads, its process exits (`npm run
     perf:mem`), and it reloads at its address; tab hover cards show the page
-    and its memory.
+    and its memory. On 2026-12-02 the user added **Tab limits** (most loaded
+    tabs; most memory for all pages, Mac only; both off by default): past a
+    limit the tab used longest ago unloads, Browser or app tab. Only widget
+    tests cover it; check on the Mac that with a limit set the oldest tab
+    unloads, its process exits, and an app tab reopens its view.
 12. Browser history (desktop only) is in Stable 0.0.16 and on the live
     backend. Check on the Mac: one titled entry per redirect or reload;
     instant, clickable suggestions; a restored tab's page is not counted

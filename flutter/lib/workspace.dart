@@ -33,14 +33,18 @@ class WorkspaceTab {
   bool vpn;
 
   /// A tab without its page, until a reload has loaded it: a restored tab not
-  /// yet shown, or (desktop only) a Browser tab unloaded to free its memory.
+  /// yet shown, or (desktop only) a tab unloaded to free its memory.
   UnloadedPage? unloaded;
 
   /// The reload of an unloaded tab under way.
   Future<void>? reloading;
 
-  /// How long the tab has been off screen, as the unload check counts it.
-  Duration hidden = Duration.zero;
+  // Whether the tab's page is still loading, so it may not unload yet.
+  bool _loading = false;
+
+  /// When the tab was last used: shown (alone or as a pane of the shown
+  /// split) or read by the agent. Only compares with other tabs' stamps.
+  int used = 0;
   String get title => unloaded?.title ?? page?.title ?? name;
   Uint8List? get icon => unloaded?.icon ?? page?.browser?.icon;
 
@@ -70,25 +74,11 @@ class Workspace extends ChangeNotifier {
     required this.saveConversation,
     this.newestTabFirst = false,
     this.saveNewestTabFirst,
-    this.unloadAfter,
   }) {
     api.recorder = recorder;
-    if (unloadAfter case final after?) {
-      final step = after < const Duration(minutes: 1)
-          ? after
-          : const Duration(minutes: 1);
-      _unloadTimer = Timer.periodic(
-        step,
-        (_) => unawaited(_unloadHidden(step)),
-      );
-    }
   }
 
-  /// Desktop only: a Browser tab off screen this long unloads to free its
-  /// memory and loads again when shown. Null keeps every tab loaded.
-  final Duration? unloadAfter;
-  Timer? _unloadTimer;
-  bool _unloading = false;
+  int _uses = 0;
   final recorder = BugRecorder();
   Json? pendingSession;
   final Future<void> Function(Json)? storeSession;
@@ -316,7 +306,7 @@ class Workspace extends ChangeNotifier {
     active = tab;
     tab.token = manual ? _uuid.v4() : token;
     for (final shown in _shown) {
-      shown.hidden = Duration.zero;
+      shown.used = ++_uses;
       if (shown.unloaded != null) unawaited(_reload(shown));
     }
     changed();
@@ -324,54 +314,43 @@ class Workspace extends ChangeNotifier {
 
   List<WorkspaceTab> get _shown => shownSplit?.layout.tabs ?? [?active];
 
-  /// Whether [tab] should unload to free memory: a loaded Browser tab off
-  /// screen and silent for [unloadAfter]. The rule is kept here alone so that
-  /// a different one can replace it.
-  bool _shouldUnload(WorkspaceTab tab) =>
-      tab.isBrowser &&
-      tab.page != null &&
-      tab.unloaded == null &&
-      !_shown.contains(tab) &&
-      tab.hidden >= unloadAfter!;
+  /// Desktop only. Loaded tabs that may unload now, least recently used
+  /// first: off screen, not loading, holding their own page.
+  List<WorkspaceTab> get unloadable =>
+      tabs.where(_mayUnload).toList()..sort((a, b) => a.used - b.used);
 
-  /// Asks each off-screen loaded Browser tab every [step] whether it plays
-  /// sound, counts the time it has been off screen and silent, and unloads
-  /// the tabs [_shouldUnload] picks. Time the computer sleeps does not count.
-  Future<void> _unloadHidden(Duration step) async {
-    if (_unloading || _disposed) return;
-    _unloading = true;
-    try {
-      for (final tab in tabs.toList()) {
-        final page = tab.page;
-        if (!tab.isBrowser ||
-            page == null ||
-            tab.unloaded != null ||
-            _shown.contains(tab)) {
-          tab.hidden = Duration.zero;
-          continue;
-        }
-        final playing = await page.browser!
-            .playing()
-            .timeout(const Duration(seconds: 2))
-            .catchError((_) => false);
-        // The user may have shown or closed the tab meanwhile.
-        if (tab.page != page || !tabs.contains(tab)) continue;
-        tab.hidden = playing ? Duration.zero : tab.hidden + step;
-        if (!_shouldUnload(tab)) continue;
-        recorder.action('unload tab', {'tab': tab.title});
-        tab.unloaded = UnloadedPage(
-          url: page.url,
-          title: page.title,
-          icon: tab.icon,
-        );
-        tab.page = null;
-        page.dispose();
-        changed();
-      }
-    } finally {
-      _unloading = false;
-    }
+  bool _mayUnload(WorkspaceTab tab) =>
+      tab.loadedPage != null &&
+      tab.reloading == null &&
+      !tab._loading &&
+      !_shown.contains(tab);
+
+  /// Desktop only. Unloads [tab] to free its page's memory. Like a restored
+  /// tab, it keeps what loading it again needs (a Browser tab its address,
+  /// an app tab its saved source or view) and loads again when shown or read.
+  /// Returns false, changing nothing, when [tab] may not unload now (see
+  /// [unloadable]).
+  bool unload(WorkspaceTab tab) {
+    if (!tabs.contains(tab) || !_mayUnload(tab)) return false;
+    recorder.action('unload tab', {'tab': tab.title});
+    tab.unloaded = _kept(tab);
+    tab.report = null;
+    tab.dropPage();
+    changed();
+    return true;
   }
+
+  /// What [tab] keeps to load its page again, as unloading and the saved
+  /// session both need.
+  static UnloadedPage _kept(WorkspaceTab tab) =>
+      tab.unloaded ??
+      UnloadedPage(
+        title: tab.title,
+        url: tab.page?.url,
+        icon: tab.icon,
+        source: tab.report?['source'] as Json?,
+        view: _viewIntent(tab.page?.context),
+      );
 
   /// Loads an unloaded tab's page again; every caller waits for the same
   /// reload.
@@ -394,7 +373,6 @@ class Workspace extends ChangeNotifier {
   /// retries.
   Future<void> _reloadPage(WorkspaceTab tab) async {
     final unloaded = tab.unloaded!;
-    tab.hidden = Duration.zero;
     tab.error = null;
     // A start page left by a failed network switch.
     tab.dropPage();
@@ -728,7 +706,14 @@ class Workspace extends ChangeNotifier {
       (manualChange) => _pageChanged(tab, manualChange),
     );
     changed();
-    await tab.page!.ready.timeout(const Duration(seconds: 20));
+    tab._loading = true;
+    try {
+      await tab.page!.ready.timeout(const Duration(seconds: 20));
+    } finally {
+      tab._loading = false;
+    }
+    // Loaded, it counts toward the tab limits.
+    changed();
     return true;
   }
 
@@ -808,7 +793,7 @@ class Workspace extends ChangeNotifier {
   /// An unloaded tab loads again, off screen, to answer; a read counts as use.
   Future<BrowserSurface> browserTab(String tabId) async {
     final tab = tabs.where((tab) => tab.id == tabId).firstOrNull;
-    tab?.hidden = Duration.zero;
+    tab?.used = ++_uses;
     if (tab != null) await _requireLoaded(tab);
     final browser = tab?.page?.browser;
     if (browser == null) {
@@ -1212,15 +1197,15 @@ class Workspace extends ChangeNotifier {
             'split': tab.layout.toJson(tabs.indexOf),
             'focus': tabs.indexOf(tab.focus),
           }
-        else
+        else if (_kept(tab) case final kept)
           {
             'id': tab.id,
             'appId': tab.appId,
-            'title': tab.title,
+            'title': kept.title,
             if (tab.vpn) 'vpn': true,
-            'url': tab.address,
-            'source': tab.report?['source'] ?? tab.unloaded?.source,
-            'context': tab.unloaded?.view ?? _viewIntent(tab.page?.context),
+            'url': kept.url,
+            'source': kept.source,
+            'context': kept.view,
           },
     ],
   };
@@ -1373,7 +1358,6 @@ class Workspace extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _poll?.cancel();
-    _unloadTimer?.cancel();
     for (final tab in tabs) {
       tab.page?.dispose();
     }

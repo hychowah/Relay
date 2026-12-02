@@ -316,6 +316,9 @@ on the Mac: a Japanese input method query, a cross-language find, a typo, and
 the dialog and full-screen guards of Ctrl+Shift+F, of which the user said
 "tab-search working".
 
+Tab limits (most loaded tabs, and on the Mac most page memory) are
+widget-tested only; the Mac check is [Flutter handoff](../flutter/master-plan.md#next) item 11.
+
 Bug recordings name each key pressed; the user has not yet confirmed leaving
 out keys typed in password fields.
 

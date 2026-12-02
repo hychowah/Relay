@@ -498,68 +498,17 @@ void main() {
       'zone': 'work',
     });
   });
-  testWidgets('a Browser tab off screen for 30 minutes unloads until shown', (
-    tester,
-  ) async {
-    final f = Fixture(unloadAfter: const Duration(minutes: 30));
-    addTearDown(f.w.dispose);
-    await f.w.loadConfig();
-    final reading = await f.w.openApp(f.w.apps[0]);
-    final listening = await f.w.openApp(f.w.apps[0]);
-    (listening.page as FakePage).sound = true;
-    final room = await f.w.openApp(f.w.apps[1]);
-    final icon = Uint8List(1);
-    final first = reading.page as FakePage..icon = icon;
-
-    await tester.pump(const Duration(minutes: 29));
-    expect(reading.page, same(first));
-    await tester.pump(const Duration(minutes: 2));
-    expect((reading.page, first.disposed), (null, true));
-    expect(reading.unloaded?.url, 'https://example.com/desk');
-    expect(reading.title, 'Browser');
-    expect(reading.icon, same(icon));
-    expect(listening.page, isNotNull, reason: 'It plays sound.');
-    expect(room.page, isNotNull, reason: 'App tabs stay loaded.');
-    expect(f.w.session()['tabs'][0]['url'], 'https://example.com/desk');
-
-    // A tab that plays for almost an hour counts its time from when it falls
-    // silent.
-    await tester.pump(const Duration(minutes: 28));
-    expect(listening.page, isNotNull);
-    (listening.page as FakePage).sound = false;
-    await tester.pump(const Duration(minutes: 2));
-    expect(listening.page, isNotNull);
-
-    // The agent reads it off screen; it unloads again, and a click loads it.
-    await f.w.browserTab(reading.id);
-    expect(f.w.active, same(room));
-    expect((reading.page as FakePage).navigated, [
-      'restore https://example.com/desk',
-    ]);
-    await tester.pump(const Duration(minutes: 31));
-    expect(reading.page, isNull);
-    f.w.select(reading);
-    await tester.pump();
-    expect((reading.page as FakePage).navigated, [
-      'restore https://example.com/desk',
-    ]);
-    // Shown, it stays loaded.
-    await tester.pump(const Duration(minutes: 40));
-    expect(reading.page, isNotNull);
-    expect(room.page, isNotNull);
-    expect(listening.page, isNull);
-  });
   testWidgets('only a Browser tab on screen has its form read or filled', (
     tester,
   ) async {
-    final f = Fixture(unloadAfter: const Duration(minutes: 30));
+    final f = Fixture();
     addTearDown(f.w.dispose);
     await f.w.loadConfig();
     final hidden = await f.w.openApp(f.w.apps[0]);
     final shown = await f.w.openApp(f.w.apps[0]);
     final room = await f.w.openApp(f.w.apps[1]);
     f.w.select(shown);
-    await tester.pump(const Duration(minutes: 31));
+    f.w.unload(hidden);
     Future<String> refusal(WorkspaceTab tab) => f.w
         .shownBrowserTab(tab.id)
         .then((_) => 'none', onError: (Object e) => '$e');
@@ -587,7 +536,7 @@ void main() {
   testWidgets('Reload, Go and an agent view load an unloaded tab first', (
     tester,
   ) async {
-    final f = Fixture(unloadAfter: const Duration(minutes: 30));
+    final f = Fixture();
     addTearDown(f.w.dispose);
     addTearDown(() => FakePage.navigateError = null);
     await f.w.loadConfig();
@@ -597,7 +546,7 @@ void main() {
     // Each time it is shown while the network is down, so it stays unloaded.
     Future<void> failedWhileShown() async {
       f.w.select(room);
-      await tester.pump(const Duration(minutes: 31));
+      f.w.unload(reading);
       FakePage.navigateError = StateError('No network');
       f.w.select(reading);
       await tester.pump();
@@ -630,12 +579,12 @@ void main() {
   testWidgets('an unloaded tab keeps its address until it loads again', (
     tester,
   ) async {
-    final f = Fixture(unloadAfter: const Duration(minutes: 30));
+    final f = Fixture();
     addTearDown(f.w.dispose);
     await f.w.loadConfig();
     final reading = await f.w.openApp(f.w.apps[0]);
     await f.w.openApp(f.w.apps[1]);
-    await tester.pump(const Duration(minutes: 31));
+    expect(f.w.unload(reading), isTrue);
     expect(reading.page, isNull);
 
     // Offline just after waking: the tab stays unloaded with the error.

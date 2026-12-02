@@ -381,6 +381,8 @@ pages are excluded; WebKit's shared GPU and networking processes count in full.
 it is on and Relay is the active app, and the strip redraws only when a shown
 figure changes. A tab's process comes from WebKit's private
 `_webProcessIdentifier`, so a WebKit update can make the figures disappear.
+A memory limit in **Tab limits** reads the same figures every ten seconds
+while it is set, also while Relay is in the background.
 
 ### How some features work
 
