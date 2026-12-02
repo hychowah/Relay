@@ -319,10 +319,12 @@ the dialog and full-screen guards of Ctrl+Shift+F, of which the user said
 Bug recordings name each key pressed; the user has not yet confirmed leaving
 out keys typed in password fields.
 
-Spotify did not load on the Mac: the ad blocker's ping rule refused every
-third-party fetch, and the first fix never reached the Mac, whose lists stay
-until the rules' version changes. `8145c99`, deployed at `0ad0481`, changes
-it. Unchecked: Spotify after the app restarts.
+Spotify did not load on the Mac, nor YouTube video (report of 2026-12-02
+12:09Z): the ad blocker's ping rule refused every third-party fetch, and the
+first fix never reached the Mac, whose lists stay until the rules' version
+changes. `8145c99`, deployed at `0ad0481`, changes it, but the app checked
+only daily; it now checks hourly (needs a new Mac build). Unchecked: Spotify
+and YouTube after the app restarts.
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters run as local services registered with the live backend

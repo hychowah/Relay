@@ -50,15 +50,16 @@ class BrowserAdBlock {
   String? _refused;
   DateTime? _checked;
 
-  /// Gets the current rules now and checks for new ones every day; until a
-  /// check succeeds, such as while the service still fetches the lists, it
-  /// tries again every ten minutes.
+  /// Gets the current rules now and checks for new ones every hour, as often
+  /// as the service makes them, so a fixed rule reaches a running app without
+  /// a restart; until a check succeeds, such as while the service still
+  /// fetches the lists, it tries again every ten minutes.
   void start() {
     unawaited(_update());
     Timer.periodic(const Duration(minutes: 10), (_) {
       final checked = _checked;
       if (checked == null ||
-          DateTime.now().difference(checked) >= const Duration(days: 1)) {
+          DateTime.now().difference(checked) >= const Duration(hours: 1)) {
         unawaited(_update());
       }
     });
