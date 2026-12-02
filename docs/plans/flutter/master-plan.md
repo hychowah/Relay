@@ -239,8 +239,8 @@ real WKWebViews, and `video_fullscreen_test.dart` checks video fullscreen.
     measure the Windows hiding script on pages with many frames.
 19. In Stable 0.0.23 on the Mac, with a page open, type an address with
     spaces: the spaces must arrive (bug report of 2026-12-01, open until
-    then). Separately, click blank space on a page, press a letter once and
-    click the address bar: a stray letter there would be a second bug, seen
-    so far only with a test's queued keys.
+    then). The stray letter that a test's queued keys left in the address
+    bar after a key pressed on a page did not appear with real typing: the
+    user tried it on 2026-12-02 ("no bug it seems"; build not stated).
 
 Browser isolation and PDF checks remain open. See the [Windows](windows.md) and [Android](android.md) test builds.
