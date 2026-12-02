@@ -83,6 +83,25 @@ it is loading again, or why loading failed. The card captures the picture, 240
 points wide, and reads the memory once as it opens. The picture is kept only in
 the card's memory, never saved or sent, and is gone when the card closes.
 
+### Tab search
+
+The search icon in the toolbar, or Ctrl+Shift+F, searches this device's open
+tabs. Words match as you type: a tab is listed when every word is in its
+title, its address or its page's text. A word of three letters or more also
+matches when its letters come in order within one word of the title or address
+("ghub" finds GitHub). App tabs match by title only.
+
+Once you pause, Relay also matches by meaning (semantic search): pages close in
+meaning to what you typed are listed after the word matches, so a page can be
+found without any of the typed words. Arrow keys move through the list, Enter
+or a click shows the tab, and Esc closes the search.
+
+To match by meaning, each Browser page's title and text go to the Relay
+service as the page loads, and from there to OpenAI. Pages in a VPN tab and
+pages with a password field are never sent; a field in another site's frame,
+or one added after the page loads, is not seen. When Relay cannot match by
+meaning, the list says so and words still match.
+
 ## Split view
 
 On desktop only, drag a tab onto a page to split it. A new split tab opens in
