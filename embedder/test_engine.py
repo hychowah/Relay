@@ -124,9 +124,9 @@ class ServeTest(unittest.TestCase):
         self.assertEqual([prompt for prompt, _ in embedded[:3]], [None, "query", None])
         self.assertEqual([reply["id"] for reply in replies], [2, 1, 3])
         self.assertEqual(decode(replies[0]["vector"]), [6.0, 0.0])
-        self.assertEqual(decode(replies[1]["title"]), [6.0, 0.0])
-        self.assertEqual(len(replies[1]["chunks"]), len(embedded) - 2)
-        self.assertEqual(replies[2], {"id": 3, "title": None, "chunks": [], "truncated": False})
+        self.assertEqual(decode(replies[1]["vectors"][0]), [6.0, 0.0])
+        self.assertEqual(len(replies[1]["vectors"]), len(embedded) - 1)
+        self.assertEqual(replies[2], {"id": 3, "vectors": [], "truncated": False})
 
     def test_a_failed_request_answers_with_its_error_type_and_the_engine_goes_on(self):
         replies = []

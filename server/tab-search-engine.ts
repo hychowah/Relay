@@ -192,12 +192,8 @@ export function startEmbedder(
       return result;
     },
     page: (title, text) => call({ page: { title, text } }, (reply, dimensions): PageVectors => {
-      if (!Array.isArray(reply.chunks) || typeof reply.truncated !== "boolean") throw new Error("page");
-      return {
-        title: reply.title === null ? undefined : vector(reply.title, dimensions),
-        chunks: reply.chunks.map((chunk) => vector(chunk, dimensions)),
-        truncated: reply.truncated,
-      };
+      if (!Array.isArray(reply.vectors) || typeof reply.truncated !== "boolean") throw new Error("page");
+      return { vectors: reply.vectors.map((v) => vector(v, dimensions)), truncated: reply.truncated };
     }),
     status: () => status,
     async close() {

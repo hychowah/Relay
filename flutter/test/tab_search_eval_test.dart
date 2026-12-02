@@ -22,8 +22,8 @@ const _models = ['qwen3-embedding-0.6b', 'harrier-oss-v1-270m'];
 
 typedef _Query = ({String q, String kind, String split, List<String> relevant});
 
-/// A query's recorded title and best chunk score for each page.
-typedef _Scores = Map<String, Map<String, ({double? title, double? body})>>;
+/// A query's score for each page, as Relay's similar route scored it.
+typedef _Scores = Map<String, Map<String, double>>;
 
 /// Ranks [query]: the ids of the pages shown, best first.
 typedef _Ranker = Future<List<String>> Function(String query);
@@ -85,15 +85,12 @@ void main() {
           : 'no recording; run tools/tab-search-eval.ts $model',
       () async {
         final recording = jsonDecode(file.readAsStringSync()) as Json;
-        final scores = <String, Map<String, ({double? title, double? body})>>{
+        final _Scores scores = {
           for (final MapEntry(:key, :value)
               in (recording['scores'] as Map).entries)
             key as String: {
               for (final MapEntry(:key, :value) in (value as Map).entries)
-                key as String: (
-                  title: (value['title'] as num?)?.toDouble(),
-                  body: (value['body'] as num?)?.toDouble(),
-                ),
+                key as String: (value as num).toDouble(),
             },
         };
         final tune = [
@@ -176,15 +173,17 @@ void main() {
   }
 }
 
-/// The pages whose closest vector reaches [related], best first, at most 8.
+/// The scores Relay's similar route answers [query] with at [related].
+Map<String, double> _similar(_Scores scores, String query, double related) => {
+  for (final MapEntry(key: id, value: score) in scores[query.trim()]!.entries)
+    if (score >= related) id: score,
+};
+
+/// The pages the similar route counts as related, best first, at most 8.
 List<String> _meaning(_Scores scores, String query, double related) {
-  final found = [
-    for (final MapEntry(key: id, value: score) in scores[query.trim()]!.entries)
-      if (max(score.title ?? -1, score.body ?? -1) case final best
-          when best >= related)
-        (id: id, score: best),
-  ]..sort((a, b) => b.score.compareTo(a.score));
-  return [for (final page in found.take(8)) page.id];
+  final found = _similar(scores, query, related).entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  return [for (final page in found.take(8)) page.key];
 }
 
 /// The real tab search over every page, with Relay answering from the
@@ -204,13 +203,7 @@ Future<({TabSearch search, _Ranker rank})> _searching(
       final query = body['query'] as String;
       return http.Response(
         jsonEncode({
-          'scores': {
-            for (final MapEntry(key: id, value: score)
-                in scores[query.trim()]!.entries)
-              if (max(score.title ?? -1, score.body ?? -1) case final best
-                  when best >= related)
-                id: best,
-          },
+          'scores': _similar(scores, query, related),
           'missing': <String>[],
         }),
         200,

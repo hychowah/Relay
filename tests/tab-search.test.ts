@@ -29,8 +29,8 @@ function fakeEmbedder(options: { related?: number; hold?: (title: string) => Pro
       calls.push(`page ${title}`);
       await options.hold?.(title);
       if (failure) throw new TabSearchUnavailable(failure);
-      const chunks = text.split("|").filter((part) => part.trim()).map(vector);
-      return { title: title.trim() ? vector(title) : undefined, chunks, truncated: chunks.length > 2 };
+      const chunks = text.split("|").filter((part) => part.trim());
+      return { vectors: (title.trim() ? [title, ...chunks] : chunks).map(vector), truncated: chunks.length > 2 };
     },
     status: (): EmbedderStatus => ({ state: "ready", model: "fake", device: "fake device" }),
   };
