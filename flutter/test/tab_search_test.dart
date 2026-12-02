@@ -254,7 +254,7 @@ void main() {
   );
 
   testWidgets(
-    'the search icon or Ctrl+Shift+F opens a field whose results pick a tab, and Esc closes it',
+    'the search icon opens a field whose results pick a tab, and Esc closes it',
     (tester) async {
       final search = TabSearch(_Relay().api, pause: const Duration(days: 1));
       final tabs = [
@@ -303,6 +303,26 @@ void main() {
       expect(search.open, isFalse);
       expect(search.query, '');
       expect(find.text('Curry house'), findsNothing);
+      search.dispose();
+    },
+  );
+
+  testWidgets(
+    'Ctrl+Shift+F takes the keyboard from another field to the search',
+    (tester) async {
+      final search = TabSearch(_Relay().api, pause: const Duration(days: 1));
+      search.follow([_browser('a', 'Chicken curry', 'https://food.test/a')]);
+      final chat = FocusNode();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(actions: [TabSearchField(search, onSelect: (_) {})]),
+            body: TextField(focusNode: chat),
+          ),
+        ),
+      );
+      chat.requestFocus();
+      await tester.pump();
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -311,10 +331,12 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(search.open, isTrue);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-        isTrue,
-      );
+      expect(chat.hasFocus, isFalse);
+      // Typed text goes where the keyboard is, without a tap.
+      tester.testTextInput.enterText('curry');
+      await tester.pump();
+      expect(find.text('Chicken curry'), findsOneWidget);
+      chat.dispose();
       search.dispose();
     },
   );

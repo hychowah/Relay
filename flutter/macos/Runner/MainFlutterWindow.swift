@@ -28,6 +28,22 @@ class MainFlutterWindow: NSWindow {
     return super.makeFirstResponder(responder)
   }
 
+  // Ctrl+Shift+F opens Relay's tab search (tab_search.dart) even while a
+  // page has the keyboard, where WebKit would use it to extend a text
+  // selection. So it goes to Flutter before AppKit routes it, as Flutter's
+  // own text field sends key combinations. A page filling the screen hides
+  // the search, so it keeps the key.
+  private func sendSearchKeyToFlutter() {
+    _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let window = self, event.window === window, window.screenPage == nil,
+            event.modifierFlags.intersection([.command, .control, .option, .shift]) == [.control, .shift],
+            event.charactersIgnoringModifiers?.lowercased() == "f",
+            let flutter = window.contentViewController as? FlutterViewController else { return event }
+      flutter.keyDown(with: event)
+      return nil
+    }
+  }
+
   private static func named(_ responder: NSResponder?, _ name: String) -> Bool {
     responder.map { String(describing: type(of: $0)) == name } ?? false
   }
@@ -64,6 +80,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrameAutosaveName("RelayMainWindow")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    sendSearchKeyToFlutter()
 
     let browser = FlutterMethodChannel(
       name: "app.relay/browser", binaryMessenger: flutterViewController.engine.binaryMessenger
@@ -201,20 +218,31 @@ class MainFlutterWindow: NSWindow {
         }
         // Mac checks type this way: each character of `text`, which only
         // uses the keys listed, is queued as a key press and release to the
-        // window's first responder, as a user's typing is.
+        // window's first responder, as a user's typing is. With `control`
+        // and `shift`, each is pressed with those keys held, as Ctrl+Shift+F.
         if call.method == "keys" {
-          guard let window = self, let text = call.arguments as? String else {
+          guard let window = self, let arguments = call.arguments as? [String: Any],
+                let text = arguments["text"] as? String else {
             result(nil)
             return
           }
-          let codes: [Character: UInt16] = ["a": 0, "b": 11, "c": 8, "d": 2, " ": 49]
+          // A keyboard also sets which side's key is held, here the left
+          // one's (0x1, 0x2); Flutter reads only those.
+          var held: NSEvent.ModifierFlags = []
+          if arguments["control"] as? Bool == true { held.formUnion([.control, .init(rawValue: 0x1)]) }
+          if arguments["shift"] as? Bool == true { held.formUnion([.shift, .init(rawValue: 0x2)]) }
+          let codes: [Character: UInt16] = ["a": 0, "b": 11, "c": 8, "d": 2, "f": 3, " ": 49]
           for character in text {
+            // As AppKit gives them: Shift makes a capital, Control a control character.
+            let plain = held.contains(.shift) ? character.uppercased() : String(character)
+            let typed = held.contains(.control)
+              ? String(UnicodeScalar((character.asciiValue ?? 0) & 0x1f)) : plain
             for kind in [NSEvent.EventType.keyDown, .keyUp] {
               if let code = codes[character], let event = NSEvent.keyEvent(
-                with: kind, location: .zero, modifierFlags: [],
+                with: kind, location: .zero, modifierFlags: held,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, characters: String(character),
-                charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: code) {
+                context: nil, characters: typed,
+                charactersIgnoringModifiers: plain, isARepeat: false, keyCode: code) {
                 NSApp.postEvent(event, atStart: false)
               }
             }
