@@ -34,6 +34,11 @@ void main() {
       expect((first.page! as FakePage).navigated, ['https://a.example/']);
       expect((second.page! as FakePage).navigated, ['https://b.example/']);
       expect(second.isBrowser && !second.vpn, isTrue);
+      expect(
+        f.w.unloadable.first,
+        other,
+        reason: 'a tab opened behind is not the least recently used',
+      );
     },
   );
 

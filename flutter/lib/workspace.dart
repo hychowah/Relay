@@ -631,12 +631,16 @@ class Workspace extends ChangeNotifier {
   }) async {
     if (!['http', 'https'].contains(Uri.tryParse(url)?.scheme)) return;
     recorder.action('open in new tab', {'show': show});
-    final tab = WorkspaceTab(
-      appId: WorkspaceApp.browserId,
-      name: apps.firstWhere((app) => app.isBrowser).name,
-      isBrowser: true,
-      vpn: vpn,
-    )..openerId = openerId;
+    final tab =
+        WorkspaceTab(
+            appId: WorkspaceApp.browserId,
+            name: apps.firstWhere((app) => app.isBrowser).name,
+            isBrowser: true,
+            vpn: vpn,
+          )
+          ..openerId = openerId
+          // Opening counts as use, so the tab limits do not unload it first.
+          ..used = ++_uses;
     final last = tabs.lastIndexWhere(
       (tab) => tab.id == openerId || tab.openerId == openerId,
     );
