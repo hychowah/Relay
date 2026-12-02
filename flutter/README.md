@@ -192,7 +192,8 @@ middle-click, or the link menu's **Open Link in New Tab**. As in Chrome, the
 menu item, Cmd/Ctrl-click and middle-click open it behind the shown tab; the
 others, and a Cmd/Ctrl-click or middle-click with Shift held, show it. A tab
 a VPN tab opens is a VPN tab. The new tab loads the address on its own, so
-the page that opened it cannot reach it.
+the page that opened it cannot reach it. On macOS, a form that a page sends to
+a new tab loads in that page's own tab instead, so its data is kept.
 
 On macOS only, a page in a Browser tab that opens a sized window on a user
 action (`window.open` with a width or height), as **Continue with Google**

@@ -7,8 +7,10 @@ import WebKit
 /// ask) becomes a popup window, a real child of the page. Anything else
 /// becomes a new Relay tab: a `target=_blank` link, an unsized `window.open`,
 /// a Cmd-click or middle-click on a link, or the link menu's "Open Link in New
-/// Tab" (in place of WebKit's "Open Link in New Window"). For a new tab it
-/// sends `openInNewTab` {view, url, show}, and Relay's tab checks the address.
+/// Tab" (in place of WebKit's "Open Link in New Window"). A form posted to a
+/// new window loads in the opener's tab instead, keeping its data. For a new
+/// tab it sends `openInNewTab` {view, url, show}, and Relay's tab checks the
+/// address.
 /// The page gets no window object back: `window.open` returns null, as Relay,
 /// not WebKit, makes the new tab's web view.
 ///
@@ -97,7 +99,13 @@ final class BrowserNewPages: NSObject, WKUIDelegate {
     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
   ) -> WKWebView? {
     guard windowFeatures.width != nil || windowFeatures.height != nil else {
-      openInNewTab(navigationAction.request.url, from: navigationAction)
+      // A new tab gets only an address, so a posted form loads here as before.
+      let request = navigationAction.request
+      if request.httpMethod ?? "GET" != "GET" || request.httpBody != nil || request.httpBodyStream != nil {
+        webView.load(request)
+      } else {
+        openInNewTab(request.url, from: navigationAction)
+      }
       return nil
     }
     let popup = Popup(
