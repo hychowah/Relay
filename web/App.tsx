@@ -376,7 +376,7 @@ export default function App() {
         `/api/apps/${encodeURIComponent(resource.appId)}/read?${query({ resourceId: resource.resourceId })}`,
       );
       if (sequence === loadSequence.current)
-        displayReport(next, {
+        void displayReport(next, {
           source: next.source,
           viewToken: randomId(),
         });
@@ -407,7 +407,7 @@ export default function App() {
         `/api/apps/${encodeURIComponent(source.appId)}/report?${query({ resourceId: source.resourceId, revision: source.revision })}`,
       );
       if (sequence === loadSequence.current)
-        displayReport(next, {
+        void displayReport(next, {
           source: next.source,
           ...focus,
           viewToken: randomId(),
@@ -1480,31 +1480,29 @@ export default function App() {
                   if (commandRef.current) void acknowledge(commandRef.current, 'failed', 'App view could not load');
                 }} />)}
               {activeNewTab ? <NewTab key={activeNewTab} apps={allowedApps} openApps={openApps} onChoose={chooseApp} /> : (report || appView) && viewAllowed ? (
-                <>
-                  {!appView && (
-                    <div className="readable-report">
-                      {report && appViewUnavailable && (
-                        <div className="report-recovery">
-                          <button
-                            className="text-action"
-                            onClick={() => void openResource(report.source)}
-                          >
-                            Open current app page
-                          </button>
-                          <p className="settings-note">
-                            Loads the latest published version.
-                          </p>
-                        </div>
-                      )}
-                      {report?.sections.map((section) => (
-                        <section key={section.id}>
-                          <h2>{section.title}</h2>
-                          <p>{section.text}</p>
-                        </section>
-                      ))}
-                    </div>
-                  )}
-                </>
+                !appView && (
+                  <div className="readable-report">
+                    {report && appViewUnavailable && (
+                      <div className="report-recovery">
+                        <button
+                          className="text-action"
+                          onClick={() => void openResource(report.source)}
+                        >
+                          Open current app page
+                        </button>
+                        <p className="settings-note">
+                          Loads the latest published version.
+                        </p>
+                      </div>
+                    )}
+                    {report?.sections.map((section) => (
+                      <section key={section.id}>
+                        <h2>{section.title}</h2>
+                        <p>{section.text}</p>
+                      </section>
+                    ))}
+                  </div>
+                )
               ) : (
                 <div className="empty-report">
                   <div className="empty-illustration">

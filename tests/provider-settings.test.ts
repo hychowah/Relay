@@ -147,7 +147,7 @@ test("provider HTTP settings redact keys and enforce origin, active-work and app
       update: async (input) => {
         const next = settings.prepare(input);
         updateStarted = true;
-        if (applyGate) await applyGate;
+        if (applyGate !== undefined) await applyGate;
         settings.save(next);
         return settings.status();
       },

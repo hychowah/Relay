@@ -19,7 +19,7 @@ import type {
 import type { Harness } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
-import { Store, type SavedRun } from "./store.ts";
+import type { Store, SavedRun } from "./store.ts";
 import { isProviderMode, reasoningEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
 export interface AppIntegration {
