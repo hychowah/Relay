@@ -43,8 +43,12 @@ void main() {
     final api = RelayApi(
       Uri.parse('http://localhost:3250'),
       client: MockClient((request) async {
-        if (request.method == 'GET') return http.Response(jsonEncode(kinds), 200);
-        calls.add('${request.method} ${request.url.path} ${request.body}'.trim());
+        if (request.method == 'GET') {
+          return http.Response(jsonEncode(kinds), 200);
+        }
+        calls.add(
+          '${request.method} ${request.url.path} ${request.body}'.trim(),
+        );
         final kind = kinds.firstWhere(
           (kind) => request.url.path.endsWith('/${kind['id']}'),
         );
@@ -73,7 +77,9 @@ void main() {
       }),
     );
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: StoredDataDialog(api: api))),
+      MaterialApp(
+        home: Scaffold(body: StoredDataDialog(api: api)),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('128 items · 34 KB'), findsOneWidget);
@@ -88,7 +94,9 @@ void main() {
     expect(calls, isEmpty);
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(calls, ['PUT /api/stored-data/browser-history {"autoCleanDays":120}']);
+    expect(calls, [
+      'PUT /api/stored-data/browser-history {"autoCleanDays":120}',
+    ]);
 
     // Turning auto-clean on sends nothing: it shows the period to save. A
     // period that would delete items now says how many and needs a second
@@ -124,14 +132,20 @@ void main() {
     // Turning it off keeps everything, so it is saved at once.
     await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
-    expect(calls.last, 'PUT /api/stored-data/browser-history {"autoCleanDays":null}');
+    expect(
+      calls.last,
+      'PUT /api/stored-data/browser-history {"autoCleanDays":null}',
+    );
 
     // The server's refusal is shown and the saved period comes back.
     await tester.enterText(find.byType(TextField), '9999');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(find.text('Choose 1 to 3650 days.'), findsOneWidget);
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '30');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '30',
+    );
 
     // Clearing asks for a second click, then shows the kind empty.
     await tester.tap(find.byTooltip('Clear browsing history'));

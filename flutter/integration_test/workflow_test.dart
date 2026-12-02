@@ -82,7 +82,8 @@ void main() {
       return result as T;
     }
 
-    final research = const bool.fromEnvironment('RESEARCH') ||
+    final research =
+        const bool.fromEnvironment('RESEARCH') ||
         !workspace.apps.any((app) => app.id == 'room-layout');
     final targetApp = research ? 'research' : 'room-layout';
     final targetTab = await complete(
