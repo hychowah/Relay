@@ -441,7 +441,7 @@ figure changes. A tab's process comes from WebKit's private
   element hiding with plain CSS selectors, and drops scriptlets, regular
   expressions, redirects and every other option; `server/webkit-rules.ts`
   writes the Mac's WKContentRuleList JSON. Clients fetch the rules at start
-  and daily, and every ten minutes until a first check succeeds. On the Mac
+  and hourly, and every ten minutes until a first check succeeds. On the Mac
   WebKit compiles them into the app's own content rule store (removed with
   the test app's data after a Mac test run) and reports each blocked load
   through a private navigation-delegate call; lists WebKit refuses leave
