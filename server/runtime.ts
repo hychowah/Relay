@@ -4,7 +4,8 @@ import { createWorkspace, type RegisteredApp } from "./app.ts";
 import { addBugReports } from "./bug-reports.ts";
 import { addBrowserHistory, browserHistoryData } from "./browser-history.ts";
 import { addHighlights, highlightsData } from "./highlights.ts";
-import { addTabSearch, openaiEmbedder } from "./tab-search.ts";
+import { addTabSearch } from "./tab-search.ts";
+import { tabSearchEngine } from "./tab-search-engine.ts";
 import { addDevices } from "./devices.ts";
 import { addStoredData } from "./stored-data.ts";
 import { startProviderGateway } from "./provider-gateway.ts";
@@ -42,7 +43,8 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   );
   addBugReports(workspace.app, resolve(dataDir, "bug-reports"), store);
   addBrowserHistory(workspace.app, store);
-  addTabSearch(workspace.app, openaiEmbedder(() => settings.apiKey("openai")));
+  const tabSearch = tabSearchEngine();
+  addTabSearch(workspace.app, tabSearch);
   addHighlights(workspace.app, store);
   addDevices(workspace.app, store);
   const stored = addStoredData(workspace.app, store, [browserHistoryData(store), highlightsData(store)]);
@@ -124,6 +126,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
       clearInterval(cleanTimer);
       await workspace.close();
       await agent.close();
+      await tabSearch.close();
       store.close();
     },
   };

@@ -319,6 +319,14 @@ class RelayApi {
         true,
       );
 
+  /// Tells the tab search that tab [tabId] closed, so Relay drops its page.
+  Future<void> forgetTabPage(String tabId) => _request<void>(
+    '/api/tab-search/pages/${Uri.encodeComponent(tabId)}',
+    null,
+    'DELETE',
+    true,
+  );
+
   /// The tabs among [tabIds] close in meaning to [query], with their scores,
   /// and those whose page Relay does not hold.
   Future<({Map<String, double> scores, List<String> missing})> similarTabs(

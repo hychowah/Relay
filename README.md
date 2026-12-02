@@ -20,10 +20,11 @@ connected, answers with sources, and shows the answer on the app's own screen.
   text, and let the agent fill in a form for you to check and submit yourself.
 - **Semantic tab search** (Flutter app). The search icon in the tab bar, or
   Ctrl+Shift+F, finds a tab by its title, address or page text as you type,
-  and by meaning once you pause, through OpenAI embeddings. To match by
-  meaning, each Browser page's text goes to OpenAI as it loads, except from
-  VPN tabs and pages with a password field. A field in another site's frame,
-  or one added after the page loads, is not seen.
+  despite a typo, and by meaning a moment later: "apple" also finds a
+  Japanese page about りんご. Meaning comes from a model on the NVIDIA GPU
+  of the computer that runs Relay, so page text stays on your own devices;
+  VPN tabs and pages with a password field are left out. A field in another
+  site's frame, or one added after the page loads, is not seen.
 - **Your files, read-only** (Flutter app). Share folders on your computer, and the agent
   can read and search them, but never change them.
 - **A workspace that remembers.** Tabs, split views and the conversation come

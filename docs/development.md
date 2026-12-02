@@ -13,11 +13,13 @@ Run from the repository root:
 npm test
 npm run build
 npm run lint
+python3 -I -m unittest discover embedder
 python3 tools/check_records.py
 python3 tools/check_structure.py
 ```
 
 For a change to the Flutter client, also run its [checks](#flutter-client).
+The embedder's tests use fakes and need neither its packages nor a GPU.
 
 ## Structure and records checks
 
@@ -143,6 +145,34 @@ the machine, so compare runs from the same machine. Each run also records the
 machine load and warns when it was busy; repeat such a run on a quiet machine.
 For the Flutter client, see [Measure the client's
 performance](#measure-the-clients-performance).
+
+## Tab search evaluation
+
+How well a tab search model finds pages, measured on the synthetic set in
+`tests/fixtures/tab-search-eval`: 51 pages in English, Japanese, Simplified
+and Traditional Chinese, and 130 labelled queries, half for tuning and half
+held out. Run it after changing the engine, the client's ranking, or a model.
+It needs the engine set up as in [Running Relay](running.md#tab-search-by-meaning)
+and about a minute a model:
+
+```sh
+RELAY_TAB_SEARCH_PYTHON=<venv>/bin/python node --import tsx tools/tab-search-eval.ts qwen3-embedding-0.6b
+```
+
+The recorder runs the service's own engine and routes. It prints the load
+time, GPU memory and timings (warm queries, queries while pages index, page
+indexing, the similar route) and saves every query's scores in
+`tmp/tab-search-eval/<model>.json`. Then run
+`flutter/test/tab_search_eval_test.dart` under the [test
+caps](#toolchain-and-checks). For each recorded model it prints recall at
+1, 3 and 8, MRR, nDCG at 8, the share of unrelated queries that list
+anything, cross-language recall at 3, typo top 3 and exact-title top 1, for
+meaning alone, words alone and both through the real `TabSearch`. It picks
+`related` on the tuning half (best recall at 8 less false positives) and
+lists held-out misses. Copy `related` into the model's row. The test fails
+only on a broken set: a model's misses are reported, not fixed by changing
+the set or the threshold. The current numbers are in the [model
+decision](plans/prototype/phases/phase-02/decisions/0001-tab-search-model.md).
 
 ## Flutter client
 

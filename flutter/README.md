@@ -89,18 +89,22 @@ The search icon in the toolbar, or Ctrl+Shift+F, searches this device's open
 tabs. Words match as you type: a tab is listed when every word is in its
 title, its address or its page's text. A word of three letters or more also
 matches when its letters come in order within one word of the title or address
-("ghub" finds GitHub). App tabs match by title only.
+("ghub" finds GitHub), and a word of four letters or more when it is a typo
+away from one ("githbu" finds GitHub). App tabs match by title only.
 
-Once you pause, Relay also matches by meaning (semantic search): pages close in
-meaning to what you typed are listed after the word matches, so a page can be
-found without any of the typed words. Arrow keys move through the list, Enter
-or a click shows the tab, and Esc closes the search.
+A moment after you pause, Relay also matches by meaning (semantic search),
+across English, Japanese and Chinese: "apple" also finds a page about りんご,
+without any of the typed words. A tab whose title is what you typed comes
+first; the other word and meaning matches are ranked together, so a page close
+in meaning can come before a weak word match. Arrow keys move through the
+list, Enter or a click shows the tab, and Esc closes the search.
 
 To match by meaning, each Browser page's title and text go to the Relay
-service as the page loads, and from there to OpenAI. Pages in a VPN tab and
-pages with a password field are never sent; a field in another site's frame,
-or one added after the page loads, is not seen. When Relay cannot match by
-meaning, the list says so and words still match.
+service as the page loads, where a model on its computer's GPU reads them;
+they go no further. Pages in a VPN tab and pages with a password field are
+never sent; a field in another site's frame, or one added after the page
+loads, is not seen. When Relay cannot match by meaning, the list says so and
+words still match.
 
 ## Split view
 

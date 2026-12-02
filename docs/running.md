@@ -13,9 +13,50 @@ environment, so a key exported for other tools counts as configured. By default
 live requests are sent only while the host's NordVPN client is connected; set
 `RELAY_VPN_CHECK=off` to turn that check off.
 
-The Flutter app's tab search matches pages by meaning with the OpenAI key,
-saved or from `OPENAI_API_KEY`, whichever provider runs the agent. Without
-one, or while the VPN check fails, it matches words only.
+## Tab search by meaning
+
+The Flutter app's tab search matches words on the device. To also match by
+meaning, in any of English, Japanese and Chinese, the Flutter backend runs a
+local embedding model on the host's NVIDIA GPU (CUDA). Page text and queries
+never leave the host, and the vectors stay in the backend's memory. Without
+the model the search matches words only, and its list says why.
+
+1. Make a Python 3.14 virtual environment outside the repository and install
+   the pinned engine dependencies (about 6 GB with CUDA):
+
+   ```sh
+   python3 -m venv ~/.local/share/relay-embedder/venv
+   ~/.local/share/relay-embedder/venv/bin/pip install -r embedder/requirements.txt
+   ```
+
+2. Download the model's pinned weights once, 1.2 GB (the backend never
+   downloads anything):
+
+   ```sh
+   ~/.local/share/relay-embedder/venv/bin/python -I embedder/engine.py --download \
+     --model Qwen/Qwen3-Embedding-0.6B \
+     --revision 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3 --query-prompt query
+   ```
+
+3. Start the Flutter backend with `RELAY_TAB_SEARCH_PYTHON` set to that
+   environment's `python`. It loads the model in about 8 seconds and keeps
+   1.5 GB of GPU memory while it runs. Unset the variable and restart to free
+   it. Leave it unset for the web page's service, which has no tab search
+   screen: each service with it set starts its own engine and holds its own
+   GPU memory.
+
+`GET /api/tab-search/status` on the backend reports the model, its revision,
+the device, the state (`off`, `starting`, `ready` or `failed`), its memory, the
+last query's time, the last error, and how many pages are indexed. When the
+engine fails, Relay starts it again after 5 seconds, then waits twice as long
+after each failure in a row, up to 5 minutes.
+
+`RELAY_TAB_SEARCH_MODEL=harrier-oss-v1-270m` selects a smaller model (0.8 GB
+of GPU memory) that finds fewer pages in another language; download it as in
+step 2 with `--model microsoft/harrier-oss-v1-270m --revision
+31de22b673913c7d658c0f03f792d77c2dcf8ebd --query-prompt web_search_query`.
+Other models need a row in `server/tab-search-engine.ts` and an
+[evaluation](development.md#tab-search-evaluation).
 
 ## Connect your own app
 

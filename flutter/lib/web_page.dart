@@ -28,7 +28,7 @@ import 'workspace_style.dart';
 
 // WebView2 (Windows) shows Relay's own HTML at a data: address where other
 // web views use about:blank; websites cannot open data: in the main frame.
-// `password` marks a page the tab search never sends to OpenAI; see
+// `password` marks a page the tab search never shares with Relay; see
 // assets/page_password.js, the [hasPassword] script.
 String _readPage(String hasPassword) =>
     '''JSON.stringify({url:location.protocol==='data:'?'about:blank':location.href,title:document.title,

@@ -1,65 +1,128 @@
+import { createHash } from "node:crypto";
 import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { liveProviders } from "../shared/provider.ts";
-import { ProviderNetworkError, createProviderRequest, requireNordVPN } from "./provider-network.ts";
 
 /**
  * Meaning search for the tab search. A client sends the title and text of
  * each Browser page it may share (not VPN tabs, not pages with a password
- * field) when the page loads. The text is cut into chunks, embedded with
- * OpenAI text-embedding-3-small at 512 dimensions, and dropped. Only vectors
- * stay, in memory, by tab, for the last 500 tabs. A query is embedded on its
- * own.
+ * field) when the page loads. The [Embedder] turns a page into vectors on
+ * this machine, and the text is dropped: only vectors stay, in memory, by
+ * tab, for the last 500 tabs. A query is embedded on its own; the last 512
+ * queries' vectors are kept in memory.
  *
- * `PUT /api/tab-search/pages/:tabId {title, text}` → 204, or 503 `{error}`.
+ * `PUT /api/tab-search/pages/:tabId {title, text}` → 204 once the page is
+ * indexed, already was, or a newer page of the tab replaced it; or 503
+ * `{error}`. Pages are embedded one at a time, oldest first, and a tab's
+ * newer page replaces one still waiting. A page whose title and text another
+ * tab already holds reuses that tab's vectors.
+ * `DELETE /api/tab-search/pages/:tabId` → 204: forgets a closed tab.
  * `POST /api/tab-search/similar {query, tabIds}` → `{scores: {tabId: score},
  * missing: [tabId]}`, or 503 `{error}`. `scores` holds only the tabs close in
- * meaning. `missing` names tabs with nothing indexed and nothing on the way:
- * send their pages again, then ask again.
+ * meaning: a page scores its closest vector, title or chunk, and counts when
+ * that reaches the embedder's `related`. `missing` names tabs with nothing
+ * indexed and nothing on the way: send their pages again, then ask again.
+ * `GET /api/tab-search/status` → the embedder's [EmbedderStatus] with the
+ * number of `indexed` pages, those `pending`, and those `truncated`.
  *
- * Nothing is written to disk or given to the agent, its tools or app views.
+ * Nothing is written to disk, logged, or given to the agent, its tools or
+ * app views.
  */
-export function addTabSearch(app: Hono, embed: Embed) {
+export function addTabSearch(app: Hono, embedder: Embedder) {
   // Map order is index order, so the first key is the oldest.
-  const pages = new Map<string, Float32Array[]>();
-  // The latest index request of each tab still embedding.
+  const pages = new Map<string, Indexed>();
+  // The latest index request of each tab not yet settled.
   const indexing = new Map<string, symbol>();
-  // Index embeddings run one at a time, so a client restoring many tabs does
-  // not start a VPN check and an OpenAI request for each at once.
-  let queue = Promise.resolve();
+  // The newest page of each tab not yet sent to the embedder.
+  const waiting = new Map<string, Waiting>();
+  const queries = new Map<string, Float32Array>();
+  let working = false;
+
+  async function work() {
+    if (working) return;
+    working = true;
+    for (const [tabId, page] of waiting) {
+      waiting.delete(tabId);
+      try {
+        const { title, chunks, truncated } = await page.embedder();
+        if (indexing.get(tabId) === page.request) {
+          keep(tabId, { hash: page.hash, vectors: title ? [title, ...chunks] : chunks, truncated });
+          indexing.delete(tabId);
+        }
+        page.settle();
+      } catch (error) {
+        // A failed page leaves the tab missing, never with an older page's vectors.
+        if (indexing.get(tabId) === page.request) indexing.delete(tabId);
+        page.settle(error);
+      }
+    }
+    working = false;
+  }
+
+  function keep(tabId: string, page: Indexed) {
+    pages.delete(tabId);
+    pages.set(tabId, page);
+    for (const oldest of pages.keys()) {
+      if (pages.size <= maxTabs) break;
+      pages.delete(oldest);
+    }
+  }
+
+  async function queryVector(query: string) {
+    let vector = queries.get(query);
+    if (vector) {
+      queries.delete(query);
+    } else {
+      vector = await embedder.query(query);
+      if (queries.size >= maxQueries) queries.delete(queries.keys().next().value!);
+    }
+    queries.set(query, vector);
+    return vector;
+  }
 
   app.put("/api/tab-search/pages/:tabId", async (c) => {
     const tabId = c.req.param("tabId");
     const { title, text } = await c.req.json() as { title?: unknown; text?: unknown };
     if (typeof title !== "string" || typeof text !== "string")
       throw new HTTPException(400, { message: "Send the page's title and text." });
-    // A failed re-index leaves the tab missing, never with an older page's vectors.
-    pages.delete(tabId);
+    const hash = createHash("sha256").update(`${title}\0${text}`).digest("hex");
     const request = Symbol();
     indexing.set(tabId, request);
-    // A blank page is kept with nothing to compare: OpenAI refuses empty text.
-    const parts = chunks(title, text);
-    const job = parts.length ? queue.then(() => embed(parts)) : Promise.resolve<Float32Array[]>([]);
-    if (parts.length) queue = job.then(() => {}, () => {});
-    try {
-      const vectors = await unavailableAs503(job);
-      // A newer request for this tab replaces this one.
-      if (indexing.get(tabId) === request) {
-        pages.set(tabId, vectors);
-        for (const oldest of pages.keys()) {
-          if (pages.size <= maxTabs) break;
-          pages.delete(oldest);
-        }
-      }
-    } finally {
-      if (indexing.get(tabId) === request) indexing.delete(tabId);
+    waiting.get(tabId)?.settle();
+    waiting.delete(tabId);
+    const same = pages.get(tabId)?.hash === hash
+      ? pages.get(tabId)
+      : [...pages.values()].find((page) => page.hash === hash);
+    if (same) {
+      keep(tabId, same);
+      indexing.delete(tabId);
+      return c.body(null, 204);
     }
+    pages.delete(tabId);
+    const settled = new Promise<void>((resolve, reject) => {
+      waiting.set(tabId, {
+        hash, request,
+        embedder: () => embedder.page(title, text),
+        settle: (error?: unknown) => error ? reject(error) : resolve(),
+      });
+    });
+    void work();
+    await unavailableAs503(settled);
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/tab-search/pages/:tabId", (c) => {
+    const tabId = c.req.param("tabId");
+    pages.delete(tabId);
+    indexing.delete(tabId);
+    waiting.get(tabId)?.settle();
+    waiting.delete(tabId);
     return c.body(null, 204);
   });
 
   app.post("/api/tab-search/similar", async (c) => {
     const { query, tabIds } = await c.req.json() as { query?: unknown; tabIds?: unknown };
-    if (typeof query !== "string" || !query.trim() || !Array.isArray(tabIds) || tabIds.length > maxTabs ||
+    const wanted = typeof query === "string" ? query.normalize("NFC").trim() : "";
+    if (!wanted || !Array.isArray(tabIds) || tabIds.length > maxTabs ||
       !tabIds.every((id) => typeof id === "string"))
       throw new HTTPException(400, { message: `Send a query and at most ${maxTabs} tab ids.` });
     const ids = tabIds as string[];
@@ -68,79 +131,86 @@ export function addTabSearch(app: Hono, embed: Embed) {
     // Embedded even with nothing to compare, so a client learns that meaning
     // search cannot run before it sends its pages again.
     if (ids.length) {
-      const [wanted] = await unavailableAs503(embed([query]));
+      const vector = await unavailableAs503(queryVector(wanted));
       // Read after the wait: a page indexed again meanwhile is in flight now.
       for (const id of ids) {
-        const chunks = pages.get(id);
-        if (!chunks) continue;
-        // A page is as close as its closest chunk.
-        const score = Math.max(...chunks.map((chunk) => dot(chunk, wanted)));
-        if (score >= related) scores[id] = score;
+        const page = pages.get(id);
+        if (!page?.vectors.length) continue;
+        const score = Math.max(...page.vectors.map((part) => dot(part, vector)));
+        if (score >= embedder.related) scores[id] = score;
       }
     }
     return c.json({ scores, missing });
   });
+
+  app.get("/api/tab-search/status", (c) => c.json({
+    ...embedder.status(),
+    indexed: pages.size,
+    pending: indexing.size,
+    truncated: [...pages.values()].filter((page) => page.truncated).length,
+  }));
 }
 
-/** Unit-length vectors, one for each text, in order. */
-export type Embed = (texts: string[]) => Promise<Float32Array[]>;
+/**
+ * Turns text into unit-length vectors of one space that stays fixed while
+ * the process runs: a model change is a restart, so vectors of two spaces
+ * never meet. Every call resolves with vectors already checked (dimensions,
+ * finite, unit length) or rejects with [TabSearchUnavailable], whose message
+ * says why only words match. Calls never wait for the model to load.
+ */
+export interface Embedder {
+  /** The cosine at or above which a page counts as related, calibrated for the model. */
+  readonly related: number;
+  /** The query's vector, made with the model's own query instruction. */
+  query(text: string): Promise<Float32Array>;
+  /**
+   * A vector for the title, none when it is blank, and one for each chunk of
+   * the text, each chunk carrying the title. `truncated` says text past the
+   * last chunk was left out. A blank page has no vectors.
+   */
+  page(title: string, text: string): Promise<PageVectors>;
+  status(): EmbedderStatus;
+}
+
+export interface PageVectors {
+  title?: Float32Array;
+  chunks: Float32Array[];
+  truncated: boolean;
+}
+
+/** What the embedder runs and how it is doing; nothing in it is page text or a query. */
+export interface EmbedderStatus {
+  state: "off" | "starting" | "ready" | "failed";
+  model?: string;
+  revision?: string;
+  device?: string;
+  runtime?: string;
+  dimensions?: number;
+  memoryMB?: number;
+  loadMs?: number;
+  /** How long the last query took, from sending it to its checked vector. */
+  queryMs?: number;
+  /** Why the embedder last failed. */
+  error?: string;
+}
 
 /** Meaning search cannot run now; the message says why and what to do. */
 export class TabSearchUnavailable extends Error {}
 
-/**
- * Embeds with the OpenAI key [apiKey] gives at each call, so a key saved later
- * works without a restart. Every request checks the VPN first. Any failure is
- * a [TabSearchUnavailable] that holds no page text, query or key.
- */
-export function openaiEmbedder(apiKey: () => string | undefined, requireNetwork = requireNordVPN): Embed {
-  return async (texts) => {
-    let key: string | undefined;
-    try {
-      key = apiKey();
-    } catch {
-      // Such as a key file that is gone; its path stays out of the message.
-    }
-    if (!key) throw new TabSearchUnavailable("Matching words only: add an OpenAI key in Provider and model to also match by meaning.");
-    let response: Response;
-    try {
-      response = await createProviderRequest(liveProviders.openai, key, requireNetwork)("/v1/embeddings", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model, dimensions, input: texts }),
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch (error) {
-      throw new TabSearchUnavailable(error instanceof ProviderNetworkError
-        ? `Matching words only. ${error.message}`
-        : "Matching words only: OpenAI could not be reached.");
-    }
-    if (!response.ok) throw new TabSearchUnavailable(response.status === 401 || response.status === 403
-      ? "Matching words only: OpenAI did not accept the key for embeddings."
-      : `Matching words only: OpenAI could not match by meaning (${response.status}).`);
-    const { data } = await response.json() as { data: { index: number; embedding: number[] }[] };
-    return data.sort((a, b) => a.index - b.index).map((row) => Float32Array.from(row.embedding));
-  };
+interface Indexed {
+  hash: string;
+  vectors: Float32Array[];
+  truncated: boolean;
 }
 
-const model = "text-embedding-3-small", dimensions = 512;
-const maxTabs = 500;
-// About 6,000 tokens a page at most: 12 chunks of 2,000 characters, each well
-// under the model's 8,191-token input, even in Chinese.
-const chunkLength = 2_000, maxChunks = 12;
-// Measured on 2026-12-01 with synthetic pages: queries that say what they
-// want scored 0.26–0.63 against their page, vague single words such as
-// "food" 0.13–0.22, and unrelated queries at most 0.29.
-const related = 0.25;
-
-/** Each chunk carries the title, so a chunk deep in the page still says what page it is from. */
-function chunks(title: string, text: string) {
-  if (!title.trim() && !text.trim()) return [];
-  const parts = [];
-  for (let at = 0; at < text.length && parts.length < maxChunks; at += chunkLength)
-    parts.push(`${title}\n${text.slice(at, at + chunkLength)}`);
-  return parts.length ? parts : [title];
+interface Waiting {
+  hash: string;
+  request: symbol;
+  embedder: () => Promise<PageVectors>;
+  settle: (error?: unknown) => void;
 }
+
+const maxTabs = 500, maxQueries = 512;
 
 function dot(a: Float32Array, b: Float32Array) {
   let sum = 0;
