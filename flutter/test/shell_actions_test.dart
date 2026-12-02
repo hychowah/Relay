@@ -3,6 +3,7 @@ import 'dart:io' show Directory, File;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/app_library.dart';
 import 'package:relay_flutter/app_updates.dart';
@@ -14,7 +15,7 @@ import 'support/fixture.dart';
 void main() {
   testWidgets(
     'closing the report question goes on recording, Discard saves nothing, '
-    'and a saved report says where it went',
+    'a saved report says where it went, and a click copies its id',
     (tester) async {
       final f = Fixture();
       await f.w.start();
@@ -62,10 +63,30 @@ void main() {
       await tester.tap(find.text('Save on server'));
       await tester.pumpAndSettle();
       expect(f.bugReport, isNotNull);
-      expect(
-        find.text('Report saved: bug-reports/report.json'),
-        findsOneWidget,
+      final notice = find.text(
+        'Report saved: bug-reports/report.json · Click to copy its id',
       );
+      expect(notice, findsOneWidget);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.tap(notice);
+      await tester.pumpAndSettle();
+      expect(copied, '(bug id: report)');
+      expect(find.text('Copied (bug id: report)'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

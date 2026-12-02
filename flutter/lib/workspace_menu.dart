@@ -93,7 +93,7 @@ class ShellActions {
         w.recorder.stop();
         return;
       }
-      final file = await w.saveBugReport(
+      final saved = await w.saveBugReport(
         answer.description,
         category: answer.category,
         screenshot: screenshot,
@@ -105,13 +105,33 @@ class ShellActions {
           'chatWidth': _layout.width,
         },
       );
-      if (_context.mounted) {
-        ScaffoldMessenger.of(_context)
-            .showSnackBar(SnackBar(content: Text('Report saved: $file')));
-      }
+      if (_context.mounted) _showSavedReport(saved.id, saved.file);
     } finally {
       _reportingBug = false;
     }
+  }
+
+  // A click on the notice copies the id in a form to paste into a request.
+  void _showSavedReport(String id, String file) {
+    final messenger = ScaffoldMessenger.of(_context);
+    final copy = '(bug id: $id)';
+    messenger.showSnackBar(
+      SnackBar(
+        content: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () async {
+              await Clipboard.setData(ClipboardData(text: copy));
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text('Copied $copy')));
+            },
+            child: Text('Report saved: $file · Click to copy its id'),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Runs [action], noting it in a bug recording unless it is
