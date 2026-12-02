@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' show max;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -260,6 +261,8 @@ void main() {
     tester,
   ) async {
     final f = Fixture();
+    // The split view is a mouse feature; Android icon buttons are wider.
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await f.w.start();
     final room = await f.w.openApp(f.w.apps[1]);
     final browser = await f.w.openApp(f.w.apps[0]);
@@ -327,6 +330,7 @@ void main() {
     expect(find.byTooltip('Go'), findsNothing);
     expect(find.byTooltip('Reload'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
   });
   testWidgets('an app tab that cannot load opens the App servers screen', (
     tester,
@@ -407,6 +411,8 @@ void main() {
   testWidgets("dragging a split divider moves the tab's split map with it; "
       'the workspace hears only the end', (tester) async {
     final f = Fixture();
+    // The split view is a mouse feature; Android icon buttons are wider.
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await f.w.start();
     final room = await f.w.openApp(f.w.apps[1]);
     final browser = await f.w.openApp(f.w.apps[0]);
@@ -435,6 +441,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.stored, hasLength(saves + 1));
     await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets("what shows in place of a Browser tab's page starts below its "

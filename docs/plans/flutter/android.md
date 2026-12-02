@@ -50,7 +50,8 @@ Found by reading the code; none is tested on a phone.
   too and does not name the site that asks. A page needs the user's tap to
   raise it, so this takes a tap followed at once by a tab switch.
 - **Touch.** Tab dragging, the split view and menus were built for a mouse.
-  Sign-in popups and the on-screen keyboard over chat are unchecked.
+  In a split pane at its narrowest, a Browser tab's bar clips its last
+  button. Sign-in popups and the on-screen keyboard over chat are unchecked.
 
 ## Evidence
 
