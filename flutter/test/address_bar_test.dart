@@ -560,10 +560,10 @@ void main() {
       addTearDown(() => FakePage.navigateError = null);
       f.w.select(browser);
       await tester.pumpAndSettle();
-      expect((browser.page, browser.unloaded?.url), (
-        null,
-        'https://example.com/desk',
-      ));
+      expect(
+        (browser.page, browser.unloaded?.url),
+        (null, 'https://example.com/desk'),
+      );
       expect(
         tester.widget<TextField>(address).controller!.text,
         'https://example.com/desk',
@@ -604,11 +604,10 @@ void main() {
       addTearDown(() => FakePage.navigateError = null);
       f.w.dropInSplit(room, browser, SplitSide.left);
       await tester.pumpAndSettle();
-      expect((f.w.active, browser.page, browser.unloaded?.url), (
-        room,
-        null,
-        'https://example.com/desk',
-      ));
+      expect(
+        (f.w.active, browser.page, browser.unloaded?.url),
+        (room, null, 'https://example.com/desk'),
+      );
       expect(
         find.descendant(
           of: find.byKey(ValueKey('bar-${browser.id}')),

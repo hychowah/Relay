@@ -7,13 +7,10 @@ import 'package:material_ui/material_ui.dart';
 const _channel = MethodChannel('app.relay/page-press');
 
 /// Desktop only (macOS). Starts listening for the Mac window's page presses.
-void listenForPagePresses() =>
-    _channel.setMethodCallHandler((call) async {
-      final at = call.arguments as Map;
-      pagePressed(
-        Offset((at['x'] as num).toDouble(), (at['y'] as num).toDouble()),
-      );
-    });
+void listenForPagePresses() => _channel.setMethodCallHandler((call) async {
+  final at = call.arguments as Map;
+  pagePressed(Offset((at['x'] as num).toDouble(), (at['y'] as num).toDouble()));
+});
 
 /// Desktop only (macOS). AppKit gives a press on a page to the page's native
 /// view, never to Flutter, so a menu or anything else that waits for a tap
