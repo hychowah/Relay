@@ -319,11 +319,13 @@ The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to 
 
 Windows VPN tabs (R21) await the user's trial. Android VPN tabs (phase A) are merged; of the phone run the user said "phone vpn is working" (2026-12-02), the single checks unrecorded: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
-Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02), which the user "already tried"; how a word query, a query only meaning matches, an app tab by title and picking a result went is not recorded. In the user's Mac build of `0edbd9a` Ctrl+Shift+F did not open it: the open field left the keyboard in the field that had it, and a page's text box kept the key. The fix is merged; it passed `page_keyboard_test.dart` on the MacBook before its dialog and full-screen guards were added. The test build `tab-search` holds it at `76f9e1e`, for the user to try.
+Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02), which the user "already tried"; how a word query, a query only meaning matches, an app tab by title and picking a result went is not recorded. On the Mac Ctrl+Shift+F did not open it while a field or a page had the keyboard; the fix (`76f9e1e`) is merged and in that build. Of it the user said "tab-search working" (2026-12-02); its dialog and full-screen guards are unchecked.
+
+Deploy: the user said "wait until local tab search working, deploy all tgt", so the Flutter backend stays at `1d15e2b` until the local tab search is merged.
 
 Bug recordings name each key pressed; the user has not yet confirmed leaving out keys typed in password fields.
 
-The Mac ad blocker's ping rule refused every third-party fetch, which kept Spotify from loading. The fix (`864beb7`) is merged, not deployed; Spotify on the Mac is unchecked until it is.
+The Mac ad blocker's ping rule refused every third-party fetch, which kept Spotify from loading. The fix (`864beb7`) is merged; Spotify on the Mac is unchecked until that deploy.
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters run as local services registered with the live
