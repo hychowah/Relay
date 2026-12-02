@@ -42,11 +42,14 @@ export function addAdBlock(app: Hono, folder: string, { fetch = globalThis.fetch
       });
       if (!lists.length) return;
       const set = parseFilterLists(lists);
-      const version = createHash("sha256").update(JSON.stringify(set)).digest("hex").slice(0, 16);
+      const webkit = webkitRules(set);
+      // The version covers both bodies: a change to the WebKit conversion
+      // alone must also reach Macs, which keep lists of an unchanged version.
+      const version = createHash("sha256").update(JSON.stringify([set, webkit])).digest("hex").slice(0, 16);
       served = {
         version,
         rules: gzipSync(JSON.stringify({ version, ...set })),
-        webkit: gzipSync(JSON.stringify({ version, lists: webkitRules(set) })),
+        webkit: gzipSync(JSON.stringify({ version, lists: webkit })),
       };
     } catch (error) {
       console.warn("The ad blocking rules could not be made; the previous rules stay.", error);
