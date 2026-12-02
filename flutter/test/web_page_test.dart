@@ -115,6 +115,10 @@ class TestNavigationDelegate extends PlatformNavigationDelegate {
       urlChange = callback;
   @override
   Future<void> setOnWebResourceError(WebResourceErrorCallback callback) async {}
+  @override
+  Future<void> setOnHttpAuthRequest(
+    HttpAuthRequestCallback onHttpAuthRequest,
+  ) async {}
 }
 
 void main() {
