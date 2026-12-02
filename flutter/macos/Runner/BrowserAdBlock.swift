@@ -14,8 +14,8 @@ import WebKit
 ///   why it failed, in which case the lists before stay.
 /// - `adBlock {view, on}` puts the lists on the tab or takes them off, from
 ///   its next load on, and counts what they block there.
-/// On `app.relay/ad-block` it reports each load it blocks (`blocked`, with
-/// the tab's view).
+/// On `app.relay/ad-block` it reports each load it blocks (`blocked
+/// {view, url}`: the tab's view and the load's address).
 final class BrowserAdBlock {
   private static let prefix = "relay-ads-"
 
@@ -185,6 +185,6 @@ private final class BlockCounter: NSObject, WKNavigationDelegate {
   func ruleList(_ webView: WKWebView, identifier: String, performedAction action: NSObject, for url: URL) {
     guard action.responds(to: Self.blockedLoad),
           (action.value(forKey: "blockedLoad") as? Bool) == true else { return }
-    channel?.invokeMethod("blocked", arguments: NSNumber(value: view))
+    channel?.invokeMethod("blocked", arguments: ["view": NSNumber(value: view), "url": url.absoluteString])
   }
 }
