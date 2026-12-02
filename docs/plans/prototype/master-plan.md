@@ -319,7 +319,7 @@ The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to 
 
 Windows VPN tabs (R21) await the user's trial. Android VPN tabs (phase A) are merged; of the phone run the user said "phone vpn is working" (2026-12-02), the single checks unrecorded: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
-Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02), which the user "already tried"; how a word query, a query only meaning matches, an app tab by title and picking a result went is not recorded. Republished at `767e455` with Ctrl+Shift+F: check it opens the search while a page has the keyboard.
+Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02), which the user "already tried"; how a word query, a query only meaning matches, an app tab by title and picking a result went is not recorded. In the user's Mac build of `0edbd9a` Ctrl+Shift+F did not open it: the open field left the keyboard in the field that had it, and a page's text box kept the key. The fix passed `page_keyboard_test.dart` on the MacBook; a test build with it is next, for the user to try.
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters run as local services registered with the live

@@ -2,7 +2,9 @@
 // web page takes the keyboard from Relay's text field, never the page's own
 // script. Before, a script took it while the field kept its focus, and
 // Flutter's engine gave the field each key the page left unused, so the
-// letters arrived and the spaces did not (bug report of 2026-12-01). A debug
+// letters arrived and the spaces did not (bug report of 2026-12-01). Also
+// that Ctrl+Shift+F opens the tab search from a text box on the page, where
+// WebKit used it to extend the selection (bug report of 2026-12-02). A debug
 // build's runner queues AppKit events, as for highlight_clicks_test.dart. Run
 // it from WSL with `npm run test:mac -- page_keyboard_test.dart` on a Mac that
 // is awake, unlocked and left alone for about half a minute.
@@ -15,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/page_press.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/window_capture.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -22,9 +25,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('only a press on the page takes the keyboard from the field', (
-    tester,
-  ) async {
+  testWidgets('only a press on the page takes the keyboard from the field, '
+      'and Ctrl+Shift+F takes it to the tab search', (tester) async {
     expect(Platform.isMacOS, isTrue, reason: 'Run on macOS.');
     binding.shouldPropagateDevicePointerEvents = true;
     addTearDown(() => binding.shouldPropagateDevicePointerEvents = false);
@@ -45,6 +47,11 @@ void main() {
     final focus = FocusNode();
     addTearDown(focus.dispose);
     final shown = ValueNotifier(0);
+    final search = TabSearch(
+      RelayApi(Uri.parse('http://127.0.0.1:9')),
+      pause: const Duration(days: 1),
+    );
+    addTearDown(search.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -52,7 +59,14 @@ void main() {
             children: [
               Padding(
                 padding: const EdgeInsets.all(12),
-                child: TextField(controller: text, focusNode: focus),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(controller: text, focusNode: focus),
+                    ),
+                    TabSearchField(search, onSelect: (_) {}),
+                  ],
+                ),
               ),
               Expanded(
                 child: ValueListenableBuilder(
@@ -71,7 +85,9 @@ void main() {
     await controller.loadHtmlString(
       '<!doctype html><title>Keys</title>'
       '<body style="height:5000px;font:24px sans-serif;margin:40px">'
-      '<a id="link" href="#">A link</a> Words to click on.',
+      '<a id="link" href="#">A link</a> Words to click on.'
+      '<textarea id="box" style="position:absolute;left:40px;top:300px;'
+      'width:400px;height:100px"></textarea>',
       baseUrl: 'https://example.com/',
     );
     const channel = MethodChannel('app.relay/browser');
@@ -100,8 +116,12 @@ void main() {
       await settle();
     }
 
-    Future<void> type(String keys) async {
-      await channel.invokeMethod('keys', keys);
+    Future<void> type(String keys, {bool control = false}) async {
+      await channel.invokeMethod('keys', {
+        'text': keys,
+        'control': control,
+        'shift': control,
+      });
       await settle(500);
     }
 
@@ -131,5 +151,20 @@ void main() {
     expect(await pageHasKeyboard(), isFalse);
     await type('c d');
     expect(text.text, 'abc d');
+
+    // Ctrl+Shift+F reaches Relay from a text box on the page, and the tab
+    // search takes the keyboard from it.
+    await click(
+      tester.getTopLeft(find.byType(PageSlot)) + const Offset(100, 340),
+    );
+    await type('ab');
+    Future<String> box() async =>
+        '${await controller.runJavaScriptReturningResult('document.getElementById("box").value === "ab"')}';
+    expect(await box(), 'true', reason: '$routed');
+    await type('f', control: true);
+    expect(search.open, isTrue, reason: '$routed');
+    await type('cd');
+    expect(search.query, 'cd', reason: '$routed');
+    expect(await box(), 'true');
   });
 }

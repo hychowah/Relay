@@ -320,7 +320,14 @@ class _TabSearchFieldState extends State<TabSearchField> {
 
   bool _shortcut(KeyEvent event) {
     if (!_opens.accepts(event, HardwareKeyboard.instance)) return false;
+    // A dialog over the workspace keeps the keyboard.
+    if (ModalRoute.isCurrentOf(context) == false) return false;
     search.show();
+    // Autofocus does not take the keyboard from a field that has it, such as
+    // the chat box, so the field asks for it once it is built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && search.open) _focus.requestFocus();
+    });
     return true;
   }
 
