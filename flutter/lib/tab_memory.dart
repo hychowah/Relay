@@ -13,6 +13,11 @@ typedef PageMemory = ({int process, int bytes});
 /// Relay's own footprint and each page's, read together.
 typedef MemoryReading = ({int app, Map<PageSurface, PageMemory> pages});
 
+/// The pages' memory together, counting a shared process once.
+int memoryOf(Iterable<PageMemory> pages) =>
+    {for (final use in pages) use.process: use.bytes}.values
+        .fold(0, (sum, bytes) => sum + bytes);
+
 String memoryText(int bytes) {
   final mb = bytes / (1 << 20);
   return mb >= 1024

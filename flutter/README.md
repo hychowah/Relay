@@ -58,6 +58,14 @@ sound; on Windows only the page's own audio and video elements are seen. The
 agent's first read of an unloaded tab waits for the page, so a slow page can
 run past the read's time limit; reading again works.
 
+**Tab limits…**, in the Workspace menu on desktop, sets the most tabs that
+stay loaded and, on macOS, the most memory all tabs' pages may use together
+(a web process that tabs share counts once; Relay's own window does not
+count). Both are off by default and saved per device. Past a limit, Relay
+unloads the tab you used longest ago, a website's or an app's, as above; tabs
+on screen and pages playing sound stay loaded. An app tab loads again at its
+saved report or view; anything else in its view is lost, as after a restart.
+
 A Browser tab shows the website's own icon once the page has loaded, in the
 strip, in a split pane's title and in the tab search's list; until then,
 and for a site whose icon Relay cannot draw (such as one that has only an SVG

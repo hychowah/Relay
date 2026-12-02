@@ -27,7 +27,7 @@ const deskReport = {
 };
 
 class Fixture {
-  Fixture({Json? session, bool newestTabFirst = false, Duration? unloadAfter}) {
+  Fixture({Json? session, bool newestTabFirst = false}) {
     w = Workspace(
       api: RelayApi(
         Uri.parse('http://localhost:3250'),
@@ -144,7 +144,6 @@ class Fixture {
       saveConversation: (_) async {},
       newestTabFirst: newestTabFirst,
       saveNewestTabFirst: (value) async => savedNewestFirst.add(value),
-      unloadAfter: unloadAfter,
     );
   }
   final savedNewestFirst = <bool>[];

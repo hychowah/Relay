@@ -114,7 +114,7 @@ class _TabPreviewState extends State<TabPreview> {
               builder: (context, reading) => switch (reading.data) {
                 final r? when r.pages.containsKey(page) => Text(
                   'Memory ${memoryText(r.pages[page]!.bytes)} · all pages '
-                  '${memoryText(_pages(r))} · Relay ${memoryText(r.app)}',
+                  '${memoryText(memoryOf(r.pages.values))} · Relay ${memoryText(r.app)}',
                   style: small,
                 ),
                 _ => const SizedBox.shrink(),
@@ -124,9 +124,4 @@ class _TabPreviewState extends State<TabPreview> {
       ),
     );
   }
-
-  /// All pages' memory, counting a shared process once.
-  static int _pages(MemoryReading reading) =>
-      {for (final use in reading.pages.values) use.process: use.bytes}.values
-          .fold(0, (sum, bytes) => sum + bytes);
 }

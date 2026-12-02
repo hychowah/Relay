@@ -544,15 +544,15 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final f = Fixture(unloadAfter: const Duration(minutes: 30))
-        ..historyPages = [];
+      final f = Fixture()..historyPages = [];
       await f.w.start();
       final browser = await f.w.openApp(f.w.apps[0]);
       await f.w.openApp(f.w.apps[1]);
       await tester.pumpWidget(
         RelayApp(workspace: f.w, saveDraft: (_) async {}, browserHistory: true),
       );
-      await tester.pump(const Duration(minutes: 31));
+      f.w.unload(browser);
+      await tester.pump();
       expect(browser.page, isNull);
 
       // Offline just after waking, its reload fails and it stays unloaded.
@@ -589,14 +589,15 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final f = Fixture(unloadAfter: const Duration(minutes: 30));
+      final f = Fixture();
       await f.w.start();
       final browser = await f.w.openApp(f.w.apps[0]);
       final room = await f.w.openApp(f.w.apps[1]);
       await tester.pumpWidget(
         RelayApp(workspace: f.w, saveDraft: (_) async {}),
       );
-      await tester.pump(const Duration(minutes: 31));
+      f.w.unload(browser);
+      await tester.pump();
       expect(browser.page, isNull);
 
       // Shown beside the selected room, its reload fails.
