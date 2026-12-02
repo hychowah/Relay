@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
+import 'split_layout.dart';
 import 'workspace.dart';
 
 /// The icon that stands for [tab] wherever it is listed: a Browser tab's site
@@ -75,4 +76,45 @@ class TabIcon extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A small drawing of a split tab's panes as they are arranged, with the pane
+/// selected last filled in.
+class SplitMap extends StatelessWidget {
+  const SplitMap(this.split, {super.key, required this.color});
+  final SplitTab split;
+  final Color color;
+
+  Widget _draw(SplitLayout layout) => switch (layout) {
+    SplitPane(:final tab) => DecoratedBox(
+      key: ValueKey('split-map-${tab.id}'),
+      decoration: BoxDecoration(
+        color: tab == split.focus ? color : null,
+        border: Border.all(color: color),
+        borderRadius: BorderRadius.circular(1.5),
+      ),
+    ),
+    SplitBranch(:final axis, :final first, :final second, :final fraction) =>
+      Flex(
+        direction: axis,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: (fraction * 100).round().clamp(1, 99),
+            child: _draw(first),
+          ),
+          const SizedBox.square(dimension: 1.5),
+          Expanded(
+            flex: 100 - (fraction * 100).round().clamp(1, 99),
+            child: _draw(second),
+          ),
+        ],
+      ),
+  };
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Split of ${split.layout.tabs.length} tabs',
+    child: SizedBox(width: 20, height: 14, child: _draw(split.layout)),
+  );
 }

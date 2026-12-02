@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'split_layout.dart';
 import 'tab_icon.dart';
 import 'tab_memory.dart';
+import 'tab_overflow.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
 
@@ -59,12 +60,14 @@ class WorkspaceTabs extends StatefulWidget {
 // Each chip is placed by position, so a tab that changes place slides there
 // while the others make room; AnimatedList could only shrink and regrow it.
 // Positions are in tab widths. Like a browser's, the tabs share the strip:
-// full width while they fit, narrower as more open, and once they reach the
-// narrowest the strip scrolls.
+// full width while they fit, narrower as more open. Once they reach the
+// narrowest, the strip shows as many whole tabs as fit, always the selected
+// one among them, between two counters of the tabs hidden past each end; the
+// wheel or a swipe moves the shown tabs along one at a time.
 class _WorkspaceTabsState extends State<WorkspaceTabs>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   ColorScheme get colors => Theme.of(context).colorScheme;
-  final _scroll = ScrollController();
+  late final _overflow = TabOverflow(this);
   late final _motion = AnimationController(vsync: this, value: 1)
     ..addStatusListener((status) {
       if (status != AnimationStatus.completed) return;
@@ -74,7 +77,7 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
     for (final (index, tab) in widget.tabs.indexed)
       _Placed(tab, index.toDouble()),
   ];
-  static const _widest = 196.0, _narrowest = 100.0;
+  static const _widest = TabOverflow.widest;
   // Narrower than this, chips leave out the memory figure, and those not
   // selected their close button, so that what is left fits.
   static const _roomy = 140.0;
@@ -103,10 +106,22 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
   double _widthAt(double t) =>
       lerpDouble(_fromWidth, _width, _shift.transform(t))!;
 
+  int get _selectedIndex =>
+      widget.selected == null ? -1 : widget.tabs.indexOf(widget.selected!);
+
+  void _nudge(double travel) {
+    final moved = _overflow.nudge(
+      travel,
+      widget.tabs.length,
+      workspaceMotion(context),
+    );
+    if (moved) setState(() {});
+  }
+
   @override
   void dispose() {
     _motion.dispose();
-    _scroll.dispose();
+    _overflow.dispose();
     _inStrip.dispose();
     super.dispose();
   }
@@ -160,9 +175,14 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
     final held = _held;
     final box = _strip.currentContext?.findRenderObject() as RenderBox?;
     if (held == null || box == null) return;
-    final scrolled = _scroll.hasClients ? _scroll.offset : 0;
-    final left = box.globalToLocal(pointer).dx + scrolled - _grab;
-    final x = (left / _width).clamp(0.0, widget.tabs.length - 1.0);
+    // The chip stays among the shown tabs.
+    final count = widget.tabs.length, first = _overflow.first;
+    final shown = TabOverflow.fit(box.size.width, count).shown;
+    final left = box.globalToLocal(pointer).dx - _grab;
+    final x = (left / _width + first).clamp(
+      first.toDouble(),
+      math.min(count, first + shown) - 1.0,
+    );
     setState(() {
       held.heldX = x;
       if (x.round() == _heldIndex) return;
@@ -259,33 +279,17 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
         _start(total, shift);
       }
     }
-    final selected = widget.selected;
-    if (selected == null) return;
-    final index = widget.tabs.indexOf(selected);
-    final oldIndex = oldIds.indexOf(selected.id);
-    // A tab opened at either end, new or moved there, is scrolled into view.
-    final toEnd = index == widget.tabs.length - 1 && oldIndex == -1;
-    final toStart = index == 0 && oldIndex != 0;
-    if (!toEnd && !toStart) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final position = _scroll.position;
-      // Include the growing chip, whose full extent is not laid out yet.
-      final target = toStart
-          ? 0.0
-          : widget.tabs.length * _width - position.viewportDimension;
-      if (toStart ? position.pixels <= 0 : target <= position.pixels) return;
-      final duration = workspaceMotion(context);
-      if (duration == Duration.zero) {
-        _scroll.jumpTo(target);
-      } else {
-        _scroll.animateTo(
-          target,
-          duration: duration,
-          curve: Curves.easeOutCubic,
-        );
-      }
-    });
+    // The selected tab comes into view when it or the tabs change; the wheel
+    // may move it out of view until then.
+    if (oldWidget.selected?.id == widget.selected?.id &&
+        listEquals(oldIds, newIds)) {
+      return;
+    }
+    _overflow.reveal(
+      widget.tabs.length,
+      _selectedIndex,
+      workspaceMotion(context),
+    );
   }
 
   @override
@@ -305,41 +309,35 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
         ..._chips.where((c) => layer(c) == level),
     ];
     final strip = LayoutBuilder(
-      key: _strip,
       builder: (context, constraints) {
-        _width = widget.tabs.isEmpty
-            ? _widest
-            : (constraints.maxWidth / widget.tabs.length).clamp(
-                _narrowest,
-                _widest,
-              );
+        final room = constraints.maxWidth;
+        final tabs = widget.tabs;
+        final fit = _overflow.layout(room, tabs.length, _selectedIndex);
+        final first = _overflow.first;
+        _width = fit.width;
         final roomy = _width >= _roomy;
         final children = {
           for (final placed in ordered)
             placed: _placedChip(placed, selectedId, roomy: roomy),
         };
-        return SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          child: AnimatedBuilder(
-            animation: _motion,
-            builder: (context, _) {
-              final t = _motion.value;
-              final tabWidth = _widthAt(t);
-              var width = 0.0;
-              for (final chip in _chips) {
-                width = math.max(width, (chip.x(t) + chip.size(t)) * tabWidth);
-              }
-              return SizedBox(
-                width: width,
-                child: Stack(
+        final shown = SizedBox(
+          key: _strip,
+          width: fit.counters > 0 ? fit.width * fit.shown : room,
+          child: ClipRect(
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_motion, _overflow.motion]),
+              builder: (context, _) {
+                final t = _motion.value;
+                final tabWidth = _widthAt(t);
+                final shownFirst = _overflow.shownFirst;
+                return Stack(
                   clipBehavior: Clip.none,
                   children: [
                     for (final MapEntry(key: chip, value: child)
                         in children.entries)
                       Positioned(
                         key: ValueKey(chip),
-                        left: chip.x(t) * tabWidth,
+                        left: (chip.x(t) - shownFirst) * tabWidth,
                         top: 0,
                         bottom: 0,
                         // Only a growing or closing chip is clipped, so a
@@ -359,9 +357,44 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
                         ),
                       ),
                   ],
-                ),
-              );
-            },
+                );
+              },
+            ),
+          ),
+        );
+        if (fit.counters == 0) return shown;
+        TabOverflowButton counter(List<WorkspaceTab> hidden, {bool? left}) =>
+            TabOverflowButton(
+              hidden: hidden,
+              left: left,
+              selected: widget.selected,
+              onSelect: widget.onSelect,
+              onClose: widget.onClose,
+            );
+        return Listener(
+          onPointerSignal: (event) {
+            if (event is! PointerScrollEvent) return;
+            GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+              final delta = event.scrollDelta;
+              _nudge(delta.dx.abs() > delta.dy.abs() ? delta.dx : delta.dy);
+            });
+          },
+          onPointerPanZoomUpdate: (event) {
+            final delta = event.panDelta;
+            _nudge(-(delta.dx.abs() > delta.dy.abs() ? delta.dx : delta.dy));
+          },
+          child: Row(
+            children: [
+              if (fit.counters == 2)
+                counter(tabs.sublist(0, first), left: true),
+              shown,
+              counter(
+                fit.counters == 2
+                    ? tabs.sublist(math.min(tabs.length, first + fit.shown))
+                    : [...tabs.take(first), ...tabs.skip(first + 1)],
+                left: fit.counters == 2 ? false : null,
+              ),
+            ],
           ),
         );
       },
@@ -574,22 +607,27 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
                         child: Row(
                           children: [
                             if (tab is SplitTab)
-                              _SplitMap(tab, color: colors.primary)
+                              SplitMap(tab, color: colors.primary)
                             else
                               TabIcon(tab, size: 15, selected: selected),
-                            const SizedBox(width: 8),
+                            // The gap gives way too, so that the selected
+                            // tab alone beside a counter, as on a phone,
+                            // keeps at least its icon and close button.
                             Expanded(
-                              child: Text(
-                                tab.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: tab is SplitTab
-                                      ? colors.primary
-                                      : selected
-                                      ? colors.onSurface
-                                      : colors.onSurfaceVariant,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Text(
+                                  tab.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: tab is SplitTab
+                                        ? colors.primary
+                                        : selected
+                                        ? colors.onSurface
+                                        : colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
@@ -637,47 +675,6 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
       ),
     );
   }
-}
-
-/// A small drawing of a split tab's panes as they are arranged, with the pane
-/// selected last filled in.
-class _SplitMap extends StatelessWidget {
-  const _SplitMap(this.split, {required this.color});
-  final SplitTab split;
-  final Color color;
-
-  Widget _draw(SplitLayout layout) => switch (layout) {
-    SplitPane(:final tab) => DecoratedBox(
-      key: ValueKey('split-map-${tab.id}'),
-      decoration: BoxDecoration(
-        color: tab == split.focus ? color : null,
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(1.5),
-      ),
-    ),
-    SplitBranch(:final axis, :final first, :final second, :final fraction) =>
-      Flex(
-        direction: axis,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            flex: (fraction * 100).round().clamp(1, 99),
-            child: _draw(first),
-          ),
-          const SizedBox.square(dimension: 1.5),
-          Expanded(
-            flex: 100 - (fraction * 100).round().clamp(1, 99),
-            child: _draw(second),
-          ),
-        ],
-      ),
-  };
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Split of ${split.layout.tabs.length} tabs',
-    child: SizedBox(width: 20, height: 14, child: _draw(split.layout)),
-  );
 }
 
 /// A chip's place in the strip, in tab widths, moving from where it was shown

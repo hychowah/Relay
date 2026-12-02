@@ -63,10 +63,15 @@ strip, in a split pane's title and in the tab search's list; until then,
 and for a site whose icon Relay cannot draw (such as one that has only an SVG
 icon), it shows the globe. An unloaded tab keeps its icon.
 
-Tabs share the strip like a browser's: they narrow as more open, and once
-they reach their narrowest the strip scrolls. A narrow tab shows its close
-button only while selected. On desktop, drag a tab along the strip to move
-it; the other tabs make room, and the new order is saved.
+Tabs share the strip like a browser's: they narrow as more open. Once they
+reach their narrowest, the strip shows the tabs that fit, always with the
+selected one among them, and a counter at each end says how many tabs are
+hidden past it; click a counter to pick or close one of them from a list.
+On a phone the selected tab shows with one counter for all the others.
+The mouse wheel or a swipe over the strip moves along it one tab at a time.
+A narrow tab shows its close button only while selected. On desktop, drag a
+tab along the strip to move it; the other tabs make room, and the new order
+is saved.
 
 **Newest tab first**, in the Workspace menu, off by default and saved per
 device, slides each tab you click or open, or the agent opens, to the left end

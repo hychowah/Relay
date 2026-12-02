@@ -17,10 +17,11 @@ void main() {
     find.ancestor(of: chip(title), matching: find.byType(Material)).first,
   );
 
-  testWidgets('tabs share the strip, narrowing as more open, then it scrolls', (
-    tester,
-  ) async {
+  testWidgets('tabs share the strip, narrowing as more open, then counters '
+      'show those that do not fit', (tester) async {
     final tabs = <WorkspaceTab>[];
+    var selected = 0;
+    final picked = <String>[];
     Future<void> show(int count) async {
       tabs.addAll([
         for (var i = tabs.length; i < count; i++)
@@ -36,8 +37,8 @@ void main() {
                 height: 48,
                 child: WorkspaceTabs(
                   tabs: List.of(tabs),
-                  selected: tabs.first,
-                  onSelect: (_) {},
+                  selected: tabs[selected],
+                  onSelect: (tab) => picked.add(tab.title),
                   onClose: (_) {},
                 ),
               ),
@@ -70,11 +71,84 @@ void main() {
       reason: 'a narrow tab that is not selected leaves out its close button',
     );
 
+    // 712 px between the two 44 px counters hold 7 whole tabs.
     await show(10);
     await tester.pumpAndSettle();
-    expect(chipRect(tester, 'Tab 9').width, 95, reason: 'the narrowest');
-    final strip = tester.state<ScrollableState>(find.byType(Scrollable));
-    expect(strip.position.maxScrollExtent, 10 * 100 - 800);
+    expect(chipRect(tester, 'Tab 0').left, 44);
+    expect(chipRect(tester, 'Tab 6').right, moreOrLessEquals(44 + 712 - 5));
+    expect(find.byTooltip('3 more tabs to the right'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('3 more tabs to the right'));
+    await tester.pumpAndSettle();
+    final list = find.byType(MenuItemButton);
+    expect(
+      [
+        for (final item in tester.widgetList<MenuItemButton>(list))
+          ((item.child! as ConstrainedBox).child! as Text).data,
+      ],
+      ['Tab 7', 'Tab 8', 'Tab 9'],
+    );
+    await tester.tap(find.descendant(of: list, matching: find.text('Tab 9')));
+    await tester.pumpAndSettle();
+    expect(picked, ['Tab 9']);
+
+    // The selected tab comes into view, with the right end filled.
+    selected = 9;
+    await show(10);
+    await tester.pumpAndSettle();
+    expect(chipRect(tester, 'Tab 9').right, moreOrLessEquals(44 + 712 - 5));
+    expect(find.byTooltip('3 more tabs to the left'), findsOneWidget);
+
+    // The wheel moves the shown tabs one at a time.
+    tester.binding.handlePointerEvent(
+      PointerScrollEvent(
+        position: tester.getCenter(chip('Tab 5')),
+        scrollDelta: const Offset(0, -40),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(chipRect(tester, 'Tab 2').left, 44);
+    expect(find.byTooltip('2 more tabs to the left'), findsOneWidget);
+    expect(find.byTooltip('1 more tab to the right'), findsOneWidget);
+  });
+
+  testWidgets('a strip with room for one tab lists all the others', (
+    tester,
+  ) async {
+    final tabs = [
+      for (var i = 0; i < 3; i++)
+        WorkspaceTab(appId: 'browser', name: 'Tab $i', isBrowser: true),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 128,
+              height: 48,
+              child: WorkspaceTabs(
+                tabs: tabs,
+                selected: tabs[1],
+                onSelect: (_) {},
+                onClose: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(chipRect(tester, 'Tab 1').left, 0);
+    await tester.tap(find.byTooltip('2 more tabs'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(MenuItemButton),
+        matching: find.textContaining('Tab '),
+      ),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets(
