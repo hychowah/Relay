@@ -32,6 +32,15 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
 - **VPN tabs per tab, as on the desktop** (the user's choice on 2026-12-02,
   over one switch for the whole app). How they work, and what is unverified,
   is in the [Browser VPN plan](../browser-vpn/master-plan.md) (phase A).
+- **Pages as native layers** (2026-12-02, after the user said the app
+  "seems run quite laggy, it is like with low frame rate"). By default the
+  web view drew each page into a texture that Flutter copied into its own
+  frame, out of step with it; Flutter's documentation says fast scrolling
+  of a web view is janky that way. The manifest turns on Hybrid
+  Composition++ (`EnableHcpp`), which shows the web view as a native layer
+  on Android 14 and later with Vulkan; other phones keep the old way. For
+  such a phone, Hybrid Composition (`displayWithHybridComposition`) would
+  be the next step, at some cost to Flutter's own drawing.
 
 ## Off on Android
 
@@ -81,6 +90,13 @@ On 2026-12-02 a fourth APK, still 0.0.23, with VPN tabs went to the phone
 by Taildrop; the [Browser VPN plan](../browser-vpn/master-plan.md#next)
 holds the user's report.
 
+On 2026-12-02 a trial APK for smoother pages, still 0.0.23, was built from
+`main` at `a464dbf` plus the manifest line, under the guide's 6 GB cap, in
+135 seconds; it carries `EnableHcpp` and the same debug key. At the user's
+word it went to the phone by Taildrop; on the latest Android (the user's
+word) the user said "it is smoother". That build has no VPN tabs; the two
+together are unchecked on a phone.
+
 ## Next
 
 1. On the phone, with Tailscale on, check the progress line while the agent
@@ -90,4 +106,6 @@ holds the user's report.
    page receives the picked file, and several files where the page allows
    it. Only `flutter analyze` and the build have checked this; the APK of
    2026-12-01 has it and has not been reported run.
-3. Then decide with the user which gaps to close first.
+3. With the next APK, check that VPN tabs and normal tabs both show and
+   scroll smoothly with pages as native layers.
+4. Then decide with the user which gaps to close first.
