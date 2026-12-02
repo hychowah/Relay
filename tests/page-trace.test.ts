@@ -11,7 +11,7 @@ const html = `<!doctype html><title>Trace</title>
   <style>body{margin:0} a{display:block;height:40px} #list{height:120px;overflow:auto}</style>
   <nav id="list"><a href="#1"><span>Provide URL</span></a><a href="#2"><span>Explain Flutter</span></a>
     <div style="height:400px"></div></nav>
-  <input id="field" value="secret words">`;
+  <input id="field" value="secret words"><input id="pin" type="password"><div id="host"></div>`;
 
 async function open(t: test.TestContext) {
   const browser = await chromium.launch({ headless: true });
@@ -84,6 +84,28 @@ test("the trace notes the item under the mouse, its loss, jumps and scrolling, n
   assert.deepEqual(await notes(page), []);
   await page.evaluate(script);
   assert.deepEqual((await notes(page)).map((note) => note.kind), ["trace start"]);
+});
+
+test("the trace names each key pressed and where it went, never one in a password field", async (t) => {
+  const page = await open(t);
+  await page.locator("#field").focus();
+  await notes(page);
+
+  await page.keyboard.press("Control+Shift+F");
+  await page.keyboard.type("a ");
+  await page.locator("#pin").focus();
+  await page.keyboard.type("x");
+  // A password field inside a shadow root, as a page's own component.
+  await page.evaluate(() => {
+    document.getElementById("host")!.attachShadow({ mode: "open" }).innerHTML = '<input type="password">';
+  });
+  await page.locator("#host input").focus();
+  await page.keyboard.type("y");
+  assert.deepEqual((await notes(page)).filter((note) => note.kind === "key"), [
+    { kind: "key", key: "Ctrl+Shift+F", target: "input#field" },
+    { kind: "key", key: "A", target: "input#field" },
+    { kind: "key", key: "Space", target: "input#field" },
+  ]);
 });
 
 test("the trace notes the page's own scrolling and where in its code it came from, only while on", async (t) => {

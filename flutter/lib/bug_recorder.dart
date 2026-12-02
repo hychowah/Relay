@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'relay_records.dart';
 
@@ -33,20 +34,66 @@ class BugRecorder extends ChangeNotifier {
     refusedPageNotes = 0;
     startedAt = DateTime.now().toUtc();
     endedAt = null;
-    recording = true;
-    notifyListeners();
+    _record(true);
   }
 
   void stop() {
     endedAt = DateTime.now().toUtc();
-    recording = false;
-    notifyListeners();
+    _record(false);
   }
 
   /// Continues a stopped recording, for example after its save failed.
-  void resume() {
-    recording = true;
+  void resume() => _record(true);
+
+  void _record(bool on) {
+    recording = on;
+    HardwareKeyboard.instance.removeHandler(_key);
+    if (on) HardwareKeyboard.instance.addHandler(_key);
     notifyListeners();
+  }
+
+  /// Marks where the reproduction ended. The recording goes on while the
+  /// user describes the bug, but the keys typed for that are not noted;
+  /// [resume] notes them again.
+  void stopPressed() {
+    action('stop pressed');
+    HardwareKeyboard.instance.removeHandler(_key);
+  }
+
+  static final _modifiers = {
+    ...LogicalKeyboardKey.expandSynonyms({
+      LogicalKeyboardKey.control,
+      LogicalKeyboardKey.shift,
+      LogicalKeyboardKey.alt,
+      LogicalKeyboardKey.meta,
+    }),
+    LogicalKeyboardKey.altGraph,
+    LogicalKeyboardKey.capsLock,
+    LogicalKeyboardKey.fn,
+  };
+
+  /// Notes each key Relay gets by name with the modifier keys held, such as
+  /// "Ctrl+Shift+F", so typed text can be read back from a report; not while
+  /// the focus is in a field that hides its text, such as an API key's.
+  bool _key(KeyEvent event) {
+    if (event is! KeyDownEvent || _modifiers.contains(event.logicalKey)) {
+      return false;
+    }
+    final field = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>();
+    if (field?.obscureText ?? false) return false;
+    final keys = HardwareKeyboard.instance;
+    final label = event.logicalKey.keyLabel;
+    add('key', {
+      'key': [
+        if (keys.isControlPressed) 'Ctrl',
+        if (keys.isAltPressed) 'Alt',
+        if (keys.isMetaPressed) 'Cmd',
+        if (keys.isShiftPressed) 'Shift',
+        label == ' ' ? 'Space' : label,
+      ].join('+'),
+    });
+    return false;
   }
 
   Json get report => {

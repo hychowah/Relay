@@ -321,6 +321,8 @@ Windows VPN tabs (R21) await the user's trial. Android VPN tabs (phase A) are me
 
 Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02), which the user "already tried"; how a word query, a query only meaning matches, an app tab by title and picking a result went is not recorded. In the user's Mac build of `0edbd9a` Ctrl+Shift+F did not open it: the open field left the keyboard in the field that had it, and a page's text box kept the key. The fix is merged; it passed `page_keyboard_test.dart` on the MacBook before its dialog and full-screen guards were added. The test build `tab-search` holds it at `76f9e1e`, for the user to try.
 
+Bug recordings name each key pressed; the user has not yet confirmed leaving out keys typed in password fields.
+
 The Mac ad blocker's ping rule refused every third-party fetch, which kept Spotify from loading. The fix (`864beb7`) is merged, not deployed; Spotify on the Mac is unchecked until it is.
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
