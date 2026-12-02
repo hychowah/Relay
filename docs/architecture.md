@@ -80,6 +80,9 @@ The service has two entry points: `server/index.ts` serves the web page, and
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.
+- Not checked by a rule: a device reaches the service over the user's private
+  tailnet, through a forward to the service's loopback port ([Open it from
+  another device](running.md#open-it-from-another-device)).
 - Not checked by a rule: the Flutter client talks to the service only over
   HTTP and WebSocket, and apps join only by the protocol. On the Mac every
   fetch Relay makes for a Browser tab (its PDF, its site icon) uses the tab's

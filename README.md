@@ -27,7 +27,7 @@ connected, answers with sources, and shows the answer on the app's own screen.
 - **Your files, read-only** (Flutter app). Share folders on your computer, and the agent
   can read and search them, but never change them.
 - **A workspace that remembers.** Tabs, split views and the conversation come
-  back after a restart, and other devices can open your tabs.
+  back after a restart, and your other devices can open your tabs.
 
 ![Two apps side by side in a split tab](docs/images/split-view.png)
 
@@ -57,6 +57,11 @@ connected, answers with sources, and shows the answer on the app's own screen.
 | Flutter client (`flutter/`) | The main client, for the Mac. See its [README](flutter/README.md). |
 | Web page (`web/`) | A React page served by the service, for other computers. |
 | Apps | Your own websites that serve the protocol. |
+
+The service stays on your own computer and listens only there. Your other
+devices reach it over your private Tailscale network, and nothing is opened to
+the internet. Relay has no login of its own, so any device on that network can
+use it. [Running Relay](docs/running.md#open-it-from-another-device) shows how.
 
 ## Design choices
 

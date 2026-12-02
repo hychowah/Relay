@@ -222,10 +222,13 @@ App library and Bots dialog show them when they open. See
 `RELAY_SERVERS_FILE` optionally names the app servers the App servers screen
 controls; see [Manage app servers](running.md#manage-app-servers).
 
-For remote devices, forward the WSL port through the private tailnet and set
+For remote devices, forward the port through the private tailnet and set
 `FLUTTER_RELAY_ORIGIN` to its device-reachable origin when starting the
-backend. The backend refuses requests that name any other address than that
-origin, `127.0.0.1:3250` and `localhost:3250`. Give the app the same origin
+backend, as [Open it from another device](running.md#open-it-from-another-device)
+describes. The backend refuses requests that name any other address than that
+origin, `127.0.0.1:3250` and `localhost:3250`. After every backend restart,
+open the origin from another device or from Windows, not only on WSL's
+loopback; a WSL relay fault shows only there. Give the app the same origin
 once in WSL:
 
 ```sh

@@ -26,11 +26,43 @@ them.
 
 ## Open it from another device
 
-Relay answers only requests addressed to `127.0.0.1` or `localhost` on its
-port, so a website that points its own name at Relay (DNS rebinding) is
-refused. To use the page through a forward, such as a private tailnet, set
-`RELAY_ORIGIN` to the address the other device opens, for example
-`http://<device-reachable-host>:<port>`.
+Relay's services listen by default only on the computer's own loopback address: the web
+page on port 3210 and the Flutter backend on port 3250. Other devices reach
+them over a private [Tailscale](https://tailscale.com) network (a tailnet).
+Nothing is opened to the internet. Relay has no login of its own, so every
+device on the tailnet can use it.
+
+1. Install Tailscale on the host computer and on each device, all in the same
+   tailnet.
+2. On the host, forward one tailnet port per service to its loopback port:
+
+   ```sh
+   tailscale serve --bg --tcp=<tailnet port> tcp://127.0.0.1:<service port>
+   ```
+
+   `tailscale serve status` lists the forwards. `tailscale serve --tcp=<tailnet
+   port> off` removes one.
+3. Start the service with the address devices will open, `http://<host>:<tailnet
+   port>`: `RELAY_ORIGIN` for the web page, `FLUTTER_RELAY_ORIGIN` for the
+   Flutter backend. Built apps get the same address at build time; see the
+   [development guide](development.md#run-the-flutter-backend).
+4. From another device, open that address. Do this after every restart of a
+   service, not only on the host.
+
+A service answers only requests whose Host is `127.0.0.1` or `localhost` on its
+port, or the host and port of the origin you set. Any other Host gets 403, so a website that points its
+own name at Relay (DNS rebinding) is refused.
+
+### Windows with WSL
+
+With the services in WSL 2 and Tailscale on Windows, a connection runs from the
+device through the tailnet to Windows' `127.0.0.1`, then through WSL's
+localhost forwarding (`wslrelay.exe`) to the service. In WSL 2.7.x that last
+hop has a bug: if a service restarts while a relayed connection is stuck,
+Windows keeps a dead listener on the port. Devices then connect and hang,
+although the service answers inside WSL. WSL 3.0.4 and later fix it
+(microsoft/WSL pull request 41948). Two `LISTENING` rows for the port in
+`netstat -ano -p TCP` on Windows show it. Restart WSL to recover.
 
 ## Keep your data
 
