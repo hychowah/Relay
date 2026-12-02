@@ -19,6 +19,13 @@ the tested V2 API. DeepSeek Harness source at
 [minimal profile](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/bundle/sdk-minimal/README.md),
 [SDK](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/sdk/client/README.md).
 No broad framework survey or custom agent loop is needed for this slice.
+Documentation also consulted, to recheck before relying on its versions
+(some OpenCode server/SDK links redirect to V1; DeepSeek Harness was in preview):
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness),
+[DeepSeek tools](https://api-docs.deepseek.com/guides/tool_calls/),
+[OpenCode providers](https://opencode.ai/docs/providers/),
+[plugins](https://opencode.ai/docs/plugins/) and
+[compaction](https://opencode.ai/docs/compaction/).
 
 The initial selection probe ran the pinned executable through a synthetic
 streaming read/navigation/answer flow with three app tools. It verified context
