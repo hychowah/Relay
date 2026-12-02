@@ -275,9 +275,8 @@ class MainFlutterWindow: NSWindow {
         BrowserIcon.fetch(url, for: view, result: result)
         return
       }
-      // A preview is a small picture for the tab's hover card, kept only in
-      // Flutter's memory while the card shows. A PDF in Relay's viewer gives
-      // none, rather than a full-size picture encoded on every hover.
+      // A preview is a small picture of the tab's page (tab_pictures.dart). A
+      // PDF in Relay's viewer gives none, rather than a full-size picture.
       if call.method == "snapshot" || call.method == "selection" || call.method == "preview" {
         guard let registry = flutterViewController, let identifier = call.arguments as? NSNumber,
               let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
@@ -317,13 +316,18 @@ class MainFlutterWindow: NSWindow {
         }
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = NSNumber(value: Double(min(view.bounds.width, call.method == "preview" ? 240 : 1600)))
+        let preview = call.method == "preview"
         view.takeSnapshot(with: config) { image, error in
-          guard let data = image?.tiffRepresentation,
-                let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) else {
+          guard let image,
+                let bytes = preview
+                  ? previewJPEG(image)
+                  : image.tiffRepresentation.flatMap({
+                      NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
+                    }) else {
             result(FlutterError(code: "capture", message: error?.localizedDescription ?? "Page capture failed.", details: nil))
             return
           }
-          result(FlutterStandardTypedData(bytes: png))
+          result(FlutterStandardTypedData(bytes: bytes))
         }
         return
       }
@@ -477,6 +481,27 @@ class MainFlutterWindow: NSWindow {
     }
     super.close()
   }
+}
+
+/// A preview: [image] drawn 240 pixels wide at any screen scale, too coarse to
+/// read the page's text, as a JPEG of a few KB.
+private func previewJPEG(_ image: NSImage) -> Data? {
+  guard image.size.width > 0 else { return nil }
+  let width = 240
+  let height = max(1, Int((image.size.height * CGFloat(width) / image.size.width).rounded()))
+  guard let bitmap = NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+        let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+  let rect = NSRect(x: 0, y: 0, width: width, height: height)
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = context
+  NSColor.white.setFill()
+  NSBezierPath(rect: rect).fill()
+  image.draw(in: rect)
+  NSGraphicsContext.restoreGraphicsState()
+  return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.6])
 }
 
 extension WKWebView {

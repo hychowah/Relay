@@ -18,6 +18,7 @@ import 'browser_downloads.dart';
 import 'browser_transcript.dart';
 import 'highlight_menu.dart';
 import 'page_fullscreen.dart';
+import 'page_picture.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
 import 'relay_api.dart';
@@ -277,14 +278,9 @@ abstract class _WebPage extends PageSurface {
   }
 
   @override
-  Future<Uint8List?> preview() async {
-    if (!Platform.isMacOS || _disposed) return null;
-    final webKit = controller.platform as WebKitWebViewController;
-    return _browserChannel.invokeMethod<Uint8List>(
-      'preview',
-      webKit.webViewIdentifier,
-    );
-  }
+  Future<PagePicture?> preview() async => Platform.isMacOS && !_disposed
+      ? pagePicture(controller, _browserChannel)
+      : null;
 
   Future<void> _load();
   void _fail(Object error) {
@@ -1072,12 +1068,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     return result;
   }
 
-  static String? _passwordScript;
-
   Future<Json> _readDocument() async {
-    _passwordScript ??= await rootBundle.loadString('assets/page_password.js');
     final raw = await controller
-        .runJavaScriptReturningResult(_readPage(_passwordScript!))
+        .runJavaScriptReturningResult(_readPage(await passwordCheck()))
         .timeout(const Duration(seconds: 20));
     dynamic data = raw is String ? jsonDecode(raw) : raw;
     if (data is String) data = jsonDecode(data);

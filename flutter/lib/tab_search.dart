@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'relay_api.dart';
 import 'split_layout.dart';
 import 'tab_icon.dart';
+import 'tab_pictures.dart';
 import 'workspace.dart';
 
 /// The open tabs that match what the user types in the tab search.
@@ -444,9 +445,15 @@ class _Page {
 /// (Cmd+Shift+F on the Mac), which opens it from anywhere. A split pane's
 /// search opens in the pane instead.
 class TabSearchField extends StatefulWidget {
-  const TabSearchField(this.search, {super.key, required this.onSelect});
+  const TabSearchField(
+    this.search, {
+    super.key,
+    required this.onSelect,
+    this.pictures,
+  });
   final TabSearch search;
   final ValueChanged<WorkspaceTab> onSelect;
+  final TabPictures? pictures;
   @override
   State<TabSearchField> createState() => _TabSearchFieldState();
 }
@@ -506,6 +513,7 @@ class _TabSearchFieldState extends State<TabSearchField> {
                 search,
                 hint: 'Search tabs',
                 onPick: widget.onSelect,
+                pictures: widget.pictures,
               ),
             )
           : IconButton(
@@ -531,6 +539,7 @@ class TabSearchBox extends StatefulWidget {
     required this.onPick,
     this.footer,
     this.compact = false,
+    this.pictures,
   });
   final TabSearch search;
   final String hint;
@@ -541,6 +550,9 @@ class TabSearchBox extends StatefulWidget {
 
   /// Fits a split pane's title row.
   final bool compact;
+
+  /// Desktop only (macOS). Shows the highlighted tab's picture below the list.
+  final TabPictures? pictures;
   @override
   State<TabSearchBox> createState() => _TabSearchBoxState();
 }
@@ -715,52 +727,72 @@ class _TabSearchBoxState extends State<TabSearchBox> {
                 side: BorderSide(color: colors.outline),
               ),
               clipBehavior: Clip.antiAlias,
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final (index, tab) in results.indexed)
-                    ListTile(
-                      key: index == _highlighted ? _highlightedTile : null,
-                      dense: true,
-                      selected: index == _highlighted,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      leading: TabIcon(tab, size: 16),
-                      minLeadingWidth: 16,
-                      title: Text(
-                        tab.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: tab.isBrowser && tab.address != null
-                          ? Text(
-                              Uri.tryParse(tab.address!)?.host ?? tab.address!,
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.all(6),
+                      children: [
+                        for (final (index, tab) in results.indexed)
+                          ListTile(
+                            key: index == _highlighted
+                                ? _highlightedTile
+                                : null,
+                            dense: true,
+                            selected: index == _highlighted,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            leading: TabIcon(tab, size: 16),
+                            minLeadingWidth: 16,
+                            title: Text(
+                              tab.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                            )
-                          : null,
-                      onTap: () => _pick(tab),
+                            ),
+                            subtitle: tab.isBrowser && tab.address != null
+                                ? Text(
+                                    Uri.tryParse(tab.address!)?.host ??
+                                        tab.address!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  )
+                                : null,
+                            onTap: () => _pick(tab),
+                          ),
+                        if (results.isEmpty && search.query.isNotEmpty)
+                          const ListTile(
+                            dense: true,
+                            title: Text('No tab matches'),
+                          ),
+                        if (search.note case final note?)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                            child: Text(
+                              note,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        if (widget.footer case final footer?) ...[
+                          if (results.isNotEmpty || search.query.isNotEmpty)
+                            const Divider(height: 9),
+                          footer,
+                        ],
+                      ],
                     ),
-                  if (results.isEmpty && search.query.isNotEmpty)
-                    const ListTile(dense: true, title: Text('No tab matches')),
-                  if (search.note case final note?)
+                  ),
+                  if ((widget.pictures, results.elementAtOrNull(_highlighted))
+                      case (final pictures?, final tab?))
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                      child: Text(
-                        note,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                      child: TabPicture(pictures, tab, key: ValueKey(tab.id)),
                     ),
-                  if (widget.footer case final footer?) ...[
-                    if (results.isNotEmpty || search.query.isNotEmpty)
-                      const Divider(height: 9),
-                    footer,
-                  ],
                 ],
               ),
             ),

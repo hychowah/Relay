@@ -264,5 +264,12 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     In a build on the Mac, check Cmd-click and middle-click open a tab behind,
     Cmd-Shift-click a shown one, and the link menu's **Open Link in New Tab**;
     on Windows, Ctrl-click and the menu's **Open link in new tab**.
+22. Saved tab pictures (macOS) passed only WSL tests with fake pages. In a
+    build on the Mac, leave a few tabs, then check their files in the app's
+    `tab-pictures` folder: not blank, each a few KB, no text readable even
+    from a half-width split pane, and none for a login page or VPN tab. An
+    unloaded tab's hover card and the tab search's highlighted result show
+    the picture after a restart; a tab opened behind and unloaded before it
+    was shown may have none.
 
 Browser isolation and PDF checks remain open. See the [Windows](windows.md) and [Android](android.md) test builds.

@@ -93,10 +93,18 @@ except when many tabs make the chips narrow. Nothing is read while it is off or 
 pointer on an app's or a website's tab for half a second shows its card: the
 title, a small picture of the page when the tab is off screen (none for a PDF in
 Relay's viewer), and the memory of its web process (whole, when tabs share
-one), of all pages and of Relay itself. An unloaded tab's card says so, or that
-it is loading again, or why loading failed. The card captures the picture, 240
-points wide, and reads the memory once as it opens. The picture is kept only in
-the card's memory, never saved or sent, and is gone when the card closes.
+one), of all pages and of Relay itself. An unloaded tab's card shows the
+picture kept of its page and says it is unloaded, or that it is loading again,
+or why loading failed.
+
+On macOS, Relay keeps a small picture of each tab's page on this device, so an
+unloaded tab, or one not yet loaded after a restart, still shows what its page
+looked like. It takes one when you leave a tab, at most once in five minutes
+for the same page, and just before Relay unloads a tab; never on a timer. A
+picture is 240 pixels wide, too coarse to read the page's text, and a few KB.
+None is kept of a VPN tab or of a page with a password field, and a tab's
+picture is deleted when the tab closes. Pictures are never sent or saved with
+your tabs.
 
 ### Tab search
 
@@ -106,7 +114,8 @@ when every word is in its title, its address or its page's text. A word of
 three letters or more also matches when its letters come in order within one
 word of the title or address ("ghub" finds GitHub), and a word of four letters
 or more when it is a typo away from one ("githbu" finds GitHub). App tabs
-match by title only.
+match by title only. On macOS, a picture of the highlighted result's page
+shows below the list.
 
 A moment after you pause, Relay also matches by meaning (semantic search),
 across English, Japanese and Chinese: "apple" also finds a page about りんご,

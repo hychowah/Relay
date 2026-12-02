@@ -1,6 +1,6 @@
-// Whether the page in a Browser tab has a password field, for the tab search,
-// which never sends such a page's text to OpenAI (tab_search.dart). Relay
-// runs this file as one expression inside its page read: (script)().
+// Whether the page has a password field: the tab search never shares such a
+// page's text (tab_search.dart), and Relay never keeps its picture
+// (tab_pictures.dart). Relay runs this file as one expression: (script)().
 //
 // It looks through the page, its open shadow roots and its frames from the
 // same site, hidden fields too. A field in another site's frame or in a

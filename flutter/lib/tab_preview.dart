@@ -1,25 +1,24 @@
 // Desktop only (macOS): the card shown while the pointer rests on a tab.
-import 'dart:async';
-import 'dart:typed_data';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
 import 'tab_memory.dart';
+import 'tab_pictures.dart';
 import 'workspace.dart';
 
-/// A tab's title, a small picture of its page and the memory it uses. Each
-/// card captures the picture and reads the memory once when it opens; the
-/// picture stays only in this card's memory. A tab on screen [shown] needs
-/// no picture, and an unloaded tab has neither.
+/// A tab's title, a small picture of its page and the memory it uses, read
+/// once when the card opens. A tab on screen [shown] needs no picture; an
+/// unloaded tab shows the picture kept of it, and no memory.
 class TabPreview extends StatefulWidget {
   const TabPreview({
     super.key,
     required this.tab,
     required this.shown,
+    required this.pictures,
     required this.read,
   });
   final WorkspaceTab tab;
+  final TabPictures pictures;
   final bool shown;
 
   /// Reads the memory of every loaded tab.
@@ -31,22 +30,9 @@ class TabPreview extends StatefulWidget {
 
 class _TabPreviewState extends State<TabPreview> {
   late final PageSurface? page = widget.tab.loadedPage;
-  late final Future<Uint8List?> picture = page == null || widget.shown
-      ? Future.value()
-      : page!.preview().catchError((_) => null);
   late final Future<MemoryReading?> memory = page == null
       ? Future.value()
       : widget.read().then<MemoryReading?>((r) => r, onError: (_) => null);
-
-  // Flutter's image cache would keep every hover's picture; the card takes
-  // its own out when it closes.
-  ImageProvider? image;
-
-  @override
-  void dispose() {
-    unawaited(image?.evict());
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,35 +55,7 @@ class _TabPreviewState extends State<TabPreview> {
               color: colors.onSurface,
             ),
           ),
-          if (page != null && !widget.shown)
-            FutureBuilder(
-              future: picture,
-              builder: (context, shot) => switch (shot.data) {
-                final bytes? => ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Image(
-                    image: image ??= ResizeImage(
-                      MemoryImage(bytes),
-                      width: (240 * MediaQuery.devicePixelRatioOf(context))
-                          .round(),
-                    ),
-                    width: 240,
-                    height: 135,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                  ),
-                ),
-                null when shot.connectionState == ConnectionState.done =>
-                  const SizedBox.shrink(),
-                null => Container(
-                  height: 135,
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
-              },
-            ),
+          if (!widget.shown) TabPicture(widget.pictures, widget.tab),
           if (widget.tab.unloaded != null)
             Text(
               widget.tab.reloading != null

@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,11 +7,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/tab_memory.dart';
+import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_preview.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 
-// A 1-pixel PNG.
+import 'support/fixture.dart';
+
+// A 1-pixel image.
 final _picture = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
 );
@@ -22,9 +25,9 @@ class _Page extends PageSurface {
   final String title;
   int previews = 0;
   @override
-  Future<Uint8List?> preview() async {
+  Future<PagePicture?> preview() async {
     previews++;
-    return _picture;
+    return (jpeg: _picture, password: false);
   }
 
   @override
@@ -129,6 +132,15 @@ void main() {
         )
         ..error = 'Could not load https://example.org again: offline',
     ];
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    final folder = Directory.systemTemp.createTempSync('tab-pictures');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/${tabs[2].id}.jpg').writeAsBytesSync(_picture);
+    final pictures = (await tester.runAsync(
+      () => TabPictures.open(f.w, folder),
+    ))!;
+    addTearDown(pictures.dispose);
     final reading = (
       app: 180 << 20,
       pages: {
@@ -149,6 +161,7 @@ void main() {
               hoverCard: (tab, onScreen) => TabPreview(
                 tab: tab,
                 shown: onScreen,
+                pictures: pictures,
                 read: () async => reading,
               ),
             ),
@@ -164,7 +177,14 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await mouse.moveTo(tester.getCenter(find.text(title)));
       await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      // A kept picture comes from disk, a step at a time.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
     }
 
     expect(hidden.previews, 0, reason: 'Nothing is captured before a hover.');
@@ -193,7 +213,9 @@ void main() {
       find.text('Not loaded, to save memory; click to load it.'),
       findsOneWidget,
     );
+    expect(find.byType(Image), findsOneWidget, reason: 'Its kept picture.');
     await hover('Failed');
+    expect(find.byType(Image), findsNothing, reason: 'None was kept.');
     expect(
       find.text('Could not load https://example.org again: offline'),
       findsOneWidget,
