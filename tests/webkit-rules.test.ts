@@ -54,3 +54,10 @@ test("each list puts its exceptions after the rules they undo and never blocks t
     { trigger: { "url-filter": ".*", "if-domain": ["*trusted.example"] }, action: { type: "ignore-previous-rules" } },
   ]);
 });
+
+test("a ping or websocket rule does not block other fetches", () => {
+  const set = parseFilterLists([{ name: "list", text: "*$ping,third-party\n||ws.example^$websocket\n||api.example^$xmlhttprequest" }]);
+  const [requests] = webkitRules(set).map((list) => JSON.parse(list));
+  assert.deepEqual(requests.slice(0, 3).map((rule: { trigger: Record<string, unknown> }) => rule.trigger["resource-type"]),
+    [["ping"], ["websocket"], ["raw"]]);
+});
