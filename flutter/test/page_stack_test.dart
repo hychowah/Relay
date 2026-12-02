@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:relay_flutter/split_layout.dart';
+import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/window_capture.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 
@@ -566,8 +567,10 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets("a pane's buttons show another open tab or a chosen app in it, "
-      'and take it out of the split, keeping its tab open', (tester) async {
+  testWidgets("a pane's buttons search for another open tab or choose an app "
+      'to show in it, and take it out of the split, keeping its tab open', (
+    tester,
+  ) async {
     final f = Fixture();
     await f.w.start();
     final research = await f.w.openApp(f.w.apps[2]);
@@ -581,7 +584,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
+    final search = TabSearch(f.w.api);
+    await tester.pumpWidget(
+      RelayApp(workspace: f.w, saveDraft: (_) async {}, tabSearch: search),
+    );
     await tester.pumpAndSettle();
     final split = f.w.shownSplit!;
     Finder button(WorkspaceTab pane, String tooltip) => find.descendant(
@@ -603,21 +609,43 @@ void main() {
       greaterThan(top.height),
     );
 
-    // The menu lists the open tabs outside the split.
+    // The pane's search lists the open tabs outside the split until the
+    // user types, then only those that match; Enter shows the top one.
+    List<String?> listed() => [
+      for (final tile in tester.widgetList<ListTile>(find.byType(ListTile)))
+        (tile.title! as Text).data,
+    ];
+    final field = find.descendant(
+      of: find.byKey(ValueKey('pane-search-${room.id}')),
+      matching: find.byType(TextField),
+    );
     await press(room, 'Show another tab here');
-    final menu = find.byType(MenuItemButton);
-    expect(
-      tester
-          .widgetList<Text>(
-            find.descendant(of: menu, matching: find.byType(Text)),
-          )
-          .map((text) => text.data),
-      ['Research', 'Browser', 'Choose an app…'],
-    );
-    await tester.tap(
-      find.descendant(of: menu, matching: find.text('Research')),
-    );
+    expect(listed(), ['Research', 'Browser', 'Choose an app…']);
+    // A second press closes it.
+    await press(room, 'Show another tab here');
+    expect(search.open, isFalse);
+    expect(field, findsNothing);
+    // Ctrl+Shift+F moves the search to the toolbar, and the pane's field
+    // leaves without closing it.
+    await press(room, 'Show another tab here');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
+    expect((search.open, search.pane), (true, null));
+    expect(field, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(search.open, isFalse);
+    await press(room, 'Show another tab here');
+    await tester.enterText(field, 'reserch');
+    await tester.pumpAndSettle();
+    expect(listed(), ['Research', 'Choose an app…']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(search.open, isFalse);
     expect(split.layout.tabs, [research, browser]);
     expect(f.w.active, research);
     expect(f.w.tabs, contains(room));

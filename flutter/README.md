@@ -59,7 +59,7 @@ agent's first read of an unloaded tab waits for the page, so a slow page can
 run past the read's time limit; reading again works.
 
 A Browser tab shows the website's own icon once the page has loaded, in the
-strip, in a split pane's title and in **Show another tab here**; until then,
+strip, in a split pane's title and in the tab search's list; until then,
 and for a site whose icon Relay cannot draw (such as one that has only an SVG
 icon), it shows the globe. An unloaded tab keeps its icon.
 
@@ -98,7 +98,8 @@ across English, Japanese and Chinese: "apple" also finds a page about りんご,
 without any of the typed words. A tab whose title is what you typed comes
 first; the other word and meaning matches are ranked together, so a page close
 in meaning can come before a weak word match. Arrow keys move through the
-list, Enter or a click shows the tab, and Esc closes the search.
+list, Enter or a click shows the tab, and Esc closes the search. A split
+pane's **Show another tab here** opens the same search for that pane.
 
 To match by meaning, each Browser page's title and text go to the Relay
 service as the page loads, where a model on its computer's GPU reads them;
@@ -121,8 +122,10 @@ on an edge moves it. The split tab has an accent outline and a small map of
 its panes, with the last selected pane filled.
 
 Each pane has a title row with two buttons, which work whether or not the
-pane is selected. **Show another tab here** lists the open tabs outside the
-split, and its **Choose an app…** opens the app picker in that pane. **Remove
+pane is selected. **Show another tab here** turns the pane's title into a
+[tab search](#tab-search): before you type it lists every open tab outside the
+split, and as you type only the best matches; the tab you pick takes the
+pane, and **Choose an app…** at the end opens the app picker there. **Remove
 from split view** takes the pane out: its neighbour takes the space and its
 tab stays open, and a split left with one pane ends.
 

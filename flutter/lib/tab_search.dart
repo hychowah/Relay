@@ -17,7 +17,8 @@ import 'workspace.dart';
 /// typo away from it ("githbu" finds GitHub). A typo is a letter added, left
 /// out, changed or swapped with its neighbour; words of three letters or
 /// fewer allow none, of up to seven letters one, longer words two. App tabs
-/// match by title only; split tabs and blank tabs never match.
+/// match by title only; split tabs and blank tabs never match, nor, in a
+/// split pane's search, the tabs the split already shows.
 ///
 /// Once typing pauses for [pause], Relay ranks the shared pages by meaning,
 /// in any language (server/tab-search.ts). One such question runs at a time:
@@ -30,6 +31,7 @@ import 'workspace.dart';
 /// 1/(10 + its rank) by words plus the same by meaning, nothing from a
 /// ranking that has not found it, so a page close in meaning can rank above
 /// weak word matches. Ties keep the strip's order; at most 8 are listed.
+/// Before anything is typed, a pane's search lists every tab it can show.
 ///
 /// A Browser page is shared with Relay, whose own GPU turns it into vectors
 /// that stay in Relay's memory, only when it is an http(s) page outside a VPN
@@ -55,6 +57,8 @@ class TabSearch extends ChangeNotifier {
   final _pages = <String, _Page>{};
   List<WorkspaceTab> _tabs = const [];
   bool _open = false;
+  WorkspaceTab? _pane;
+  Set<WorkspaceTab> _shownInSplit = const {};
   String _query = '';
   bool _composing = false;
   List<WorkspaceTab> _results = const [];
@@ -68,7 +72,12 @@ class TabSearch extends ChangeNotifier {
   bool get open => _open;
   String get query => _query;
 
-  /// The best matches, at most 8, best first.
+  /// The split pane a picked tab is shown in, or null when it is shown alone,
+  /// as from the toolbar.
+  WorkspaceTab? get pane => _pane;
+
+  /// The best matches, at most 8, best first. In a pane's search an empty
+  /// query lists every tab the pane can show, in strip order.
   List<WorkspaceTab> get results => _results;
 
   /// Why only words match now, such as the meaning model loading; null when
@@ -144,11 +153,19 @@ class TabSearch extends ChangeNotifier {
       tab.unloaded != null &&
       !_pages.containsKey(tab.id);
 
-  /// Opens the search, and reads again each loaded Browser page whose tab has
-  /// moved on since its last read.
-  void show() {
-    if (_open) return;
+  /// Opens the search, for split [pane] when given, which leaves out the
+  /// tabs [shownInSplit]; a search open elsewhere closes first. Reads again
+  /// each loaded Browser page whose tab has moved on since its last read.
+  void show({
+    WorkspaceTab? pane,
+    Iterable<WorkspaceTab> shownInSplit = const [],
+  }) {
+    if (_open && pane == _pane) return;
+    hide();
     _open = true;
+    _pane = pane;
+    _shownInSplit = {...shownInSplit};
+    _results = _rank();
     notifyListeners();
     for (final tab in _tabs) {
       final browser = tab.isBrowser ? tab.loadedPage?.browser : null;
@@ -187,6 +204,8 @@ class TabSearch extends ChangeNotifier {
   void hide() {
     if (!_open) return;
     _open = false;
+    _pane = null;
+    _shownInSplit = const {};
     _pause?.cancel();
     _typed++;
     _query = '';
@@ -284,11 +303,15 @@ class TabSearch extends ChangeNotifier {
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty)
         .toList();
-    if (words.isEmpty) return const [];
+    bool listed(WorkspaceTab tab) =>
+        tab is! SplitTab && tab.appId != null && !_shownInSplit.contains(tab);
+    if (words.isEmpty) {
+      return _pane == null ? const [] : _tabs.where(listed).toList();
+    }
     final found =
         <({int order, WorkspaceTab tab, double words, double meaning})>[];
     for (final (order, tab) in _tabs.indexed) {
-      if (tab is SplitTab || tab.appId == null) continue;
+      if (!listed(tab)) continue;
       final page = _shown(tab);
       final meaning = (page != null && page.shared) || _restored(tab)
           ? _meaning[tab.id] ?? 0.0
@@ -415,9 +438,9 @@ class _Page {
   final bool shared;
 }
 
-/// The search icon in the toolbar, which opens in place into a field with the
-/// matching tabs listed below it. Arrow keys move through them, Enter or a
-/// click picks one for [onSelect], and Esc or a click elsewhere closes it.
+/// The search icon in the toolbar, which opens in place into a
+/// [TabSearchBox] whose pick goes to [onSelect], and Ctrl+Shift+F, which
+/// opens it from anywhere. A split pane's search opens in the pane instead.
 class TabSearchField extends StatefulWidget {
   const TabSearchField(this.search, {super.key, required this.onSelect});
   final TabSearch search;
@@ -428,36 +451,15 @@ class TabSearchField extends StatefulWidget {
 
 class _TabSearchFieldState extends State<TabSearchField> {
   TabSearch get search => widget.search;
-  final _text = TextEditingController();
-  final _focus = FocusNode();
-  final _results = OverlayPortalController();
-  final _link = LayerLink();
-  int _highlighted = 0;
-  // The tab the user moved the highlight to, kept while the query stays.
-  String? _chosen;
-  bool _wasComposing = false;
-  String _listed = '';
-
-  bool get _composing => !_text.value.composing.isCollapsed;
 
   @override
   void initState() {
     super.initState();
     search.addListener(_changed);
-    // The controller, unlike onChanged, also reports an input method
-    // committing text it composed without changing it.
-    _text.addListener(() {
-      if (search.open &&
-          (_text.text != search.query || _composing != _wasComposing)) {
-        _wasComposing = _composing;
-        search.type(_text.text, composing: _composing);
-      }
-    });
-    _focus.addListener(() {
-      if (!_focus.hasFocus) search.hide();
-    });
     HardwareKeyboard.instance.addHandler(_shortcut);
   }
+
+  void _changed() => setState(() {});
 
   // Ctrl+Shift+F opens the search. A keyboard handler, unlike a Shortcuts
   // widget, works wherever Flutter's focus is, or with none, as when a
@@ -473,20 +475,120 @@ class _TabSearchFieldState extends State<TabSearchField> {
     // A dialog over the workspace keeps the keyboard.
     if (ModalRoute.isCurrentOf(context) == false) return false;
     search.show();
-    // Autofocus does not take the keyboard from a field that has it, such as
-    // the chat box, so the field asks for it once it is built.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && search.open) _focus.requestFocus();
-    });
     return true;
   }
 
-  void _changed() {
-    if (!search.open) {
+  @override
+  void dispose() {
+    search.removeListener(_changed);
+    HardwareKeyboard.instance.removeHandler(_shortcut);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return AnimatedSize(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 150),
+      child: search.open && search.pane == null
+          ? SizedBox(
+              width: width < 600 ? width * .45 : 240,
+              child: TabSearchBox(
+                search,
+                hint: 'Search tabs',
+                onPick: widget.onSelect,
+              ),
+            )
+          : IconButton(
+              tooltip: 'Search tabs',
+              onPressed: search.show,
+              icon: const Icon(Icons.search),
+            ),
+    );
+  }
+}
+
+/// The open search's field, with its tabs listed below it: the matches, or
+/// in a split pane's search, before anything is typed, every tab the pane
+/// can show; then [footer]. Arrow keys move through them, Enter or a click
+/// picks one for [onPick], and Esc or a click elsewhere closes the search.
+/// It takes the keyboard when it opens, even from a field that has it, such
+/// as the chat box.
+class TabSearchBox extends StatefulWidget {
+  const TabSearchBox(
+    this.search, {
+    super.key,
+    required this.hint,
+    required this.onPick,
+    this.footer,
+    this.compact = false,
+  });
+  final TabSearch search;
+  final String hint;
+  final ValueChanged<WorkspaceTab> onPick;
+
+  /// The list's last row, which closes the search itself when it acts.
+  final Widget? footer;
+
+  /// Fits a split pane's title row.
+  final bool compact;
+  @override
+  State<TabSearchBox> createState() => _TabSearchBoxState();
+}
+
+class _TabSearchBoxState extends State<TabSearchBox> {
+  TabSearch get search => widget.search;
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+  final _results = OverlayPortalController();
+  final _link = LayerLink();
+  final _highlightedTile = GlobalKey();
+  // The search this box was opened for, so that it never closes the one
+  // opened in its place, as Ctrl+Shift+F does over a pane's search.
+  late final _pane = search.pane;
+  int _highlighted = 0;
+  // The tab the user moved the highlight to, kept while the query stays.
+  String? _chosen;
+  bool _wasComposing = false;
+  String _listed = '';
+
+  bool get _composing => !_text.value.composing.isCollapsed;
+  bool get _mine => search.open && search.pane == _pane;
+
+  @override
+  void initState() {
+    super.initState();
+    _update();
+    search.addListener(_changed);
+    // The controller, unlike onChanged, also reports an input method
+    // committing text it composed without changing it.
+    _text.addListener(() {
+      if (_mine &&
+          (_text.text != search.query || _composing != _wasComposing)) {
+        _wasComposing = _composing;
+        search.type(_text.text, composing: _composing);
+      }
+    });
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _mine) search.hide();
+    });
+    // Autofocus does not take the keyboard from a field that has it, such as
+    // the chat box, so the field asks for it once it is built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _mine) _focus.requestFocus();
+    });
+  }
+
+  void _changed() => setState(_update);
+
+  void _update() {
+    if (!_mine) {
       _wasComposing = false;
       _text.clear();
     }
-    final listed = search.open && search.query.isNotEmpty;
+    final listed = _mine && (search.query.isNotEmpty || _pane != null);
     if (listed != _results.isShowing) {
       listed ? _results.show() : _results.hide();
     }
@@ -497,7 +599,7 @@ class _TabSearchFieldState extends State<TabSearchField> {
     // Otherwise the highlight stays on the top result, which Enter picks.
     final kept = search.results.indexWhere((tab) => tab.id == _chosen);
     if (kept < 0) _chosen = null;
-    setState(() => _highlighted = kept < 0 ? 0 : kept);
+    _highlighted = kept < 0 ? 0 : kept;
   }
 
   void _move(int by) {
@@ -506,12 +608,17 @@ class _TabSearchFieldState extends State<TabSearchField> {
       _highlighted = (_highlighted + by + results.length) % results.length;
       _chosen = results[_highlighted].id;
     });
+    // A pane's search can list more tabs than fit.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_highlightedTile.currentContext case final tile?) {
+        unawaited(Scrollable.ensureVisible(tile));
+      }
+    });
   }
 
   @override
   void dispose() {
     search.removeListener(_changed);
-    HardwareKeyboard.instance.removeHandler(_shortcut);
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -519,7 +626,7 @@ class _TabSearchFieldState extends State<TabSearchField> {
 
   void _pick(WorkspaceTab tab) {
     search.hide();
-    widget.onSelect(tab);
+    widget.onPick(tab);
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
@@ -542,54 +649,46 @@ class _TabSearchFieldState extends State<TabSearchField> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    return AnimatedSize(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 150),
-      child: search.open
-          ? CompositedTransformTarget(
-              link: _link,
-              child: OverlayPortal(
-                controller: _results,
-                overlayChildBuilder: _list,
-                child: SizedBox(
-                  width: width < 600 ? width * .45 : 240,
-                  child: Focus(
-                    onKeyEvent: _key,
-                    child: TextField(
-                      controller: _text,
-                      focusNode: _focus,
-                      autofocus: true,
-                      onTapOutside: (_) => search.hide(),
-                      decoration: const InputDecoration(
-                        hintText: 'Search tabs',
-                        isDense: true,
-                        prefixIcon: Icon(Icons.search, size: 18),
-                        prefixIconConstraints: BoxConstraints(minWidth: 34),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 9,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : IconButton(
-              tooltip: 'Search tabs',
-              onPressed: search.show,
-              icon: const Icon(Icons.search),
+  Widget build(BuildContext context) => CompositedTransformTarget(
+    link: _link,
+    child: OverlayPortal(
+      controller: _results,
+      overlayChildBuilder: _list,
+      child: Focus(
+        onKeyEvent: _key,
+        child: TextField(
+          controller: _text,
+          focusNode: _focus,
+          autofocus: true,
+          onTapOutside: (_) {
+            if (_mine) search.hide();
+          },
+          style: widget.compact ? const TextStyle(fontSize: 13) : null,
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            isDense: true,
+            prefixIcon: Icon(Icons.search, size: widget.compact ? 16 : 18),
+            prefixIconConstraints: const BoxConstraints(minWidth: 34),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: widget.compact ? 5 : 9,
             ),
-    );
-  }
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _list(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final results = search.results;
-    final screen = MediaQuery.sizeOf(context).width;
+    final screen = MediaQuery.sizeOf(context);
+    final width = min(screen.width - 16, 380.0);
+    // The list keeps to the room below the field.
+    final field = this.context.findRenderObject() as RenderBox?;
+    final below = field != null && field.hasSize
+        ? field.localToGlobal(Offset(0, field.size.height)).dy
+        : 0.0;
     return CompositedTransformFollower(
       link: _link,
       targetAnchor: Alignment.bottomRight,
@@ -598,8 +697,9 @@ class _TabSearchFieldState extends State<TabSearchField> {
       child: Align(
         alignment: Alignment.topRight,
         child: TextFieldTapRegion(
-          child: SizedBox(
-            width: screen - 16 < 380 ? screen - 16 : 380,
+          child: ConstrainedBox(
+            constraints: BoxConstraints.tightFor(width: width)
+                .copyWith(maxHeight: max(160.0, screen.height - below - 16)),
             child: Material(
               color: colors.surface,
               elevation: 8,
@@ -614,6 +714,7 @@ class _TabSearchFieldState extends State<TabSearchField> {
                 children: [
                   for (final (index, tab) in results.indexed)
                     ListTile(
+                      key: index == _highlighted ? _highlightedTile : null,
                       dense: true,
                       selected: index == _highlighted,
                       shape: RoundedRectangleBorder(
@@ -635,7 +736,7 @@ class _TabSearchFieldState extends State<TabSearchField> {
                           : null,
                       onTap: () => _pick(tab),
                     ),
-                  if (results.isEmpty)
+                  if (results.isEmpty && search.query.isNotEmpty)
                     const ListTile(dense: true, title: Text('No tab matches')),
                   if (search.note case final note?)
                     Padding(
@@ -648,6 +749,11 @@ class _TabSearchFieldState extends State<TabSearchField> {
                         ),
                       ),
                     ),
+                  if (widget.footer case final footer?) ...[
+                    if (results.isNotEmpty || search.query.isNotEmpty)
+                      const Divider(height: 9),
+                    footer,
+                  ],
                 ],
               ),
             ),

@@ -453,6 +453,7 @@ class _RelayShellState extends State<RelayShell> {
                     _choose,
                     () => actions.run(WorkspaceAction.servers),
                     _redraw,
+                    search: widget.tabSearch,
                   );
                   return ChatDock(
                     layout,
