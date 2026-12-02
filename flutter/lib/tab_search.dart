@@ -306,6 +306,22 @@ class _TabSearchFieldState extends State<TabSearchField> {
     _focus.addListener(() {
       if (!_focus.hasFocus) search.hide();
     });
+    HardwareKeyboard.instance.addHandler(_shortcut);
+  }
+
+  // Ctrl+Shift+F opens the search. A keyboard handler, unlike a Shortcuts
+  // widget, works wherever Flutter's focus is, or with none, as when a
+  // Browser page has the keyboard and leaves the key unused.
+  static const _opens = SingleActivator(
+    LogicalKeyboardKey.keyF,
+    control: true,
+    shift: true,
+  );
+
+  bool _shortcut(KeyEvent event) {
+    if (!_opens.accepts(event, HardwareKeyboard.instance)) return false;
+    search.show();
+    return true;
   }
 
   void _changed() {
@@ -320,6 +336,7 @@ class _TabSearchFieldState extends State<TabSearchField> {
   @override
   void dispose() {
     search.removeListener(_changed);
+    HardwareKeyboard.instance.removeHandler(_shortcut);
     _text.dispose();
     _focus.dispose();
     super.dispose();

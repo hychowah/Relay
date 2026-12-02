@@ -49,7 +49,7 @@ storage and export.
 | R20 | Show meaningful app actions while the agent works: search/results, selected evidence and the final focused view with field highlights. Progress reflects actual operations. Keep chat expandable and Stop available; preserve direct manual app use. |
 | R21 | Each Mac and Windows Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
-| R23 | A search icon in the toolbar finds this device's open tabs by title, address and page text as the user types, and by meaning after a pause through OpenAI embeddings kept in the service's memory. On by default; VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. |
+| R23 | A search icon in the toolbar, or Ctrl+Shift+F, finds this device's open tabs by title, address and page text as the user types, and by meaning after a pause through OpenAI embeddings kept in the service's memory. On by default; VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. |
 
 A project is proposed to group conversations, memory, outputs, and links to
 relevant app resources. One project may use several apps; one app may serve
@@ -319,7 +319,7 @@ The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to 
 
 Windows VPN tabs (R21) await the user's trial: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
-Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02): check on the Mac a word query, a query only meaning matches, an app tab by title, and picking a result.
+Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02): check on the Mac a word query, a query only meaning matches, an app tab by title, and picking a result. Ctrl+Shift+F came after that build: check it opens the search while a page has the keyboard.
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters run as local services registered with the live
