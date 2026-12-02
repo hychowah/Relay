@@ -131,9 +131,10 @@ answered "all ok".
 
 Browser popups (desktop only): webview_flutter_wkwebview 3.27.2 loaded a
 page's new window into its opener, breaking sign-in popups. A forwarding UI
-delegate in the Mac runner now opens sized new windows as child popups; others
-load in the tab. `npm run test:mac -- popup_windows_test.dart` checks this with
-real WKWebViews, and `video_fullscreen_test.dart` checks video fullscreen.
+delegate in the Mac runner now opens sized new windows as child popups;
+others, and Cmd- or middle-clicked links, open new Relay tabs.
+`npm run test:mac -- new_pages_test.dart` checks this with real WKWebViews,
+and `video_fullscreen_test.dart` checks video fullscreen.
 
 ## Next
 
@@ -182,7 +183,7 @@ real WKWebViews, and `video_fullscreen_test.dart` checks video fullscreen.
    scrolled (only widget tests cover the order and the slide).
 9. In Stable 0.0.14, sign in to figma.com with **Continue with Google**: the
    popup shows its host, closes itself and leaves Figma signed in. Close a tab,
-   and the main window, with a popup open. New-tab links stay in the tab.
+   and the main window, with a popup open.
 10. Next smoothness work: an unchanged poll is no longer decoded or redrawn
     (the user confirmed the idle hover stopped jumping), but a changed one
     still decodes the whole conversation on the UI thread. Decode large bodies
@@ -258,5 +259,10 @@ real WKWebViews, and `video_fullscreen_test.dart` checks video fullscreen.
     only the shown tab's web process starts, that the others show their names
     and load on a click, and that tab search finds an unopened tab by title
     and by meaning while the backend kept running. Check Android once built.
+21. Opening links in new tabs passed only scripted and Flutter test clicks
+    (`new_pages_test.dart` on the second Mac, `windows_new_tabs_test.dart`).
+    In a build on the Mac, check Cmd-click and middle-click open a tab behind,
+    Cmd-Shift-click a shown one, and the link menu's **Open Link in New Tab**;
+    on Windows, Ctrl-click and the menu's **Open link in new tab**.
 
 Browser isolation and PDF checks remain open. See the [Windows](windows.md) and [Android](android.md) test builds.

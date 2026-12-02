@@ -1,5 +1,5 @@
 // Runs one Flutter integration test on the Mac against real WKWebViews:
-// `npm run test:mac -- popup_windows_test.dart`. The test app has its own
+// `npm run test:mac -- new_pages_test.dart`. The test app has its own
 // bundle id and its data is removed afterwards (see mac-flutter.ts). Only for
 // tests that never use the Flutter deployment's records, so never
 // workflow_test.dart. browser_vpn_test.dart uses the backend's VPN route only,
@@ -12,7 +12,7 @@ const BUNDLE_ID = "app.relay.flutterTest";
 const root = resolve(import.meta.dirname, "..");
 const test = process.argv[2] ?? "";
 if (!/^[a-z_]+_test\.dart$/.test(test) || test === "workflow_test.dart") {
-  throw new Error("Name one self-contained test in flutter/integration_test, such as popup_windows_test.dart.");
+  throw new Error("Name one self-contained test in flutter/integration_test, such as new_pages_test.dart.");
 }
 let relayUrl = "";
 try { relayUrl = execFileSync("git", ["config", "--get", "relay.appUrl"], { cwd: root, encoding: "utf8" }).trim(); }

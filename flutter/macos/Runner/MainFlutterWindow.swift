@@ -161,16 +161,17 @@ class MainFlutterWindow: NSWindow {
         result(nil)
         return
       }
-      if call.method == "popups" || call.method == "closePopups" {
+      if call.method == "newPages" || call.method == "closePopups" {
         guard let registry = flutterViewController, let identifier = call.arguments as? NSNumber,
               let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
                 forIdentifier: identifier.int64Value, withPluginRegistry: registry
               ) else {
-          result(FlutterError(code: "popups", message: "The page has no web view.", details: nil))
+          result(FlutterError(code: "newPages", message: "The page has no web view.", details: nil))
           return
         }
-        result(call.method == "popups"
-          ? BrowserPopups.install(on: view, channel: browser) : BrowserPopups.close(on: view))
+        result(call.method == "newPages"
+          ? BrowserNewPages.install(on: view, view: identifier.int64Value, channel: browser)
+          : BrowserNewPages.close(on: view))
         return
       }
       #if DEBUG
@@ -473,7 +474,7 @@ class MainFlutterWindow: NSWindow {
 
   // Browser popups never outlive the window whose tabs opened them.
   override func close() {
-    for window in NSApp.windows where window.identifier == BrowserPopups.windowIdentifier {
+    for window in NSApp.windows where window.identifier == BrowserNewPages.windowIdentifier {
       window.close()
     }
     super.close()

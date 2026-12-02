@@ -230,7 +230,7 @@ files), and format the output with `dart format --page-width 100` and Xcode's
 if the package gains them.
 
 `flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
-release with two changes. In `windows/src/webview/resource_bridge.cc`, an
+release with three changes. In `windows/src/webview/resource_bridge.cc`, an
 http request is answered only by a reply marked `x-relay-refused`, the ad
 blocker's refusal (`windows_web_view.dart`); any other reply, or none (more
 than 64 waiting, a timeout, a closed bridge, the Dart bridge's own errors
@@ -243,8 +243,13 @@ browser of its own, with its own data folder and start-up switches, which
 VPN tabs use; the native side (`CreateOtherEnvironmentWebView` in
 `windows/src/plugin/windows_host_api.cc`, marked `Relay:`) answers
 `createEnvironmentWebView` on the package's `/browser` channel, so no pigeon
-code changes. On a package upgrade, reapply the changes, or drop the copy
-if the package gains them.
+code changes. And `WindowsWebViewController.setNewTabHandler` hears the links
+a person opens in a new tab (`watchWindowsNewTabs`): `windows/src/webview`
+(marked `Relay:`) passes Ctrl and Shift with each click, turns a clicked
+unsized new window into a `newTabRequested` event on the web view's own
+channel, and shows a link's menu with only "Open link in new tab". On a
+package upgrade, reapply the changes, or drop the copy if the package gains
+them.
 
 ### Run the Flutter backend
 
@@ -317,7 +322,7 @@ making a model request for those actions.
 
 `npm run test:mac -- <name>_test.dart`, from the repository root on WSL, runs
 one self-contained integration test on the Mac against real WKWebViews:
-`popup_windows_test.dart` (with its own loopback fixture),
+`new_pages_test.dart` (with its own loopback fixture),
 `tab_memory_test.dart` (about three minutes), which checks each tab's memory
 figure, reports what a reading costs, pictures a tab hidden for two minutes and
 plays silent audio to check the playing-sound rule,
@@ -592,6 +597,10 @@ loads nothing. It needs no Relay server or NordVPN.
 `integration_test/browser_ad_block_test.dart`, run the same way, checks ad
 blocking with synthetic rules: a blocked image with 200 others loading at
 once, a hidden element, the count and a site turned off.
+`integration_test/windows_new_tabs_test.dart`, run the same way, checks that
+a clicked new-tab link opens a shown tab, a middle-clicked one a tab behind,
+and that a sized window still loads in the same view; Ctrl-click and the link
+menu need a person's own input.
 `integration_test/windows_fullscreen_test.dart`, run the same way, checks a
 page's fullscreen in a pane and on the whole screen, and F11 full screen. It
 covers the screen for a few seconds and presses real Escape and F11 keys, so

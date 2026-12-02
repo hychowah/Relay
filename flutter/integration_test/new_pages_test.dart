@@ -1,5 +1,6 @@
-// Mac check of Browser popup windows against real WKWebViews. Run it from WSL
-// with `npm run test:mac -- popup_windows_test.dart`, which builds under its
+// Mac check of the pages a Browser tab's page opens, popup windows and new
+// tabs, against real WKWebViews. Run it from WSL
+// with `npm run test:mac -- new_pages_test.dart`, which builds under its
 // own bundle id so it cannot read or write the installed app's settings and
 // data. It uses only a loopback fixture server: no Relay server, no records.
 import 'dart:io';
@@ -19,9 +20,7 @@ const installedBundleId = 'app.relay.flutterExperiment';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('a Browser popup is a real child window of its tab', (
-    tester,
-  ) async {
+  testWidgets('a Browser tab opens popup windows and new tabs', (tester) async {
     expect(Platform.isMacOS, isTrue, reason: 'Run on macOS.');
     expect(
       (await PackageInfo.fromPlatform()).packageName,
@@ -60,6 +59,7 @@ void main() {
         ? true
         : browserChannelCall(call);
 
+    final newTabs = <String>[];
     final page = createWebPage(
       PageSpec(
         id: 'popup-tab',
@@ -69,6 +69,8 @@ void main() {
         relayOrigin: Uri.parse('http://127.0.0.1:9'),
       ),
       (_) {},
+      openInNewTab: (opener, url, {required vpn, required show}) =>
+          newTabs.add('$opener $url ${show ? 'shown' : 'behind'}'),
     );
     var disposed = false;
     addTearDown(() => disposed ? null : page.dispose());
@@ -80,7 +82,7 @@ void main() {
     final controller = (page as dynamic).controller as WebViewController;
     final viewId =
         (controller.platform as WebKitWebViewController).webViewIdentifier;
-    Future<int?> openPopups() => channel.invokeMethod<int>('popups', viewId);
+    Future<int?> openPopups() => channel.invokeMethod<int>('newPages', viewId);
 
     Future<void> until(
       Future<bool> Function() done,
@@ -173,20 +175,22 @@ void main() {
     await Future<void>.delayed(const Duration(seconds: 1));
     expect(requests, ['/popup'], reason: 'Only the allowed popup may load');
 
-    // A new window without a size is a new-tab request: it loads in the
-    // opener's own tab through the tab's address rule, as before popups.
-    for (final (script, path) in [
-      ("document.getElementById('tab-link').click()", 'tab-link'),
-      ("window.open('$elsewhere/unsized')", 'unsized'),
+    // A new window without a size opens a shown new tab; the opener stays.
+    // WebKit gives a script's click no keys or button, so Cmd- and
+    // middle-clicks need a person's own click.
+    for (final (script, expected) in [
+      ("document.getElementById('tab-link').click()", 'tab-link shown'),
+      ("window.open('$elsewhere/unsized')", 'unsized shown'),
     ]) {
+      newTabs.clear();
       await controller.runJavaScript(script);
-      expect(await openPopups(), 0, reason: '$path must not open a popup');
       await until(
-        () async => page.url == '$elsewhere/$path',
-        '$path must load in the same tab (address: ${page.url})',
+        () async => newTabs.isNotEmpty,
+        '$script must open a new tab',
       );
-      expect(await openPopups(), 0, reason: '$path must not open a popup');
-      await loadOpener();
+      expect(newTabs, ['popup-tab $elsewhere/$expected'], reason: script);
+      expect(await openPopups(), 0, reason: '$script must not open a popup');
+      expect(page.url, 'about:blank', reason: '$script left the opener');
     }
 
     // Closing the tab closes its popups.

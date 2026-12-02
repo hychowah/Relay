@@ -350,6 +350,22 @@ class WindowsWebViewController extends PlatformWebViewController
     }
   }
 
+  void Function(String url, bool show)? _onNewTab;
+
+  /// Relay: hands [handler] each page a person asks this page to open in a
+  /// new tab: a new window without a size opened by a click, a Ctrl-click or
+  /// middle-click on a link, or the link menu's "Open link in new tab", which
+  /// is the only menu while a handler is set. [show] is false for the menu,
+  /// and for a Ctrl-click or middle-click without Shift held. Other new
+  /// windows keep the popup window policy.
+  Future<void> setNewTabHandler(
+    void Function(String url, bool show)? handler,
+  ) async {
+    await _ensureInitialized();
+    _onNewTab = handler;
+    await _webviewController.setNewTabsEnabled(handler != null);
+  }
+
   @override
   Future<void> setOnWindowCloseRequested(VoidCallback? callback) async {
     await _ensureInitialized();
@@ -927,6 +943,11 @@ class WindowsWebViewController extends PlatformWebViewController
       _webviewController.newWindowRequests.stream.listen((args) {
         final owner = weakThis.target;
         if (owner != null) unawaited(owner._handleNewWindowRequest(args));
+      }),
+      _webviewController.newTabRequests.stream.listen((args) {
+        final owner = weakThis.target;
+        if (owner == null || owner._isDisposed) return;
+        owner._onNewTab?.call(args['url']! as String, args['show'] == true);
       }),
       _webviewController.windowCloseRequests.stream.listen((_) {
         final owner = weakThis.target;
