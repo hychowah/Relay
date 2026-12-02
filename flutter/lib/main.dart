@@ -68,7 +68,8 @@ Future<void> main() async {
       ? 'Windows PC'
       : Platform.operatingSystem;
   final tabSearch = TabSearch(api);
-  final workspace = Workspace(
+  late final Workspace workspace;
+  workspace = Workspace(
     api: api,
     deviceId: device,
     pages: (spec, changed) => createWebPage(
@@ -78,6 +79,7 @@ Future<void> main() async {
       downloads: downloads,
       adBlock: adBlock,
       onRead: tabSearch.pageRead,
+      openInNewTab: workspace.openInNewTab,
     ),
     conversationId: prefs.getString('conversation'),
     pendingSession: session == null ? null : jsonDecode(session) as Json,

@@ -216,6 +216,14 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
           result->Success();
           return;
         }
+        // Relay: see Webview::OnNewTabRequested.
+        if (call.method_name() == "setNewTabsEnabled") {
+          const auto *enabled =
+              call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+          result->Success(flutter::EncodableValue(
+              enabled && webview_->SetNewTabsEnabled(*enabled)));
+          return;
+        }
         if (call.method_name() == "supportsPdf") {
           result->Success(flutter::EncodableValue(webview_->SupportsPdf()));
           return;
@@ -551,6 +559,15 @@ void WebviewBridge::RegisterEventHandlers() {
                  {"requestId", id}, {"url", url}, {"isUserGesture", gesture}})},
         }));
       });
+  webview_->OnNewTabRequested([this](const std::string &url, bool show) {
+    EmitEvent(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue(kEventType),
+         flutter::EncodableValue("newTabRequested")},
+        {flutter::EncodableValue(kEventValue),
+         flutter::EncodableValue(
+             flutter::EncodableMap{{"url", url}, {"show", show}})},
+    }));
+  });
   webview_->OnWindowCloseRequested([this]() {
     EmitEvent(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue(kEventType),

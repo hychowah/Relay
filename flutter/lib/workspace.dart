@@ -32,6 +32,10 @@ class WorkspaceTab {
   // See [PageSpec.vpn].
   bool vpn;
 
+  /// Desktop only. The tab whose page opened this one, so that page's next
+  /// new tab goes after it. Not saved.
+  String? openerId;
+
   /// A tab without its page, until a reload has loaded it: a restored tab not
   /// yet shown, or (desktop only) a tab unloaded to free its memory.
   UnloadedPage? unloaded;
@@ -612,6 +616,39 @@ class Workspace extends ChangeNotifier {
       rethrow;
     }
     return tab;
+  }
+
+  /// Desktop only. Opens [url] in a new Browser tab beside tab [openerId],
+  /// after the tabs that tab already opened this way (at the left end with
+  /// [newestTabFirst]). [show] selects it. Only an http or https address opens
+  /// a tab. A refused address or a failed load shows in [error], as a typed
+  /// address does.
+  Future<void> openInNewTab(
+    String openerId,
+    String url, {
+    required bool vpn,
+    required bool show,
+  }) async {
+    if (!['http', 'https'].contains(Uri.tryParse(url)?.scheme)) return;
+    recorder.action('open in new tab', {'show': show});
+    final tab = WorkspaceTab(
+      appId: WorkspaceApp.browserId,
+      name: apps.firstWhere((app) => app.isBrowser).name,
+      isBrowser: true,
+      vpn: vpn,
+    )..openerId = openerId;
+    final last = tabs.lastIndexWhere(
+      (tab) => tab.id == openerId || tab.openerId == openerId,
+    );
+    tabs.insert(newestTabFirst ? 0 : (last < 0 ? tabs.length : last + 1), tab);
+    show ? select(tab, opened: true) : changed();
+    try {
+      if (await _loadPage(tab)) await tab.page!.browser!.navigate(url);
+    } catch (e) {
+      // A tab closed while it loaded needs no word.
+      if (tabs.contains(tab)) error = e.toString();
+    }
+    changed();
   }
 
   Future<WorkspaceTab> openSource(

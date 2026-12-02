@@ -337,6 +337,18 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   }
 
   final newWindowRequests = StreamController<Map<Object?, Object?>>.broadcast();
+
+  // Relay: see [WindowsWebViewController.setNewTabHandler].
+  final newTabRequests = StreamController<Map<Object?, Object?>>.broadcast();
+
+  Future<bool> setNewTabsEnabled(bool enabled) async {
+    await ready;
+    return await _methodChannel.invokeMethod<bool>(
+          'setNewTabsEnabled',
+          enabled,
+        ) ??
+        false;
+  }
   final windowCloseRequests = StreamController<void>.broadcast();
 
   static const MethodChannel _dataChannel = MethodChannel(
@@ -758,6 +770,10 @@ class WebviewController extends ValueNotifier<WebviewValue> {
           case 'windowCloseRequested':
             windowCloseRequests.add(null);
             break;
+          // Relay: see [WindowsWebViewController.setNewTabHandler].
+          case 'newTabRequested':
+            newTabRequests.add(Map<Object?, Object?>.from(map['value'] as Map));
+            break;
           case 'containsFullScreenElementChanged':
             _containsFullScreenElementChangedStreamController.add(map['value']);
             break;
@@ -1035,6 +1051,7 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     unawaited(_titleStreamController.close());
     unawaited(_cursorStreamController.close());
     unawaited(newWindowRequests.close());
+    unawaited(newTabRequests.close());
     unawaited(windowCloseRequests.close());
     unawaited(processFailures.close());
     unawaited(_focusEvents.close());

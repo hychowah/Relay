@@ -14,7 +14,7 @@ adds, moves or removes an area.
 | App bridge | `public/` | `app-bridge.js`, which apps load, and the Flutter host page | nothing |
 | Flutter client | `flutter/lib/` | The main client: tabs, chat, page surfaces, settings | its own files |
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
-| Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, popup windows, downloads, ad blocking, site icon fetches, the window | Flutter |
+| Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, site icon fetches, the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
 | Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |

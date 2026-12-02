@@ -144,6 +144,19 @@ public:
         is_down);
   }
 
+  // Relay: the keys held with a click reach the page, as Ctrl-click.
+  inline void set_isControlDown(bool is_down) {
+    set(COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS::
+            COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL,
+        is_down);
+  }
+
+  inline void set_isShiftDown(bool is_down) {
+    set(COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS::
+            COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT,
+        is_down);
+  }
+
   inline COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS state() const { return state_; }
 
 private:
@@ -179,6 +192,7 @@ struct EventRegistrations {
   EventRegistrationToken script_dialog_opening_token_{};
   EventRegistrationToken devtools_protocol_event_token_{};
   EventRegistrationToken new_windows_requested_token_{};
+  EventRegistrationToken context_menu_requested_token_{};
   EventRegistrationToken window_close_requested_token_{};
   EventRegistrationToken contains_fullscreen_element_changed_token_{};
   EventRegistrationToken process_failed_token_{};
@@ -299,6 +313,16 @@ public:
   void OnNewWindowRequested(NewWindowCallback callback) {
     new_window_callback_ = std::move(callback);
   }
+  // Relay: with new tabs on, a person's new window without a size, a
+  // Ctrl-click or middle-click on a link, and the link menu's one item "Open
+  // link in new tab" reach the callback as a new tab: behind the shown one
+  // for the menu, and for a Ctrl-click or middle-click unless Shift is held.
+  // Other new windows keep the popup window policy; no other menu shows.
+  using NewTabCallback = std::function<void(const std::string &, bool)>;
+  void OnNewTabRequested(NewTabCallback callback) {
+    new_tab_callback_ = std::move(callback);
+  }
+  bool SetNewTabsEnabled(bool enabled);
   void OnWindowCloseRequested(std::function<void()> callback) {
     window_close_callback_ = std::move(callback);
   }
@@ -512,6 +536,10 @@ private:
   bool new_window_delegate_enabled_ = false;
   bool window_target_available_ = true;
   NewWindowCallback new_window_callback_;
+  bool new_tabs_enabled_ = false;
+  // Whether the last click asked for a tab behind the shown one.
+  bool behind_click_ = false;
+  NewTabCallback new_tab_callback_;
   std::function<void()> window_close_callback_;
   struct PendingCapture {
     CaptureCallback completion;

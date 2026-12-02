@@ -68,7 +68,7 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
 
 /// Becomes a Browser tab's navigation delegate, answers only the decisions
 /// that start downloads, and forwards every other call to the plugin's own
-/// delegate, which it keeps alive, as `BrowserPopups` does for the UI delegate.
+/// delegate, which it keeps alive, as `BrowserNewPages` does for the UI delegate.
 private final class DownloadPolicy: NSObject, WKNavigationDelegate {
   private static var key: UInt8 = 0
 

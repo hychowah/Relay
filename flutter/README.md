@@ -184,7 +184,15 @@ the Relay server, one entry per address, so every desktop using that server
 shares it. The agent and app integrations never get it. Pages not visited for
 90 days drop out unless **Stored data** says otherwise.
 
-### Popup windows
+### New tabs and popup windows
+
+On macOS and Windows, a link opens in a new Relay tab beside its tab: a link
+or page that asks for a new tab, a Cmd-click (Ctrl-click on Windows), a
+middle-click, or the link menu's **Open Link in New Tab**. As in Chrome, the
+menu item, Cmd/Ctrl-click and middle-click open it behind the shown tab; the
+others, and a Cmd/Ctrl-click or middle-click with Shift held, show it. A tab
+a VPN tab opens is a VPN tab. The new tab loads the address on its own, so
+the page that opened it cannot reach it.
 
 On macOS only, a page in a Browser tab that opens a sized window on a user
 action (`window.open` with a width or height), as **Continue with Google**
@@ -192,11 +200,10 @@ does, gets its own popup window titled with the site's host, beside its tab.
 The page and its popup can talk to each other and share sign-in. The popup
 closes when its page closes it, when the user closes it, or when its tab or the
 main window closes. Popup pages follow the Browser's address rule, and windows
-that pages open without a user action stay blocked. Any other new window, such
-as a link that opens a new tab, loads in the same tab as before, so a sign-in
-that opens an unsized window loses its opener. App views keep sending a new
-window's address to the default browser. A page dialog or file chooser raised
-inside a popup window is not shown.
+that pages open without a user action stay blocked. On Windows, a sized window
+loads in the same tab, and the link menu has only **Open link in new tab**.
+App views keep sending a new window's address to the default browser. A page
+dialog or file chooser raised inside a popup window is not shown.
 
 ### Downloads
 

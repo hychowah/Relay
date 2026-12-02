@@ -57,6 +57,17 @@ class PageSpec {
 /// whether the tab is a VPN tab.
 typedef PageRead = void Function(String tabId, bool vpn, Json read);
 
+/// Desktop only. Opens [url], which the page of tab [openerId] asked to open
+/// in a new tab, as a new Browser tab on the opener's network ([vpn]); [show]
+/// selects it, else it loads behind the shown tab. The new tab applies the
+/// Browser's address rule as it loads, as for a typed address.
+typedef OpenInNewTab = void Function(
+  String openerId,
+  String url, {
+  required bool vpn,
+  required bool show,
+});
+
 typedef MessageContext = ({Json fields, Json? savedSource, bool anchorsView});
 
 /// The workspace owns tab/context policy; this boundary owns native page lifetime.

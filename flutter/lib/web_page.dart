@@ -77,11 +77,23 @@ const _browserChannel = MethodChannel('app.relay/browser');
 /// (desktop only).
 final _pdfPages = <int, _BrowserPage>{};
 
+/// The Browser pages by web view, for the pages they open (desktop only).
+final _macPages = <int, _BrowserPage>{};
+
 /// Answers the Mac runner's calls on the browser channel (desktop only):
-/// a Browser popup window asks before each main-frame load, the window says
-/// when the user left macOS fullscreen, and the PDF viewer reports the text
-/// selected in it and where to show the highlight menu.
+/// a Browser popup window asks before each main-frame load, a page asks to
+/// open a link in a new tab (`openInNewTab` {view, url, show}), the window
+/// says when the user left macOS fullscreen, and the PDF viewer reports the
+/// text selected in it and where to show the highlight menu.
 Future<Object?> browserChannelCall(MethodCall call) async {
+  if (call.method == 'openInNewTab') {
+    final event = call.arguments as Map;
+    _macPages[event['view']]?._openInNewTab(
+      event['url'] as String,
+      show: event['show'] == true,
+    );
+    return null;
+  }
   if (call.method == 'pdfSelection') {
     final event = call.arguments as Map;
     _pdfPages[event['view']]?._message('selection:${event['text']}');
@@ -131,8 +143,9 @@ Future<MemoryReading> readMemory(Iterable<PageSurface> pages) async {
 
 /// Browser tabs keep the pages they show in the server's browsing history,
 /// and the text highlighted on them, through [records] when it is given,
-/// save their downloads through [downloads], block ads through [adBlock] and
-/// hand the read of each page they finish loading to [onRead].
+/// save their downloads through [downloads], block ads through [adBlock],
+/// hand the read of each page they finish loading to [onRead] and the links
+/// their pages open in new tabs to [openInNewTab].
 PageSurface createWebPage(
   PageSpec spec,
   void Function(bool) changed, {
@@ -140,10 +153,19 @@ PageSurface createWebPage(
   BrowserDownloads? downloads,
   BrowserAdBlock? adBlock,
   PageRead? onRead,
+  OpenInNewTab? openInNewTab,
 }) {
   if (spec.report != null) return _ReportPage(spec, changed);
   if (spec.browser) {
-    return _BrowserPage(spec, changed, records, downloads, adBlock, onRead);
+    return _BrowserPage(
+      spec,
+      changed,
+      records,
+      downloads,
+      adBlock,
+      onRead,
+      openInNewTab,
+    );
   }
   return _AppPage(spec, changed);
 }
@@ -295,6 +317,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     this._downloads,
     this._adBlock,
     this._onRead,
+    this._openInNewTabs,
   ) : super(
         spec,
         changed,
@@ -329,6 +352,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   final BrowserDownloads? _downloads;
   final BrowserAdBlock? _adBlock;
   final PageRead? _onRead;
+  final OpenInNewTab? _openInNewTabs;
   @override
   PageBlocking? blocking;
   late final PageTrace _trace;
@@ -461,9 +485,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       );
       final agent = safariUserAgent(await controller.getUserAgent(), version);
       if (agent != null) await controller.setUserAgent(agent);
-      // New windows open as popup windows, checked by the address rule.
       _browserChannel.setMethodCallHandler(browserChannelCall);
-      await _browserChannel.invokeMethod<int>('popups', _webViewId);
       await _fullScreen.attach();
       // A new document in the tab says so: the page under the PDF viewer has
       // been replaced. A load that only starts, then fails, says nothing.
@@ -557,6 +579,13 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     );
     await _downloads?.attach(controller, vpn: _vpn);
     blocking = await _adBlock?.attach(controller, () => changed(false));
+    // The pages this page opens: see BrowserNewPages and watchWindowsNewTabs.
+    if (Platform.isMacOS) {
+      _macPages[_webViewId] = this;
+      await _browserChannel.invokeMethod<int>('newPages', _webViewId);
+    } else if (Platform.isWindows) {
+      await watchWindowsNewTabs(controller.platform, _openInNewTab);
+    }
     // Public pages can only invalidate context; they cannot issue app commands.
     await controller.addJavaScriptChannel(
       'RelayBrowser',
@@ -569,6 +598,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       '<body>Enter an address or search above.</body>',
     );
   }
+
+  void _openInNewTab(String url, {required bool show}) => _disposed
+      ? null
+      : _openInNewTabs?.call(spec.id, url, vpn: spec.vpn, show: show);
 
   /// A message from the page's scripts, or from the Mac's PDF viewer about
   /// the PDF it shows in the page's place.
@@ -1014,6 +1047,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       controller.loadRequest(Uri.parse('about:blank')).catchError((_) {}),
     );
     _pdfPages.removeWhere((_, page) => page == this);
+    _macPages.removeWhere((_, page) => page == this);
     // Closing the tab closes its popup windows and ends its PDF's fetch.
     if (Platform.isMacOS) {
       _pdf<void>('close').catchError((_) {});

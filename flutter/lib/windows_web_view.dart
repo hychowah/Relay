@@ -38,10 +38,11 @@ String _dataFolder = '';
 /// pages share a WebView2 browser of their own, with its own data (sign-ins,
 /// cookies) beside the folder [registerWindowsWebView] was given, started with
 /// the first of them. All must name the same proxy; a page naming another
-/// fails to start and loads nothing. "No WebRTC" holds because Windows popups
-/// open in the same view: a popup given a web view of its own would run in
-/// this browser, through the proxy, but without the script that removes
-/// WebRTC.
+/// fails to start and loads nothing. "No WebRTC" holds because a page's new
+/// windows load in the same view or in a new Relay tab made with these
+/// params ([watchWindowsNewTabs]): a popup given a web view of its own would
+/// run in this browser, through the proxy, but without the script that
+/// removes WebRTC.
 PlatformWebViewControllerCreationParams windowsProxiedPage(Uri proxy) =>
     _ProxiedPage(
       win.WindowsWebViewEnvironment(
@@ -112,6 +113,20 @@ Future<void> saveWindowsDownloads(
     ),
   );
 }
+
+/// Desktop only (Windows). Hands [open] each page a person asks
+/// [controller]'s page to open in a new tab: a `target=_blank` link or a
+/// `window.open` without a size, a Ctrl-click or middle-click on a link, or
+/// the link menu's "Open link in new tab". [show] follows the Mac's rule:
+/// false for the menu, and for a Ctrl-click or middle-click without Shift.
+/// Sized windows, and windows a page opens without a click, still load in
+/// the same view.
+Future<void> watchWindowsNewTabs(
+  PlatformWebViewController controller,
+  void Function(String url, {required bool show}) open,
+) => (controller as _Controller).inner.setNewTabHandler(
+  (url, show) => open(url, show: show),
+);
 
 /// Desktop only (Windows). WebView2 shows a page's fullscreen element, such
 /// as a video, filling the web view, as page_fullscreen.js does on the Mac.

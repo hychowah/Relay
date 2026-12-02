@@ -1081,6 +1081,22 @@ void Webview::RegisterEventHandlers() {
       Callback<ICoreWebView2NewWindowRequestedEventHandler>(
           [this](ICoreWebView2 *sender,
                  ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
+            // Relay: see OnNewTabRequested.
+            BOOL person = FALSE, sized = TRUE;
+            wil::com_ptr<ICoreWebView2WindowFeatures> features;
+            wil::unique_cotaskmem_string target;
+            if (new_tabs_enabled_ && new_tab_callback_ &&
+                SUCCEEDED(args->get_IsUserInitiated(&person)) && person &&
+                SUCCEEDED(args->get_WindowFeatures(features.put())) &&
+                features && SUCCEEDED(features->get_HasSize(&sized)) &&
+                !sized && SUCCEEDED(args->get_Uri(&target)) && target) {
+              args->put_Handled(TRUE);
+              const bool show = !behind_click_;
+              // A later new window from a key press is not this click's.
+              behind_click_ = false;
+              new_tab_callback_(util::Utf8FromUtf16(target.get()), show);
+              return S_OK;
+            }
             if (new_window_delegate_enabled_ && new_window_callback_ &&
                 popup_window_policy_ != WebviewPopupWindowPolicy::Deny) {
               args->put_Handled(TRUE);
@@ -1130,6 +1146,64 @@ void Webview::RegisterEventHandlers() {
           })
           .Get(),
       &event_registrations_.new_windows_requested_token_);
+
+  // Relay: see OnNewTabRequested. The menu shows only while new tabs are on,
+  // which turns WebView2's own menus on.
+  if (auto menus = webview_.try_query<ICoreWebView2_11>()) {
+    menus->add_ContextMenuRequested(
+        Callback<ICoreWebView2ContextMenuRequestedEventHandler>(
+            [this](ICoreWebView2 *sender,
+                   ICoreWebView2ContextMenuRequestedEventArgs *args)
+                -> HRESULT {
+              wil::com_ptr<ICoreWebView2ContextMenuTarget> target;
+              BOOL has_link = FALSE;
+              wil::unique_cotaskmem_string link;
+              wil::com_ptr<ICoreWebView2Environment> environment;
+              wil::com_ptr<ICoreWebView2ContextMenuItem> item;
+              wil::com_ptr<ICoreWebView2ContextMenuItemCollection> items;
+              auto view = webview_.try_query<ICoreWebView2_2>();
+              if (!new_tabs_enabled_ ||
+                  FAILED(args->get_ContextMenuTarget(target.put())) ||
+                  FAILED(target->get_HasLinkUri(&has_link)) || !has_link ||
+                  FAILED(target->get_LinkUri(&link)) || !link || !view ||
+                  FAILED(view->get_Environment(environment.put()))) {
+                args->put_Handled(TRUE);
+                return S_OK;
+              }
+              auto factory = environment.try_query<ICoreWebView2Environment9>();
+              UINT32 count = 0;
+              if (!factory ||
+                  FAILED(factory->CreateContextMenuItem(
+                      L"Open link in new tab", nullptr,
+                      COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
+                      item.put())) ||
+                  FAILED(args->get_MenuItems(items.put())) ||
+                  FAILED(items->get_Count(&count))) {
+                args->put_Handled(TRUE);
+                return S_OK;
+              }
+              while (count > 0) items->RemoveValueAtIndex(--count);
+              items->InsertValueAtIndex(0, item.get());
+              const std::string url = util::Utf8FromUtf16(link.get());
+              const std::weak_ptr<LifetimeState> weak = lifetime_state_;
+              EventRegistrationToken selected{};
+              item->add_CustomItemSelected(
+                  Callback<ICoreWebView2CustomItemSelectedEventHandler>(
+                      [weak, url](ICoreWebView2ContextMenuItem *,
+                                  IUnknown *) -> HRESULT {
+                        const auto state = weak.lock();
+                        if (state && state->owner &&
+                            state->owner->new_tab_callback_)
+                          state->owner->new_tab_callback_(url, false);
+                        return S_OK;
+                      })
+                      .Get(),
+                  &selected);
+              return S_OK;
+            })
+            .Get(),
+        &event_registrations_.context_menu_requested_token_);
+  }
 
   webview_->add_WindowCloseRequested(
       Callback<ICoreWebView2WindowCloseRequestedEventHandler>(
@@ -1885,8 +1959,21 @@ void Webview::SetPointerButtonState(WebviewPointerButton button, bool is_down) {
     kind = static_cast<COREWEBVIEW2_MOUSE_EVENT_KIND>(0);
   }
 
+  // Relay: see OnNewTabRequested.
+  const bool control = GetKeyState(VK_CONTROL) < 0;
+  const bool shift = GetKeyState(VK_SHIFT) < 0;
+  virtual_keys_.set_isControlDown(control);
+  virtual_keys_.set_isShiftDown(shift);
+  if (is_down)
+    behind_click_ =
+        (control || button == WebviewPointerButton::Tertiary) && !shift;
+
   composition_controller_->SendMouseInput(kind, virtual_keys_.state(), 0,
                                           last_cursor_pos_);
+  // Relay: the keys go only with the click; a later wheel turn sent with Ctrl
+  // would zoom the page.
+  virtual_keys_.set_isControlDown(false);
+  virtual_keys_.set_isShiftDown(false);
 }
 
 void Webview::SendScroll(double delta, bool horizontal) {
@@ -2241,6 +2328,10 @@ bool Webview::ShowPrintUI() {
   if (!IsValid() || pending_capture_) return false;
   auto view = webview_.try_query<ICoreWebView2_16>();
   return view && SUCCEEDED(view->ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM));
+}
+bool Webview::SetNewTabsEnabled(bool enabled) {
+  new_tabs_enabled_ = enabled;
+  return SetNativeContextMenus(enabled);
 }
 bool Webview::SetNativeContextMenus(bool enabled) {
   if (!IsValid()) return false;

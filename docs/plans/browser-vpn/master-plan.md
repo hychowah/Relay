@@ -54,6 +54,7 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   public, and it connects to the address it checked, so a page cannot reach
   WSL's local services through the tab.
 - **Privacy.** The proxy logs no destinations.
+- **New tabs.** A tab that a VPN tab's page opens is a VPN tab (V02).
 - **Mac profile and proxy.** A patched copy of `webview_flutter_wkwebview`
   3.27.2 in `flutter/packages/` gives VPN tabs a named, persistent WebKit
   profile. Swift sets that profile's proxy before the first load, and the
