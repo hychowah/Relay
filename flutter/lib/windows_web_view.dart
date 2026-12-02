@@ -15,6 +15,7 @@ import 'package:webview_flutter_platform_interface/webview_flutter_platform_inte
 import 'package:webview_platform_interface/webview_platform_interface.dart'
     as all;
 
+import 'page_surface.dart' show noWebRtcScript;
 import 'rule_set.dart' show RequestType;
 
 /// Makes webview_flutter use WebView2 on Windows, keeping its data (website
@@ -49,14 +50,6 @@ PlatformWebViewControllerCreationParams windowsProxiedPage(Uri proxy) =>
             '--proxy-bypass-list=<-loopback>',
       ),
     );
-
-// WebRTC's UDP ignores the proxy and would show Windows' own address, and
-// WebView2 ignores Chromium's switch that keeps it to the proxy
-// (--force-webrtc-ip-handling-policy), so proxied pages lose WebRTC in every
-// frame before their own scripts run.
-const _noWebRtc =
-    "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) "
-    'delete window[name];';
 
 class _ProxiedPage extends PlatformWebViewControllerCreationParams {
   const _ProxiedPage(this.environment);
@@ -283,7 +276,7 @@ class _Controller extends PlatformWebViewController {
       super.implementation();
 
   final win.WindowsWebViewController inner;
-  // A proxied page loads nothing until WebRTC is gone ([_noWebRtc]).
+  // A proxied page loads nothing until WebRTC is gone ([noWebRtcScript]).
   Future<void>? _webRtcGone;
   // Set by [loadHtmlString] until its page asks to load; see [_shown].
   bool _ownHtml = false;
@@ -346,7 +339,10 @@ class _Controller extends PlatformWebViewController {
   Future<void> _load(Future<void> Function() load) async {
     if (params is _ProxiedPage) {
       await (_webRtcGone ??= inner.addUserScript(
-        const all.WebViewUserScript(source: _noWebRtc, forMainFrameOnly: false),
+        const all.WebViewUserScript(
+          source: noWebRtcScript,
+          forMainFrameOnly: false,
+        ),
       ));
     }
     await load();

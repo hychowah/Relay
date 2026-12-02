@@ -47,3 +47,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // The version webview_flutter_android uses: proxy, profiles, page scripts.
+    implementation("androidx.webkit:webkit:1.15.0")
+}

@@ -15,7 +15,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, popup windows, downloads, ad blocking, site icon fetches, the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host, and `MainActivity.kt`: the file picker for pages' file inputs ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools, and `flutter-experiment.ts` (below) | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -52,8 +52,9 @@ The service has two entry points: `server/index.ts` serves the web page, and
   That file, not the runner, picks where each download goes.
 - Android-only code: a whole feature in its own file whose first line says
   `Android only`, started behind a `Platform` check, like
-  `android_file_chooser.dart`. Native code goes in `MainActivity.kt`,
-  answering on the `app.relay/browser` channel as the Mac window does.
+  `android_file_chooser.dart`. Native code: one Kotlin file per feature
+  beside `MainActivity.kt`, which answers the `app.relay/browser` channel
+  as the Mac window does.
 - Windows-only code: `flutter/lib/windows_web_view.dart`, behind the
   `webview_flutter` interface. Native window code: one C++ file per feature
   in `flutter/windows/runner/`, answering on the `app.relay/browser` channel
@@ -91,7 +92,10 @@ The service has two entry points: `server/index.ts` serves the web page, and
   route (unverified for VPN tabs). On Windows a VPN tab runs in a WebView2
   browser of its own that sends every load to the proxy
   (`windowsProxiedPage`), so its downloads and PDFs should too (unverified),
-  and its site icon is fetched through the same proxy.
+  and its site icon is fetched through the same proxy. On Android, once a
+  VPN tab has opened, every web view's loads pass through the app's tab
+  proxy (`android_vpn.dart`), which sends a load to the backend's proxy only
+  when its page answers the proxy login as a VPN tab.
 
 ## Known debt
 

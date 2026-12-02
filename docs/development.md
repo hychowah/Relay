@@ -355,7 +355,13 @@ figure changes. A tab's process comes from WebKit's private
   also covers frames (popups take the opener's settings); a macOS without
   that setting does not load VPN tabs. On Windows, VPN tabs run in a WebView2
   browser of their own started with the proxy (`windowsProxiedPage`), and a
-  document-start script removes WebRTC in every frame.
+  document-start script removes WebRTC in every frame. Android's WebView has
+  one proxy for the whole app, so from the first VPN tab on, every web view's
+  loads go to a small proxy inside the app (`flutter/lib/android_vpn.dart`)
+  that asks for a proxy login: VPN tabs, which share a WebView profile of
+  their own, answer `vpn` and are passed on to the backend's proxy; other
+  pages answer `direct` and leave from the phone. The same script removes
+  WebRTC there (`VpnTabs.kt`).
 - The PDF viewer is the Mac's PDFKit. Relay fetches the PDF a second time for
   it, with the tab's cookies and only from the address the tab shows; a
   redirect is not followed. The viewer reads the PDF in Relay's own process,

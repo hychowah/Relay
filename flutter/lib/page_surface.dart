@@ -5,11 +5,21 @@ import 'package:flutter/widgets.dart';
 
 import 'relay_api.dart';
 
-/// Desktop only: whether this device opens VPN tabs ([PageSpec.vpn]), the Mac
-/// and Windows apps; elsewhere a VPN tab loads as a normal one.
+/// Whether this device opens VPN tabs ([PageSpec.vpn]): the Mac, Windows and
+/// Android apps; elsewhere a VPN tab loads as a normal one.
 bool get vpnTabsOpen =>
     defaultTargetPlatform == TargetPlatform.macOS ||
-    defaultTargetPlatform == TargetPlatform.windows;
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.android;
+
+/// Removes WebRTC from a VPN tab's page on Windows and Android, run in every
+/// frame before the page's own scripts. WebRTC's UDP ignores the proxy and
+/// would show the device's own address, and neither WebView2 nor Android's
+/// WebView offers a setting that keeps it to the proxy (WebView2 ignores
+/// Chromium's --force-webrtc-ip-handling-policy).
+const noWebRtcScript =
+    "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) "
+    'delete window[name];';
 
 class PageSpec {
   PageSpec({
@@ -27,8 +37,8 @@ class PageSpec {
   final Json? appView;
   final Json? report;
 
-  /// Desktop only: a Browser tab whose pages go out through the Relay
-  /// backend and WSL's NordVPN, where [vpnTabsOpen].
+  /// A Browser tab whose pages go out through the Relay backend and WSL's
+  /// NordVPN, where [vpnTabsOpen].
   final bool vpn;
   bool get browser => appId == WorkspaceApp.browserId;
   Uri get hostUri => relayOrigin

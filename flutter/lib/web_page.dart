@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import 'android_file_chooser.dart';
+import 'android_vpn.dart';
 import 'browser_ad_block.dart';
 import 'browser_address.dart';
 import 'browser_comment.dart';
@@ -319,7 +320,6 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     );
     _initialize();
   }
-  // Desktop only; Android ignores the flag.
   bool get _vpn => spec.vpn && vpnTabsOpen;
   // A VPN tab loads nothing until its route and WebRTC setting are in place.
   bool _routed = false;
@@ -442,13 +442,16 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       // Every load of the VPN profile, popups' too, tunnels through the
       // tab's Relay backend, which sends it out of WSL through NordVPN.
       // It also turns WebRTC off (see MainFlutterWindow.swift). On Windows
-      // the web view was made routed ([windowsProxiedPage]).
+      // the web view was made routed ([windowsProxiedPage]); on Android
+      // [routeVpnTabOnAndroid] routes it.
       if (Platform.isMacOS) {
         await _browserChannel.invokeMethod<void>('vpnProxy', {
           'view': _webViewId,
           'host': spec.relayOrigin.host,
           'port': spec.relayOrigin.port,
         });
+      } else if (Platform.isAndroid) {
+        await routeVpnTabOnAndroid(controller, spec.relayOrigin);
       }
       _routed = true;
     }
@@ -549,6 +552,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           if (!_disposed) changed(false);
         },
         onWebResourceError: _resourceError,
+        onHttpAuthRequest: proxyLoginOnAndroid(vpn: _vpn),
       ),
     );
     await _downloads?.attach(controller, vpn: _vpn);
@@ -933,8 +937,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     });
   }
 
-  // A VPN tab never falls back to the Mac's own network; a load that fails
-  // or gets no answer says so.
+  // A VPN tab never falls back to the device's own network; a load that
+  // fails or gets no answer says so.
   static Exception _vpnFailed(String detail) => Exception(
     'The page did not load through the VPN: $detail '
     'If no page loads, check NordVPN in WSL.',
@@ -1239,6 +1243,7 @@ abstract class _HostedPage extends _WebPage {
           return NavigationDecision.prevent;
         },
         onWebResourceError: _resourceError,
+        onHttpAuthRequest: proxyLoginOnAndroid(vpn: false),
       ),
     );
     await controller.addJavaScriptChannel(

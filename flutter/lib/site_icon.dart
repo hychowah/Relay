@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 /// The fetch sends no cookies, and its bytes reach only Relay's tab listings,
 /// never the page, so it needs no address rule. A VPN tab's fetch goes
 /// through the tab's own route: the Mac runner's BrowserIcon.swift, or on
-/// Windows [fetchIconDirectly] through the tab's proxy.
+/// Windows and Android [fetchIconDirectly] through the backend's proxy.
 class SiteIcon {
   SiteIcon({
     required this.address,

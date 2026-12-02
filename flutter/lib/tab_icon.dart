@@ -5,9 +5,8 @@ import 'workspace.dart';
 
 /// The icon that stands for [tab] wherever it is listed: a Browser tab's site
 /// icon once loaded, else the globe; an app's grid; a new tab's plus. A VPN
-/// tab carries a small lock in its corner on macOS and Windows, the
-/// platforms that open VPN tabs; elsewhere a VPN tab copied from a desktop
-/// loads as a normal one. A site icon keeps its own colours; the others
+/// tab carries a small lock in its corner where [vpnTabsOpen]; elsewhere a
+/// VPN tab loads as a normal one. A site icon keeps its own colours; the others
 /// follow [selected].
 class TabIcon extends StatelessWidget {
   const TabIcon(

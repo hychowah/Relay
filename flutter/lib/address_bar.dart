@@ -302,7 +302,7 @@ class BrowserBar extends StatelessWidget {
     );
   }
 
-  /// Desktop only. A quiet icon while the tab uses the device's own network,
+  /// A quiet icon while the tab uses the device's own network,
   /// a filled "VPN" button while it goes through NordVPN in WSL; without its
   /// label in a narrow bar.
   Widget _vpnSwitch(WorkspaceTab tab, {required bool label}) {
@@ -311,6 +311,8 @@ class BrowserBar extends StatelessWidget {
         ? 'VPN on: through NordVPN in WSL'
         : Platform.isWindows
         ? "VPN off: Windows' own network"
+        : Platform.isAndroid
+        ? "VPN off: the phone's own network"
         : "VPN off: the Mac's own network";
     if (!on) {
       return IconButton(

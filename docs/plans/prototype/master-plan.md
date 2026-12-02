@@ -47,7 +47,7 @@ storage and export.
 | R18 | Preserve an extension path for running backtests and other app actions later. Initial integration emphasizes reading, navigation, and visualization. |
 | R19 | Provide normal chat and reusable bots with individual objectives, scope, allowed apps and memory. Share personal preferences; keep bot knowledge separate. Forward a chosen conversation with a handoff and recoverable source messages. |
 | R20 | Show meaningful app actions while the agent works: search/results, selected evidence and the final focused view with field highlights. Progress reflects actual operations. Keep chat expandable and Stop available; preserve direct manual app use. |
-| R21 | Each Mac and Windows Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
+| R21 | Each Mac, Windows and Android Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
 | R23 | A search icon in the toolbar, or Ctrl+Shift+F, finds this device's open tabs by title, address and page text as the user types, and by meaning after a pause through OpenAI embeddings kept in the service's memory. On by default; VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. |
 
@@ -317,7 +317,7 @@ The [Flutter handoff](../flutter/master-plan.md#next) records the user's Mac che
 
 The [coding sessions plan](../coding-sessions/master-plan.md) hands requests to Claude Code or Codex sessions through a coding app in its own project; its Next holds the steps.
 
-Windows VPN tabs (R21) await the user's trial: [Browser VPN plan](../browser-vpn/master-plan.md#next).
+Windows VPN tabs (R21) await the user's trial, and Android VPN tabs (phase A, 2026-12-02, branch `android-vpn-tabs`) a phone run: [Browser VPN plan](../browser-vpn/master-plan.md#next).
 
 Tab search (R23) is deployed and in the Mac test build `tab-search` (2026-12-02): check on the Mac a word query, a query only meaning matches, an app tab by title, and picking a result. Ctrl+Shift+F came after that build: check it opens the search while a page has the keyboard.
 

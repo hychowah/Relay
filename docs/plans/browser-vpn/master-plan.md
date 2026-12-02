@@ -3,8 +3,8 @@ Status: active
 
 ## Outcome
 
-Each Browser tab in the Mac and Windows apps can send its pages out of WSL
-through NordVPN instead of the device's own network. The user asked for the
+Each Browser tab in the Mac, Windows and Android apps can send its pages out
+of WSL through NordVPN instead of the device's own network. The user asked for the
 Mac on 2026-11-23. The two Mac phases are in Stable since 0.0.19, and the closing of open
 tunnels when NordVPN drops (V08) is live since `a796aa2` (2026-11-26). The
 [Flutter README](../../../flutter/README.md) describes the switch, and the
@@ -16,15 +16,19 @@ W). It is built and checked on Windows against a stand-in proxy and against
 a scratch copy of the backend's proxy. The backend and the installed Windows
 app have it since `c179326` (2026-11-29); the check in the app is open (Next).
 
+On 2026-12-02 the user asked for the switch on Android too, per tab as on the
+desktop rather than one switch for the whole app (phase A). It is built and
+its proxy is unit-tested on WSL; the phone check is open (Next).
+
 | ID | Behaviour delivered |
 | --- | --- |
-| V01 | Each Browser tab on the Mac and on Windows has a VPN switch, off for new tabs. App tabs always use the device's own network. |
+| V01 | Each Browser tab on the Mac, Windows and Android has a VPN switch, off for new tabs. App tabs always use the device's own network. |
 | V02 | A VPN tab's traffic, name lookups, popups and, on the Mac, PDFs shown in Relay's viewer go from the device to the Relay backend, then out of WSL through NordVPN. |
 | V03 | When NordVPN in WSL is off or the route fails, a VPN tab does not load and says the VPN route failed. Nothing falls back to the device's own network. |
-| V04 | VPN tabs share one browsing profile of their own (a WebKit profile; on Windows a WebView2 data folder); sign-ins persist and stay apart from normal tabs. |
+| V04 | VPN tabs share one browsing profile of their own (a WebKit profile; on Windows a WebView2 data folder; on Android a WebView profile); sign-ins persist and stay apart from normal tabs. |
 | V05 | The switch is saved with the tab and restored on start. Switching reopens the current address in a new web view without its back history. |
 | V06 | VPN tabs reach only public internet addresses. |
-| V07 | Desktop only: the web page shows no switch; the Mac and Windows apps do. |
+| V07 | The web page shows no switch; the Mac, Windows and Android apps do. |
 | V08 | When NordVPN drops, the backend closes all open VPN connections within about 2 seconds and refuses new ones until it is back. |
 
 V01, V03 and V04 were defaults chosen while planning; the user kept them.
@@ -66,6 +70,21 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 - **Windows WebRTC.** WebView2 ignores `--force-webrtc-ip-handling-policy`:
   with it, a STUN server still found Windows' own address in a VPN tab. A
   document-start script removes WebRTC in every frame before any load.
+- **Android proxy and profile.** Android's WebView has one proxy setting
+  for the whole app and none per profile or web view. From the first VPN
+  tab until the app quits, every web view's loads go to a tab proxy inside
+  the app (`flutter/lib/android_vpn.dart`, in an isolate of its own), which
+  answers 407 until a load carries a proxy login. Each page answers the
+  login with its kind: `vpn` from a VPN tab, `direct` from any other page.
+  VPN tabs share a WebView profile of their own (`VpnTabs.kt`), so a login
+  cached by one kind is not reused by the other. `vpn` connections go
+  unchanged to the backend's proxy, which applies the gate as for the
+  desktop; `direct` ones leave from the phone. A page script removes WebRTC
+  in every frame, as on Windows. A session with no VPN tab keeps the
+  WebView's own networking. Rejected: a second Android process for VPN tabs
+  (a cross-process web view adapter, and Android 11 against the app's
+  minimum of Android 7), and sending every page through the backend (normal
+  tabs would leave through WSL and fail with it).
 - Rejected: NordVPN on the Mac (whole device, not per tab), a separate
   proxy program in WSL (its own port, forward and service), and on Windows
   routing each request through Dart (WebSockets, WebRTC and requests the
@@ -99,6 +118,14 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   guide), and `windows_web_view_test.dart` still passed. A scratch Windows
   run through the scratch proxy showed WSL's VPN address in a VPN tab over
   https and plain http, different from Windows' own.
+- Phase A (2026-12-02): `flutter analyze` passed, and under the guide's caps
+  `android_vpn_test.dart` (a login is required; a page answers it with its
+  kind; `vpn` bytes reach a stand-in backend unchanged and its 503 comes
+  back; 502 with no backend; `direct` CONNECT and plain http reach a
+  stand-in site, and a plain http answer always says the connection ends)
+  passed, as did
+  `tab_icon_test`, `web_page_test`, `address_bar_test` and `site_icon_test`.
+  A release APK built on WSL in 131 s. Nothing has run on a phone.
 
 ## Limits
 
@@ -133,7 +160,20 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   cache, so a cache check cannot tell). WebView2's own background requests
   from the VPN browser (Microsoft configuration and SmartScreen) go through
   the proxy too.
-- On Windows, WebRTC is removed by a page script, not by the engine.
+- On Windows and Android, WebRTC is removed by a page script, not by the
+  engine.
+- Android, unverified until the phone check: that a proxy's 407 reaches the
+  page's login answer (the design rests on it), and that each WebView
+  profile keeps its own proxy login. If profiles shared it, a VPN tab could
+  send loads over the phone's network. Until the check passes, use VPN tabs
+  on Android only for harmless sites.
+- On Android, once a VPN tab has opened, normal tabs and app pages also
+  pass through the in-app proxy until the app quits. Any app on the phone
+  can use that proxy; it reaches nothing that phone apps cannot already
+  reach over Tailscale. A plain-http page in a VPN tab that the backend
+  refuses shows a blank page, not the VPN message. A request with no page
+  behind it, such as a service worker's first, cannot answer the login and
+  fails. WebView's Safe Browsing lookups do not go through the proxy.
 
 ## Next
 
@@ -142,4 +182,16 @@ proxy, curl from WSL and from Windows left by WSL's NordVPN address over
 https and plain http, which differs from Windows' own; plain http to the
 backend itself and to a private address got 403. Still open: the same
 comparison in a VPN tab of the installed app, and the user's trial of the
-switch. Close the plan when both pass.
+switch.
+
+Phase A needs one phone run of an APK from its branch, with an IP-echo page:
+a normal tab shows the phone's address; switched to VPN it shows WSL's
+NordVPN address over https and plain http; a new normal tab then shows the
+phone's address again; after a restart that loads the VPN tab first, a
+normal tab still shows the phone's address. Also: Room opens while a VPN
+tab is open; a WebRTC leak page in a VPN tab shows no phone address; with
+NordVPN in WSL off the VPN tab shows the VPN message while normal tabs work;
+a VPN tab's sign-in survives a restart and is absent from normal tabs; and
+video in a normal tab plays smoothly while a VPN tab is open.
+
+Close the plan when Phase W's and Phase A's checks pass.
