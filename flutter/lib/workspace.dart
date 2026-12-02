@@ -1166,8 +1166,9 @@ class Workspace extends ChangeNotifier {
     }
   }
 
-  /// Stops the recording and saves it on the server; returns the report file.
-  Future<String> saveBugReport(
+  /// Stops the recording and saves it on the server; returns the report's id
+  /// and file.
+  Future<({String id, String file})> saveBugReport(
     String description, {
     String category = 'bug',
     Uint8List? screenshot,
@@ -1192,7 +1193,7 @@ class Workspace extends ChangeNotifier {
         ]),
         if (screenshot != null) 'screenshot': base64Encode(screenshot),
       });
-      return saved['file'] as String;
+      return (id: saved['id'] as String, file: saved['file'] as String);
     } catch (_) {
       recorder.resume();
       rethrow;

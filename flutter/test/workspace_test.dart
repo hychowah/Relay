@@ -119,11 +119,11 @@ void main() {
       await expectLater(f.w.saveBugReport('Desk missing'), throwsA(anything));
       expect(f.w.recorder.recording, isTrue, reason: 'a failed save can retry');
       f.offline = false;
-      final file = await f.w.saveBugReport(
+      final saved = await f.w.saveBugReport(
         'Desk missing',
         screenshot: Uint8List.fromList([1, 2]),
       );
-      expect(file, 'bug-reports/report.json');
+      expect(saved, (id: 'report', file: 'bug-reports/report.json'));
       expect(f.w.recorder.recording, isFalse);
       final report = f.bugReport!;
       expect(report['description'], 'Desk missing');
