@@ -18,7 +18,8 @@ app have it since `c179326` (2026-11-29); the check in the app is open (Next).
 
 On 2026-12-02 the user asked for the switch on Android too, per tab as on the
 desktop rather than one switch for the whole app (phase A). It is built and
-its proxy is unit-tested on WSL; the phone check is open (Next).
+its proxy is unit-tested on WSL; of a phone run the user said "phone vpn is
+working" (Next).
 
 | ID | Behaviour delivered |
 | --- | --- |
@@ -125,7 +126,8 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   stand-in site, and a plain http answer always says the connection ends)
   passed, as did
   `tab_icon_test`, `web_page_test`, `address_bar_test` and `site_icon_test`.
-  A release APK built on WSL in 131 s. Nothing has run on a phone.
+  A release APK built on WSL in 131 s. Sent to the phone by Taildrop the
+  same day, it drew "phone vpn is working" from the user.
 
 ## Limits
 
@@ -184,7 +186,9 @@ backend itself and to a private address got 403. Still open: the same
 comparison in a VPN tab of the installed app, and the user's trial of the
 switch.
 
-Phase A needs one phone run of an APK from its branch, with an IP-echo page:
+Phase A is merged, and the user ran its APK on the phone on 2026-12-02:
+"phone vpn is working". Which of these checks that covered is not recorded,
+so each stays open until the user reports it. With an IP-echo page:
 a normal tab shows the phone's address; switched to VPN it shows WSL's
 NordVPN address over https and plain http; a new normal tab then shows the
 phone's address again; after a restart that loads the VPN tab first, a
