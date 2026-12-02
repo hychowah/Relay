@@ -100,7 +100,8 @@ class ShellActions {
         w.recorder.stop();
         return;
       }
-      final saved = await w.saveBugReport(
+      final saved = await saveBugReport(
+        w,
         answer.description,
         category: answer.category,
         screenshot: screenshot,

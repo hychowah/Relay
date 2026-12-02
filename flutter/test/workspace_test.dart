@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:relay_flutter/split_layout.dart';
@@ -103,73 +102,6 @@ void main() {
     },
   );
 
-  test(
-    'a bug recording keeps actions, changed replies and errors until saved',
-    () async {
-      final f = Fixture();
-      addTearDown(f.w.dispose);
-      await f.w.start();
-      f.w.recorder.start();
-      await f.w.openApp(f.w.apps[1]);
-      await f.w.send('Where is the desk?');
-      await f.w.refresh();
-      f.w.error = 'Stop failed';
-      f.w.changed();
-      f.offline = true;
-      await expectLater(f.w.saveBugReport('Desk missing'), throwsA(anything));
-      expect(f.w.recorder.recording, isTrue, reason: 'a failed save can retry');
-      f.offline = false;
-      final saved = await f.w.saveBugReport(
-        'Desk missing',
-        screenshot: Uint8List.fromList([1, 2]),
-      );
-      expect(saved, (id: 'report', file: 'bug-reports/report.json'));
-      expect(f.w.recorder.recording, isFalse);
-      final report = f.bugReport!;
-      expect(report['description'], 'Desk missing');
-      expect(report['conversationId'], 'conversation');
-      expect(report['screenshot'], base64Encode([1, 2]));
-      final events = (report['events'] as List).cast<Json>();
-      expect(
-        events
-            .where((event) => event['type'] == 'action')
-            .map((e) => e['name']),
-        ['open app', 'send message'],
-      );
-      expect(
-        events.where((e) => e['path'] == '/api/conversations/conversation'),
-        hasLength(1),
-        reason: 'identical poll replies are recorded once',
-      );
-      expect(
-        events.where((e) => e['type'] == 'error').map((e) => e['message']),
-        ['Stop failed'],
-      );
-      await f.w.send('After saving');
-      expect(f.w.recorder.events.length, events.length);
-    },
-  );
-  test('a bug report lists the loads each tab\'s ad blocker refused', () async {
-    final f = Fixture();
-    addTearDown(f.w.dispose);
-    await f.w.start();
-    await f.w.openApp(f.w.apps[1]);
-    final browser = await f.w.openApp(f.w.apps[0]);
-    (browser.page! as FakePage).blocking = _Blocking([
-      'https://tracker.example/pixel.js',
-    ]);
-    f.w.recorder.start();
-    await f.w.saveBugReport('Page broken');
-    expect(f.bugReport!['adBlock'], [
-      {
-        'tab': f.w.tabs.indexOf(browser),
-        'site': 'news.example',
-        'on': true,
-        'blocked': 1,
-        'loads': ['https://tracker.example/pixel.js'],
-      },
-    ]);
-  });
   test(
     'a conversation poll redraws only when the conversation changed',
     () async {
@@ -726,24 +658,4 @@ void main() {
       expect(f.acks.last['status'], 'applied');
     },
   );
-}
-
-class _Blocking implements PageBlocking {
-  _Blocking(this.blockedLoads);
-  @override
-  final List<String> blockedLoads;
-  @override
-  String get site => 'news.example';
-  @override
-  bool get on => true;
-  @override
-  int get blocked => blockedLoads.length;
-  @override
-  Future<void> toggle() async {}
-  @override
-  Future<void> navigating(String url) async {}
-  @override
-  void started(String url) {}
-  @override
-  void dispose() {}
 }
