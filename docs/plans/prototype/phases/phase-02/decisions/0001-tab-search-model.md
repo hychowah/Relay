@@ -47,12 +47,12 @@ client ranking at `f11a20a`: words first, meaning only to order ties.
 
 | Measure | Target | Qwen3 | Harrier |
 |---|---|---|---|
-| Warm query p50 / p95 | 20 / 50 ms | 5.6 / 6.3 ms | 3.5 / 5.3 ms |
-| Query while pages index, p95 | none | 16.9 ms | 9.4 ms |
-| Similar route over 51 pages, p95 | none | 7.2 ms | 5.5 ms |
-| Page indexing p95 | 3 s | 25 ms | 12 ms |
+| Warm query p50 / p95 | 20 / 50 ms | 6.1 / 7.0 ms | 3.8 / 5.1 ms |
+| Query while pages index, p95 | none | 17.5 ms | 9.0 ms |
+| Similar route over 51 pages, p95 | none | 7.7 ms | 6.1 ms |
+| Page indexing p95 | 3 s | 26 ms | 12 ms |
 | GPU memory (whole process) | 2 GB | 1.46 GB | 0.83 GB |
-| Cold start | none | 5.9 s | 5.5 s |
+| Cold start | none | 8.7 s | 6.3 s |
 | Word matching, 51 tabs, p95 | 5 ms | 2.3 ms | |
 
 Without CUDA graphs a warm query took 30–36 ms at p50, as WSL makes kernel

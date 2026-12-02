@@ -4,15 +4,16 @@
 //   RELAY_TAB_SEARCH_PYTHON=<venv>/bin/python node --import tsx tools/tab-search-eval.ts [model]
 //
 // It writes tmp/tab-search-eval/<model>.json: each query's (and each page
-// title's) title and best chunk score against every page, and timings: the engine's load, each page,
-// warm queries, queries while pages are being indexed, the similar route over
-// every page, and GPU memory. flutter/test/tab_search_eval_test.dart turns the
-// scores into the quality report. Not a test: it needs the engine and a GPU.
+// title's) score for every page, as the similar route scores it, and timings:
+// the engine's load, each page, the similar route over every page, warm
+// queries, queries while pages are being indexed, and GPU memory.
+// flutter/test/tab_search_eval_test.dart applies `related` to the scores and
+// turns them into the quality report. Not a test: it needs the engine and a GPU.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Hono } from "hono";
 import { defaultTabSearchModel, tabSearchEngine } from "../server/tab-search-engine.ts";
-import { addTabSearch, type PageVectors } from "../server/tab-search.ts";
+import { addTabSearch } from "../server/tab-search.ts";
 
 const model = process.argv[2] ?? defaultTabSearchModel;
 const fixtures = new URL("../tests/fixtures/tab-search-eval/", import.meta.url);
@@ -31,23 +32,26 @@ const loadMs = Math.round(performance.now() - started);
 if (engine.status().state !== "ready") throw new Error(`The engine did not start: ${engine.status().error}`);
 
 try {
-  const vectors = new Map<string, PageVectors>();
+  // The service's own routes, with no score left out, so the report can choose `related`.
+  const app = new Hono();
+  addTabSearch(app, { ...engine, related: Number.NEGATIVE_INFINITY });
   const pageMs: number[] = [];
   for (const page of pages) {
     const at = performance.now();
-    vectors.set(page.id, await engine.page(page.title, page.text));
+    const response = await app.request(`/api/tab-search/pages/${page.id}`, json("PUT", { title: page.title, text: page.text }));
+    if (!response.ok) throw new Error(`indexing answered ${response.status}`);
     pageMs.push(performance.now() - at);
   }
-  const scores: Record<string, Record<string, { title: number | null; body: number | null }>> = {};
+  // No query is cached yet, so each one's time includes embedding it.
+  const scores: Record<string, Record<string, number>> = {};
+  const routeMs: number[] = [];
   for (const query of queries) {
-    const vector = await engine.query(query);
-    scores[query] = {};
-    for (const [id, page] of vectors) {
-      scores[query][id] = {
-        title: page.title ? round(dot(page.title, vector)) : null,
-        body: page.chunks.length ? round(Math.max(...page.chunks.map((chunk) => dot(chunk, vector)))) : null,
-      };
-    }
+    const at = performance.now();
+    const response = await app.request("/api/tab-search/similar", json("POST", { query, tabIds: pages.map((p) => p.id) }));
+    if (!response.ok) throw new Error(`similar answered ${response.status}`);
+    routeMs.push(performance.now() - at);
+    const found = (await response.json() as { scores: Record<string, number> }).scores;
+    scores[query] = Object.fromEntries(Object.entries(found).map(([id, score]) => [id, round(score)]));
   }
 
   const warmMs: number[] = [];
@@ -72,18 +76,7 @@ try {
   indexing = false;
   await reindex;
 
-  // The similar route with every page indexed and no query cached.
-  const app = new Hono();
-  addTabSearch(app, engine);
-  for (const page of pages) await app.request(`/api/tab-search/pages/${page.id}`, json("PUT", { title: page.title, text: page.text }));
-  const routeMs: number[] = [];
-  for (const query of queries) {
-    const at = performance.now();
-    const response = await app.request("/api/tab-search/similar", json("POST", { query: `${query} `.repeat(2).trim(), tabIds: pages.map((p) => p.id) }));
-    if (!response.ok) throw new Error(`similar answered ${response.status}`);
-    routeMs.push(performance.now() - at);
-  }
-
+  const { truncated } = await (await app.request("/api/tab-search/status")).json() as { truncated: number };
   const status = engine.status();
   const report = {
     model, revision: status.revision, device: status.device, runtime: status.runtime, dimensions: status.dimensions,
@@ -91,8 +84,7 @@ try {
     loadMs, engineLoadMs: status.loadMs, torchReservedMB: status.memoryMB,
     gpuMemoryMB: gpuBefore === undefined ? null : gpuMemory()! - gpuBefore,
     pageMs: stats(pageMs), warmQueryMs: stats(warmMs), queryWhileIndexingMs: stats(busyMs), similarRouteMs: stats(routeMs),
-    truncatedPages: [...vectors.values()].filter((page) => page.truncated).length,
-    maxChunks: Math.max(...[...vectors.values()].map((page) => page.chunks.length)),
+    truncatedPages: truncated,
     scores,
   };
   mkdirSync(new URL("../tmp/tab-search-eval/", import.meta.url), { recursive: true });
@@ -105,12 +97,6 @@ try {
 
 function json(method: string, body: unknown) {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-}
-
-function dot(a: Float32Array, b: Float32Array) {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
-  return sum;
 }
 
 function round(value: number) {

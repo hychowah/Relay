@@ -33,11 +33,10 @@ test("the engine embeds queries and pages once ready, and reports what it runs",
     await until(embedder, "ready");
     assert.deepEqual(await embedder.query("Chicken curry"), Float32Array.from([1, 0, 0]));
     assert.deepEqual(await embedder.page("Guitar lesson", "Guitar chords|Bank holiday|Curry"), {
-      title: Float32Array.from([0, 1, 0]),
-      chunks: [[0, 1, 0], [0, 0, 1], [1, 0, 0]].map((values) => Float32Array.from(values)),
+      vectors: [[0, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0]].map((values) => Float32Array.from(values)),
       truncated: true,
     });
-    assert.deepEqual(await embedder.page("", " "), { title: undefined, chunks: [], truncated: false });
+    assert.deepEqual(await embedder.page("", " "), { vectors: [], truncated: false });
     const { queryMs, ...status } = embedder.status();
     assert.equal(typeof queryMs, "number");
     assert.deepEqual(status, {

@@ -27,7 +27,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, query, page } = JSON.parse(line);
   if (page) {
     const parts = page.text.split("|").filter((part) => part.trim());
-    send({ id, title: page.title ? vector(page.title) : null, chunks: parts.map((part) => vector(part)), truncated: parts.length > 2 });
+    const inputs = page.title ? [page.title, ...parts] : parts;
+    send({ id, vectors: inputs.map((input) => vector(input)), truncated: parts.length > 2 });
   } else if (query === "oom") send({ id, error: "out of memory" });
   else if (query === "short vector") send({ id, vector: vector("", [1, 0]) });
   else if (query === "long vector") send({ id, vector: vector("", [2, 0, 0]) });

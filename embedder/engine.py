@@ -19,7 +19,8 @@ per line, and exits when its input ends:
                           once, after loading and checking itself
                       {"failed": reason}, then it exits: it could not load
                       {"id": n, "vector": v}
-                      {"id": n, "title": v or null, "chunks": [v], "truncated": bool}
+                      {"id": n, "vectors": [v], "truncated": bool}: the title's
+                          first when the page has one, then its chunks'
                       {"id": n, "error": "out of memory" or an exception's type}:
                           that request failed; the engine goes on
 
@@ -206,8 +207,7 @@ def serve(engine, lines, write):
             except Exception as error:  # noqa: BLE001 - only its type is sent, never page text.
                 write({"id": request["id"], "error": type(error).__name__})
                 continue
-            page = {"id": request["id"], "inputs": ([title] if title else []) + chunks, "vectors": []}
-            page["reply"] = {"title": title is not None, "truncated": truncated}
+            page = {"id": request["id"], "inputs": ([title] if title else []) + chunks, "vectors": [], "truncated": truncated}
         try:
             page["vectors"] += engine.documents([page["inputs"][len(page["vectors"])]]) if page["inputs"] else []
         except Exception as error:  # noqa: BLE001
@@ -216,15 +216,7 @@ def serve(engine, lines, write):
             continue
         if len(page["vectors"]) == len(page["inputs"]):
             vectors = [encode(v) for v in page["vectors"]]
-            with_title = page["reply"]["title"]
-            write(
-                {
-                    "id": page["id"],
-                    "title": vectors[0] if with_title else None,
-                    "chunks": vectors[1:] if with_title else vectors,
-                    "truncated": page["reply"]["truncated"],
-                }
-            )
+            write({"id": page["id"], "vectors": vectors, "truncated": page["truncated"]})
             page = None
 
 

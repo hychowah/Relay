@@ -43,9 +43,9 @@ export function addTabSearch(app: Hono, embedder: Embedder) {
     for (const [tabId, page] of waiting) {
       waiting.delete(tabId);
       try {
-        const { title, chunks, truncated } = await page.embedder();
+        const vectors = await page.embedder();
         if (indexing.get(tabId) === page.request) {
-          keep(tabId, { hash: page.hash, vectors: title ? [title, ...chunks] : chunks, truncated });
+          keep(tabId, { hash: page.hash, ...vectors });
           indexing.delete(tabId);
         }
         page.settle();
@@ -164,8 +164,8 @@ export interface Embedder {
   /** The query's vector, made with the model's own query instruction. */
   query(text: string): Promise<Float32Array>;
   /**
-   * A vector for the title, none when it is blank, and one for each chunk of
-   * the text, each chunk carrying the title. `truncated` says text past the
+   * The title's vector first, none when it is blank, then one for each chunk
+   * of the text, each chunk carrying the title. `truncated` says text past the
    * last chunk was left out. A blank page has no vectors.
    */
   page(title: string, text: string): Promise<PageVectors>;
@@ -173,8 +173,7 @@ export interface Embedder {
 }
 
 export interface PageVectors {
-  title?: Float32Array;
-  chunks: Float32Array[];
+  vectors: Float32Array[];
   truncated: boolean;
 }
 
@@ -197,10 +196,8 @@ export interface EmbedderStatus {
 /** Meaning search cannot run now; the message says why and what to do. */
 export class TabSearchUnavailable extends Error {}
 
-interface Indexed {
+interface Indexed extends PageVectors {
   hash: string;
-  vectors: Float32Array[];
-  truncated: boolean;
 }
 
 interface Waiting {
