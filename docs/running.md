@@ -57,11 +57,11 @@ own name at Relay (DNS rebinding) is refused.
 
 With the services in WSL 2 and Tailscale on Windows, a connection runs from the
 device through the tailnet to Windows' `127.0.0.1`, then through WSL's
-localhost forwarding (`wslrelay.exe`) to the service. In WSL 2.7.x that last
+localhost forwarding (`wslrelay.exe`) to the service. Before WSL 3.0.4 that last
 hop has a bug: if a service restarts while a relayed connection is stuck,
 Windows keeps a dead listener on the port. Devices then connect and hang,
 although the service answers inside WSL. WSL 3.0.4 and later fix it
-(microsoft/WSL pull request 41948). Two `LISTENING` rows for the port in
+(microsoft/WSL pull request 41948); no 2.7 release has the fix. Two `LISTENING` rows for the port in
 `netstat -ano -p TCP` on Windows show it. Restart WSL to recover.
 
 ## Keep your data
