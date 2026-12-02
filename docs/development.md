@@ -12,6 +12,7 @@ Run from the repository root:
 ```sh
 npm test
 npm run build
+npm run lint
 python3 tools/check_records.py
 python3 tools/check_structure.py
 ```
@@ -22,8 +23,9 @@ For a change to the Flutter client, also run its [checks](#flutter-client).
 
 The pre-commit hook in `tools/hooks/pre-commit` runs
 `python3 tools/check_structure.py --staged` and then
-`python3 tools/check_records.py --staged`, and stops the commit when either
-fails. A fresh clone turns it on once, for all its worktrees:
+`python3 tools/check_records.py --staged`, then the [lint and format
+checks](#lint-and-format), and stops the commit when any fails. A fresh clone
+turns it on once, for all its worktrees:
 
 ```sh
 git config core.hooksPath tools/hooks
@@ -36,6 +38,29 @@ code where the map says. `python3 tools/check_structure.py --report` lists the
 large files and how much each may still grow. After a change shrinks a large
 file, run `python3 tools/check_structure.py --update`: it only lowers recorded
 sizes, and the lower sizes are committed with the change.
+
+## Lint and format
+
+`npm run lint` runs [Biome](https://biomejs.dev)'s linter over the TypeScript
+and JavaScript, with the rules in `biome.json`; a warning fails it. A rule is
+off there when the code uses its pattern on purpose, and the accessibility and
+hook-dependency rules are off because they concern only the maintained web
+page. The two promise rules are still experimental in Biome 2.6.9 and miss a
+promise that comes from a library's types, such as `node:fs/promises`.
+Biome's formatter is off: a first pass rewrites nearly every file and grows
+the large files past their recorded sizes.
+
+Dart is formatted with `dart format` at its default width; the
+[Flutter checks](#toolchain-and-checks) include it.
+
+The pre-commit hook runs the lint check when a commit stages TypeScript or
+JavaScript, with the Biome that `npm ci` installed, and checks the format of
+the Dart files a commit stages. It takes `dart` from `PATH`, or from the
+Flutter SDK a clone names once:
+
+```sh
+git config --local relay.flutterSdk /absolute/path/to/flutter
+```
 
 ## Bug reports and requests
 
@@ -125,6 +150,7 @@ a Mac, leave out the `systemd-run` prefix):
 ```sh
 flutter pub get
 flutter analyze
+dart format --output=none --set-exit-if-changed lib test integration_test test_driver
 systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 \
   -p CPUQuota=200% -p CPUWeight=20 flutter test --concurrency=1
 ```

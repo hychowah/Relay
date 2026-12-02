@@ -46,7 +46,7 @@ export function agentActivity(snapshot: Snapshot | undefined, apps: WorkspaceCon
   const answer = snapshot.messages.findLast((message) => message.role === "assistant" && message.createdAt >= run.startedAt)?.text;
   return {
     label: command?.status === "pending" ? "Answer ready · view pending" : command?.status === "failed" || command?.status === "stale" ? "Answer ready · view not applied" : "Answer ready",
-    detail: answer?.replace(/[#*_`>\[\]]/g, "").replace(/\s+/g, " ").slice(0, 180) || "Open the conversation to see the result",
+    detail: answer?.replace(/[#*_`>[\]]/g, "").replace(/\s+/g, " ").slice(0, 180) || "Open the conversation to see the result",
     working: false,
     phase: command && command.status !== "applied" ? "attention" : "ready",
   };

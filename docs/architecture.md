@@ -102,7 +102,7 @@ The service has two entry points: `server/index.ts` serves the web page, and
 | `flutter/lib/workspace.dart` | 1,340 | `conversation_state.dart`, `workspace_session.dart` (save, restore, device tabs) |
 | `server/store.ts` | 877 | Keeps the database and schema; `store-browser.ts`, `store-runs.ts`, `store-memory.ts` |
 | `server/app.ts` | 864 | `tool-handlers.ts`, `runs.ts`; bots and memories to `add*` route modules |
-| `web/App.tsx`, `web/style.css` | 1,877, 2,305 | Maintained fallback, not split |
+| `web/App.tsx`, `web/style.css` | 1,875, 2,305 | Maintained fallback, not split |
 
 ## The Flutter shell
 
