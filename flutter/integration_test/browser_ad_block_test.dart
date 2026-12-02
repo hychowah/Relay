@@ -115,7 +115,7 @@ void main() {
           response.write(
             '''<!doctype html><title>Ads</title>
           <div class="ad-box">ad</div><div id="story">story</div>
-          <img src="/ads/banner.png">
+          <img src="/ads/banner.png?visitor=1">
           ${[for (var i = 0; i < 200; i++) '<img src="/img/$i.png">'].join()}''',
           );
         } else {
@@ -222,6 +222,8 @@ void main() {
       expect(served.where((path) => path.startsWith('/img/')), hasLength(200));
       expect(served, isNot(contains('/ads/banner.png')));
       expect(blocking.blocked, greaterThanOrEqualTo(1));
+      expect(blocking.blockedLoads, contains(endsWith('/ads/banner.png')));
+      expect(blocking.blockedLoads, everyElement(isNot(contains('visitor'))));
       expect(await display('.ad-box'), 'none');
       expect(await display('#story'), 'block');
       expect(blocking.site, '127.0.0.1');

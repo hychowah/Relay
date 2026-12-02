@@ -86,7 +86,7 @@ class BrowserAdBlock {
           final refused =
               onFor(page.toString()) &&
               (_rules?.refuses(request, type, page) ?? false);
-          if (refused) tab._count();
+          if (refused) tab._count(request);
           return refused;
         },
         newPage: tab._newPage,
@@ -156,8 +156,11 @@ class BrowserAdBlock {
 
   Future<void> _macCall(MethodCall call) async {
     if (call.method != 'blocked') return;
+    final blocked = call.arguments as Map;
     for (final tab in _tabs) {
-      if (tab._webKitView == call.arguments) tab._count();
+      if (tab._webKitView == blocked['view']) {
+        tab._count(Uri.tryParse(blocked['url'] as String? ?? ''));
+      }
     }
   }
 
@@ -184,6 +187,7 @@ class _TabBlocking implements PageBlocking {
   final void Function() _changed;
   String _page = '';
   int _blocked = 0;
+  final _blockedLoads = <String>[];
   Timer? _redraw;
   void Function()? _removeHiding;
   // One change of the tab's rules at a time.
@@ -207,6 +211,9 @@ class _TabBlocking implements PageBlocking {
 
   @override
   int get blocked => _blocked;
+
+  @override
+  List<String> get blockedLoads => List.unmodifiable(_blockedLoads);
 
   // On the Mac a main-frame load first puts the site's rules on the tab or
   // takes them off. Windows decides each request as it comes, and learns of
@@ -245,13 +252,17 @@ class _TabBlocking implements PageBlocking {
   void _newPage(Uri? page) {
     _page = page?.toString() ?? '';
     _blocked = 0;
+    _blockedLoads.clear();
     _changed();
   }
 
   // Counts come in bursts while a page loads; the bar redraws a few times a
-  // second at most.
-  void _count() {
+  // second at most. A query can carry personal data, so it is left out.
+  void _count(Uri? load) {
     _blocked++;
+    if (load != null && _blockedLoads.length < maxBlockedLoads) {
+      _blockedLoads.add('${load.scheme}://${load.host}${load.path}');
+    }
     _redraw ??= Timer(const Duration(milliseconds: 250), () {
       _redraw = null;
       _changed();
@@ -284,6 +295,10 @@ class _TabBlocking implements PageBlocking {
       });
 
   static String? _script;
+
+  /// The most addresses a page keeps in [blockedLoads]: the first blocks,
+  /// made while it loads, are the ones most likely to break it.
+  static const maxBlockedLoads = 100;
 }
 
 /// Desktop only. The shield in a Browser tab's bar: blocking is on, with the

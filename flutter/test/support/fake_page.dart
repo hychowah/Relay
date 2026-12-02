@@ -18,6 +18,8 @@ class FakePage extends PageSurface with BrowserSurface {
   Uint8List? frame;
   @override
   Uint8List? icon;
+  @override
+  PageBlocking? blocking;
   final navigated = <String>[];
   @override
   Widget get widget => SizedBox.expand(

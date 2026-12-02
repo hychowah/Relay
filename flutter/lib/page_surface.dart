@@ -188,6 +188,21 @@ typedef PageFactory = PageSurface Function(
   void Function(bool manual) changed,
 );
 
+/// For a bug report: the loads each tab's ad blocker refused on its current
+/// page, by the tab's index in [tabs] (null for a tab without blocking). A
+/// page can break while it loads, before recording starts.
+List<Json> adBlockReport(List<PageBlocking?> tabs) => [
+  for (final (index, blocking) in tabs.indexed)
+    if (blocking != null && blocking.blocked > 0)
+      {
+        'tab': index,
+        'site': blocking.site,
+        'on': blocking.on,
+        'blocked': blocking.blocked,
+        'loads': blocking.blockedLoads,
+      },
+];
+
 /// Desktop only. A Browser tab's ad blocking (browser_ad_block.dart).
 abstract interface class PageBlocking {
   /// The site the page is on, which blocking is turned on and off for; null
@@ -197,6 +212,10 @@ abstract interface class PageBlocking {
 
   /// How many loads were blocked since the page started.
   int get blocked;
+
+  /// The addresses of the first loads blocked since the page started,
+  /// without their query or fragment, for a bug report.
+  List<String> get blockedLoads;
 
   /// Turns blocking off for [site], or on again, and reloads the page.
   Future<void> toggle();

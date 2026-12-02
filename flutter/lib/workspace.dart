@@ -1147,6 +1147,9 @@ class Workspace extends ChangeNotifier {
         },
         'conversationId': conversationId,
         'workspace': session(),
+        'adBlock': adBlockReport([
+          for (final tab in tabs) tab.loadedPage?.browser?.blocking,
+        ]),
         if (screenshot != null) 'screenshot': base64Encode(screenshot),
       });
       return saved['file'] as String;

@@ -13,6 +13,8 @@ class _Blocking implements PageBlocking {
   bool on = true;
   @override
   int blocked;
+  @override
+  List<String> get blockedLoads => const [];
   int toggles = 0;
   @override
   Future<void> toggle() async {

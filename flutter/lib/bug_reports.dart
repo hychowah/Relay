@@ -319,6 +319,8 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
           ),
         ),
       _details('Workspace when saved', report['workspace']),
+      if (report['adBlock'] case final List blocked when blocked.isNotEmpty)
+        _details('Loads the ad blocker refused', blocked),
       _details('Server conversation record', report['serverConversation']),
       Padding(
         padding: const EdgeInsets.only(top: 8),
