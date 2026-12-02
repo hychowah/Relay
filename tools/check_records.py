@@ -333,7 +333,9 @@ def check(root, staged=False):
                 problem(path, 'a phase README needs a Next section.')
         count = words(text)
         if count > WORD_LIMITS[limit_name]:
-            problem(path, f'{count} words exceeds the {WORD_LIMITS[limit_name]}-word limit for a {limit_name}.')
+            hint = (' Delete closed items and past events from Next first; git history keeps them. '
+                    'Do not reword agreed requirements to fit.' if limit_name == 'active master plan' else '')
+            problem(path, f'{count} words exceeds the {WORD_LIMITS[limit_name]}-word limit for a {limit_name}.{hint}')
 
     for initiative, records in sorted(initiatives.items()):
         top = f'{PLANS_ROOT.rstrip("/")}/{initiative}'

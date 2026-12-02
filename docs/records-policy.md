@@ -49,7 +49,10 @@ with tests. Logs, databases, screenshots, archives, and build outputs belong
 outside tracked plan folders.
 
 Replace stale records in place. Do not add attempt, retry, addendum, or
-version copies. Update Next at each handoff.
+version copies. Git history is the activity log. Overwrite Next at each
+handoff: it lists open items only. Delete an item when it closes, and put its
+evidence, including the user's words, in the commit that closes it, or in the
+phase README when it closes a phase exit.
 
 ## Standing instructions
 

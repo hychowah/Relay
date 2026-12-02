@@ -1,8 +1,10 @@
 # Relay workspace instructions
 
 Read the [prototype master plan](docs/plans/prototype/master-plan.md) before
-planning or implementation. It is the single source for requirements, phase
-status, assumptions, and the next step. Update its Next section at handoff.
+planning or implementation. It holds the agreed requirements and the
+prototype's open items; each plan it links keeps its own Next. At handoff,
+change Next only when an item opens or closes, and delete closed items. Git
+history shows what merged, and the live checkout what is deployed.
 
 ## Working rules
 

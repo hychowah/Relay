@@ -73,6 +73,11 @@ them over a private [Tailscale](https://tailscale.com) network (a tailnet).
 Nothing is opened to the internet. Relay has no login of its own, so every
 device on the tailnet can use it.
 
+The Flutter app's Browser reaches the backend on that same port. Older apps
+used a second port, 3251, which the backend no longer opens: Stable builds
+before 0.0.17, and Windows builds made before commit `acad2d8`, cannot read
+pages or transcripts. Install a newer build.
+
 1. Install Tailscale on the host computer and on each device, all in the same
    tailnet.
 2. On the host, forward one tailnet port per service to its loopback port:
