@@ -1273,6 +1273,11 @@ class Workspace extends ChangeNotifier {
       // before its report is read.
       final source = item['source'] as Json?;
       final name = source?['title'] as String? ?? app.name;
+      final url = item['url'] as String?, saved = item['title'] as String?;
+      final site = (Uri.tryParse(url ?? '')?.host ?? '').replaceFirst(
+        RegExp(r'^www\.'),
+        '',
+      );
       final tab =
           WorkspaceTab(
               id: placed == null ? item['id'] as String? : null,
@@ -1282,8 +1287,15 @@ class Workspace extends ChangeNotifier {
               vpn: item['vpn'] == true,
             )
             ..unloaded = UnloadedPage(
-              title: item['title'] as String? ?? name,
-              url: item['url'] as String?,
+              // A tab saved without its page's title, by an older build or
+              // before the page had one, holds only the app's name; the
+              // site it shows says more.
+              title: saved != null && saved != name
+                  ? saved
+                  : site.isEmpty
+                  ? name
+                  : site,
+              url: url,
               source: source,
               view: item['context'] as Json?,
             );

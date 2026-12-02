@@ -36,8 +36,9 @@ Every start, including an update
 restart, reopens the previous tabs and their views, split tabs included, the
 conversation, the draft and the chat panel as it was left; the Mac window keeps
 its size and position. Only the last active tab loads, with every pane of its
-split; the other tabs keep their names and load when shown or when the agent
-needs them, so a start with many tabs costs no more than one. A tab that fails
+split; the other tabs keep their names (a website without a saved title shows
+its site, such as github.com) and load when shown or when the agent needs
+them, so a start with many tabs costs no more than one. A tab that fails
 to load stays with the error, and clicking it tries again. A tab whose app is
 not registered is reported; **Reconnect** retries it during that run.
 
