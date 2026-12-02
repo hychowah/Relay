@@ -104,6 +104,34 @@ void main() {
       expect(f.w.tabs.length, 2);
     },
   );
+  test('a Browser tab saved without its page title shows its site', () async {
+    final f = Fixture(
+      session: {
+        'active': 0,
+        'tabs': [
+          {'appId': 'room-layout'},
+          // Saved by a build that kept no titles, then by one that kept the
+          // app's name in their place.
+          {'appId': 'browser', 'url': 'https://twitch.tv/videos/1'},
+          {
+            'appId': 'browser',
+            'url': 'https://www.github.com/x',
+            'title': 'Browser',
+          },
+          {'appId': 'browser', 'url': 'https://a.test/', 'title': 'Notes'},
+          {'appId': 'browser', 'url': 'about:blank', 'title': 'Browser'},
+        ],
+      },
+    );
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    expect(f.w.tabs.skip(1).map((tab) => tab.title), [
+      'twitch.tv',
+      'github.com',
+      'Notes',
+      'Browser',
+    ]);
+  });
   test('tabs are saved as they change and reopen on the next start', () async {
     final first = Fixture();
     addTearDown(first.w.dispose);
