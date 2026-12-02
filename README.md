@@ -18,7 +18,7 @@ connected, answers with sources, and shows the answer on the app's own screen.
 - **A built-in browser** (Flutter app). Ask about the page, a PDF or a YouTube video
   (through its transcript), capture part of the screen as an image, highlight
   text, and let the agent fill in a form for you to check and submit yourself.
-- **Find an open tab** (Flutter app). The search icon in the tab bar, or
+- **Semantic tab search** (Flutter app). The search icon in the tab bar, or
   Ctrl+Shift+F, finds a tab by its title, address or page text as you type,
   and by meaning once you pause, through OpenAI embeddings. To match by
   meaning, each Browser page's text goes to OpenAI as it loads, except from
