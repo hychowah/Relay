@@ -323,7 +323,7 @@ Tab search (R23) now matches meaning on a local GPU model. On the user's "wait u
 
 Bug recordings name each key pressed; the user has not yet confirmed leaving out keys typed in password fields.
 
-Spotify does not load on the Mac: the ad blocker's ping rule refuses every third-party fetch. The deployed fix (`864beb7`) never reached the Mac, which keeps its lists while the rules' version is unchanged. `8145c99` changes the version: merged, not deployed.
+Spotify did not load on the Mac: the ad blocker's ping rule refused every third-party fetch, and the first fix never reached it, as its lists stay until the rules' version changes. `8145c99`, deployed at `0ad0481`, changes it. Unchecked: Spotify after the app restarts.
 
 1. Verify a sourced two-app question on the user's saved records from the Mac.
    Both stock adapters run as local services registered with the live
