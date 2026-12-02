@@ -246,6 +246,55 @@ void main() {
     search.dispose();
   });
 
+  test(
+    'Relay forgets a page its tab left in place until the next read',
+    () async {
+      final relay = _Relay();
+      final search = TabSearch(relay.api);
+      final tab = browserTab('a', 'Video', 'https://video.test/a');
+      search.follow([tab]);
+      _read(search, tab, 'Cooking');
+      (tab.page as FakePage).url = 'https://video.test/b';
+      search.follow([tab]);
+      await _settle();
+      expect(relay.forgot, ['a']);
+      _read(search, tab, 'Gardening');
+      await _settle();
+      expect(relay.shared, ['a Cooking', 'a Gardening']);
+      search.dispose();
+    },
+  );
+
+  test('a restored tab matches by the meaning Relay kept until a page it may not share is read', () async {
+    final relay = _Relay()
+      ..held.add('kept')
+      ..scores = {'kept': .8, 'gone': .8};
+    final search = TabSearch(relay.api, pause: Duration.zero)..show();
+    WorkspaceTab restored(String id, String title, {bool vpn = false}) =>
+        WorkspaceTab(id: id, appId: 'browser', isBrowser: true, vpn: vpn)
+          ..unloaded = UnloadedPage(url: 'https://$id.test/', title: title);
+    final kept = restored('kept', 'Fruit');
+    final gone = restored('gone', 'Vegetables');
+    search.follow([kept, gone, restored('vpn', 'Private', vpn: true)]);
+    search.type('apple');
+    await _settle();
+    expect(_titles(search), ['Fruit']);
+    expect(relay.asked.single, ['kept', 'gone']);
+    expect(relay.shared, isEmpty, reason: 'a restored tab has no text');
+
+    _read(search, kept, 'Sign in', more: {'password': true});
+    await _settle();
+    expect(relay.forgot, ['kept']);
+    search.type('apples');
+    await _settle();
+    expect(search.results, isEmpty);
+
+    search.follow([kept]);
+    await _settle();
+    expect(relay.forgot, ['kept', 'gone', 'vpn']);
+    search.dispose();
+  });
+
   test('a title or address word a typo away matches, short words only exactly, page text never', () {
     final search = TabSearch(_Relay().api, pause: const Duration(days: 1))
       ..show();

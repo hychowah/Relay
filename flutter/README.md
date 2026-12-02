@@ -35,10 +35,11 @@ App tabs keep their views until closed, and tabs are saved as they change.
 Every start, including an update
 restart, reopens the previous tabs and their views, split tabs included, the
 conversation, the draft and the chat panel as it was left; the Mac window keeps
-its size and position. The last active tab shows first, and the other tabs load
-together in the background. A tab that cannot be restored is reported;
-**Reconnect** retries it during that run. A VPN tab stays open with the error
-instead, though possibly without its address.
+its size and position. Only the last active tab loads, with every pane of its
+split; the other tabs keep their names and load when shown or when the agent
+needs them, so a start with many tabs costs no more than one. A tab that fails
+to load stays with the error, and clicking it tries again. A tab whose app is
+not registered is reported; **Reconnect** retries it during that run.
 
 Each device keeps its own tabs and saves them on the server; the new tab page
 lists the other devices, and **Open ⟨device⟩'s tabs here** opens a copy beside
@@ -104,7 +105,9 @@ service as the page loads, where a model on its computer's GPU reads them;
 they go no further. Pages in a VPN tab and pages with a password field are
 never sent; a field in another site's frame, or one added after the page
 loads, is not seen. When Relay cannot match by meaning, the list says so and
-words still match.
+words still match. A tab not loaded since Relay started matches by its title
+and address, and by meaning while the Relay service still holds its page;
+after the service restarts, its meaning matches once the tab has loaded.
 
 ## Split view
 

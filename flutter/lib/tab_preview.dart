@@ -101,9 +101,9 @@ class _TabPreviewState extends State<TabPreview> {
           if (widget.tab.unloaded != null)
             Text(
               widget.tab.reloading != null
-                  ? 'Loading again…'
+                  ? 'Loading…'
                   : widget.tab.error ??
-                        'Unloaded to free memory; click to load it again.',
+                        'Not loaded, to save memory; click to load it.',
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: small,

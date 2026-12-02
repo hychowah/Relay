@@ -7,6 +7,9 @@ import 'package:uuid/uuid.dart';
 import 'page_surface.dart';
 import 'relay_api.dart';
 import 'split_layout.dart';
+import 'unloaded_page.dart';
+
+export 'unloaded_page.dart';
 
 const _uuid = Uuid();
 
@@ -29,9 +32,9 @@ class WorkspaceTab {
   // See [PageSpec.vpn].
   bool vpn;
 
-  /// Desktop only. A Browser tab unloaded to free its memory keeps its page's
-  /// address, title and icon here until a reload has loaded the page again.
-  ({String url, String title, Uint8List? icon})? unloaded;
+  /// A tab without its page, until a reload has loaded it: a restored tab not
+  /// yet shown, or (desktop only) a Browser tab unloaded to free its memory.
+  UnloadedPage? unloaded;
 
   /// The reload of an unloaded tab under way.
   Future<void>? reloading;
@@ -356,7 +359,11 @@ class Workspace extends ChangeNotifier {
         tab.hidden = playing ? Duration.zero : tab.hidden + step;
         if (!_shouldUnload(tab)) continue;
         recorder.action('unload tab', {'tab': tab.title});
-        tab.unloaded = (url: page.url, title: page.title, icon: tab.icon);
+        tab.unloaded = UnloadedPage(
+          url: page.url,
+          title: page.title,
+          icon: tab.icon,
+        );
         tab.page = null;
         page.dispose();
         changed();
@@ -366,8 +373,8 @@ class Workspace extends ChangeNotifier {
     }
   }
 
-  /// Loads an unloaded tab's page again at its address; every caller waits
-  /// for the same reload.
+  /// Loads an unloaded tab's page again; every caller waits for the same
+  /// reload.
   Future<void> _reload(WorkspaceTab tab) =>
       tab.reloading ??= _reloadPage(tab)
           .whenComplete(() => tab.reloading = null);
@@ -380,10 +387,11 @@ class Workspace extends ChangeNotifier {
     if (tab.unloaded != null) throw StateError(tab.error!);
   }
 
-  /// The tab keeps its address until the page has loaded it. After a failure,
-  /// such as no network just after waking, it stays unloaded with the error,
-  /// so showing it again retries. Like a restore, the page is not counted as
-  /// a new visit.
+  /// A Browser tab goes back to its address, not counted as a new visit; an
+  /// app tab reopens its saved report or view. The tab keeps what it needs
+  /// until the page has loaded. After a failure, such as no network just
+  /// after waking, it stays unloaded with the error, so showing it again
+  /// retries.
   Future<void> _reloadPage(WorkspaceTab tab) async {
     final unloaded = tab.unloaded!;
     tab.hidden = Duration.zero;
@@ -391,14 +399,36 @@ class Workspace extends ChangeNotifier {
     // A start page left by a failed network switch.
     tab.dropPage();
     try {
-      if (await _loadPage(tab) && unloaded.url != 'about:blank') {
-        await tab.page!.browser!.navigate(unloaded.url, restoring: true);
+      if (unloaded.source case final source?) {
+        tab.report = await api.readSource(source);
+      }
+      if (await _loadPage(tab)) {
+        final url = unloaded.url;
+        if (tab.isBrowser) {
+          // A tab that never left its start page has nothing to reopen.
+          if (url != null && url != 'about:blank') {
+            await tab.page!.browser!.navigate(url, restoring: true);
+          }
+        } else if (tab.report == null && unloaded.view != null) {
+          final result = await tab.page!.presentOnCurrentView({
+            'id': _uuid.v4(),
+            'kind': 'present',
+            'intent': unloaded.view,
+          });
+          if (result['status'] != 'applied') {
+            throw StateError(
+              result['error'] as String? ?? 'View restoration failed.',
+            );
+          }
+        }
       }
       tab.unloaded = null;
     } catch (e) {
       tab.dropPage();
       tab.error =
-          'Could not load ${unloaded.url} again: $e\nClick the tab to try again.';
+          'Could not load ${tab.isBrowser ? unloaded.url : unloaded.title} '
+          'again: $e\n'
+          'Click the tab to try again.';
     }
     changed();
   }
@@ -566,14 +596,18 @@ class Workspace extends ChangeNotifier {
         tabs.remove(blank);
         _replaceInSplit(blank, existing);
       }
-      if (existing.error == null &&
-          !(requireAppView && existing.report != null)) {
+      final report = existing.report ?? existing.unloaded?.source;
+      if (existing.error == null && !(requireAppView && report != null)) {
         select(existing, manual: manual, opened: true);
         return existing;
       }
+      // A load of its saved report would replace the app view.
+      await existing.reloading;
+      if (!tabs.contains(existing)) throw StateError('The tab was closed.');
       existing.dropPage();
       existing.error = null;
       existing.report = null;
+      existing.unloaded = null;
     }
     final tab =
         existing ??
@@ -632,7 +666,13 @@ class Workspace extends ChangeNotifier {
         tabs.add(tab);
       }
     }
+    // A load of its saved page would replace this one.
+    await tab.reloading;
+    if (!tabs.contains(tab) || revision != _manualRevision) {
+      throw StateError('View changed while opening the source.');
+    }
     tab.dropPage();
+    tab.unloaded = null;
     tab.report = report;
     tab.error = null;
     if (manual) presentations++;
@@ -1173,11 +1213,13 @@ class Workspace extends ChangeNotifier {
           }
         else
           {
+            'id': tab.id,
             'appId': tab.appId,
+            'title': tab.title,
             if (tab.vpn) 'vpn': true,
             'url': tab.address,
-            'source': tab.report?['source'],
-            'context': _viewIntent(tab.page?.context),
+            'source': tab.report?['source'] ?? tab.unloaded?.source,
+            'context': tab.unloaded?.view ?? _viewIntent(tab.page?.context),
           },
     ],
   };
@@ -1191,19 +1233,18 @@ class Workspace extends ChangeNotifier {
             if (context[key] != null) key: context[key],
         };
 
-  /// Adds every saved tab and selects the saved active one before any page
-  /// loads, then loads all pages together without selecting them, so the user
-  /// keeps whatever tab they choose meanwhile. [placed] collects the added
+  /// Adds every saved tab unloaded, with its saved title, and selects the
+  /// saved active one, which loads; every other tab loads when shown. Returns
+  /// whether every saved tab's app was available. [placed] collects the added
   /// tabs by saved index; the start's own restore keeps them for a retry.
+  /// The start keeps each tab's saved id, so Relay's tab search still knows
+  /// its page; a copy of another device's tabs, with [placed], gets new ids.
   Future<bool> restoreSession(
     Json saved, [
     Map<int, WorkspaceTab>? placed,
   ]) async {
     final restored = placed ?? _restoredTabs;
     final items = (saved['tabs'] as List).cast<Json>();
-    // Pages load only once every split has its panes: loading saves the
-    // session, which reads each split's layout.
-    final loads = <(int, Json, WorkspaceTab)>[];
     var complete = true;
     final splits = <(int, SplitTab, Json)>[];
     for (var index = 0; index < items.length; index++) {
@@ -1238,18 +1279,25 @@ class Workspace extends ChangeNotifier {
       // A source tab takes its name from the saved source, so it can open
       // before its report is read.
       final source = item['source'] as Json?;
-      final tab = WorkspaceTab(
-        appId: appId,
-        name: source?['title'] as String? ?? app.name,
-        isBrowser: app.isBrowser,
-        vpn: item['vpn'] == true,
-      );
+      final name = source?['title'] as String? ?? app.name;
+      final tab =
+          WorkspaceTab(
+              id: placed == null ? item['id'] as String? : null,
+              appId: appId,
+              name: name,
+              isBrowser: app.isBrowser,
+              vpn: item['vpn'] == true,
+            )
+            ..unloaded = UnloadedPage(
+              title: item['title'] as String? ?? name,
+              url: item['url'] as String?,
+              source: source,
+              view: item['context'] as Json?,
+            );
       tabs.add(restored[index] = tab);
-      loads.add((index, item, tab));
     }
     // An unavailable tab leaves no pane, and a split left with fewer than two
-    // is retried on reconnect. A tab that fails to load later is closed,
-    // which takes it out of its splits.
+    // is retried on reconnect.
     for (final (index, split, item) in splits) {
       final placed = <WorkspaceTab>{};
       final layout = SplitLayout.fromJson(item['split'], (index) {
@@ -1275,60 +1323,8 @@ class Workspace extends ChangeNotifier {
       select(selected);
     }
     changed();
-    final loaded = await Future.wait([
-      for (final (index, item, tab) in loads)
-        _restoreTab(index, item, tab, restored),
-    ]);
-    return complete && !loaded.contains(false);
-  }
-
-  Future<bool> _restoreTab(
-    int index,
-    Json item,
-    WorkspaceTab tab,
-    Map<int, WorkspaceTab> restored,
-  ) async {
-    try {
-      final source = item['source'] as Json?;
-      if (source != null) tab.report = await api.readSource(source);
-      if (!await _loadPage(tab)) return true;
-      if (tab.isBrowser) {
-        // A Browser tab that never left its start page has nothing to reopen.
-        if (item['url'] != null && item['url'] != 'about:blank') {
-          await tab.page!.browser!.navigate(
-            item['url'] as String,
-            restoring: true,
-          );
-        }
-      } else if (tab.report == null && item['context'] != null) {
-        final result = await tab.page!.presentOnCurrentView({
-          'id': _uuid.v4(),
-          'kind': 'present',
-          'intent': _viewIntent(item['context'] as Json),
-        });
-        if (result['status'] != 'applied') {
-          throw StateError(
-            result['error'] as String? ?? 'View restoration failed.',
-          );
-        }
-      }
-      changed();
-      return true;
-    } catch (e) {
-      // A tab the user closed while it loaded stays closed.
-      if (!tabs.contains(tab)) return true;
-      // A VPN tab stays, with its error, for example while NordVPN in WSL is
-      // down at start; Reload tries it again.
-      if (tab.vpn && tab.page != null) {
-        error = 'Could not restore a tab: $e';
-        changed();
-        return true;
-      }
-      restored.remove(index);
-      error = 'Could not restore a tab: $e';
-      closeTab(tab);
-      return false;
-    }
+    await Future.wait([for (final tab in _shown) ?tab.reloading]);
+    return complete;
   }
 
   /// The other devices that saved open tabs, most recently updated first; none

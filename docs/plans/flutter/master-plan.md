@@ -81,7 +81,10 @@ the user confirmed the `restore-state` preview on the Mac. A tab whose app is
 stopped and a website sign-in surviving a restart remain unconfirmed.
 Restoring tabs adds every saved tab and shows the last active one at once; a
 tab the user picks meanwhile stays selected, and the conversation loads
-without waiting for the tabs. Each WKWebView starts loading when its page is created, before it is shown.
+without waiting for the tabs. Since 2026-12-02 (the user's choice: loading
+every tab at start was too costly) only the shown tab, or its split's panes,
+loads; the rest wait unloaded, on every platform and for app tabs too. Each
+WKWebView starts loading when its page is created, before it is shown.
 
 On 2026-11-19 the [UI smoothness suite](../../development.md#measure-the-clients-performance)
 held 57–60 fps on the MacBook Neo (60 Hz), with waits up to 117 ms on tab
@@ -244,5 +247,10 @@ real WKWebViews, and `video_fullscreen_test.dart` checks video fullscreen.
     then). The stray letter that a test's queued keys left in the address
     bar after a key pressed on a page did not appear with real typing: the
     user tried it on 2026-12-02 ("no bug it seems"; build not stated).
+20. Starting with saved tabs loads only the shown tab (WSL tests only). On
+    the Mac, quit with many tabs, a Room tab and a saved report: check that
+    only the shown tab's web process starts, that the others show their names
+    and load on a click, and that tab search finds an unopened tab by title
+    and by meaning while the backend kept running. Check Android once built.
 
 Browser isolation and PDF checks remain open. See the [Windows](windows.md) and [Android](android.md) test builds.
