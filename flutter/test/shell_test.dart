@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/split_layout.dart';
+import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 
 import 'support/fake_page.dart';
@@ -247,18 +249,28 @@ void main() {
     },
   );
 
-  testWidgets('the toolbar names Relay from 600 px wide, records chat '
-      'toggles, and New tab closes chat on a phone', (tester) async {
+  testWidgets('the toolbar names Relay from 600 px wide, its mark opens the '
+      'tab search, it records chat toggles, and New tab closes chat on a '
+      'phone', (tester) async {
     final f = Fixture();
     await f.w.start();
     tester.view.physicalSize = const Size(599, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
+    final search = TabSearch(f.w.api);
+    await tester.pumpWidget(
+      RelayApp(workspace: f.w, saveDraft: (_) async {}, tabSearch: search),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Relay'), findsNothing);
     tester.view.physicalSize = const Size(600, 800);
+    await tester.pumpAndSettle();
+    expect(find.text('Relay'), findsOneWidget);
+    await tester.tap(find.text('Relay'));
+    await tester.pumpAndSettle();
+    expect(search.open, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text('Relay'), findsOneWidget);
 

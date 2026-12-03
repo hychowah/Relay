@@ -474,7 +474,7 @@ void main() {
   });
 
   testWidgets(
-    'the search icon opens a field whose results pick a tab, and Esc closes it',
+    'the Relay mark opens a field whose results pick a tab, and Esc closes it',
     (tester) async {
       final search = TabSearch(_Relay().api, pause: const Duration(days: 1));
       final tabs = [
@@ -488,7 +488,11 @@ void main() {
           home: Scaffold(
             appBar: AppBar(
               actions: [
-                TabSearchField(search, onSelect: (tab) => picked.add(tab.id)),
+                TabSearchField(
+                  search,
+                  onSelect: (tab) => picked.add(tab.id),
+                  child: const Text('Relay'),
+                ),
               ],
             ),
           ),
@@ -537,7 +541,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            appBar: AppBar(actions: [TabSearchField(search, onSelect: (_) {})]),
+            appBar: AppBar(
+              actions: [
+                TabSearchField(
+                  search,
+                  onSelect: (_) {},
+                  child: const Text('Relay'),
+                ),
+              ],
+            ),
             body: TextField(focusNode: chat),
           ),
         ),
@@ -600,7 +612,11 @@ void main() {
           home: Scaffold(
             appBar: AppBar(
               actions: [
-                TabSearchField(search, onSelect: (tab) => picked.add(tab.id)),
+                TabSearchField(
+                  search,
+                  onSelect: (tab) => picked.add(tab.id),
+                  child: const Text('Relay'),
+                ),
               ],
             ),
           ),
@@ -660,7 +676,12 @@ void main() {
         home: Scaffold(
           appBar: AppBar(
             actions: [
-              TabSearchField(search, onSelect: (_) {}, pictures: pictures),
+              TabSearchField(
+                search,
+                onSelect: (_) {},
+                pictures: pictures,
+                child: const Text('Relay'),
+              ),
             ],
           ),
         ),

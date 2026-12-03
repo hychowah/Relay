@@ -65,7 +65,11 @@ void main() {
                     Expanded(
                       child: TextField(controller: text, focusNode: focus),
                     ),
-                    TabSearchField(search, onSelect: (_) {}),
+                    TabSearchField(
+                      search,
+                      onSelect: (_) {},
+                      child: const Text('Relay'),
+                    ),
                   ],
                 ),
               ),
