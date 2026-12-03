@@ -407,13 +407,21 @@ class _RelayShellState extends State<RelayShell> {
   Future<void> _choose(WorkspaceApp app) async {
     layout.showPage();
     try {
-      await w.chooseApp(
+      final chosen = w.chooseApp(
         app,
         (id) => showDialog<void>(
           context: context,
           builder: (_) => AppLibrary(workspace: w, appId: id),
         ),
       );
+      // The new Browser tab is selected by now; once its bar is built, the
+      // keyboard goes to its address field, as a browser's new tab does.
+      if (app.isBrowser) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) address.focus.requestFocus();
+        });
+      }
+      await chosen;
       if (mounted && MediaQuery.sizeOf(context).width < wideWorkspace) {
         layout.closeChat();
       }
