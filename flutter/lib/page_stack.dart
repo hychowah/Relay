@@ -11,6 +11,7 @@ import 'split_layout.dart';
 import 'tab_icon.dart';
 import 'tab_pictures.dart';
 import 'tab_search.dart';
+import 'tab_search_box.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
 

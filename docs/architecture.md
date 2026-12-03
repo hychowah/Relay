@@ -128,7 +128,8 @@ the window has its own module:
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
-| `tab_search.dart` | `TabSearch`, `TabSearchField` and `TabSearchBox`: the search of open tabs, from the toolbar or a split pane |
+| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning |
+| `tab_search_box.dart` | `TabSearchField` and `TabSearchBox`: the tab search's field and list, from the toolbar or a split pane |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
 
 State that must outlive a region's widget, or that several regions read, is an
