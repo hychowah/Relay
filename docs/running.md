@@ -44,11 +44,11 @@ the model the search matches words only, and its list says why.
    for the web page's service, which has no tab search screen: each service
    with it set starts its own engine and holds its own memory.
 
-**Search tabs by meaning** in the app's workspace menu turns meaning search
-off for every device: the engine stops and frees its memory, and the tab
-search matches words only. Turning it on loads the model again. The choice is
-kept in the data directory's `tab-search.json`; it is on until turned off.
-`PUT /api/tab-search/meaning {on}` does the same.
+**Search tabs by meaning**, under Tabs in the app's workspace menu, turns
+meaning search off for every device: the engine stops and frees its memory,
+and the tab search matches words only. Turning it on loads the model again.
+The choice is kept in the data directory's `tab-search.json`; it is on until
+turned off. `PUT /api/tab-search/meaning {on}` does the same.
 
 `GET /api/tab-search/status` on the backend reports the model, its revision,
 the device, the state (`absent` when not set up, `off`, `starting`, `ready` or
