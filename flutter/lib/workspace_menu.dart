@@ -245,9 +245,9 @@ class ShellActions {
   }
 }
 
-/// The toolbar's workspace menu: its actions, Appearance, Newest tab first,
-/// Search tabs by meaning, Tab limits and the update entry, with a dot while
-/// an update is ready.
+/// The toolbar's workspace menu: its actions, the Appearance and Tabs
+/// submenus and the update entry, with a dot while an update is ready.
+/// Settings of one kind go in a submenu, so the menu itself stays short.
 class WorkspaceMenu extends StatefulWidget {
   const WorkspaceMenu(
     this.actions,
@@ -373,30 +373,36 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
         ],
         child: const Text('Appearance'),
       ),
-      CheckboxMenuButton(
-        value: w.newestTabFirst,
-        onChanged: (value) => w.setNewestTabFirst(value!),
-        child: const Text('Newest tab first'),
-      ),
-      if (widget.tabSearch case final search?)
-        ListenableBuilder(
-          listenable: search,
-          builder: (_, _) => switch (search.meaningOn) {
-            final on? => CheckboxMenuButton(
-              value: on,
-              onChanged: (value) => search.turnMeaning(value!),
-              child: const Text('Search tabs by meaning'),
+      SubmenuButton(
+        leadingIcon: const Icon(Icons.tab_outlined, size: 17),
+        menuChildren: [
+          CheckboxMenuButton(
+            value: w.newestTabFirst,
+            onChanged: (value) => w.setNewestTabFirst(value!),
+            child: const Text('Newest tab first'),
+          ),
+          if (widget.tabSearch case final search?)
+            ListenableBuilder(
+              listenable: search,
+              builder: (_, _) => switch (search.meaningOn) {
+                final on? => CheckboxMenuButton(
+                  value: on,
+                  onChanged: (value) => search.turnMeaning(value!),
+                  child: const Text('Search tabs by meaning'),
+                ),
+                null => const SizedBox.shrink(),
+              },
             ),
-            null => const SizedBox.shrink(),
-          },
-        ),
-      if (widget.actions.tabUnloading != null)
-        actionItem(
-          widget.actions,
-          WorkspaceAction.tabLimits,
-          'Tab limits…',
-          Icons.memory_rounded,
-        ),
+          if (widget.actions.tabUnloading != null)
+            actionItem(
+              widget.actions,
+              WorkspaceAction.tabLimits,
+              'Tab limits…',
+              Icons.memory_rounded,
+            ),
+        ],
+        child: const Text('Tabs'),
+      ),
       actionItem(
         widget.actions,
         WorkspaceAction.stored,

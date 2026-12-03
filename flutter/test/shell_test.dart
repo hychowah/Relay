@@ -189,6 +189,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Workspace menu'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Tabs'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Newest tab first'));
     await tester.pumpAndSettle();
     expect(f.w.newestTabFirst, isTrue);

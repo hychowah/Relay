@@ -550,6 +550,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Workspace menu'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Tabs'));
+    await tester.pumpAndSettle();
     final newest = find.widgetWithText(CheckboxMenuButton, 'Newest tab first');
     expect(tester.widget<CheckboxMenuButton>(newest).value, isTrue);
     await tester.tap(find.text('Appearance'));
@@ -596,12 +598,16 @@ void main() {
       final item = find.text('Search tabs by meaning');
       await tester.tap(find.byTooltip('Workspace menu'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Tabs'));
+      await tester.pumpAndSettle();
       expect(item, findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
       state = 'ready';
       await tester.tap(find.byTooltip('Workspace menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tabs'));
       await tester.pumpAndSettle();
       await tester.tap(item);
       await tester.pumpAndSettle();

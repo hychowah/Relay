@@ -59,7 +59,7 @@ sound; on Windows only the page's own audio and video elements are seen. The
 agent's first read of an unloaded tab waits for the page, so a slow page can
 run past the read's time limit; reading again works.
 
-**Tab limits…**, in the Workspace menu on desktop, sets the most tabs that
+**Workspace menu → Tabs → Tab limits…**, on desktop, sets the most tabs that
 stay loaded and, on macOS, the most memory all tabs' pages may use together
 (a web process that tabs share counts once; Relay's own window does not
 count). Both are off by default and saved per device. Past a limit, Relay
@@ -82,7 +82,7 @@ A narrow tab shows its close button only while selected. On desktop, drag a
 tab along the strip to move it; the other tabs make room, and the new order
 is saved.
 
-**Newest tab first**, in the Workspace menu, off by default and saved per
+**Workspace menu → Tabs → Newest tab first**, off by default and saved per
 device, slides each tab you click or open, or the agent opens, to the left end
 of the strip. Restoring, closing and split changes keep the order; Reduce
 Motion skips the slide.
@@ -130,11 +130,11 @@ service as the page loads, where a model on its computer's GPU reads them;
 they go no further. Pages in a VPN tab and pages with a password field are
 never sent; a field in another site's frame, or one added after the page
 loads, is not seen. When Relay cannot match by meaning, the list says so and
-words still match. **Search tabs by meaning** in the workspace menu turns
-meaning search off for every device, which frees the memory its model uses,
-and on again. A tab not loaded since Relay started matches by its title
-and address, and by meaning while the Relay service still holds its page;
-after the service restarts, its meaning matches once the tab has loaded.
+words still match. **Search tabs by meaning**, under Tabs in the workspace
+menu, turns meaning search off for every device, which frees the memory its
+model uses, and on again. A tab not loaded since Relay started matches by its
+title and address, and by meaning while the Relay service still holds its
+page; after the service restarts, its meaning matches once the tab has loaded.
 
 ## Split view
 
