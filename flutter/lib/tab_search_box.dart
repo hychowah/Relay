@@ -142,7 +142,6 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   final _results = OverlayPortalController();
-  final _link = LayerLink();
   final _highlightedTile = GlobalKey();
   // The search this box was opened for, so that it never closes the one
   // opened in its place, as the shortcut does over a pane's search.
@@ -257,133 +256,126 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   }
 
   @override
-  Widget build(BuildContext context) => CompositedTransformTarget(
-    link: _link,
-    child: OverlayPortal(
-      controller: _results,
-      overlayChildBuilder: _list,
-      child: Focus(
-        onKeyEvent: _key,
-        child: TextField(
-          controller: _text,
-          focusNode: _focus,
-          autofocus: true,
-          onTapOutside: (_) {
-            if (_mine) search.hide();
-          },
-          style: widget.compact ? const TextStyle(fontSize: 13) : null,
-          decoration: InputDecoration(
-            hintText: widget.hint,
-            isDense: true,
-            prefixIcon: Icon(Icons.search, size: widget.compact ? 16 : 18),
-            prefixIconConstraints: const BoxConstraints(minWidth: 34),
-            contentPadding: EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: widget.compact ? 5 : 9,
-            ),
+  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+    controller: _results,
+    overlayChildBuilder: _list,
+    child: Focus(
+      onKeyEvent: _key,
+      child: TextField(
+        controller: _text,
+        focusNode: _focus,
+        autofocus: true,
+        onTapOutside: (_) {
+          if (_mine) search.hide();
+        },
+        style: widget.compact ? const TextStyle(fontSize: 13) : null,
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          isDense: true,
+          prefixIcon: Icon(Icons.search, size: widget.compact ? 16 : 18),
+          prefixIconConstraints: const BoxConstraints(minWidth: 34),
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: widget.compact ? 5 : 9,
           ),
         ),
       ),
     ),
   );
 
-  Widget _list(BuildContext context) {
+  Widget _list(BuildContext context, OverlayChildLayoutInfo layout) {
     final colors = Theme.of(context).colorScheme;
     final results = search.results;
-    final screen = MediaQuery.sizeOf(context);
-    final width = min(screen.width - 16, 380.0);
-    // The list keeps to the room below the field.
-    final field = this.context.findRenderObject() as RenderBox?;
-    final below = field != null && field.hasSize
-        ? field.localToGlobal(Offset(0, field.size.height)).dy
-        : 0.0;
-    return CompositedTransformFollower(
-      link: _link,
-      targetAnchor: Alignment.bottomRight,
-      followerAnchor: Alignment.topRight,
-      offset: const Offset(0, 4),
-      child: Align(
-        alignment: Alignment.topRight,
-        child: TextFieldTapRegion(
-          child: ConstrainedBox(
-            constraints: BoxConstraints.tightFor(width: width)
-                .copyWith(maxHeight: max(160.0, screen.height - below - 16)),
-            child: Material(
-              color: colors.surface,
-              elevation: 8,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: colors.outline),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.all(6),
-                      children: [
-                        for (final (index, tab) in results.indexed)
-                          ListTile(
-                            key: index == _highlighted
-                                ? _highlightedTile
-                                : null,
-                            dense: true,
-                            selected: index == _highlighted,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            leading: TabIcon(tab, size: 16),
-                            minLeadingWidth: 16,
-                            title: Text(
-                              tab.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: tab.isBrowser && tab.address != null
-                                ? Text(
-                                    Uri.tryParse(tab.address!)?.host ??
-                                        tab.address!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  )
-                                : null,
-                            onTap: () => _pick(tab),
+    final window = layout.overlaySize;
+    final field = MatrixUtils.transformRect(
+      layout.childPaintTransform,
+      Offset.zero & layout.childSize,
+    );
+    final width = min(window.width - 16, 380.0);
+    // The list hangs below the field from its left edge, moved left as far
+    // as it must be to stay inside the window, as on a phone.
+    return Positioned(
+      left: min(field.left, window.width - 8 - width),
+      top: field.bottom + 4,
+      width: width,
+      child: TextFieldTapRegion(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: max(160.0, window.height - field.bottom - 16),
+          ),
+          child: Material(
+            color: colors.surface,
+            elevation: 8,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: colors.outline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.all(6),
+                    children: [
+                      for (final (index, tab) in results.indexed)
+                        ListTile(
+                          key: index == _highlighted ? _highlightedTile : null,
+                          dense: true,
+                          selected: index == _highlighted,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(7),
                           ),
-                        if (results.isEmpty && search.query.isNotEmpty)
-                          const ListTile(
-                            dense: true,
-                            title: Text('No tab matches'),
+                          leading: TabIcon(tab, size: 16),
+                          minLeadingWidth: 16,
+                          title: Text(
+                            tab.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        if (search.note case final note?)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                            child: Text(
-                              note,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: colors.onSurfaceVariant,
-                              ),
+                          subtitle: tab.isBrowser && tab.address != null
+                              ? Text(
+                                  Uri.tryParse(tab.address!)?.host ??
+                                      tab.address!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                )
+                              : null,
+                          onTap: () => _pick(tab),
+                        ),
+                      if (results.isEmpty && search.query.isNotEmpty)
+                        const ListTile(
+                          dense: true,
+                          title: Text('No tab matches'),
+                        ),
+                      if (search.note case final note?)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                          child: Text(
+                            note,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
-                        if (widget.footer case final footer?) ...[
-                          if (results.isNotEmpty || search.query.isNotEmpty)
-                            const Divider(height: 9),
-                          footer,
-                        ],
+                        ),
+                      if (widget.footer case final footer?) ...[
+                        if (results.isNotEmpty || search.query.isNotEmpty)
+                          const Divider(height: 9),
+                        footer,
                       ],
-                    ),
+                    ],
                   ),
-                  if ((widget.pictures, results.elementAtOrNull(_highlighted))
-                      case (final pictures?, final tab?))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                      child: TabPicture(pictures, tab, key: ValueKey(tab.id)),
-                    ),
-                ],
-              ),
+                ),
+                if ((widget.pictures, results.elementAtOrNull(_highlighted))
+                    case (final pictures?, final tab?))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: TabPicture(pictures, tab, key: ValueKey(tab.id)),
+                  ),
+              ],
             ),
           ),
         ),

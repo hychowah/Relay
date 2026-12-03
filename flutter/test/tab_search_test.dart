@@ -709,4 +709,44 @@ void main() {
     expect(shown(), [1]);
     expect([for (final tab in tabs) (tab.page as FakePage).previews], [1, 1]);
   });
+
+  testWidgets('the results stay inside the window wherever the field is', (
+    tester,
+  ) async {
+    final search = TabSearch(_Relay().api, pause: const Duration(days: 1));
+    addTearDown(search.dispose);
+    search.follow([browserTab('a', 'Chicken curry', 'https://food.test/a')]);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // A phone, and a Mac window with the field at the toolbar's left.
+    for (final window in const [Size(360, 640), Size(1200, 800)]) {
+      tester.view.physicalSize = window;
+      for (final side in const [Alignment.topLeft, Alignment.topRight]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Align(
+                alignment: side,
+                child: TabSearchField(
+                  search,
+                  onSelect: (_) {},
+                  child: const Text('Relay'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Search tabs'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'curry');
+        await tester.pump();
+        final list = tester.getRect(find.byType(ListView));
+        final where = '$window, $side: $list';
+        expect(list.left, greaterThanOrEqualTo(0), reason: where);
+        expect(list.right, lessThanOrEqualTo(window.width), reason: where);
+        search.hide();
+        await tester.pumpAndSettle();
+      }
+    }
+  });
 }
