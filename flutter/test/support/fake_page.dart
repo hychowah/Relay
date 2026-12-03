@@ -41,6 +41,10 @@ class FakePage extends PageSurface with BrowserSurface {
     selectionRefreshes++;
   }
 
+  int keyboardTaken = 0;
+  @override
+  void takeKeyboard() => keyboardTaken++;
+
   @override
   Json get context => {
     'viewId': spec.browser ? 'browser' : 'room',

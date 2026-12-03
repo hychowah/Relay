@@ -308,6 +308,47 @@ void main() {
     },
   );
 
+  testWidgets('a tab picked in the tab search, by Enter or a click, gives '
+      'its page the keyboard', (tester) async {
+    final f = Fixture();
+    await f.w.start();
+    final room = await f.w.openApp(f.w.apps[1]);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final search = TabSearch(f.w.api, pause: const Duration(days: 1));
+    await tester.pumpWidget(
+      RelayApp(workspace: f.w, saveDraft: (_) async {}, tabSearch: search),
+    );
+    await tester.pumpAndSettle();
+    Future<void> searchFor(String title) async {
+      await tester.tap(find.text('Relay'));
+      await tester.pumpAndSettle();
+      tester.testTextInput.enterText(title);
+      await tester.pumpAndSettle();
+    }
+
+    await searchFor(room.title);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(f.w.active, room);
+    expect((room.page! as FakePage).keyboardTaken, 1);
+
+    await searchFor(browser.title);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ListTile),
+        matching: find.text(browser.title),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(f.w.active, browser);
+    expect((browser.page! as FakePage).keyboardTaken, 1);
+    expect((room.page! as FakePage).keyboardTaken, 1);
+  });
+
   testWidgets('the toolbar names Relay from 600 px wide, its mark opens the '
       'tab search, it records chat toggles, and New tab closes chat on a '
       'phone', (tester) async {

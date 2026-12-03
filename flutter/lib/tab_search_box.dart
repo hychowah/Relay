@@ -223,9 +223,18 @@ class _TabSearchBoxState extends State<TabSearchBox> {
     super.dispose();
   }
 
+  // The picked tab's page takes the keyboard, as a browser's does when it
+  // switches tabs, so a key such as Space reaches the page rather than Relay.
+  // An unloaded tab's page is waited for, and the page must be on screen.
   void _pick(WorkspaceTab tab) {
     search.hide();
     widget.onPick(tab);
+    unawaited(
+      (tab.reloading ?? Future<void>.value())
+          .catchError((_) {})
+          .then((_) => WidgetsBinding.instance.endOfFrame)
+          .then((_) => tab.loadedPage?.takeKeyboard()),
+    );
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {

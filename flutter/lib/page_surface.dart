@@ -91,6 +91,9 @@ abstract class PageSurface {
   /// Desktop only (macOS). A picture of the page as it is now; null where
   /// there is none (a PDF in Relay's viewer, another platform).
   Future<PagePicture?> preview() async => null;
+
+  /// Desktop only (macOS). Gives the page the keyboard, as a click on it does.
+  void takeKeyboard() {}
   Future<Json> present(Json command);
   Future<Json> presentOnCurrentView(Json command) =>
       present({...command, 'expectedGeneration': context?['generation'] ?? 0});

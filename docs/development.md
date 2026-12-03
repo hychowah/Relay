@@ -336,7 +336,8 @@ checks a blocked image, a hidden element, the count and a site turned off,
 `highlight_clicks_test.dart`, `hover_redraw_test.dart`, which checks that
 a redraw of the window leaves a page's hover under the still mouse, or
 `page_keyboard_test.dart`, which checks that a click on a page takes the
-keyboard from a Relay text field and the page's own script cannot. These
+keyboard from a Relay text field and the page's own script cannot, and a tab
+search pick hands it to the page. These
 three use real mouse events (a debug build's runner queues them, and key
 presses too; a moved event also moves the pointer), so the Mac must be
 awake, unlocked and left alone for about half a minute: with its lid closed,
