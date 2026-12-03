@@ -40,23 +40,30 @@ the model the search matches words only, and its list says why.
 
 3. Start the Flutter backend with `RELAY_TAB_SEARCH_PYTHON` set to that
    environment's `python`. It loads the model in about 8 seconds and keeps
-   1.5 GB of GPU memory while it runs. Unset the variable and restart to free
-   it. Leave it unset for the web page's service, which has no tab search
-   screen: each service with it set starts its own engine and holds its own
-   GPU memory.
+   1.5 GB of GPU memory and about 1.3 GB of RAM while it runs. Leave it unset
+   for the web page's service, which has no tab search screen: each service
+   with it set starts its own engine and holds its own memory.
+
+**Search tabs by meaning** in the app's workspace menu turns meaning search
+off for every device: the engine stops and frees its memory, and the tab
+search matches words only. Turning it on loads the model again. The choice is
+kept in the data directory's `tab-search.json`; it is on until turned off.
+`PUT /api/tab-search/meaning {on}` does the same.
 
 `GET /api/tab-search/status` on the backend reports the model, its revision,
-the device, the state (`off`, `starting`, `ready` or `failed`), its memory, the
-last query's time, the last error, and how many pages are indexed. When the
-engine fails, Relay starts it again after 5 seconds, then waits twice as long
-after each failure in a row, up to 5 minutes.
+the device, the state (`absent` when not set up, `off`, `starting`, `ready` or
+`failed`), its memory, the last query's time, the last error, and how many
+pages are indexed. When the engine fails, Relay starts it again after 5
+seconds, then waits twice as long after each failure in a row, up to 5
+minutes.
 
 `RELAY_TAB_SEARCH_MODEL=harrier-oss-v1-270m` selects a smaller model (0.8 GB
 of GPU memory) that finds fewer pages in another language; download it as in
 step 2 with `--model microsoft/harrier-oss-v1-270m --revision
 31de22b673913c7d658c0f03f792d77c2dcf8ebd --query-prompt web_search_query`.
 Other models need a row in `server/tab-search-engine.ts` and an
-[evaluation](development.md#tab-search-evaluation).
+[evaluation](development.md#tab-search-evaluation); with an unknown name the
+backend does not start.
 
 ## Connect your own app
 

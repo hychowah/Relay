@@ -14,8 +14,10 @@ import 'package:relay_flutter/bug_reports.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/provider_settings.dart';
 import 'package:relay_flutter/region_capture.dart';
+import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/shared_folders.dart';
 import 'package:relay_flutter/stored_data.dart';
+import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/workspace_dialogs.dart';
 
 import 'support/fake_page.dart';
@@ -560,6 +562,54 @@ void main() {
     expect(find.descendant(of: checked, matching: find.text('Dark')), findsOne);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'Search tabs by meaning shows once Relay has it set up, and turns it off',
+    (tester) async {
+      var state = 'absent';
+      final turned = <bool>[];
+      final search = TabSearch(
+        RelayApi(
+          Uri.parse('http://localhost'),
+          client: MockClient((request) async {
+            if (request.url.path == '/api/tab-search/meaning') {
+              final on = (jsonDecode(request.body) as Map)['on'] as bool;
+              turned.add(on);
+              state = on ? 'starting' : 'off';
+            }
+            return http.Response(jsonEncode({'state': state}), 200);
+          }),
+        ),
+      );
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        RelayApp(
+          workspace: Fixture().w,
+          saveDraft: (_) async {},
+          tabSearch: search,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final item = find.text('Search tabs by meaning');
+      await tester.tap(find.byTooltip('Workspace menu'));
+      await tester.pumpAndSettle();
+      expect(item, findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      state = 'ready';
+      await tester.tap(find.byTooltip('Workspace menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(turned, [false]);
+      expect(search.meaningOn, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
 
 /// Updates whose install runs only the shell's preparation, then [restart]

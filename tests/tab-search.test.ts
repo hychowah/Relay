@@ -16,6 +16,7 @@ function vector(text: string) {
 function fakeEmbedder(options: { related?: number; hold?: (title: string) => Promise<void> | undefined } = {}) {
   const calls: string[] = [];
   let failure: string | undefined;
+  let on = true;
   const embedder: Embedder & { calls: string[]; fail(message?: string): void } = {
     related: options.related ?? 0.5,
     calls,
@@ -32,7 +33,8 @@ function fakeEmbedder(options: { related?: number; hold?: (title: string) => Pro
       const chunks = text.split("|").filter((part) => part.trim());
       return { vectors: (title.trim() ? [title, ...chunks] : chunks).map(vector), truncated: chunks.length > 2 };
     },
-    status: (): EmbedderStatus => ({ state: "ready", model: "fake", device: "fake device" }),
+    status: (): EmbedderStatus => on ? { state: "ready", model: "fake", device: "fake device" } : { state: "off", model: "fake" },
+    turn: (value) => { on = value; },
   };
   return embedder;
 }
@@ -48,6 +50,7 @@ function tabSearch(embedder: Embedder = fakeEmbedder()) {
       send("PUT", `/api/tab-search/pages/${tabId}`, { title, text }),
     forget: (tabId: string) => send("DELETE", `/api/tab-search/pages/${tabId}`),
     status: async () => await (await send("GET", "/api/tab-search/status")).json(),
+    turn: (on: unknown) => send("PUT", "/api/tab-search/meaning", { on }),
     similarResponse: (query: unknown, tabIds: unknown) => send("POST", "/api/tab-search/similar", { query, tabIds }),
     async similar(query: string, tabIds: string[]) {
       const response = await this.similarResponse(query, tabIds);
@@ -182,4 +185,14 @@ test("tab search refuses malformed requests, reports why meaning search is unava
   assert.deepEqual(await s.status(), {
     state: "ready", model: "fake", device: "fake device", indexed: 1, pending: 0, truncated: 1,
   });
+});
+
+test("meaning search turns off and on for every device, answering with the status", async () => {
+  const s = tabSearch();
+  assert.equal((await s.turn("no")).status, 400);
+  const off = await s.turn(false);
+  assert.equal(off.status, 200);
+  assert.deepEqual(await off.json(), { state: "off", model: "fake", indexed: 0, pending: 0, truncated: 0 });
+  assert.equal((await s.status()).state, "off");
+  assert.equal((await (await s.turn(true)).json()).state, "ready");
 });

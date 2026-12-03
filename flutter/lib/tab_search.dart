@@ -23,7 +23,8 @@ import 'workspace.dart';
 /// in any language (server/tab-search.ts). One such question runs at a time:
 /// when it answers a query the user has since changed, the newest query is
 /// asked next and the ones typed between are never sent. Nothing is asked
-/// while an input method is still composing.
+/// while an input method is still composing. Meaning search can be turned
+/// off for every device ([turnMeaning]); words alone match then.
 ///
 /// A tab whose title is the query comes first, then those whose title starts
 /// with it. The rest are ranked by reciprocal rank fusion: a tab scores
@@ -63,6 +64,7 @@ class TabSearch extends ChangeNotifier {
   List<WorkspaceTab> _results = const [];
   Map<String, double> _meaning = const {};
   String? _note;
+  bool? _meaningOn;
   Timer? _pause;
   bool _asking = false;
   // Counts the queries typed, so a late answer for an older one is dropped.
@@ -82,6 +84,31 @@ class TabSearch extends ChangeNotifier {
   /// Why only words match now, such as the meaning model loading; null when
   /// meaning search answered.
   String? get note => _note;
+
+  /// Whether Relay's meaning search is turned on, as last read; null until
+  /// read, or when this Relay has none set up.
+  bool? get meaningOn => _meaningOn;
+
+  /// Reads whether meaning search is on; a failed read keeps the last value.
+  Future<void> readMeaning() async {
+    try {
+      _setMeaning(await _api.meaningSearch());
+    } catch (_) {}
+  }
+
+  /// Turns meaning search on or off for every device; [meaningOn] follows
+  /// Relay's answer, and a failed call leaves it as it was.
+  Future<void> turnMeaning(bool on) async {
+    try {
+      _setMeaning(await _api.turnMeaningSearch(on));
+    } catch (_) {}
+  }
+
+  void _setMeaning(bool? value) {
+    if (value == _meaningOn) return;
+    _meaningOn = value;
+    notifyListeners();
+  }
 
   /// Takes what a page read found on tab [tabId]'s page, and shares it with
   /// Relay when it may and its text changed.

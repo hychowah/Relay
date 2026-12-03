@@ -348,6 +348,23 @@ class RelayApi {
     );
   }
 
+  /// Whether the tab search matches by meaning: null when this Relay has no
+  /// meaning search set up, otherwise whether it is turned on.
+  Future<bool?> meaningSearch() async =>
+      _meaningOn(await _request<Json>('/api/tab-search/status'));
+
+  /// Turns meaning search on or off for every device, answering as
+  /// [meaningSearch] does.
+  Future<bool?> turnMeaningSearch(bool on) async => _meaningOn(
+    await _request<Json>('/api/tab-search/meaning', {'on': on}, 'PUT'),
+  );
+
+  static bool? _meaningOn(Json status) => switch (status['state']) {
+    'absent' => null,
+    'off' => false,
+    _ => true,
+  };
+
   /// Every device's last saved tabs, most recently updated first.
   Future<List<Json>> devices() async =>
       (await _request<List>('/api/devices', null, null, true)).cast<Json>();

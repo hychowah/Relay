@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { dirname } from "node:path";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { TabSearchUnavailable, type Embedder, type EmbedderStatus, type PageVectors } from "./tab-search.ts";
@@ -40,40 +41,52 @@ export type TabSearchEngine = Embedder & { close(): Promise<void> };
  * The tab search's embedder for this server: the local engine
  * (embedder/engine.py) when `RELAY_TAB_SEARCH_PYTHON` names the Python of its
  * venv, running `RELAY_TAB_SEARCH_MODEL` or the default; otherwise one that
- * is off, so the tab search matches words only.
+ * is absent, so the tab search matches words only. Whether the engine is
+ * turned on is kept in [dataDir]'s tab-search.json; it is on until turned off.
  */
-export function tabSearchEngine(env: NodeJS.ProcessEnv = process.env): TabSearchEngine {
+export function tabSearchEngine(dataDir: string, env: NodeJS.ProcessEnv = process.env): TabSearchEngine {
   const python = env.RELAY_TAB_SEARCH_PYTHON;
-  if (!python) return fixedEmbedder({ state: "off" }, "Matching words only: meaning search is not set up on this Relay.");
+  if (!python) return absentEmbedder();
   const name = env.RELAY_TAB_SEARCH_MODEL || defaultTabSearchModel;
   const model = tabSearchModels[name];
-  if (!model) {
-    const error = `RELAY_TAB_SEARCH_MODEL names no known model (${Object.keys(tabSearchModels).join(", ")}).`;
-    return fixedEmbedder({ state: "failed", error }, `Matching words only: ${error}`);
-  }
-  return startEmbedder(
+  if (!model)
+    throw new Error(`RELAY_TAB_SEARCH_MODEL must name a known model (${Object.keys(tabSearchModels).join(", ")}).`);
+  const file = join(dataDir, "tab-search.json");
+  const saved = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  const engine = startEmbedder(
     [python, "-I", enginePath, "--model", model.id, "--revision", model.revision, "--query-prompt", model.queryPrompt],
     { name, revision: model.revision, related: model.related },
+    { on: saved.meaning !== false },
   );
+  return {
+    ...engine,
+    turn(on) {
+      // Saved first, so a failed save changes nothing.
+      const temporary = `${file}.tmp`;
+      writeFileSync(temporary, JSON.stringify({ meaning: on }) + "\n");
+      renameSync(temporary, file);
+      engine.turn(on);
+    },
+  };
 }
 
 const enginePath = fileURLToPath(new URL("../embedder/engine.py", import.meta.url));
 
 /**
  * Runs [command], an engine that speaks embedder/engine.py's protocol, as a
- * child and answers through it. Every reply is checked here; a reply that
- * breaks the protocol, a reply later than [timeoutMs], or the child stopping
- * is a fault: the child is stopped, every waiting call fails, and a new child
- * starts after [retryMs], doubling with each fault in a row up to five
- * minutes. Calls never start a child.
+ * child while turned [on], and answers through it. Every reply is checked
+ * here; a reply that breaks the protocol, a reply later than [timeoutMs], or
+ * the child stopping is a fault: the child is stopped, every waiting call
+ * fails, and a new child starts after [retryMs], doubling with each fault in
+ * a row up to five minutes. Calls never start a child; turning on does.
+ * Turning off stops the child and fails every waiting call.
  */
 export function startEmbedder(
   command: string[],
   model: { name: string; revision: string; related: number },
-  retryMs = 5_000,
-  timeoutMs = 30_000,
+  { on = true, retryMs = 5_000, timeoutMs = 30_000 } = {},
 ): TabSearchEngine {
-  let status: EmbedderStatus = { state: "starting", model: model.name, revision: model.revision };
+  let status: EmbedderStatus = { state: "off", model: model.name, revision: model.revision };
   let child: ChildProcess | undefined;
   let nextId = 0, faults = 0, closed = false;
   let restart: NodeJS.Timeout | undefined, startup: NodeJS.Timeout | undefined;
@@ -138,22 +151,29 @@ export function startEmbedder(
 
   function fault(from: ChildProcess, reason: string) {
     if (from !== child || closed) return;
-    child = undefined;
-    clearTimeout(startup);
-    from.kill("SIGKILL");
     const delay = Math.min(retryMs * 2 ** faults++, 5 * 60_000);
     status = { ...status, state: "failed", error: reason };
     console.warn(`Tab search: the engine failed: ${reason} Trying again in ${Math.round(delay / 1000)} s.`);
-    for (const call of waiting.values()) {
-      clearTimeout(call.timer);
-      call.reject(unavailable());
-    }
-    waiting.clear();
+    stop(unavailable().message);
     restart = setTimeout(start, delay);
     restart.unref();
   }
 
+  /** Stops the child and any start waiting to run, and fails every waiting call with [message]. */
+  function stop(message: string) {
+    clearTimeout(restart);
+    clearTimeout(startup);
+    for (const call of waiting.values()) {
+      clearTimeout(call.timer);
+      call.reject(new TabSearchUnavailable(message));
+    }
+    waiting.clear();
+    child?.kill("SIGKILL");
+    child = undefined;
+  }
+
   function unavailable() {
+    if (status.state === "off") return new TabSearchUnavailable(turnedOff);
     return new TabSearchUnavailable(status.state === "starting"
       ? "Matching words only: the meaning model is loading."
       : `Matching words only: the meaning model is not running (${brief(status.error)}). Relay tries again on its own.`);
@@ -182,7 +202,7 @@ export function startEmbedder(
     });
   }
 
-  start();
+  if (on) start();
   return {
     related: model.related,
     async query(text) {
@@ -196,20 +216,24 @@ export function startEmbedder(
       return { vectors: reply.vectors.map((v) => vector(v, dimensions)), truncated: reply.truncated };
     }),
     status: () => status,
+    turn(on) {
+      if (closed || on === (status.state !== "off")) return;
+      if (on) {
+        faults = 0;
+        start();
+      } else {
+        stop(turnedOff);
+        status = { state: "off", model: model.name, revision: model.revision };
+      }
+    },
     async close() {
       closed = true;
-      clearTimeout(restart);
-      clearTimeout(startup);
-      for (const call of waiting.values()) {
-        clearTimeout(call.timer);
-        call.reject(new TabSearchUnavailable("Matching words only: Relay is stopping."));
-      }
-      waiting.clear();
-      child?.kill();
-      child = undefined;
+      stop("Matching words only: Relay is stopping.");
     },
   };
 }
+
+const turnedOff = "Matching words only: meaning search is turned off.";
 
 interface Call {
   id: number;
@@ -243,12 +267,15 @@ function brief(reason = "") {
   return reason.length > 160 ? `${reason.slice(0, 157)}...` : reason.replace(/\.$/, "");
 }
 
-function fixedEmbedder(status: EmbedderStatus, message: string): TabSearchEngine {
+function absentEmbedder(): TabSearchEngine {
+  const unavailable = () =>
+    Promise.reject(new TabSearchUnavailable("Matching words only: meaning search is not set up on this Relay."));
   return {
     related: 1,
-    query: () => Promise.reject(new TabSearchUnavailable(message)),
-    page: () => Promise.reject(new TabSearchUnavailable(message)),
-    status: () => status,
+    query: unavailable,
+    page: unavailable,
+    status: () => ({ state: "absent" }),
+    turn: () => {},
     close: async () => {},
   };
 }

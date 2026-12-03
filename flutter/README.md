@@ -130,7 +130,9 @@ service as the page loads, where a model on its computer's GPU reads them;
 they go no further. Pages in a VPN tab and pages with a password field are
 never sent; a field in another site's frame, or one added after the page
 loads, is not seen. When Relay cannot match by meaning, the list says so and
-words still match. A tab not loaded since Relay started matches by its title
+words still match. **Search tabs by meaning** in the workspace menu turns
+meaning search off for every device, which frees the memory its model uses,
+and on again. A tab not loaded since Relay started matches by its title
 and address, and by meaning while the Relay service still holds its page;
 after the service restarts, its meaning matches once the tab has loaded.
 
