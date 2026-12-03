@@ -32,6 +32,9 @@ the Mac title bar follows macOS. On the Mac and Windows it also holds
 
 ## Tabs
 
+Ctrl+T (Cmd+T on the Mac) opens a new tab, as the toolbar's **New tab**
+button does.
+
 App tabs keep their views until closed, and tabs are saved as they change.
 Every start, including an update
 restart, reopens the previous tabs and their views, split tabs included, the

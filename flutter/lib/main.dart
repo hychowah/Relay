@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory, Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -411,9 +412,34 @@ class _RelayShellState extends State<RelayShell> {
   }
 
   // A dialog over the workspace keeps the keyboard.
-  bool _tabKey(KeyEvent event) =>
-      ModalRoute.isCurrentOf(context) != false &&
-      widget.tabKeys?.handle(event, _selectTab) == true;
+  bool _tabKey(KeyEvent event) {
+    if (ModalRoute.isCurrentOf(context) == false) return false;
+    if (_newTabKey.accepts(event, HardwareKeyboard.instance)) {
+      _newTab();
+      return true;
+    }
+    return widget.tabKeys?.handle(event, _selectTab) == true;
+  }
+
+  // Ctrl+T, or Cmd+T on the Mac, opens a new tab, as the New tab button
+  // does. Held down, it opens one.
+  static SingleActivator get _newTabKey {
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    return SingleActivator(
+      LogicalKeyboardKey.keyT,
+      control: !mac,
+      meta: mac,
+      includeRepeats: false,
+    );
+  }
+
+  void _newTab() {
+    layout.showPage();
+    w.newTab();
+    if (MediaQuery.sizeOf(context).width < wideWorkspace) {
+      layout.closeChat();
+    }
+  }
 
   void _changed() {
     if (mounted) {
@@ -680,13 +706,7 @@ class _RelayShellState extends State<RelayShell> {
         ),
         IconButton(
           tooltip: 'New tab',
-          onPressed: () {
-            layout.showPage();
-            w.newTab();
-            if (MediaQuery.sizeOf(context).width < wideWorkspace) {
-              layout.closeChat();
-            }
-          },
+          onPressed: _newTab,
           icon: const Icon(Icons.add),
         ),
         const SizedBox(width: 8),
