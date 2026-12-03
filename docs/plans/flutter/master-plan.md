@@ -55,7 +55,7 @@ works. Chromium checks pass v2 presentation and v1 Research source reopening
 and highlights. The native workflow test (Browser read, Research reads and
 presentations, retained tabs, conversation lifecycle, one real DeepSeek
 request) last passed against the deployed backend before Stable 0.0.8; it has
-not been rerun on 0.0.20 to 0.0.23. Native tests render frames themselves in an occluded window.
+not been rerun on 0.0.20 to 0.0.24. Native tests render frames themselves in an occluded window.
 
 The Mac replacement helper and the Dart installer each passed on an isolated
 signed fixture app, including relaunch and a preserved draft. Neither
@@ -94,26 +94,16 @@ frame wait. The installed app reached about
 3.3 GB after 1.2 h, about 90% in WebKit with one page at 1.5 GB, on an 8 GB Mac
 already using 6–7 GB of swap.
 
-Current state. Stable 0.0.23 (`63969ea`) was published from `main` on
-2026-12-01, at the user's request ("release mac stable"). It adds downloads,
-site icons, menus that close on a page click, ad blocking, the fix that keeps
-the keyboard in a Relay field when a page script takes focus, and no chat bar
-on a narrow window while idle; the commit history has the earlier releases.
-Analysis, Flutter and backend tests and the type check passed on its commit. None of it has run in the installed app on the Mac; Next lists the
-checks. The test build `tab-search` is listed; the user "already tried" its
-first build (`1d15e2b`, tab search). Republished the same day at `767e455`,
-it adds Ctrl+Shift+F and the code Android VPN tabs share with the desktop;
-that build has not been reported run. The backend runs `1d15e2b` since
-2026-12-02, with tab search by meaning (a made-up page scored 0.55 for a
-related query and nothing for an unrelated one), the ad blocking rules (about
-107,000 request rules from three lists), plain http forwarding for Windows VPN
-tabs and the closing of VPN-tab
-connections when NordVPN drops (a real drop is untested). The web page
-service starts from the main checkout at each WSL restart and runs `91c24c8`
-since 2026-12-02. Each answers only requests that name its own address
-(`FLUTTER_RELAY_ORIGIN`, `RELAY_ORIGIN`), and the host page frames only app
-pages; curl from WSL and from Windows gave 200 at each service's own
-addresses and 403 for a foreign Host.
+Current state. Stable 0.0.24 (`f23640e`) was published from `main` on
+2026-12-03, at the user's request ("all seeems working. relase as stable
+version", after trying the test build `tab-search` at `7b690d9`); the commit
+history has what each release adds. Which of Next's Mac checks that trial
+covered is not recorded, so they stay open. Closing VPN-tab connections when
+NordVPN drops is untested with a real drop. The web page service starts from
+the main checkout at each WSL restart. Each service answers only requests
+that name its own address (`FLUTTER_RELAY_ORIGIN`, `RELAY_ORIGIN`), and the
+host page frames only app pages; curl from WSL and from Windows gave 200 at
+each service's own addresses and 403 for a foreign Host.
 
 The user's own reports. Of 0.0.19's test build they said it all works well,
 without testing unloading, and wrote "confirm file picker is working"
@@ -143,7 +133,7 @@ and `video_fullscreen_test.dart` checks video fullscreen.
    check **Updates** build times.
 2. Republishing a test build's name leaves its earlier ZIP in the release
    folder on WSL. Remove it at publish time if that folder grows.
-3. Review Stable 0.0.23 on the Mac: the panel, tab and menu transitions and
+3. Review Stable 0.0.24 on the Mac: the panel, tab and menu transitions and
    text selection. Compare any reported hitch with a fresh `npm run perf:ui`. Region capture selecting inside the active tab and sent
    screenshots shown again in reopened chats (Stable since 0.0.9; widget and
    service tests only) are unverified when dragging over a live WKWebView and
@@ -213,7 +203,7 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     guide's by-hand highlight checks and check drag smoothness, then mark the
     2026-11-23 report solved.
 14. Form filling (`browser.form`, `browser.fill`; desktop only) has passed only
-    Chromium and WSL tests. On the Mac, in Stable 0.0.23, ask the real agent
+    Chromium and WSL tests. On the Mac, in Stable 0.0.24, ask the real agent
     to fill a test form in WKWebView: the outlines show, the page scrolls to
     the first field, a React form takes the values and Relay does not submit.
     A fill aimed at a hidden tab, or made while the conversation is expanded,
@@ -246,10 +236,10 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     agent's comment card and leaves fullscreen, as a new page would.
 18. Ad blocking passed only synthetic rules on the devices. The backend serves
     the rules since 2026-11-29: try real sites on Windows (the build of that
-    day) and, in Stable 0.0.23, on the Mac (count, off switch, broken sites),
+    day) and, in Stable 0.0.24, on the Mac (count, off switch, broken sites),
     time the MacBook's first compile (about 45 s on the second Mac), and
     measure the Windows hiding script on pages with many frames.
-19. In Stable 0.0.23 on the Mac, with a page open, type an address with
+19. In Stable 0.0.24 on the Mac, with a page open, type an address with
     spaces: the spaces must arrive (bug report of 2026-12-01, open until
     then). The stray letter that a test's queued keys left in the address
     bar after a key pressed on a page did not appear with real typing: the
