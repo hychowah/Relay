@@ -4,7 +4,8 @@
 // Flutter's engine gave the field each key the page left unused, so the
 // letters arrived and the spaces did not (bug report of 2026-12-01). Also
 // that Cmd+Shift+F opens the tab search from a text box on the page, which
-// AppKit would give the key to first (bug report of 2026-12-02). A debug
+// AppKit would give the key to first (bug report of 2026-12-02), and that
+// Cmd+1 from that box gives the shown tab its number key. A debug
 // build's runner queues AppKit events, as for highlight_clicks_test.dart. Run
 // it from WSL with `npm run test:mac -- page_keyboard_test.dart` on a Mac that
 // is awake, unlocked and left alone for about half a minute.
@@ -17,17 +18,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/page_press.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/tab_search_box.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/window_capture.dart';
+import 'package:relay_flutter/workspace.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('only a press on the page takes the keyboard from the field, '
-      'and Cmd+Shift+F takes it to the tab search', (tester) async {
+      'Cmd+Shift+F takes it to the tab search, and Cmd+1 gives a tab its '
+      'number', (tester) async {
     expect(Platform.isMacOS, isTrue, reason: 'Run on macOS.');
     binding.shouldPropagateDevicePointerEvents = true;
     addTearDown(() => binding.shouldPropagateDevicePointerEvents = false);
@@ -53,6 +58,24 @@ void main() {
       pause: const Duration(days: 1),
     );
     addTearDown(search.dispose);
+    // The shown tab, for the number keys; their settings stay in memory.
+    final w = Workspace(
+      api: RelayApi(Uri.parse('http://127.0.0.1:9')),
+      deviceId: 'keyboard-check',
+      pages: (spec, changed) => page,
+      saveConversation: (_) async {},
+    );
+    addTearDown(w.dispose);
+    final tab = WorkspaceTab(appId: 'browser', isBrowser: true);
+    w
+      ..tabs.add(tab)
+      ..select(tab);
+    SharedPreferences.setMockInitialValues({});
+    final keys = TabKeys(w, await SharedPreferences.getInstance());
+    addTearDown(keys.dispose);
+    bool tabKey(KeyEvent event) => keys.handle(event, (_) {});
+    HardwareKeyboard.instance.addHandler(tabKey);
+    addTearDown(() => HardwareKeyboard.instance.removeHandler(tabKey));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -121,11 +144,15 @@ void main() {
       await settle();
     }
 
-    Future<void> type(String keys, {bool command = false}) async {
+    Future<void> type(
+      String keys, {
+      bool command = false,
+      bool shift = false,
+    }) async {
       await channel.invokeMethod('keys', {
         'text': keys,
         'command': command,
-        'shift': command,
+        'shift': shift,
       });
       await settle(500);
     }
@@ -166,10 +193,19 @@ void main() {
     Future<String> box() async =>
         '${await controller.runJavaScriptReturningResult('document.getElementById("box").value === "ab"')}';
     expect(await box(), 'true', reason: '$routed');
-    await type('f', command: true);
+    await type('f', command: true, shift: true);
     expect(search.open, isTrue, reason: '$routed');
     await type('cd');
     expect(search.query, 'cd', reason: '$routed');
+    expect(await box(), 'true');
+
+    // Cmd+1 reaches Relay from the box too, and gives the tab its number.
+    await click(
+      tester.getTopLeft(find.byType(PageSlot)) + const Offset(100, 340),
+    );
+    expect(await pageHasKeyboard(), isTrue, reason: '$routed');
+    await type('1', command: true);
+    expect(keys.numberOf(tab), 1, reason: '$routed');
     expect(await box(), 'true');
   });
 }

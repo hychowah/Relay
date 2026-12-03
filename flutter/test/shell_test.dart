@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/split_layout.dart';
+import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
@@ -85,6 +87,61 @@ void main() {
       expect(chat, findsOneWidget);
       await pageFullScreen(false);
       expect(tester.getRect(view), pane);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'Ctrl+number gives the clicked tab a number its chip shows, then shows '
+    'that tab alone from another; a dialog keeps the keys',
+    (tester) async {
+      final f = Fixture();
+      await f.w.start();
+      final room = await f.w.openApp(f.w.apps[1]);
+      final browser = await f.w.openApp(f.w.apps[0]);
+      SharedPreferences.setMockInitialValues({});
+      final keys = TabKeys(f.w, await SharedPreferences.getInstance());
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        RelayApp(workspace: f.w, saveDraft: (_) async {}, tabKeys: keys),
+      );
+      await tester.pumpAndSettle();
+      Future<void> press(LogicalKeyboardKey digit) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(digit);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+      }
+
+      Finder chip(String text) => find.descendant(
+        of: find.byType(WorkspaceTabs),
+        matching: find.text(text),
+      );
+
+      await tester.tap(chip('Browser'));
+      await tester.pumpAndSettle();
+      await press(LogicalKeyboardKey.digit1);
+      expect(keys.numberOf(browser), 1);
+      expect(chip('1'), findsOneWidget);
+
+      f.w.dropInSplit(room, browser, SplitSide.right);
+      await tester.pumpAndSettle();
+      showDialog<void>(
+        context: tester.element(find.byType(WorkspaceTabs)),
+        builder: (_) => const AlertDialog(content: Text('Over the tabs')),
+      );
+      await tester.pumpAndSettle();
+      await press(LogicalKeyboardKey.digit1);
+      await press(LogicalKeyboardKey.digit2);
+      expect((f.w.active, keys.numberOf(room)), (room, null));
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      // Shown as a click on its chip shows it: alone, though it was a pane.
+      await press(LogicalKeyboardKey.digit1);
+      expect((f.w.active, f.w.shownSplit), (browser, null));
       await tester.pumpWidget(const SizedBox());
     },
   );

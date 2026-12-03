@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Cocoa
 import FlutterMacOS
 import Network
@@ -28,16 +29,23 @@ class MainFlutterWindow: NSWindow {
     return super.makeFirstResponder(responder)
   }
 
-  // Cmd+Shift+F opens Relay's tab search (tab_search.dart) even while a
-  // page has the keyboard. AppKit would route the key to the page first,
-  // whose script could keep it. So it goes to Flutter before AppKit routes
-  // it, as Flutter's own text field sends key combinations. A page filling
-  // the screen hides the search, so it keeps the key.
-  private func sendSearchKeyToFlutter() {
+  // Relay's own keys work even while a page has the keyboard: Cmd+Shift+F
+  // opens the tab search (tab_search_box.dart), and Cmd with a top-row digit
+  // gives a tab its number or shows that tab (tab_keys.dart). AppKit would
+  // route them to the page first, whose script could keep them. So they go
+  // to Flutter before AppKit routes them, as Flutter's own text field sends
+  // key combinations. A page filling the screen keeps them.
+  private static let digitKeys: Set<Int> = [
+    kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
+    kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9,
+  ]
+
+  private func sendShortcutKeysToFlutter() {
     _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      guard let window = self, event.window === window, window.screenPage == nil,
-            event.modifierFlags.intersection([.command, .control, .option, .shift]) == [.command, .shift],
-            event.charactersIgnoringModifiers?.lowercased() == "f",
+      let held = event.modifierFlags.intersection([.command, .control, .option, .shift])
+      let search = held == [.command, .shift] && event.charactersIgnoringModifiers?.lowercased() == "f"
+      let tabKey = held == .command && Self.digitKeys.contains(Int(event.keyCode))
+      guard search || tabKey, let window = self, event.window === window, window.screenPage == nil,
             let flutter = window.contentViewController as? FlutterViewController else { return event }
       flutter.keyDown(with: event)
       return nil
@@ -80,7 +88,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrameAutosaveName("RelayMainWindow")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
-    sendSearchKeyToFlutter()
+    sendShortcutKeysToFlutter()
 
     let browser = FlutterMethodChannel(
       name: "app.relay/browser", binaryMessenger: flutterViewController.engine.binaryMessenger
@@ -220,7 +228,8 @@ class MainFlutterWindow: NSWindow {
         // Mac checks type this way: each character of `text`, which only
         // uses the keys listed, is queued as a key press and release to the
         // window's first responder, as a user's typing is. With `command`
-        // and `shift`, each is pressed with those keys held, as Cmd+Shift+F.
+        // and `shift`, each is pressed with those keys held, as Cmd+Shift+F
+        // or Cmd+1.
         if call.method == "keys" {
           guard let window = self, let arguments = call.arguments as? [String: Any],
                 let text = arguments["text"] as? String else {
@@ -232,7 +241,7 @@ class MainFlutterWindow: NSWindow {
           var held: NSEvent.ModifierFlags = []
           if arguments["command"] as? Bool == true { held.formUnion([.command, .init(rawValue: 0x8)]) }
           if arguments["shift"] as? Bool == true { held.formUnion([.shift, .init(rawValue: 0x2)]) }
-          let codes: [Character: UInt16] = ["a": 0, "b": 11, "c": 8, "d": 2, "f": 3, " ": 49]
+          let codes: [Character: UInt16] = ["a": 0, "b": 11, "c": 8, "d": 2, "f": 3, " ": 49, "1": 18]
           for character in text {
             // As AppKit gives them: Shift makes a capital.
             let typed = held.contains(.shift) ? character.uppercased() : String(character)

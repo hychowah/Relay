@@ -24,6 +24,7 @@ class WorkspaceTabs extends StatefulWidget {
     this.onMove,
     this.onLeaveSplit,
     this.memory,
+    this.number,
     this.hoverCard,
   });
   final List<WorkspaceTab> tabs;
@@ -48,6 +49,9 @@ class WorkspaceTabs extends StatefulWidget {
 
   /// Desktop only: while tab memory is shown, each page's figure.
   final MemoryReading? memory;
+
+  /// Desktop only: the number key each tab holds.
+  final int? Function(WorkspaceTab tab)? number;
 
   /// Desktop only: the card shown while the pointer rests on an app's or a
   /// website's tab; [shown] says whether its page is on screen.
@@ -643,6 +647,21 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
                                       FontFeature.tabularFigures(),
                                     ],
                                     color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            // Shown even where the strip is narrow, so the
+                            // numbers taken can be seen.
+                            if (widget.number?.call(tab) case final number?)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 4),
+                                child: Text(
+                                  '$number',
+                                  semanticsLabel: 'Key $number',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.primary,
                                   ),
                                 ),
                               ),
