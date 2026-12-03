@@ -12,8 +12,8 @@ import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'workspace.dart';
 
-/// The search icon in the toolbar, which opens in place into a
-/// [TabSearchBox] whose pick goes to [onSelect], and Ctrl+Shift+F
+/// The toolbar's [child], the Relay mark, as a button that opens in place
+/// into a [TabSearchBox] whose pick goes to [onSelect], and Ctrl+Shift+F
 /// (Cmd+Shift+F on the Mac), which opens it from anywhere. A split pane's
 /// search opens in the pane instead.
 class TabSearchField extends StatefulWidget {
@@ -21,10 +21,12 @@ class TabSearchField extends StatefulWidget {
     this.search, {
     super.key,
     required this.onSelect,
+    required this.child,
     this.pictures,
   });
   final TabSearch search;
   final ValueChanged<WorkspaceTab> onSelect;
+  final Widget child;
   final TabPictures? pictures;
   @override
   State<TabSearchField> createState() => _TabSearchFieldState();
@@ -88,10 +90,16 @@ class _TabSearchFieldState extends State<TabSearchField> {
                 pictures: widget.pictures,
               ),
             )
-          : IconButton(
-              tooltip: 'Search tabs',
-              onPressed: search.show,
-              icon: const Icon(Icons.search),
+          : Tooltip(
+              message: 'Search tabs',
+              child: InkWell(
+                onTap: search.show,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: widget.child,
+                ),
+              ),
             ),
     );
   }

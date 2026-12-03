@@ -526,23 +526,42 @@ class _RelayShellState extends State<RelayShell> {
     w.select(tab, alone: true, opened: true);
   }
 
+  Widget _mark() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const RelayMark(size: 24),
+      if (MediaQuery.sizeOf(context).width >= 600) ...[
+        const SizedBox(width: 9),
+        const Text(
+          'Relay',
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        ),
+      ],
+    ],
+  );
+
   Widget _toolbar() => Container(
     height: 48,
-    padding: const EdgeInsets.symmetric(horizontal: 10),
+    // The mark's button adds 4 on its left, so the mark stays 10 in.
+    padding: EdgeInsets.only(
+      left: widget.tabSearch == null ? 10 : 6,
+      right: 10,
+    ),
     decoration: BoxDecoration(
       color: colors.surfaceContainerHighest,
       border: Border(bottom: BorderSide(color: colors.outline)),
     ),
     child: Row(
       children: [
-        const RelayMark(size: 24),
-        if (MediaQuery.sizeOf(context).width >= 600) ...[
-          const SizedBox(width: 9),
-          const Text(
-            'Relay',
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        switch (widget.tabSearch) {
+          final search? => TabSearchField(
+            search,
+            onSelect: _selectTab,
+            pictures: widget.tabPictures,
+            child: _mark(),
           ),
-        ],
+          null => _mark(),
+        },
         const SizedBox(width: 18),
         Expanded(
           child: ValueListenableBuilder(
@@ -575,12 +594,6 @@ class _RelayShellState extends State<RelayShell> {
             },
           ),
         ),
-        if (widget.tabSearch case final search?)
-          TabSearchField(
-            search,
-            onSelect: _selectTab,
-            pictures: widget.tabPictures,
-          ),
         IconButton(
           tooltip: 'New tab',
           onPressed: () {

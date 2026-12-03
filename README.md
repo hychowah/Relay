@@ -18,7 +18,7 @@ connected, answers with sources, and shows the answer on the app's own screen.
 - **A built-in browser** (Flutter app). Ask about the page, a PDF or a YouTube video
   (through its transcript), capture part of the screen as an image, highlight
   text, and let the agent fill in a form for you to check and submit yourself.
-- **Semantic tab search** (Flutter app). The search icon in the tab bar, or
+- **Semantic tab search** (Flutter app). A click on the Relay mark in the tab bar, or
   Ctrl+Shift+F (Cmd+Shift+F on the Mac), finds a tab by its title, address
   or page text as you type, despite a typo, and by meaning a moment later:
   "apple" also finds a Japanese page about りんご. Meaning comes from a model
