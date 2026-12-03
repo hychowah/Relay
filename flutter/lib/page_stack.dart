@@ -12,6 +12,7 @@ import 'tab_icon.dart';
 import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'tab_search_box.dart';
+import 'top_bar_hiding.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
 
@@ -32,6 +33,8 @@ class PageStack extends StatefulWidget {
     super.key,
     this.search,
     this.pictures,
+    this.barShown = 1,
+    this.onBarPointer,
   });
   final Workspace workspace;
 
@@ -55,6 +58,12 @@ class PageStack extends StatefulWidget {
 
   /// Desktop only (macOS). Pictures of tabs for a pane's search.
   final TabPictures? pictures;
+
+  /// Desktop only. How far Browser tabs' bars are out, from 0 (hidden) to 1,
+  /// and where the pointer coming onto one or leaving it goes, as Hide top
+  /// bar says ([TopBarHiding]).
+  final double barShown;
+  final ValueChanged<bool>? onBarPointer;
   @override
   State<PageStack> createState() => _PageStackState();
 }
@@ -98,7 +107,7 @@ class _PageStackState extends State<PageStack> {
     double title(WorkspaceTab tab) =>
         split == null || full(tab) ? 0 : _PaneTitle.height;
     double bar(WorkspaceTab tab) =>
-        tab.isBrowser && !full(tab) ? BrowserBar.height : 0;
+        tab.isBrowser && !full(tab) ? BrowserBar.height * widget.barShown : 0;
     double head(WorkspaceTab tab) => title(tab) + bar(tab);
     // A row of the pane's head, [top] pixels inside its frame.
     Rect row(WorkspaceTab tab, double top, double height) {
@@ -333,16 +342,20 @@ class _PageStackState extends State<PageStack> {
             ),
           // The selected tab's bar keeps one key as the selection moves
           // between panes, so its address field, with the shared controller
-          // and focus, is never built twice.
-          if (bar(tab) > 0)
+          // and focus, is never built twice. A hidden bar is kept, so its
+          // field can still take the keyboard, which brings the bars out.
+          if (tab.isBrowser && !full(tab))
             Positioned.fromRect(
               key: ValueKey(w.active == tab ? 'address-bar' : 'bar-${tab.id}'),
               rect: row(tab, title(tab), bar(tab)),
-              // Only the mouse is stopped by the tint, so the keyboard is
-              // kept out too: these buttons act on the selected tab.
-              child: ExcludeFocus(
-                excluding: w.active != tab,
-                child: BrowserBar(w, tab, widget.address),
+              child: SlideOut(
+                height: BrowserBar.height,
+                // Only the mouse is stopped by the tint, so the keyboard is
+                // kept out too: these buttons act on the selected tab.
+                child: ExcludeFocus(
+                  excluding: w.active != tab,
+                  child: BrowserBar(w, tab, widget.address),
+                ),
               ),
             ),
           if (title(tab) > 0)
@@ -368,6 +381,14 @@ class _PageStackState extends State<PageStack> {
                   color: colors.onSurface.withValues(alpha: .04),
                 ),
               ),
+            ),
+          // Above the tint, so the pointer on the other pane's bar keeps
+          // hidden bars out too.
+          if (bar(tab) > 0)
+            Positioned.fromRect(
+              key: ValueKey('bar-pointer-${tab.id}'),
+              rect: row(tab, title(tab), bar(tab)),
+              child: BarPointer(onPointer: widget.onBarPointer),
             ),
           // Above the tint, so they act on their own pane in one click.
           if (title(tab) > 0) ...[

@@ -15,6 +15,7 @@ import 'stored_data.dart';
 import 'tab_memory.dart';
 import 'tab_search.dart';
 import 'tab_unloading.dart';
+import 'top_bar_hiding.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
 import 'workspace_dialogs.dart';
@@ -258,6 +259,7 @@ class WorkspaceMenu extends StatefulWidget {
     this.tabMemory, {
     super.key,
     this.tabSearch,
+    this.topBar,
   });
   final ShellActions actions;
   final Workspace workspace;
@@ -271,6 +273,10 @@ class WorkspaceMenu extends StatefulWidget {
   /// What "Search tabs by meaning" reads and turns; the item shows only once
   /// Relay says it has meaning search set up.
   final TabSearch? tabSearch;
+
+  /// Desktop only. What "Hide top bar" turns; while the menu is open the
+  /// bars stay out.
+  final TopBarHiding? topBar;
   @override
   State<WorkspaceMenu> createState() => _WorkspaceMenuState();
 }
@@ -284,8 +290,12 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
   @override
   Widget build(BuildContext context) => MenuAnchor(
     animated: !MediaQuery.disableAnimationsOf(context),
-    // Read on each open, so a change from another device shows.
-    onOpen: () => widget.tabSearch?.readMeaning(),
+    onOpen: () {
+      // Read on each open, so a change from another device shows.
+      widget.tabSearch?.readMeaning();
+      widget.topBar?.hold(WorkspaceMenu, true);
+    },
+    onClose: () => widget.topBar?.hold(WorkspaceMenu, false),
     builder: (context, controller, child) => IconButton(
       tooltip: 'Workspace menu',
       onPressed: () =>
@@ -370,6 +380,18 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
               onPressed: () => widget.onThemeMode(mode),
               child: Text(label),
             ),
+          if (widget.topBar case final topBar?) ...[
+            const Divider(),
+            ListenableBuilder(
+              listenable: topBar,
+              builder: (_, _) => CheckboxMenuButton(
+                value: topBar.on,
+                onChanged: (value) => topBar.turn(value!),
+                shortcut: TopBarHiding.shortcut,
+                child: const Text('Hide top bar'),
+              ),
+            ),
+          ],
         ],
         child: const Text('Appearance'),
       ),
