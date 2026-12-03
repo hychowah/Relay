@@ -5,8 +5,9 @@
 // letters arrived and the spaces did not (bug report of 2026-12-01). Also
 // that Cmd+Shift+F opens the tab search from a text box on the page, which
 // AppKit would give the key to first (bug report of 2026-12-02), that Cmd+1
-// from that box gives the shown tab its number key, and that a tab search
-// pick gives the page the keyboard, so a space reaches it (as reported
+// from that box gives the shown tab its number key, that Cmd+T from it
+// reaches Relay, which opens a new tab with it (main.dart), and that a tab
+// search pick gives the page the keyboard, so a space reaches it (as reported
 // 2026-12-03). A debug build's runner queues AppKit events, as for
 // highlight_clicks_test.dart. Run it from WSL with
 // `npm run test:mac -- page_keyboard_test.dart` on a Mac that is awake,
@@ -34,7 +35,9 @@ void main() {
 
   testWidgets('only a press on the page takes the keyboard from the field, '
       'Cmd+Shift+F takes it to the tab search, Cmd+1 gives a tab its number, '
-      'and a tab search pick gives it to the page', (tester) async {
+      'Cmd+T reaches Relay, and a tab search pick gives it to the page', (
+    tester,
+  ) async {
     expect(Platform.isMacOS, isTrue, reason: 'Run on macOS.');
     binding.shouldPropagateDevicePointerEvents = true;
     addTearDown(() => binding.shouldPropagateDevicePointerEvents = false);
@@ -78,6 +81,20 @@ void main() {
     bool tabKey(KeyEvent event) => keys.handle(event, (_) {});
     HardwareKeyboard.instance.addHandler(tabKey);
     addTearDown(() => HardwareKeyboard.instance.removeHandler(tabKey));
+    // The shell opens a new tab on Cmd+T; here it is only counted.
+    var newTabKeys = 0;
+    bool newTabKey(KeyEvent event) {
+      if (event is! KeyDownEvent ||
+          event.logicalKey != LogicalKeyboardKey.keyT ||
+          !HardwareKeyboard.instance.isMetaPressed) {
+        return false;
+      }
+      newTabKeys++;
+      return true;
+    }
+
+    HardwareKeyboard.instance.addHandler(newTabKey);
+    addTearDown(() => HardwareKeyboard.instance.removeHandler(newTabKey));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -208,6 +225,13 @@ void main() {
     expect(await pageHasKeyboard(), isTrue, reason: '$routed');
     await type('1', command: true);
     expect(keys.numberOf(tab), 1, reason: '$routed');
+    expect(await box(), 'true');
+
+    // Cmd+T reaches Relay from the box as well, each time it is pressed.
+    expect(await pageHasKeyboard(), isTrue, reason: '$routed');
+    await type('t', command: true);
+    await type('t', command: true);
+    expect(newTabKeys, 2, reason: '$routed');
     expect(await box(), 'true');
 
     // A tab search pick hands its page the keyboard from Relay's field
