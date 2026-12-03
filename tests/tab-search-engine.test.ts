@@ -12,7 +12,7 @@ const fake = new URL("./fixtures/fake-embedder.mjs", import.meta.url).pathname;
 function engine(mode?: string, retryMs = 50, timeoutMs = 2_000) {
   const starts = join(mkdtempSync(join(tmpdir(), "relay-embedder-")), "starts");
   const embedder = startEmbedder([process.execPath, fake, starts, ...(mode ? [mode] : [])],
-    { name: "fake", revision: "abc", related: 0.5 }, retryMs, timeoutMs);
+    { name: "fake", revision: "abc", related: 0.5 }, { retryMs, timeoutMs });
   return { embedder, starts: () => readFileSync(starts, "utf8").split("\n").filter(Boolean).length };
 }
 
@@ -93,6 +93,26 @@ test("a failed request fails alone and the engine goes on", async () => {
   }
 });
 
+test("turning off stops the engine and fails its calls with no restart; turning on starts it again", async () => {
+  const { embedder, starts } = engine();
+  try {
+    await until(embedder, "ready");
+    const waiting = embedder.query("never");
+    embedder.turn(false);
+    await assert.rejects(waiting, unavailable(/turned off/));
+    await assert.rejects(embedder.query("curry"), unavailable(/turned off/));
+    assert.deepEqual(embedder.status(), { state: "off", model: "fake", revision: "abc" });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(starts(), 1);
+    embedder.turn(true);
+    await until(embedder, "ready");
+    assert.equal(starts(), 2);
+    assert.deepEqual(await embedder.query("Chicken curry"), Float32Array.from([1, 0, 0]));
+  } finally {
+    await embedder.close();
+  }
+});
+
 test("an engine that cannot load reports why and is tried again later and later", async () => {
   const { embedder, starts } = engine("fail", 40);
   try {
@@ -121,11 +141,26 @@ test("nothing keeps Relay from stopping after the engine dies loading or Relay c
   }
 });
 
-test("without the engine's Python the tab search matches words only; an unknown model says so", async () => {
-  const off = tabSearchEngine({});
-  assert.deepEqual(off.status(), { state: "off" });
-  await assert.rejects(off.query("curry"), unavailable(/not set up on this Relay/));
-  const unknown = tabSearchEngine({ RELAY_TAB_SEARCH_PYTHON: "/usr/bin/python3", RELAY_TAB_SEARCH_MODEL: "gpt" });
-  assert.equal(unknown.status().state, "failed");
-  await assert.rejects(unknown.page("a", "b"), unavailable(/names no known model/));
+test("without the engine's Python the tab search matches words only; an unknown model stops the start", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "relay-tab-search-"));
+  const absent = tabSearchEngine(dataDir, {});
+  assert.deepEqual(absent.status(), { state: "absent" });
+  await assert.rejects(absent.query("curry"), unavailable(/not set up on this Relay/));
+  assert.throws(() => tabSearchEngine(dataDir, { RELAY_TAB_SEARCH_PYTHON: "/usr/bin/python3", RELAY_TAB_SEARCH_MODEL: "gpt" }),
+    /must name a known model/);
+});
+
+test("meaning search turned off stays off when Relay starts again", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "relay-tab-search-"));
+  const env = { RELAY_TAB_SEARCH_PYTHON: join(dataDir, "no-python") };
+  const first = tabSearchEngine(dataDir, env);
+  first.turn(false);
+  await first.close();
+  const again = tabSearchEngine(dataDir, env);
+  try {
+    assert.equal(again.status().state, "off");
+    await assert.rejects(again.query("curry"), unavailable(/turned off/));
+  } finally {
+    await again.close();
+  }
 });

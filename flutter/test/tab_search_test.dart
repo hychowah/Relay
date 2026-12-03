@@ -33,10 +33,23 @@ class _Relay {
   /// When set, meaning answers wait for it.
   Completer<void>? hold;
   http.Response? failure;
+
+  /// The state Relay's status reports, and each turn of meaning search.
+  String meaningState = 'ready';
+  final turned = <bool>[];
   late final api = RelayApi(
     Uri.parse('http://localhost:3250'),
     client: MockClient((request) async {
       final path = request.url.path;
+      if (path == '/api/tab-search/meaning') {
+        final on = (jsonDecode(request.body) as Json)['on'] as bool;
+        turned.add(on);
+        meaningState = on ? 'starting' : 'off';
+      }
+      if (path == '/api/tab-search/status' ||
+          path == '/api/tab-search/meaning') {
+        return http.Response(jsonEncode({'state': meaningState}), 200);
+      }
       if (path.startsWith('/api/tab-search/pages/')) {
         final id = path.split('/').last;
         if (request.method == 'DELETE') {
@@ -445,6 +458,20 @@ void main() {
       search.dispose();
     },
   );
+
+  test('meaning search reads as not set up, off or on, and turns on for every device', () async {
+    final relay = _Relay()..meaningState = 'absent';
+    final search = TabSearch(relay.api);
+    await search.readMeaning();
+    expect(search.meaningOn, isNull);
+    relay.meaningState = 'off';
+    await search.readMeaning();
+    expect(search.meaningOn, isFalse);
+    await search.turnMeaning(true);
+    expect(relay.turned, [true]);
+    expect(search.meaningOn, isTrue);
+    search.dispose();
+  });
 
   testWidgets(
     'the search icon opens a field whose results pick a tab, and Esc closes it',

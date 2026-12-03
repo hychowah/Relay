@@ -623,6 +623,7 @@ class _RelayShellState extends State<RelayShell> {
           widget.themeMode,
           widget.onThemeMode,
           tabMemory,
+          tabSearch: widget.tabSearch,
         ),
       ],
     ),

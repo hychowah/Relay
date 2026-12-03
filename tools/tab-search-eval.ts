@@ -11,12 +11,14 @@
 // turns them into the quality report. Not a test: it needs the engine and a GPU.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { defaultTabSearchModel, tabSearchEngine } from "../server/tab-search-engine.ts";
 import { addTabSearch } from "../server/tab-search.ts";
 
 const model = process.argv[2] ?? defaultTabSearchModel;
 const fixtures = new URL("../tests/fixtures/tab-search-eval/", import.meta.url);
+const output = new URL("../tmp/tab-search-eval/", import.meta.url);
 const pages = JSON.parse(readFileSync(new URL("pages.json", fixtures), "utf8")) as { id: string; title: string; text: string }[];
 // The labelled queries, then each page's title, for the exact-title check.
 const queries = [...new Set([
@@ -26,7 +28,7 @@ const queries = [...new Set([
 
 const gpuBefore = gpuMemory();
 const started = performance.now();
-const engine = tabSearchEngine({ ...process.env, RELAY_TAB_SEARCH_MODEL: model });
+const engine = tabSearchEngine(fileURLToPath(output), { ...process.env, RELAY_TAB_SEARCH_MODEL: model });
 while (engine.status().state === "starting") await new Promise((resolve) => setTimeout(resolve, 20));
 const loadMs = Math.round(performance.now() - started);
 if (engine.status().state !== "ready") throw new Error(`The engine did not start: ${engine.status().error}`);
@@ -87,8 +89,8 @@ try {
     truncatedPages: truncated,
     scores,
   };
-  mkdirSync(new URL("../tmp/tab-search-eval/", import.meta.url), { recursive: true });
-  writeFileSync(new URL(`../tmp/tab-search-eval/${model}.json`, import.meta.url), `${JSON.stringify(report)}\n`);
+  mkdirSync(output, { recursive: true });
+  writeFileSync(new URL(`${model}.json`, output), `${JSON.stringify(report)}\n`);
   const { scores: _, ...summary } = report;
   console.log(JSON.stringify(summary, null, 1));
 } finally {

@@ -23,9 +23,11 @@ import { HTTPException } from "hono/http-exception";
  * indexed and nothing on the way: send their pages again, then ask again.
  * `GET /api/tab-search/status` → the embedder's [EmbedderStatus] with the
  * number of `indexed` pages, those `pending`, and those `truncated`.
+ * `PUT /api/tab-search/meaning {on}` → that status, after turning meaning
+ * search on or off for every device.
  *
- * Nothing is written to disk, logged, or given to the agent, its tools or
- * app views.
+ * Only whether meaning search is on is written to disk; no page text or
+ * query is written, logged, or given to the agent, its tools or app views.
  */
 export function addTabSearch(app: Hono, embedder: Embedder) {
   // Map order is index order, so the first key is the oldest.
@@ -143,12 +145,21 @@ export function addTabSearch(app: Hono, embedder: Embedder) {
     return c.json({ scores, missing });
   });
 
-  app.get("/api/tab-search/status", (c) => c.json({
+  const status = () => ({
     ...embedder.status(),
     indexed: pages.size,
     pending: indexing.size,
     truncated: [...pages.values()].filter((page) => page.truncated).length,
-  }));
+  });
+
+  app.get("/api/tab-search/status", (c) => c.json(status()));
+
+  app.put("/api/tab-search/meaning", async (c) => {
+    const { on } = await c.req.json() as { on?: unknown };
+    if (typeof on !== "boolean") throw new HTTPException(400, { message: "Send on: true or false." });
+    embedder.turn(on);
+    return c.json(status());
+  });
 }
 
 /**
@@ -170,6 +181,12 @@ export interface Embedder {
    */
   page(title: string, text: string): Promise<PageVectors>;
   status(): EmbedderStatus;
+  /**
+   * Turns meaning search on or off for every device. While off, calls reject
+   * saying so and no model is loaded. Turning it on loads the same model, so
+   * vectors already held stay comparable.
+   */
+  turn(on: boolean): void;
 }
 
 export interface PageVectors {
@@ -179,7 +196,8 @@ export interface PageVectors {
 
 /** What the embedder runs and how it is doing; nothing in it is page text or a query. */
 export interface EmbedderStatus {
-  state: "off" | "starting" | "ready" | "failed";
+  /** `absent`: this Relay has no engine set up; `off`: meaning search is turned off. */
+  state: "absent" | "off" | "starting" | "ready" | "failed";
   model?: string;
   revision?: string;
   device?: string;

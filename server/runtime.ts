@@ -43,7 +43,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   );
   addBugReports(workspace.app, resolve(dataDir, "bug-reports"), store);
   addBrowserHistory(workspace.app, store);
-  const tabSearch = tabSearchEngine();
+  const tabSearch = tabSearchEngine(dataDir);
   addTabSearch(workspace.app, tabSearch);
   addHighlights(workspace.app, store);
   addDevices(workspace.app, store);

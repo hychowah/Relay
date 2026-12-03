@@ -13,6 +13,7 @@ import 'provider_settings.dart';
 import 'shared_folders.dart';
 import 'stored_data.dart';
 import 'tab_memory.dart';
+import 'tab_search.dart';
 import 'tab_unloading.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
@@ -245,7 +246,8 @@ class ShellActions {
 }
 
 /// The toolbar's workspace menu: its actions, Appearance, Newest tab first,
-/// Tab limits and the update entry, with a dot while an update is ready.
+/// Search tabs by meaning, Tab limits and the update entry, with a dot while
+/// an update is ready.
 class WorkspaceMenu extends StatefulWidget {
   const WorkspaceMenu(
     this.actions,
@@ -255,6 +257,7 @@ class WorkspaceMenu extends StatefulWidget {
     this.onThemeMode,
     this.tabMemory, {
     super.key,
+    this.tabSearch,
   });
   final ShellActions actions;
   final Workspace workspace;
@@ -264,6 +267,10 @@ class WorkspaceMenu extends StatefulWidget {
 
   /// Desktop only (macOS): what "Show tab memory" turns on.
   final TabMemory tabMemory;
+
+  /// What "Search tabs by meaning" reads and turns; the item shows only once
+  /// Relay says it has meaning search set up.
+  final TabSearch? tabSearch;
   @override
   State<WorkspaceMenu> createState() => _WorkspaceMenuState();
 }
@@ -277,6 +284,8 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
   @override
   Widget build(BuildContext context) => MenuAnchor(
     animated: !MediaQuery.disableAnimationsOf(context),
+    // Read on each open, so a change from another device shows.
+    onOpen: () => widget.tabSearch?.readMeaning(),
     builder: (context, controller, child) => IconButton(
       tooltip: 'Workspace menu',
       onPressed: () =>
@@ -369,6 +378,18 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
         onChanged: (value) => w.setNewestTabFirst(value!),
         child: const Text('Newest tab first'),
       ),
+      if (widget.tabSearch case final search?)
+        ListenableBuilder(
+          listenable: search,
+          builder: (_, _) => switch (search.meaningOn) {
+            final on? => CheckboxMenuButton(
+              value: on,
+              onChanged: (value) => search.turnMeaning(value!),
+              child: const Text('Search tabs by meaning'),
+            ),
+            null => const SizedBox.shrink(),
+          },
+        ),
       if (widget.actions.tabUnloading != null)
         actionItem(
           widget.actions,
