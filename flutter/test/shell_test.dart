@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +90,47 @@ void main() {
       expect(tester.getRect(view), pane);
       await tester.pumpWidget(const SizedBox());
     },
+  );
+  testWidgets(
+    'Ctrl+T, or Cmd+T on the Mac, opens one new tab, even held down; a '
+    'dialog keeps the key',
+    (tester) async {
+      final f = Fixture();
+      await f.w.start();
+      await tester.pumpWidget(
+        RelayApp(workspace: f.w, saveDraft: (_) async {}),
+      );
+      await tester.pumpAndSettle();
+      final modifier = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      Future<void> press({bool hold = false}) async {
+        await tester.sendKeyDownEvent(modifier);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.keyT);
+        if (hold) await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyT);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.keyT);
+        await tester.sendKeyUpEvent(modifier);
+        await tester.pumpAndSettle();
+      }
+
+      final before = f.w.tabs.length;
+      await press(hold: true);
+      expect(f.w.tabs.length, before + 1);
+      expect(f.w.active, f.w.tabs.last);
+
+      showDialog<void>(
+        context: tester.element(find.byType(WorkspaceTabs)),
+        builder: (_) => const AlertDialog(content: Text('Over the tabs')),
+      );
+      await tester.pumpAndSettle();
+      await press();
+      expect(f.w.tabs.length, before + 1);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
   );
   testWidgets(
     'Ctrl+number gives the clicked tab a number its chip shows, then shows '
