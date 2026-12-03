@@ -30,11 +30,12 @@ class MainFlutterWindow: NSWindow {
   }
 
   // Relay's own keys work even while a page has the keyboard: Cmd+Shift+F
-  // opens the tab search (tab_search_box.dart), and Cmd with a top-row digit
-  // gives a tab its number or shows that tab (tab_keys.dart). AppKit would
-  // route them to the page first, whose script could keep them. So they go
-  // to Flutter before AppKit routes them, as Flutter's own text field sends
-  // key combinations. A page filling the screen keeps them.
+  // opens the tab search (tab_search_box.dart), Cmd+Shift+B turns Hide top
+  // bar (top_bar_hiding.dart), and Cmd with a top-row digit gives a tab its
+  // number or shows that tab (tab_keys.dart). AppKit would route them to the
+  // page first, whose script could keep them. So they go to Flutter before
+  // AppKit routes them, as Flutter's own text field sends key combinations.
+  // A page filling the screen keeps them.
   private static let digitKeys: Set<Int> = [
     kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
     kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9,
@@ -43,9 +44,10 @@ class MainFlutterWindow: NSWindow {
   private func sendShortcutKeysToFlutter() {
     _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       let held = event.modifierFlags.intersection([.command, .control, .option, .shift])
-      let search = held == [.command, .shift] && event.charactersIgnoringModifiers?.lowercased() == "f"
+      let shell = held == [.command, .shift]
+        && ["f", "b"].contains(event.charactersIgnoringModifiers?.lowercased() ?? "")
       let tabKey = held == .command && Self.digitKeys.contains(Int(event.keyCode))
-      guard search || tabKey, let window = self, event.window === window, window.screenPage == nil,
+      guard shell || tabKey, let window = self, event.window === window, window.screenPage == nil,
             let flutter = window.contentViewController as? FlutterViewController else { return event }
       flutter.keyDown(with: event)
       return nil

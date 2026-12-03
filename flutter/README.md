@@ -27,7 +27,8 @@ it stays open on its device but a restart opens the last saved one.
 **Workspace menu → Appearance** sets Relay's own screens to System (the
 default), Light or Dark, saved per device. System follows the device's
 appearance as it changes. Pages from apps and websites keep their own look, and
-the Mac title bar follows macOS.
+the Mac title bar follows macOS. On the Mac and Windows it also holds
+[Hide top bar](#full-screen).
 
 ## Tabs
 
@@ -176,6 +177,15 @@ On the Mac, the window's green button puts Relay in full screen. On Windows,
 press F11, also while a page has the keyboard: the window covers the whole
 screen, taskbar and title bar included, and Relay's tab strip, toolbar and chat
 stay. F11 again gives the window back as it was.
+
+On the Mac and Windows, **Workspace menu → Appearance → Hide top bar**, or
+Cmd+Shift+B on the Mac (Ctrl+Shift+B on Windows), slides the tab strip,
+toolbar and Browser address bars up out of view, leaving the page the whole
+height. A thin edge stays at the top: move the pointer onto it and the bars
+slide back down, and they slide away again a moment after the pointer leaves
+them. They stay out while you type an address, search tabs or have the menu
+open. The choice is saved per device; turn it off the same way. On Windows
+the key reaches Relay only while a page does not have the keyboard.
 
 ## Browser
 

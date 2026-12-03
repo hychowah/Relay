@@ -132,6 +132,7 @@ the window has its own module:
 | `tab_search_box.dart` | `TabSearchField` and `TabSearchBox`: the tab search's field and list, from the toolbar or a split pane |
 | `tab_keys.dart` | `TabKeys` (desktop only): the number keys that give a tab a number and show that tab |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
+| `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and address bars sliding out of view |
 
 State that must outlive a region's widget, or that several regions read, is an
 owner object the shell creates, disposes and hands down; the region's widget

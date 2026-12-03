@@ -34,6 +34,7 @@ import 'tab_preview.dart';
 import 'tab_search.dart';
 import 'tab_search_box.dart';
 import 'tab_unloading.dart';
+import 'top_bar_hiding.dart';
 import 'window_capture.dart';
 
 Future<void> main() async {
@@ -124,6 +125,9 @@ Future<void> main() async {
   final tabKeys = Platform.isMacOS || Platform.isWindows
       ? TabKeys(workspace, prefs)
       : null;
+  final topBar = Platform.isMacOS || Platform.isWindows
+      ? TopBarHiding(prefs)
+      : null;
   final connection = BrowserConnection(
     api.origin,
     workspace.browserSessionId,
@@ -172,6 +176,7 @@ Future<void> main() async {
       tabUnloading: tabUnloading,
       tabPictures: tabPictures,
       tabKeys: tabKeys,
+      topBar: topBar,
     ),
   );
   unawaited(workspace.start());
@@ -197,6 +202,7 @@ class RelayApp extends StatefulWidget {
     this.tabUnloading,
     this.tabPictures,
     this.tabKeys,
+    this.topBar,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -231,6 +237,10 @@ class RelayApp extends StatefulWidget {
 
   /// Desktop only. Number keys for tabs; without it chips show no number.
   final TabKeys? tabKeys;
+
+  /// Desktop only. Hides the toolbar and address bars; without it the menu
+  /// has no Hide top bar.
+  final TopBarHiding? topBar;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -281,6 +291,7 @@ class _RelayAppState extends State<RelayApp> {
       tabUnloading: widget.tabUnloading,
       tabPictures: widget.tabPictures,
       tabKeys: widget.tabKeys,
+      topBar: widget.topBar,
     ),
   );
 }
@@ -304,6 +315,7 @@ class RelayShell extends StatefulWidget {
     this.tabUnloading,
     this.tabPictures,
     this.tabKeys,
+    this.topBar,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -321,6 +333,7 @@ class RelayShell extends StatefulWidget {
   final TabUnloading? tabUnloading;
   final TabPictures? tabPictures;
   final TabKeys? tabKeys;
+  final TopBarHiding? topBar;
   @override
   State<RelayShell> createState() => _RelayShellState();
 }
@@ -381,6 +394,20 @@ class _RelayShellState extends State<RelayShell> {
     widget.updates?.addListener(_changed);
     widget.tabKeys?.addListener(_redraw);
     HardwareKeyboard.instance.addHandler(_tabKey);
+    widget.topBar?.addListener(_redraw);
+    // Hidden bars come out while an address is typed or the toolbar's tab
+    // search is open.
+    address.focus.addListener(_holdTopBar);
+    widget.tabSearch?.addListener(_holdTopBar);
+  }
+
+  void _holdTopBar() {
+    widget.topBar?.hold(address, address.focus.hasFocus);
+    final search = widget.tabSearch;
+    widget.topBar?.hold(
+      TabSearch,
+      search?.open == true && search?.pane == null,
+    );
   }
 
   // A dialog over the workspace keeps the keyboard.
@@ -406,6 +433,7 @@ class _RelayShellState extends State<RelayShell> {
 
   @override
   void dispose() {
+    widget.topBar?.removeListener(_redraw);
     _lifecycle.dispose();
     tabMemory.dispose();
     chat.dispose();
@@ -421,6 +449,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.tabPictures?.dispose();
     HardwareKeyboard.instance.removeHandler(_tabKey);
     widget.tabKeys?.dispose();
+    widget.topBar?.dispose();
     w.dispose();
     widget.onClose?.call();
     super.dispose();
@@ -490,64 +519,86 @@ class _RelayShellState extends State<RelayShell> {
     w.pageShown = !layout.only || screen;
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          children: [
-            if (!screen) _toolbar(),
-            if ((w.error ?? w.pollError) != null && !screen)
-              MaterialBanner(
-                content: Text(w.error ?? w.pollError!, maxLines: 3),
-                actions: [
-                  TextButton(
-                    onPressed: () {
-                      w.error = null;
-                      w.pollError = null;
-                      w.changed();
-                    },
-                    child: const Text('Dismiss'),
-                  ),
-                ],
-              ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, size) {
-                  final desktop = size.maxWidth >= wideWorkspace;
-                  chat.follow(w.active, desktop: desktop);
-                  final page = PageStack(
-                    w,
-                    desktop,
-                    address,
-                    capture,
-                    layout,
-                    _choose,
-                    () => actions.run(WorkspaceAction.servers),
-                    _redraw,
-                    search: widget.tabSearch,
-                    pictures: widget.tabPictures,
-                  );
-                  return ChatDock(
-                    layout,
-                    w,
-                    size,
-                    screen,
-                    page,
-                    ChatPanel(
-                      w,
-                      chat,
-                      layout,
-                      capture,
-                      actions,
-                      _selectedConversation,
-                      _newConversation,
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
+        child: TweenAnimationBuilder(
+          tween: Tween<double>(end: widget.topBar?.shown == false ? 0 : 1),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          builder: (context, barShown, _) => _shell(screen, barShown),
         ),
       ),
     );
   }
+
+  /// The window's regions, with the top bars [barShown] out (see
+  /// [TopBarHiding]).
+  Widget _shell(bool screen, double barShown) => Column(
+    children: [
+      if (!screen)
+        switch (widget.topBar) {
+          final topBar? => TopBar(
+            topBar,
+            shown: barShown,
+            height: _toolbarHeight,
+            child: _toolbar(),
+          ),
+          null => _toolbar(),
+        },
+      if ((w.error ?? w.pollError) != null && !screen)
+        MaterialBanner(
+          content: Text(w.error ?? w.pollError!, maxLines: 3),
+          actions: [
+            TextButton(
+              onPressed: () {
+                w.error = null;
+                w.pollError = null;
+                w.changed();
+              },
+              child: const Text('Dismiss'),
+            ),
+          ],
+        ),
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, size) {
+            final desktop = size.maxWidth >= wideWorkspace;
+            chat.follow(w.active, desktop: desktop);
+            final page = PageStack(
+              w,
+              desktop,
+              address,
+              capture,
+              layout,
+              _choose,
+              () => actions.run(WorkspaceAction.servers),
+              _redraw,
+              search: widget.tabSearch,
+              pictures: widget.tabPictures,
+              barShown: barShown,
+              onBarPointer: widget.topBar?.pointer,
+            );
+            return ChatDock(
+              layout,
+              w,
+              size,
+              screen,
+              page,
+              ChatPanel(
+                w,
+                chat,
+                layout,
+                capture,
+                actions,
+                _selectedConversation,
+                _newConversation,
+              ),
+            );
+          },
+        ),
+      ),
+    ],
+  );
 
   /// Shows [tab] alone, as a click on its chip or a tab search result does.
   void _selectTab(WorkspaceTab tab) {
@@ -570,8 +621,10 @@ class _RelayShellState extends State<RelayShell> {
     ],
   );
 
+  static const _toolbarHeight = 48.0;
+
   Widget _toolbar() => Container(
-    height: 48,
+    height: _toolbarHeight,
     // The mark's button adds 4 on its left, so the mark stays 10 in.
     padding: EdgeInsets.only(
       left: widget.tabSearch == null ? 10 : 6,
@@ -668,6 +721,7 @@ class _RelayShellState extends State<RelayShell> {
           widget.onThemeMode,
           tabMemory,
           tabSearch: widget.tabSearch,
+          topBar: widget.topBar,
         ),
       ],
     ),
