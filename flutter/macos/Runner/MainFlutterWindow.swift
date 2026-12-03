@@ -18,9 +18,12 @@ class MainFlutterWindow: NSWindow {
   // that lets go after that press hands the keyboard to Flutter's view, which
   // would take it from the page again; only a press on Relay moves it there.
   // Both are named by class, as Flutter does not publish them.
+  // Relay itself also hands a page the keyboard, as when the tab search picks
+  // its tab (takeKeyboard).
+  private var givingPageKeyboard = false
   override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
     if Self.inPage(responder), Self.named(firstResponder, "FlutterTextInputPlugin"),
-       pressOnPage != true {
+       pressOnPage != true, !givingPageKeyboard {
       return false
     }
     if Self.named(responder, "FlutterView"), Self.inPage(firstResponder), pressOnPage != false {
@@ -340,6 +343,19 @@ class MainFlutterWindow: NSWindow {
           }
           result(FlutterStandardTypedData(bytes: bytes))
         }
+        return
+      }
+      if call.method == "takeKeyboard" {
+        if let window = self, let registry = flutterViewController,
+           let identifier = call.arguments as? NSNumber,
+           let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
+             forIdentifier: identifier.int64Value, withPluginRegistry: registry
+           ) {
+          window.givingPageKeyboard = true
+          _ = window.makeFirstResponder(view)
+          window.givingPageKeyboard = false
+        }
+        result(nil)
         return
       }
       if call.method == "playing" {

@@ -18,6 +18,7 @@ import 'browser_downloads.dart';
 import 'browser_transcript.dart';
 import 'highlight_menu.dart';
 import 'page_fullscreen.dart';
+import 'page_keyboard.dart';
 import 'page_picture.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
@@ -281,6 +282,11 @@ abstract class _WebPage extends PageSurface {
   Future<PagePicture?> preview() async => Platform.isMacOS && !_disposed
       ? pagePicture(controller, _browserChannel)
       : null;
+
+  @override
+  void takeKeyboard() {
+    if (Platform.isMacOS && !_disposed) takePageKeyboard(controller);
+  }
 
   Future<void> _load();
   void _fail(Object error) {
