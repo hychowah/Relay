@@ -18,6 +18,7 @@ import 'package:relay_flutter/page_press.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/tab_search_box.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/window_capture.dart';
 import 'package:webview_flutter/webview_flutter.dart';

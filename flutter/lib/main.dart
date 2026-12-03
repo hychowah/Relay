@@ -30,6 +30,7 @@ import 'tab_memory.dart';
 import 'tab_pictures.dart';
 import 'tab_preview.dart';
 import 'tab_search.dart';
+import 'tab_search_box.dart';
 import 'tab_unloading.dart';
 import 'window_capture.dart';
 

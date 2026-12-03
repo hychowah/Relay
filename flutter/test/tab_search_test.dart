@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/tab_search_box.dart';
 import 'package:relay_flutter/workspace.dart';
 
 import 'support/browser_tab.dart';
