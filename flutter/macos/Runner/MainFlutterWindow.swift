@@ -34,10 +34,11 @@ class MainFlutterWindow: NSWindow {
 
   // Relay's own keys work even while a page has the keyboard: Cmd+Shift+F
   // opens the tab search (tab_search_box.dart), Cmd+Shift+B turns Hide top
-  // bar (top_bar_hiding.dart), and Cmd with a top-row digit gives a tab its
-  // number or shows that tab (tab_keys.dart). AppKit would route them to the
-  // page first, whose script could keep them. So they go to Flutter before
-  // AppKit routes them, as Flutter's own text field sends key combinations.
+  // bar (top_bar_hiding.dart), Cmd+T opens a new tab (main.dart), and Cmd
+  // with a top-row digit gives a tab its number or shows that tab
+  // (tab_keys.dart). AppKit would route them to the page first, whose script
+  // could keep them. So they go to Flutter before AppKit routes them, as
+  // Flutter's own text field sends key combinations.
   // A page filling the screen keeps them.
   private static let digitKeys: Set<Int> = [
     kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
@@ -49,7 +50,9 @@ class MainFlutterWindow: NSWindow {
       let held = event.modifierFlags.intersection([.command, .control, .option, .shift])
       let shell = held == [.command, .shift]
         && ["f", "b"].contains(event.charactersIgnoringModifiers?.lowercased() ?? "")
-      let tabKey = held == .command && Self.digitKeys.contains(Int(event.keyCode))
+      let tabKey = held == .command
+        && (Self.digitKeys.contains(Int(event.keyCode))
+          || event.charactersIgnoringModifiers?.lowercased() == "t")
       guard shell || tabKey, let window = self, event.window === window, window.screenPage == nil,
             let flutter = window.contentViewController as? FlutterViewController else { return event }
       flutter.keyDown(with: event)
@@ -246,7 +249,7 @@ class MainFlutterWindow: NSWindow {
           var held: NSEvent.ModifierFlags = []
           if arguments["command"] as? Bool == true { held.formUnion([.command, .init(rawValue: 0x8)]) }
           if arguments["shift"] as? Bool == true { held.formUnion([.shift, .init(rawValue: 0x2)]) }
-          let codes: [Character: UInt16] = ["a": 0, "b": 11, "c": 8, "d": 2, "f": 3, " ": 49, "1": 18]
+          let codes: [Character: UInt16] = ["a": 0, "b": 11, "c": 8, "d": 2, "f": 3, " ": 49, "1": 18, "t": 17]
           for character in text {
             // As AppKit gives them: Shift makes a capital.
             let typed = held.contains(.shift) ? character.uppercased() : String(character)
