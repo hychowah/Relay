@@ -50,6 +50,7 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R21 | Each Mac, Windows and Android Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
 | R23 | A click on the Relay mark in the toolbar, Ctrl+Shift+F (Cmd+Shift+F on the Mac), or a split pane's **Show another tab here**, finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). Meaning search is on by default; **Search tabs by meaning** in the workspace menu turns it off for every device and frees the engine's memory. VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. |
+| R24 | Ctrl+0–9 (Cmd+0–9 on the Mac) on the desktop clients gives the shown tab a number its tab shows, when no open tab holds it; on another tab it shows the tab holding it, as a click on that tab does; on its own tab it frees it. A tab holds one number, a closed tab's number is free, and numbers are kept on the device across restarts. On Windows the keys are not seen while a page has the keyboard. |
 
 A proposed project groups conversations, memory, outputs and links to
 relevant app resources; one project may use several apps, and one app may
@@ -287,6 +288,7 @@ closing commit.
 - Mac, once the backend with the switch is deployed: **Search tabs by
   meaning** in the workspace menu turns meaning search off (the list's note
   says so) and on again, and the item appears on the menu's first open.
+- Mac: the user has not tried the tab number keys (R24) in a build.
 - Mac: Spotify and YouTube video load after the app restarts or gets a new
   build (the ad blocker refused them; report of 2026-12-02).
 - Mac: the user has not confirmed that bug recordings leave out keys typed in

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory, Platform;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +27,7 @@ import 'app_updates.dart';
 import 'workspace_style.dart';
 import 'workspace_tabs.dart';
 import 'page_surface.dart';
+import 'tab_keys.dart';
 import 'tab_memory.dart';
 import 'tab_pictures.dart';
 import 'tab_preview.dart';
@@ -119,6 +121,9 @@ Future<void> main() async {
           beforeUnload: tabPictures?.keep,
         )
       : null;
+  final tabKeys = Platform.isMacOS || Platform.isWindows
+      ? TabKeys(workspace, prefs)
+      : null;
   final connection = BrowserConnection(
     api.origin,
     workspace.browserSessionId,
@@ -166,6 +171,7 @@ Future<void> main() async {
       tabSearch: tabSearch,
       tabUnloading: tabUnloading,
       tabPictures: tabPictures,
+      tabKeys: tabKeys,
     ),
   );
   unawaited(workspace.start());
@@ -190,6 +196,7 @@ class RelayApp extends StatefulWidget {
     this.tabSearch,
     this.tabUnloading,
     this.tabPictures,
+    this.tabKeys,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -221,6 +228,9 @@ class RelayApp extends StatefulWidget {
   /// Desktop only (macOS). Pictures of tab pages for hover cards and the tab
   /// search; without it neither shows one.
   final TabPictures? tabPictures;
+
+  /// Desktop only. Number keys for tabs; without it chips show no number.
+  final TabKeys? tabKeys;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -270,6 +280,7 @@ class _RelayAppState extends State<RelayApp> {
       tabSearch: widget.tabSearch,
       tabUnloading: widget.tabUnloading,
       tabPictures: widget.tabPictures,
+      tabKeys: widget.tabKeys,
     ),
   );
 }
@@ -292,6 +303,7 @@ class RelayShell extends StatefulWidget {
     this.tabSearch,
     this.tabUnloading,
     this.tabPictures,
+    this.tabKeys,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -308,6 +320,7 @@ class RelayShell extends StatefulWidget {
   final TabSearch? tabSearch;
   final TabUnloading? tabUnloading;
   final TabPictures? tabPictures;
+  final TabKeys? tabKeys;
   @override
   State<RelayShell> createState() => _RelayShellState();
 }
@@ -366,7 +379,14 @@ class _RelayShellState extends State<RelayShell> {
     w.addListener(_changed);
     w.recorder.addListener(_changed);
     widget.updates?.addListener(_changed);
+    widget.tabKeys?.addListener(_redraw);
+    HardwareKeyboard.instance.addHandler(_tabKey);
   }
+
+  // A dialog over the workspace keeps the keyboard.
+  bool _tabKey(KeyEvent event) =>
+      ModalRoute.isCurrentOf(context) != false &&
+      widget.tabKeys?.handle(event, _selectTab) == true;
 
   void _changed() {
     if (mounted) {
@@ -399,6 +419,8 @@ class _RelayShellState extends State<RelayShell> {
     widget.tabSearch?.dispose();
     widget.tabUnloading?.dispose();
     widget.tabPictures?.dispose();
+    HardwareKeyboard.instance.removeHandler(_tabKey);
+    widget.tabKeys?.dispose();
     w.dispose();
     widget.onClose?.call();
     super.dispose();
@@ -587,6 +609,7 @@ class _RelayShellState extends State<RelayShell> {
                 onMove: w.moveTab,
                 onLeaveSplit: w.leaveSplit,
                 memory: memory,
+                number: widget.tabKeys?.numberOf,
                 hoverCard: switch (widget.tabPictures) {
                   final pictures? => (tab, shown) => TabPreview(
                     tab: tab,

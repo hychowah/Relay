@@ -130,6 +130,7 @@ the window has its own module:
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
 | `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning |
 | `tab_search_box.dart` | `TabSearchField` and `TabSearchBox`: the tab search's field and list, from the toolbar or a split pane |
+| `tab_keys.dart` | `TabKeys` (desktop only): the number keys that give a tab a number and show that tab |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
 
 State that must outlive a region's widget, or that several regions read, is an

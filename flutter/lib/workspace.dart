@@ -1247,7 +1247,7 @@ class Workspace extends ChangeNotifier {
     for (var index = 0; index < items.length; index++) {
       // A reconnect retries only unfinished tabs, preserving later user changes.
       if (restored.containsKey(index)) continue;
-      final item = items[index];
+      final item = items[index], id = placed == null ? item['id'] : null;
       if (item['split'] != null) {
         // Its panes are found once every tab is added.
         final split = SplitTab();
@@ -1257,7 +1257,7 @@ class Workspace extends ChangeNotifier {
       }
       final appId = item['appId'] as String?;
       if (appId == null) {
-        tabs.add(restored[index] = WorkspaceTab());
+        tabs.add(restored[index] = WorkspaceTab(id: id));
         continue;
       }
       final app = apps.where((app) => app.id == appId).firstOrNull;
@@ -1284,7 +1284,7 @@ class Workspace extends ChangeNotifier {
       );
       final tab =
           WorkspaceTab(
-              id: placed == null ? item['id'] as String? : null,
+              id: id,
               appId: appId,
               name: name,
               isBrowser: app.isBrowser,
