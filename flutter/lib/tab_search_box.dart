@@ -293,9 +293,11 @@ class _TabSearchBoxState extends State<TabSearchBox> {
     );
     final width = min(window.width - 16, 380.0);
     // The list hangs below the field from its left edge, moved left as far
-    // as it must be to stay inside the window, as on a phone; it rises above
-    // a field in the lower half, such as the bottom toolbar's on Android.
-    final up = field.center.dy > window.height / 2;
+    // as it must be to stay inside the window, as on a phone. It rises above
+    // a field with too little room below and more above, such as the bottom
+    // toolbar's on Android; a lower split pane's still has room below.
+    final below = window.height - field.bottom, above = field.top;
+    final up = below < 240 && above > below;
     return Positioned(
       left: min(field.left, window.width - 8 - width),
       top: up ? null : field.bottom + 4,
