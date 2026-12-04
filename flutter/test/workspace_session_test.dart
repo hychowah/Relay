@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/split_layout.dart';
+import 'package:relay_flutter/workspace.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
