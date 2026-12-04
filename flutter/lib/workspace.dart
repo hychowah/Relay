@@ -1204,10 +1204,7 @@ class Workspace extends ChangeNotifier {
     'tabs': [
       for (final tab in tabs)
         if (tab is SplitTab)
-          {
-            'split': tab.layout.toJson(tabs.indexOf),
-            'focus': tabs.indexOf(tab.focus),
-          }
+          tab.toJson(tabs.indexOf)
         else if (_kept(tab) case final kept)
           {
             'id': tab.id,

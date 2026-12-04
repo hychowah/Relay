@@ -37,6 +37,12 @@ class SplitTab extends WorkspaceTab {
 
   @override
   String get title => layout.tabs.map((tab) => tab.title).join(' + ');
+
+  /// This split as saved with the tabs, which [index] places.
+  Map<String, Object> toJson(int Function(WorkspaceTab) index) => {
+    'split': layout.toJson(index),
+    'focus': index(focus),
+  };
 }
 
 /// Desktop split view: tabs tiled in panes. Each split divides one pane in
