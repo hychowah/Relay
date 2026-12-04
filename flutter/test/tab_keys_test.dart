@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:relay_flutter/split_layout.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -136,4 +137,35 @@ void main() {
     await press(tester, LogicalKeyboardKey.digit3);
     expect(keys.numberOf(room), 3);
   });
+
+  testWidgets(
+    'a split on screen takes the number as one tab, which shows the split '
+    'again and keeps its number across a restart',
+    (tester) async {
+      final f = Fixture();
+      addTearDown(f.w.dispose);
+      await f.w.loadConfig();
+      final desk = await f.w.openApp(f.w.apps[0]);
+      final room = await f.w.openApp(f.w.apps[1]);
+      f.w.dropInSplit(room, desk, SplitSide.right);
+      final split = f.w.shownSplit!;
+      final (keys, stop) = await tabKeys(f);
+      await press(tester, LogicalKeyboardKey.digit5);
+      expect((keys.numberOf(split), keys.numberOf(room)), (5, null));
+
+      // From another tab, the number shows the whole split.
+      f.w.newTab();
+      expect(f.w.shownSplit, isNull);
+      await press(tester, LogicalKeyboardKey.digit5);
+      expect(f.w.shownSplit, same(split));
+      stop();
+
+      final restarted = Fixture(session: f.w.session());
+      addTearDown(restarted.w.dispose);
+      await restarted.w.start();
+      final (again, _) = await tabKeys(restarted);
+      final restored = restarted.w.tabs.whereType<SplitTab>().single;
+      expect((restored.id, again.numberOf(restored)), (split.id, 5));
+    },
+  );
 }

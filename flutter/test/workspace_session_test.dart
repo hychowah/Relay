@@ -262,6 +262,7 @@ void main() {
       final saved = jsonDecode(jsonEncode(first.stored.last)) as Json;
       expect(saved['active'], 3);
       expect(saved['tabs'][3], {
+        'id': first.w.shownSplit!.id,
         'split': {
           'axis': 'horizontal',
           'fraction': .3,
@@ -282,6 +283,7 @@ void main() {
       await next.w.start();
       final tabs = next.w.tabs;
       final split = tabs[3] as SplitTab;
+      expect(split.id, saved['tabs'][3]['id']);
       expect(next.w.shownSplit, split);
       expect(split.layout.tabs, [tabs[2], tabs[0], tabs[1]]);
       expect(split.layout.fraction, .3);
