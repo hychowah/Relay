@@ -5,13 +5,14 @@ import WebKit
 /// `browser_downloads.dart`, which picks each file and shows the notices.
 ///
 /// One per window. It asks Dart for each download's file (`start`, with the
-/// address, the site's name for it and whether the tab is a VPN tab) and
+/// address, the site's name for it and the tab's WebKit profile) and
 /// reports its end (`ended`) on `app.relay/downloads`. It holds each download
 /// until it ends, so a download outlives the tab it came from.
 final class BrowserDownloads: NSObject, WKDownloadDelegate {
   private struct Running {
     let download: WKDownload
-    let vpn: Bool
+    /// The profile of the tab it came from, which names the tab's route.
+    let profile: String?
     var path: String?
   }
 
@@ -30,9 +31,8 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
   }
 
   fileprivate func track(_ download: WKDownload, from webView: WKWebView) {
-    // A VPN tab's profile is the only one with an identifier.
-    let vpn = webView.configuration.websiteDataStore.identifier != nil
-    running[ObjectIdentifier(download)] = Running(download: download, vpn: vpn)
+    let profile = webView.configuration.websiteDataStore.identifier?.uuidString
+    running[ObjectIdentifier(download)] = Running(download: download, profile: profile)
     download.delegate = self
   }
 
@@ -42,9 +42,9 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
   ) {
     let key = ObjectIdentifier(download)
     let url = response.url ?? download.originalRequest?.url
-    channel.invokeMethod("start", arguments: [
-      "url": url?.absoluteString ?? "", "name": suggestedFilename, "vpn": running[key]?.vpn == true,
-    ]) { [weak self] result in
+    var arguments = ["url": url?.absoluteString ?? "", "name": suggestedFilename]
+    arguments["profile"] = running[key]?.profile
+    channel.invokeMethod("start", arguments: arguments) { [weak self] result in
       let path = result as? String
       self?.running[key]?.path = path
       // No file cancels the download.

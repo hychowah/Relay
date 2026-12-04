@@ -11,7 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'android_file_chooser.dart';
 import 'android_vpn.dart';
 import 'browser_ad_block.dart';
-import 'browser_address.dart';
+import 'browser_route.dart';
 import 'browser_comment.dart';
 import 'browser_downloads.dart';
 import 'browser_transcript.dart';
@@ -23,6 +23,7 @@ import 'page_picture.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
 import 'relay_api.dart';
+import 'routed_web_view.dart';
 import 'site_icon.dart';
 import 'tab_memory.dart';
 import 'windows_web_view.dart';
@@ -108,7 +109,10 @@ Future<Object?> browserChannelCall(MethodCall call) async {
   }
   if (call.method == 'allowPopupPage') {
     final popup = call.arguments as Map;
-    return publicPageAllowed(popup['url'] as String, vpn: popup['vpn'] == true);
+    return pageAllowed(
+      popup['url'] as String,
+      routeOfProfile(popup['profile'] as String?),
+    );
   }
   if (call.method == 'leftScreen') {
     await PageFullScreen.leftScreen();
@@ -305,13 +309,7 @@ abstract class _WebPage extends PageSurface {
   }
 }
 
-/// The WebKit profile (website data store) that all VPN tabs share, apart
-/// from the default one that normal tabs use.
-const _vpnProfile = '836fe52c-c91b-4d73-8100-c001c828f21e';
-
 class _BrowserPage extends _WebPage with BrowserSurface {
-  // On macOS WebKit lets scripts open windows without a user action unless
-  // told otherwise; Relay keeps WebKit's popup blocker on.
   _BrowserPage(
     PageSpec spec,
     void Function(bool) changed,
@@ -320,22 +318,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     this._adBlock,
     this._onRead,
     this._openInNewTabs,
-  ) : super(
-        spec,
-        changed,
-        Platform.isMacOS
-            ? WebViewController.fromPlatformCreationParams(
-                WebKitWebViewControllerCreationParams(
-                  javaScriptCanOpenWindowsAutomatically: false,
-                  websiteDataStoreIdentifier: spec.vpn ? _vpnProfile : null,
-                ),
-              )
-            : Platform.isWindows && spec.vpn
-            ? WebViewController.fromPlatformCreationParams(
-                windowsProxiedPage(spec.relayOrigin),
-              )
-            : null,
-      ) {
+  ) : super(spec, changed, routedController(spec.route, spec.relayOrigin)) {
     _trace = PageTrace(controller, _records, () => title);
     _fullScreen = PageFullScreen(
       controller,
@@ -345,7 +328,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     );
     _initialize();
   }
-  bool get _vpn => spec.vpn && vpnTabsOpen;
+  BrowserRoute get _route =>
+      spec.vpn && !vpnTabsOpen ? BrowserRoute.device : spec.route;
+  bool get _vpn => _route == BrowserRoute.vpn;
   // A VPN tab loads nothing until its route and WebRTC setting are in place.
   bool _routed = false;
   Completer<void>? _navigation;
@@ -464,23 +449,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   @override
   Future<void> _load() async {
-    if (_vpn) {
-      // Every load of the VPN profile, popups' too, tunnels through the
-      // tab's Relay backend, which sends it out of WSL through NordVPN.
-      // It also turns WebRTC off (see MainFlutterWindow.swift). On Windows
-      // the web view was made routed ([windowsProxiedPage]); on Android
-      // [routeVpnTabOnAndroid] routes it.
-      if (Platform.isMacOS) {
-        await _browserChannel.invokeMethod<void>('vpnProxy', {
-          'view': _webViewId,
-          'host': spec.relayOrigin.host,
-          'port': spec.relayOrigin.port,
-        });
-      } else if (Platform.isAndroid) {
-        await routeVpnTabOnAndroid(controller, spec.relayOrigin);
-      }
-      _routed = true;
-    }
+    await routeWebView(controller, _route, spec.relayOrigin);
+    _routed = true;
     if (Platform.isMacOS) {
       final version = await _browserChannel.invokeMethod<String>(
         'safariVersion',
@@ -502,8 +472,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     await controller.setNavigationDelegate(
       NavigationDelegate(
         onNavigationRequest: (request) async {
-          if (!request.isMainFrame ||
-              await publicPageAllowed(request.url, vpn: _vpn)) {
+          if (!request.isMainFrame || await pageAllowed(request.url, _route)) {
             if (request.isMainFrame) await blocking?.navigating(request.url);
             return NavigationDecision.navigate;
           }
@@ -579,7 +548,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
         onHttpAuthRequest: proxyLoginOnAndroid(vpn: _vpn),
       ),
     );
-    await _downloads?.attach(controller, vpn: _vpn);
+    await _downloads?.attach(controller, _route);
     blocking = await _adBlock?.attach(controller, () => changed(false));
     // The pages this page opens: see BrowserNewPages and watchWindowsNewTabs.
     if (Platform.isMacOS) {
@@ -1180,7 +1149,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   @override
   Future<void> navigate(String text, {bool restoring = false}) async {
     if (_vpn && !_routed) throw _vpnFailed('the tab could not be set up.');
-    final target = await browserUrl(text, vpn: _vpn);
+    final target = await browserUrl(text, _route);
     _restoring = restoring;
     _navigation = Completer<void>();
     await controller.loadRequest(target);

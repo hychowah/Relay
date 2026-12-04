@@ -270,16 +270,17 @@ private final class Popup: NSObject, WKNavigationDelegate, NSWindowDelegate {
     committed = true
   }
 
-  // The Browser's address rule (Dart `publicPageAllowed`) decides every
+  // The Browser's address rule (Dart `pageAllowed`) decides every
   // main-frame load. A popup refused before it shows any page closes.
   private func decide(_ action: WKNavigationAction, _ done: @escaping (Bool) -> Void) {
     guard action.targetFrame?.isMainFrame == true, let url = action.request.url?.absoluteString else {
       done(true)
       return
     }
-    // A VPN tab's popups share its profile, the only one with an identifier.
-    let vpn = webView.configuration.websiteDataStore.identifier != nil
-    channel.invokeMethod("allowPopupPage", arguments: ["url": url, "vpn": vpn]) { [weak self] result in
+    // A popup shares its tab's profile, which names the tab's route.
+    var arguments = ["url": url]
+    arguments["profile"] = webView.configuration.websiteDataStore.identifier?.uuidString
+    channel.invokeMethod("allowPopupPage", arguments: arguments) { [weak self] result in
       let allowed = result as? Bool == true
       done(allowed)
       if !allowed, self?.committed == false { self?.window.close() }

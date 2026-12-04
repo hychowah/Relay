@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -57,7 +58,7 @@ void main() {
           name: 'Browser',
           sessionId: 'vpn-check',
           relayOrigin: Uri.parse(relayUrl),
-          vpn: vpn,
+          route: vpn ? BrowserRoute.vpn : BrowserRoute.device,
         ),
         (_) {},
       );
@@ -134,7 +135,9 @@ void main() {
     const channel = MethodChannel('app.relay/browser');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'vpnProxy') throw PlatformException(code: 'vpnProxy');
+      if (call.method == 'proxyPage') {
+        throw PlatformException(code: 'proxyPage');
+      }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));

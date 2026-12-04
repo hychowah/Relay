@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_search.dart';
@@ -313,8 +314,12 @@ void main() {
       ..scores = {'kept': .8, 'gone': .8};
     final search = TabSearch(relay.api, pause: Duration.zero)..show();
     WorkspaceTab restored(String id, String title, {bool vpn = false}) =>
-        WorkspaceTab(id: id, appId: 'browser', isBrowser: true, vpn: vpn)
-          ..unloaded = UnloadedPage(url: 'https://$id.test/', title: title);
+        WorkspaceTab(
+          id: id,
+          appId: 'browser',
+          isBrowser: true,
+          route: vpn ? BrowserRoute.vpn : BrowserRoute.device,
+        )..unloaded = UnloadedPage(url: 'https://$id.test/', title: title);
     final kept = restored('kept', 'Fruit');
     final gone = restored('gone', 'Vegetables');
     search.follow([kept, gone, restored('vpn', 'Private', vpn: true)]);

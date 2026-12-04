@@ -1,3 +1,4 @@
+import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/workspace.dart';
 
@@ -10,7 +11,12 @@ WorkspaceTab browserTab(
   String url, {
   bool vpn = false,
 }) {
-  final tab = WorkspaceTab(id: id, appId: 'browser', isBrowser: true, vpn: vpn);
+  final tab = WorkspaceTab(
+    id: id,
+    appId: 'browser',
+    isBrowser: true,
+    route: vpn ? BrowserRoute.vpn : BrowserRoute.device,
+  );
   tab.page = FakePage(
     PageSpec(
       id: id,
