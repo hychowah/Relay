@@ -320,8 +320,13 @@ class _TabSearchBoxState extends State<TabSearchBox> {
     // The list hangs below the field from its left edge, moved left as far
     // as it must be to stay inside the window, as on a phone. It rises above
     // a field with too little room below and more above, such as the bottom
-    // toolbar's on Android; a lower split pane's still has room below.
-    final below = window.height - field.bottom, above = field.top;
+    // toolbar's on Android; a lower split pane's still has room below. The
+    // on-screen keyboard covers the window's foot, so it is no room; it is
+    // read from the view, since the Scaffold hides it from its body.
+    final keyboard = MediaQueryData.fromView(View.of(context))
+        .viewInsets
+        .bottom;
+    final below = window.height - keyboard - field.bottom, above = field.top;
     final up = below < 240 && above > below;
     return Positioned(
       left: min(field.left, window.width - 8 - width),
@@ -331,10 +336,7 @@ class _TabSearchBoxState extends State<TabSearchBox> {
       child: TextFieldTapRegion(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: max(
-              160.0,
-              up ? field.top - 16 : window.height - field.bottom - 16,
-            ),
+            maxHeight: max(160.0, (up ? above : below) - 16),
           ),
           child: Material(
             color: colors.surface,
