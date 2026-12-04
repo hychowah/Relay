@@ -1247,7 +1247,7 @@ class Workspace extends ChangeNotifier {
       final item = items[index], id = placed == null ? item['id'] : null;
       if (item['split'] != null) {
         // Its panes are found once every tab is added.
-        final split = SplitTab();
+        final split = SplitTab(id: id);
         tabs.add(restored[index] = split);
         splits.add((index, split, item));
         continue;

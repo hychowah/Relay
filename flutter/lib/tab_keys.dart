@@ -11,11 +11,12 @@ import 'workspace.dart';
 /// Desktop only. Number keys for tabs: Cmd+0–9 on the Mac, Ctrl+0–9
 /// elsewhere, matched by the key's place on the keyboard (the top digit
 /// row), whatever the layout. A press on a number no open tab holds gives
-/// it to the shown tab, freeing any number that tab held; a press on the
-/// shown tab's own number frees it; a press on another open tab's number
-/// shows that tab. A tab holds at most one number. Numbers follow tab ids
-/// and are saved on this device, so they survive a restart; a closed tab's
-/// number is free, and a copy of another device's tabs carries none.
+/// it to the shown tab (a split on screen is one tab), freeing any number
+/// that tab held; a press on the shown tab's own number frees it; a press on
+/// another open tab's number shows that tab. A tab holds at most one number.
+/// Numbers follow tab ids and are saved on this device, so they survive a
+/// restart; a closed tab's number is free, and a copy of another device's
+/// tabs carries none.
 /// Create after the workspace.
 class TabKeys extends ChangeNotifier {
   TabKeys(this._w, this._prefs) {
@@ -59,7 +60,7 @@ class TabKeys extends ChangeNotifier {
     if (number < 0 || event is KeyUpEvent || !_modifierAlone) return false;
     if (event is KeyRepeatEvent) return true;
     final holder = _w.tabs.where((tab) => tab.id == _ids[number]).firstOrNull;
-    final shown = _w.active;
+    final shown = (_w.splitShown ? _w.shownSplit : null) ?? _w.active;
     if (holder != null && holder != shown) {
       show(holder);
       return true;

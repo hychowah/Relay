@@ -29,7 +29,7 @@ enum SplitSide {
 /// A tab that shows other tabs in split panes. Closing it ends only the split;
 /// its tabs stay open and each shows alone when its own tab is clicked.
 class SplitTab extends WorkspaceTab {
-  SplitTab() : super(name: 'Split');
+  SplitTab({super.id}) : super(name: 'Split');
   late SplitBranch layout;
 
   /// The pane selected last, which is selected again when the split shows.
@@ -40,6 +40,7 @@ class SplitTab extends WorkspaceTab {
 
   /// This split as saved with the tabs, which [index] places.
   Map<String, Object> toJson(int Function(WorkspaceTab) index) => {
+    'id': id,
     'split': layout.toJson(index),
     'focus': index(focus),
   };

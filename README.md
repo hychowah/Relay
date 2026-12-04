@@ -27,9 +27,9 @@ connected, answers with sources, and shows the answer on the app's own screen.
   field in another site's frame, or one added after the page loads, is not
   seen.
 - **Number keys for tabs** (Flutter app on the Mac and Windows). Ctrl+1
-  (Cmd+1 on the Mac) gives the tab you are on the number 1, shown on its
-  tab; from any other tab, Ctrl+1 takes you back to it, and on that tab it
-  clears the number.
+  (Cmd+1 on the Mac) gives the tab you are on, or the split view on screen,
+  the number 1, shown on its tab; from any other tab, Ctrl+1 takes you back
+  to it, and on that tab it clears the number.
 - **Your files, read-only** (Flutter app). Share folders on your computer, and the agent
   can read and search them, but never change them.
 - **A workspace that remembers.** Tabs, split views and the conversation come
