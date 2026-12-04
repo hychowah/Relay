@@ -28,8 +28,15 @@ const resolver = new Resolver();
 resolver.setServers(["1.1.1.1", "8.8.8.8"]);
 const resolveName = async (host: string) => isIP(host) ? [host] : resolver.resolve4(host);
 
+// The name a local Browser tab opens this computer's localhost by: macOS
+// never sends localhost or 127.0.0.1 to a proxy, and WebKit sends a tab's
+// login only when a 407 asks for it.
+const localName = "relay.localhost";
+const challenge = 'Basic realm="Relay tabs"';
+
 function refuse(client: Socket, status: string) {
-  client.end(`HTTP/1.1 ${status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`);
+  const asks = status.startsWith("407") ? `Proxy-Authenticate: ${challenge}\r\n` : "";
+  client.end(`HTTP/1.1 ${status}\r\n${asks}Content-Length: 0\r\nConnection: close\r\n\r\n`);
 }
 
 // Headers about one connection, which a proxy never passes on.
@@ -38,6 +45,12 @@ const hopByHop = new Set(["connection", "keep-alive", "proxy-connection", "proxy
 function endToEnd(headers: IncomingHttpHeaders) {
   const named = new Set(String(headers.connection ?? "").toLowerCase().split(",").map((name) => name.trim()));
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !hopByHop.has(name) && !named.has(name)));
+}
+
+// What a request's Proxy-Authorization names: Basic credentials' user name.
+function login(headers: IncomingHttpHeaders) {
+  const basic = /^Basic\s+(\S+)$/i.exec(String(headers["proxy-authorization"] ?? ""));
+  return basic ? Buffer.from(basic[1], "base64").toString().split(":")[0] : undefined;
 }
 
 // The HTTP proxy for VPN Browser tabs, on the backend's own port. CONNECT
@@ -49,6 +62,14 @@ function endToEnd(headers: IncomingHttpHeaders) {
 // Destinations are never logged. A failed check, from a new request or from
 // the watch that repeats it while connections are open, closes every open
 // connection; new ones get 503 until a check passes.
+//
+// A request whose Proxy-Authorization user is `local` comes from a local
+// Browser tab (flutter/lib/routed_web_view.dart). It may reach only
+// relay.localhost, any port, which is this computer's localhost, without the
+// NordVPN check, and a VPN drop does not close it. A request for
+// relay.localhost without a login gets 407 to ask for it. Any other request,
+// with any other login or none, gets the gate above. Pages cannot set this
+// header; any tailnet device can.
 export function attachBrowserProxy(server: ReturnType<typeof serve>, requireNetwork = requireNordVPN,
   resolve = resolveName) {
   // Answered connections leave the HTTP server, so server.close() would wait for them.
@@ -74,8 +95,12 @@ export function attachBrowserProxy(server: ReturnType<typeof serve>, requireNetw
   };
 
   // The gate: the address [client] may connect to for [host], or the status it is refused with.
-  const admit = async (host: string, client: Socket): Promise<{ address: string } | { refusal: string }> => {
+  const admit = async (host: string, client: Socket, from: string | undefined):
+    Promise<{ address: string } | { refusal: string }> => {
     track(client);
+    // Node tries both of localhost's addresses when it connects.
+    if (from === "local") return host === localName ? { address: "localhost" } : { refusal: "403 Forbidden" };
+    if (from === undefined && host === localName) return { refusal: "407 Proxy Authentication Required" };
     try { await checkRoute(); }
     catch { return { refusal: "503 Service Unavailable" }; }
     // A client gone during the check would stay in [passed], and the watch with it.
@@ -99,7 +124,7 @@ export function attachBrowserProxy(server: ReturnType<typeof serve>, requireNetw
     const target = /^\[?([^\]]*)\]?:(\d+)$/.exec(request.url ?? "");
     const port = Number(target?.[2]);
     if (!target || port > 65535) return refuse(client, "400 Bad Request");
-    const admitted = await admit(target[1], client);
+    const admitted = await admit(target[1], client, login(request.headers));
     if ("refusal" in admitted) return refuse(client, admitted.refusal);
     if (client.destroyed) return;
     let open = false;
@@ -128,12 +153,13 @@ export function attachBrowserProxy(server: ReturnType<typeof serve>, requireNetw
     response.shouldKeepAlive = false;
     const status = (line: string) => {
       const [code, ...text] = line.split(" ");
-      response.writeHead(Number(code), text.join(" "), { "Content-Length": 0 }).end();
+      response.writeHead(Number(code), text.join(" "),
+        { "Content-Length": 0, ...code === "407" && { "Proxy-Authenticate": challenge } }).end();
     };
     const target = URL.canParse(request.url!) ? new URL(request.url!) : undefined;
     const port = Number(target?.port || 80);
     if (!target || target.username || target.password || !target.hostname) return status("400 Bad Request");
-    const admitted = await admit(target.hostname.replace(/^\[|\]$/g, ""), client);
+    const admitted = await admit(target.hostname.replace(/^\[|\]$/g, ""), client, login(request.headers));
     if ("refusal" in admitted) return status(admitted.refusal);
     if (client.destroyed) return;
     // The path as the page sent it, which URL parsing would re-encode.

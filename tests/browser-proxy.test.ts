@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { connect, createServer, type AddressInfo, type Socket } from "node:net";
+import { createServer as createHttpServer } from "node:http";
 import { serve } from "@hono/node-server";
 import { WebSocket } from "ws";
 import { createBrowser } from "../server/browser.ts";
@@ -227,5 +228,62 @@ test("a client gone during the Browser proxy's VPN check leaves no check running
   } finally {
     proxy.close();
     server.close();
+  }
+});
+
+test("the local login reaches only this computer's localhost, as relay.localhost, without the VPN check", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let checks = 0;
+  const server = serve({ fetch: () => new Response(null, { status: 404 }), hostname: "127.0.0.1", port: 0 });
+  // NordVPN is down throughout: only the local login gets through.
+  const proxy = attachBrowserProxy(server, async () => { checks++; throw new Error("NordVPN is not connected."); },
+    async (host) => [host]);
+  const page = createHttpServer((_, response) => response.end("PC page")).listen(0, "127.0.0.1");
+  await Promise.all([once(server, "listening"), once(page, "listening")]);
+  const port = (server.address() as AddressInfo).port;
+  const pagePort = (page.address() as AddressInfo).port;
+  const as = (user: string) => `Proxy-Authorization: Basic ${Buffer.from(`${user}:relay`).toString("base64")}\r\n`;
+  const open = (line: string, login = as("local")) => {
+    const socket = connect(port, "127.0.0.1");
+    socket.write(`${line} HTTP/1.1\r\nHost: x\r\n${login}\r\n`);
+    return socket;
+  };
+  const reply = async (line: string, login?: string) => {
+    const socket = open(line, login);
+    const [data] = await once(socket, "data");
+    socket.destroy();
+    return data.toString();
+  };
+  const status = async (line: string, login?: string) => (await reply(line, login)).split("\r\n")[0];
+  const local = `relay.localhost:${pagePort}`;
+  let tunnel: Socket | undefined;
+  try {
+    tunnel = open(`CONNECT ${local}`);
+    assert.equal((await once(tunnel, "data"))[0].toString().split("\r\n")[0], "HTTP/1.1 200 Connection Established");
+    tunnel.write("GET / HTTP/1.1\r\nHost: relay.localhost\r\n\r\n");
+    assert.match((await once(tunnel, "data"))[0].toString(), /PC page/);
+    assert.equal(await status(`GET http://${local}/`), "HTTP/1.1 200 OK");
+    for (const target of [`127.0.0.1:${pagePort}`, `localhost:${pagePort}`, "8.8.8.8:443", "10.0.0.1:80",
+      "100.64.0.1:80", "public.test:443"])
+      assert.equal(await status(`CONNECT ${target}`), "HTTP/1.1 403 Forbidden", target);
+    assert.equal(await status("GET http://public.test/"), "HTTP/1.1 403 Forbidden");
+    // Without a login, relay.localhost asks for one, as WebKit needs.
+    for (const line of [`CONNECT ${local}`, `GET http://${local}/`])
+      assert.match(await reply(line, ""), /^HTTP\/1.1 407 Proxy Authentication Required\r\n[\s\S]*Proxy-Authenticate: Basic realm="Relay tabs"/i);
+    assert.equal(checks, 0);
+
+    // Any other login, Android's `vpn` included, or none, gets the VPN gate,
+    // and its failed check leaves the local tunnel open.
+    assert.equal(await status(`CONNECT ${local}`, as("vpn")), "HTTP/1.1 503 Service Unavailable");
+    assert.equal(await status(`CONNECT 127.0.0.1:${pagePort}`, ""), "HTTP/1.1 503 Service Unavailable");
+    assert.equal(await status(`GET http://${local}/`, as("direct")), "HTTP/1.1 503 Service Unavailable");
+    assert.equal(checks, 3);
+    tunnel.write("GET / HTTP/1.1\r\nHost: relay.localhost\r\n\r\n");
+    assert.match((await once(tunnel, "data"))[0].toString(), /PC page/);
+  } finally {
+    tunnel?.destroy();
+    proxy.close();
+    server.close();
+    page.close();
   }
 });
