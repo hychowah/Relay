@@ -293,15 +293,21 @@ class _TabSearchBoxState extends State<TabSearchBox> {
     );
     final width = min(window.width - 16, 380.0);
     // The list hangs below the field from its left edge, moved left as far
-    // as it must be to stay inside the window, as on a phone.
+    // as it must be to stay inside the window, as on a phone; it rises above
+    // a field in the lower half, such as the bottom toolbar's on Android.
+    final up = field.center.dy > window.height / 2;
     return Positioned(
       left: min(field.left, window.width - 8 - width),
-      top: field.bottom + 4,
+      top: up ? null : field.bottom + 4,
+      bottom: up ? window.height - field.top + 4 : null,
       width: width,
       child: TextFieldTapRegion(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: max(160.0, window.height - field.bottom - 16),
+            maxHeight: max(
+              160.0,
+              up ? field.top - 16 : window.height - field.bottom - 16,
+            ),
           ),
           child: Material(
             color: colors.surface,

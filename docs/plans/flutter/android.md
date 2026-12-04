@@ -32,6 +32,12 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
 - **VPN tabs per tab, as on the desktop** (the user's choice on 2026-12-02,
   over one switch for the whole app). How they work, and what is unverified,
   is in the [Browser VPN plan](../browser-vpn/master-plan.md) (phase A).
+- **Bars at the bottom, optional full screen** (the user's choice on
+  2026-12-05). The toolbar with the tabs, and below the page a Browser
+  tab's address bar, always sit at the bottom on Android, as in Chrome's
+  bottom address bar; address suggestions and the tab search list open
+  upward. **Full screen** in Appearance, saved on the phone, hides the
+  status bar only; the navigation bar stays.
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
   web view drew each page into a texture that Flutter copied into its own
@@ -108,4 +114,9 @@ together are unchecked on a phone.
    2026-12-01 has it and has not been reported run.
 3. With the next APK, check that VPN tabs and normal tabs both show and
    scroll smoothly with pages as native layers.
-4. Then decide with the user which gaps to close first.
+4. With the next APK, check the bars at the bottom with the on-screen
+   keyboard open (they should rise above it), address suggestions and the
+   tab search opening upward, and that Full screen keeps the status bar
+   hidden after the app returns to the front. Only widget tests have
+   checked these.
+5. Then decide with the user which gaps to close first.

@@ -35,6 +35,7 @@ class PageStack extends StatefulWidget {
     this.pictures,
     this.barShown = 1,
     this.onBarPointer,
+    this.barsAtBottom = false,
   });
   final Workspace workspace;
 
@@ -64,6 +65,9 @@ class PageStack extends StatefulWidget {
   /// bar says ([TopBarHiding]).
   final double barShown;
   final ValueChanged<bool>? onBarPointer;
+
+  /// A Browser tab's bar sits below its page instead of above it.
+  final bool barsAtBottom;
   @override
   State<PageStack> createState() => _PageStackState();
 }
@@ -100,16 +104,20 @@ class _PageStackState extends State<PageStack> {
         Positioned.fromRect(key: key, rect: rects[tab] ?? area, child: child);
 
     final frame = split == null ? 0.0 : 2.0;
-    // A Browser tab's bar sits at the top of its own pane, so selecting
-    // another pane never moves a page. In a split, each pane's title row, with
-    // the pane's buttons, sits above that. A page in fullscreen fills its pane.
+    // A Browser tab's bar sits at the top of its own pane, or at its bottom
+    // with [barsAtBottom], so selecting another pane never moves a page. In a
+    // split, each pane's title row, with the pane's buttons, sits at the top.
+    // A page in fullscreen fills its pane.
     bool full(WorkspaceTab tab) => tab.page?.browser?.fullScreen == true;
     double title(WorkspaceTab tab) =>
         split == null || full(tab) ? 0 : _PaneTitle.height;
     double bar(WorkspaceTab tab) =>
         tab.isBrowser && !full(tab) ? BrowserBar.height * widget.barShown : 0;
-    double head(WorkspaceTab tab) => title(tab) + bar(tab);
-    // A row of the pane's head, [top] pixels inside its frame.
+    final bottom = widget.barsAtBottom;
+    // The parts of the pane's frame above and below its page.
+    double head(WorkspaceTab tab) => title(tab) + (bottom ? 0 : bar(tab));
+    double foot(WorkspaceTab tab) => bottom ? bar(tab) : 0;
+    // A row of the pane, [top] pixels inside its frame.
     Rect row(WorkspaceTab tab, double top, double height) {
       final rect = rects[tab]!;
       return Rect.fromLTWH(
@@ -120,13 +128,23 @@ class _PageStackState extends State<PageStack> {
       );
     }
 
+    Rect barRow(WorkspaceTab tab) => bottom
+        ? row(tab, rects[tab]!.height - 2 * frame - bar(tab), bar(tab))
+        : row(tab, title(tab), bar(tab));
+
     // What shows in place of the page, such as its error, starts below it.
     Widget below(WorkspaceTab tab, Widget child, {Key? key}) {
       final rect = rects[tab] ?? area;
       final top = head(tab) == 0 ? 0.0 : frame + head(tab);
+      final end = foot(tab) == 0 ? 0.0 : frame + foot(tab);
       return Positioned.fromRect(
         key: key,
-        rect: Rect.fromLTRB(rect.left, rect.top + top, rect.right, rect.bottom),
+        rect: Rect.fromLTRB(
+          rect.left,
+          rect.top + top,
+          rect.right,
+          rect.bottom - end,
+        ),
         child: child,
       );
     }
@@ -257,7 +275,7 @@ class _PageStackState extends State<PageStack> {
                         left: frame,
                         top: frame + head(tab),
                         right: frame,
-                        bottom: frame,
+                        bottom: frame + foot(tab),
                         child: Offstage(
                           offstage: !rects.containsKey(tab),
                           child: PageSlot(page: tab.page!),
@@ -347,14 +365,14 @@ class _PageStackState extends State<PageStack> {
           if (tab.isBrowser && !full(tab))
             Positioned.fromRect(
               key: ValueKey(w.active == tab ? 'address-bar' : 'bar-${tab.id}'),
-              rect: row(tab, title(tab), bar(tab)),
+              rect: barRow(tab),
               child: SlideOut(
                 height: BrowserBar.height,
                 // Only the mouse is stopped by the tint, so the keyboard is
                 // kept out too: these buttons act on the selected tab.
                 child: ExcludeFocus(
                   excluding: w.active != tab,
-                  child: BrowserBar(w, tab, widget.address),
+                  child: BrowserBar(w, tab, widget.address, atBottom: bottom),
                 ),
               ),
             ),
@@ -387,7 +405,7 @@ class _PageStackState extends State<PageStack> {
           if (bar(tab) > 0)
             Positioned.fromRect(
               key: ValueKey('bar-pointer-${tab.id}'),
-              rect: row(tab, title(tab), bar(tab)),
+              rect: barRow(tab),
               child: BarPointer(onPointer: widget.onBarPointer),
             ),
           // Above the tint, so they act on their own pane in one click.

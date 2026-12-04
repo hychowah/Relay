@@ -28,7 +28,12 @@ it stays open on its device but a restart opens the last saved one.
 default), Light or Dark, saved per device. System follows the device's
 appearance as it changes. Pages from apps and websites keep their own look, and
 the Mac title bar follows macOS. On the Mac and Windows it also holds
-[Hide top bar](#full-screen).
+[Hide top bar](#full-screen). On Android it holds **Full screen**, saved on
+the phone, which hides the status bar; the back and home buttons stay.
+
+On Android the toolbar with the tabs sits at the bottom of the screen, and a
+Browser tab's address bar just above it, in reach of a thumb, as in Chrome
+with its address bar at the bottom.
 
 ## Tabs
 
@@ -179,7 +184,8 @@ tab takes it out of every split. Narrow windows show only the selected tab.
 On the Mac, the window's green button puts Relay in full screen. On Windows,
 press F11, also while a page has the keyboard: the window covers the whole
 screen, taskbar and title bar included, and Relay's tab strip, toolbar and chat
-stay. F11 again gives the window back as it was.
+stay. F11 again gives the window back as it was. On Android, **Workspace
+menu → Appearance → Full screen** hides only the phone's status bar.
 
 On the Mac and Windows, **Workspace menu → Appearance → Hide top bar**, or
 Cmd+Shift+B on the Mac (Ctrl+Shift+B on Windows), slides the tab strip,

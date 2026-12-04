@@ -138,6 +138,10 @@ the window has its own module:
 | `tab_keys.dart` | `TabKeys` (desktop only): the number keys that give a tab a number and show that tab |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and address bars sliding out of view |
+| `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
+
+On Android the shell puts the toolbar below the page and `PageStack` puts a
+Browser tab's bar below its page (`barsAtBottom`).
 
 State that must outlive a region's widget, or that several regions read, is an
 owner object the shell creates, disposes and hands down; the region's widget

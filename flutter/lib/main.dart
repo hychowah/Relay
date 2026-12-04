@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'address_bar.dart';
+import 'android_full_screen.dart';
 import 'area_capture.dart';
 import 'chat_dock.dart';
 import 'chat_panel.dart';
@@ -129,6 +130,7 @@ Future<void> main() async {
   final topBar = Platform.isMacOS || Platform.isWindows
       ? TopBarHiding(prefs)
       : null;
+  final fullScreen = Platform.isAndroid ? FullScreen(prefs) : null;
   final connection = BrowserConnection(
     api.origin,
     workspace.browserSessionId,
@@ -178,6 +180,8 @@ Future<void> main() async {
       tabPictures: tabPictures,
       tabKeys: tabKeys,
       topBar: topBar,
+      fullScreen: fullScreen,
+      barsAtBottom: Platform.isAndroid,
     ),
   );
   unawaited(workspace.start());
@@ -204,6 +208,8 @@ class RelayApp extends StatefulWidget {
     this.tabPictures,
     this.tabKeys,
     this.topBar,
+    this.fullScreen,
+    this.barsAtBottom = false,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -242,6 +248,14 @@ class RelayApp extends StatefulWidget {
   /// Desktop only. Hides the toolbar and address bars; without it the menu
   /// has no Hide top bar.
   final TopBarHiding? topBar;
+
+  /// Android only. Hides the status bar; without it the menu has no Full
+  /// screen.
+  final FullScreen? fullScreen;
+
+  /// The toolbar and Browser tabs' bars sit below the page, in a phone
+  /// user's thumb reach, as in Chrome's bottom address bar (Android).
+  final bool barsAtBottom;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -293,6 +307,8 @@ class _RelayAppState extends State<RelayApp> {
       tabPictures: widget.tabPictures,
       tabKeys: widget.tabKeys,
       topBar: widget.topBar,
+      fullScreen: widget.fullScreen,
+      barsAtBottom: widget.barsAtBottom,
     ),
   );
 }
@@ -317,6 +333,8 @@ class RelayShell extends StatefulWidget {
     this.tabPictures,
     this.tabKeys,
     this.topBar,
+    this.fullScreen,
+    this.barsAtBottom = false,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -335,6 +353,8 @@ class RelayShell extends StatefulWidget {
   final TabPictures? tabPictures;
   final TabKeys? tabKeys;
   final TopBarHiding? topBar;
+  final FullScreen? fullScreen;
+  final bool barsAtBottom;
   @override
   State<RelayShell> createState() => _RelayShellState();
 }
@@ -561,7 +581,7 @@ class _RelayShellState extends State<RelayShell> {
   /// [TopBarHiding]).
   Widget _shell(bool screen, double barShown) => Column(
     children: [
-      if (!screen)
+      if (!screen && !widget.barsAtBottom)
         switch (widget.topBar) {
           final topBar? => TopBar(
             topBar,
@@ -603,6 +623,7 @@ class _RelayShellState extends State<RelayShell> {
               pictures: widget.tabPictures,
               barShown: barShown,
               onBarPointer: widget.topBar?.pointer,
+              barsAtBottom: widget.barsAtBottom,
             );
             return ChatDock(
               layout,
@@ -610,6 +631,9 @@ class _RelayShellState extends State<RelayShell> {
               size,
               screen,
               page,
+              barBelow: widget.barsAtBottom && w.active?.isBrowser == true
+                  ? BrowserBar.height
+                  : 0,
               ChatPanel(
                 w,
                 chat,
@@ -623,6 +647,7 @@ class _RelayShellState extends State<RelayShell> {
           },
         ),
       ),
+      if (!screen && widget.barsAtBottom) _toolbar(),
     ],
   );
 
@@ -658,7 +683,9 @@ class _RelayShellState extends State<RelayShell> {
     ),
     decoration: BoxDecoration(
       color: colors.surfaceContainerHighest,
-      border: Border(bottom: BorderSide(color: colors.outline)),
+      border: widget.barsAtBottom
+          ? Border(top: BorderSide(color: colors.outline))
+          : Border(bottom: BorderSide(color: colors.outline)),
     ),
     child: Row(
       children: [
@@ -742,6 +769,7 @@ class _RelayShellState extends State<RelayShell> {
           tabMemory,
           tabSearch: widget.tabSearch,
           topBar: widget.topBar,
+          fullScreen: widget.fullScreen,
         ),
       ],
     ),
