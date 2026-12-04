@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'android_full_screen.dart';
 import 'app_library.dart';
 import 'app_servers.dart';
 import 'app_updates.dart';
@@ -260,6 +261,7 @@ class WorkspaceMenu extends StatefulWidget {
     super.key,
     this.tabSearch,
     this.topBar,
+    this.fullScreen,
   });
   final ShellActions actions;
   final Workspace workspace;
@@ -277,6 +279,9 @@ class WorkspaceMenu extends StatefulWidget {
   /// Desktop only. What "Hide top bar" turns; while the menu is open the
   /// bars stay out.
   final TopBarHiding? topBar;
+
+  /// Android only. What "Full screen" turns.
+  final FullScreen? fullScreen;
   @override
   State<WorkspaceMenu> createState() => _WorkspaceMenuState();
 }
@@ -389,6 +394,17 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
                 onChanged: (value) => topBar.turn(value!),
                 shortcut: TopBarHiding.shortcut,
                 child: const Text('Hide top bar'),
+              ),
+            ),
+          ],
+          if (widget.fullScreen case final fullScreen?) ...[
+            const Divider(),
+            ListenableBuilder(
+              listenable: fullScreen,
+              builder: (_, _) => CheckboxMenuButton(
+                value: fullScreen.on,
+                onChanged: (value) => fullScreen.turn(value!),
+                child: const Text('Full screen'),
               ),
             ),
           ],

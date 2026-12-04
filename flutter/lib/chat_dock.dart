@@ -115,6 +115,7 @@ class ChatDock extends StatelessWidget {
     this.page,
     this.panel, {
     super.key,
+    this.barBelow = 0,
   });
   final ChatLayout layout;
   final Workspace workspace;
@@ -122,6 +123,10 @@ class ChatDock extends StatelessWidget {
   final bool screen;
   final Widget page;
   final Widget panel;
+
+  /// The height of a Browser tab's bar at the bottom of the [page], which the
+  /// progress line stays above.
+  final double barBelow;
   Workspace get w => workspace;
 
   @override
@@ -172,7 +177,7 @@ class ChatDock extends StatelessWidget {
               Positioned(
                 left: 12,
                 right: 12,
-                bottom: 12,
+                bottom: 12 + barBelow,
                 child: ExcludeFocus(
                   excluding: layout.open,
                   child: IgnorePointer(

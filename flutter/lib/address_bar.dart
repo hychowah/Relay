@@ -222,22 +222,31 @@ class AddressInput {
   }
 }
 
-/// A Browser tab's bar, at the top of its own pane. Only the selected tab's
-/// bar takes input: another pane's tint takes the first click and selects
-/// that pane, so these buttons always act on the selected tab. A narrow
-/// pane's bar leaves out Go and the PDF zoom, which Enter and a pinch do,
-/// and the VPN button's label. The selected tab's bar edits [input]; another
-/// pane's shows its tab's address.
+/// A Browser tab's bar, at the top of its own pane or at its bottom. Only the
+/// selected tab's bar takes input: another pane's tint takes the first click
+/// and selects that pane, so these buttons always act on the selected tab. A
+/// narrow pane's bar leaves out Go and the PDF zoom, which Enter and a pinch
+/// do, and the VPN button's label. The selected tab's bar edits [input];
+/// another pane's shows its tab's address.
 class BrowserBar extends StatelessWidget {
-  const BrowserBar(this.workspace, this.tab, this.input, {super.key});
+  const BrowserBar(
+    this.workspace,
+    this.tab,
+    this.input, {
+    super.key,
+    this.atBottom = false,
+  });
 
-  /// The height of a Browser tab's bar above its page. It is fixed, so a page
+  /// The height of a Browser tab's bar beside its page. It is fixed, so a page
   /// keeps its size whichever pane is selected.
   static const height = 46.0;
 
   final Workspace workspace;
   final WorkspaceTab tab;
   final AddressInput input;
+
+  /// The bar is below its page, so suggestions open upward.
+  final bool atBottom;
   Workspace get w => workspace;
 
   @override
@@ -392,6 +401,9 @@ class BrowserBar extends StatelessWidget {
     textEditingController: input.controller,
     focusNode: input.focus,
     optionsBuilder: input.suggestionsFor,
+    optionsViewOpenDirection: atBottom
+        ? OptionsViewOpenDirection.up
+        : OptionsViewOpenDirection.down,
     displayStringForOption: (option) =>
         option == _typedText ? input.controller.text : option.url,
     // Enter on the typed text option is opened by onSubmitted.
@@ -444,9 +456,12 @@ class BrowserBar extends StatelessWidget {
       final colors = Theme.of(context).colorScheme;
       final highlighted = AutocompleteHighlightedOption.of(context) - 1;
       return Align(
-        alignment: Alignment.topLeft,
+        alignment: atBottom ? Alignment.bottomLeft : Alignment.topLeft,
         child: Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: EdgeInsets.only(
+            top: atBottom ? 0 : 4,
+            bottom: atBottom ? 4 : 0,
+          ),
           child: Material(
             color: colors.surface,
             elevation: 8,
