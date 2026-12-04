@@ -102,6 +102,10 @@ pages or transcripts. Install a newer build.
 4. From another device, open that address. Do this after every restart of a
    service, not only on the host.
 
+The Flutter backend's port also lets the Browser's local tabs on the Mac open
+pages the host serves on its own localhost, any port, so every tailnet device
+can reach those pages too.
+
 A service answers only requests whose Host is `127.0.0.1` or `localhost` on its
 port, or the host and port of the origin you set. Any other Host gets 403, so a website that points its
 own name at Relay (DNS rebinding) is refused.
