@@ -445,6 +445,43 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets("on a phone the toolbar's open tab search takes the tab "
+      "strip's place, which comes back when it closes", (tester) async {
+    final f = Fixture();
+    await f.w.start();
+    final browser = await f.w.openApp(f.w.apps[0]);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        initialChatOpen: false,
+        saveDraft: (_) async {},
+        tabSearch: TabSearch(f.w.api, pause: const Duration(days: 1)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkspaceTabs), findsOneWidget);
+    await tester.tap(find.byTooltip('Search tabs'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkspaceTabs), findsNothing);
+    tester.testTextInput.enterText(browser.title);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(ListTile),
+        matching: find.text(browser.title),
+      ),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkspaceTabs), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('returning to the app opens the conversation last opened on '
       'another device', (tester) async {
     final f = Fixture();

@@ -72,8 +72,6 @@ void main() {
     await f.w.start();
     final browser = await f.w.openApp(f.w.apps[0]);
     phone(tester);
-    // Narrower, the open search field does not fit beside the tab strip.
-    tester.view.physicalSize = const Size(600, 844);
     await tester.pumpWidget(
       RelayApp(
         workspace: f.w,

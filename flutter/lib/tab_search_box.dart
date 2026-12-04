@@ -23,11 +23,16 @@ class TabSearchField extends StatefulWidget {
     required this.onSelect,
     required this.child,
     this.pictures,
+    this.tabs,
   });
   final TabSearch search;
   final ValueChanged<WorkspaceTab> onSelect;
   final Widget child;
   final TabPictures? pictures;
+
+  /// The toolbar's tab strip, after the field. On a narrow window the open
+  /// search takes its place: beside the toolbar's buttons both do not fit.
+  final Widget? tabs;
   @override
   State<TabSearchField> createState() => _TabSearchFieldState();
 }
@@ -76,13 +81,33 @@ class _TabSearchFieldState extends State<TabSearchField> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
+    final narrow = width < 600;
+    final field = _field(context, narrow ? width * .45 : 240);
+    final tabs = widget.tabs;
+    if (tabs == null) return field;
+    if (_open && narrow) {
+      return Row(children: [Expanded(child: field)]);
+    }
+    return Row(
+      children: [
+        field,
+        const SizedBox(width: 18),
+        Expanded(child: tabs),
+      ],
+    );
+  }
+
+  bool get _open => search.open && search.pane == null;
+
+  /// The mark, or the open search's field [width] wide.
+  Widget _field(BuildContext context, double width) {
     return AnimatedSize(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 150),
-      child: search.open && search.pane == null
+      child: _open
           ? SizedBox(
-              width: width < 600 ? width * .45 : 240,
+              width: width,
               child: TabSearchBox(
                 search,
                 hint: 'Search tabs',
