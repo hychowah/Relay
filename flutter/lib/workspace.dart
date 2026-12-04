@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import 'browser_route.dart';
 import 'page_surface.dart';
 import 'relay_api.dart';
 import 'split_layout.dart';
@@ -21,7 +22,7 @@ class WorkspaceTab {
     this.appId,
     this.name = 'New tab',
     this.isBrowser = false,
-    this.vpn = false,
+    this.route = BrowserRoute.device,
   }) : id = id ?? _uuid.v4();
   final String id;
   final String? appId;
@@ -31,8 +32,8 @@ class WorkspaceTab {
   Json? report;
   String? error;
   final bool isBrowser;
-  // See [PageSpec.vpn].
-  bool vpn;
+  BrowserRoute route;
+  bool get vpn => route == BrowserRoute.vpn;
 
   /// Desktop only. The tab whose page opened this one, so that page's next
   /// new tab goes after it. Not saved.
@@ -651,7 +652,7 @@ class Workspace extends ChangeNotifier {
             appId: WorkspaceApp.browserId,
             name: apps.firstWhere((app) => app.isBrowser).name,
             isBrowser: true,
-            vpn: vpn,
+            route: vpn ? BrowserRoute.vpn : BrowserRoute.device,
           )
           ..openerId = openerId
           // Opening counts as use, so the tab limits do not unload it first.
@@ -757,7 +758,7 @@ class Workspace extends ChangeNotifier {
         relayOrigin: api.origin,
         appView: view,
         report: report,
-        vpn: tab.vpn,
+        route: tab.route,
       ),
       (manualChange) => _pageChanged(tab, manualChange),
     );
@@ -828,7 +829,7 @@ class Workspace extends ChangeNotifier {
     await tab.reloading;
     final url = tab.address;
     tab.dropPage();
-    tab.vpn = !tab.vpn;
+    tab.route = tab.vpn ? BrowserRoute.device : BrowserRoute.vpn;
     try {
       if (await _loadPage(tab) && url != null && url != 'about:blank') {
         await tab.page!.browser!.navigate(url);

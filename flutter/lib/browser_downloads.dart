@@ -8,7 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-import 'browser_address.dart';
+import 'browser_route.dart';
+import 'routed_web_view.dart';
 import 'windows_web_view.dart';
 
 const _browserChannel = MethodChannel('app.relay/browser');
@@ -36,9 +37,9 @@ class BrowserDownloads {
 
   /// Makes [controller]'s Browser page save its downloads here. On macOS,
   /// call it after the page's navigation delegate is set: setting another
-  /// one later replaces the download handling. On Windows, [vpn] says the
-  /// page is a VPN tab's, whose names are looked up only by its proxy.
-  Future<void> attach(WebViewController controller, {bool vpn = false}) async {
+  /// one later replaces the download handling. On Windows, [route] is the
+  /// page's: a VPN tab's names are looked up only by its proxy.
+  Future<void> attach(WebViewController controller, BrowserRoute route) async {
     if (Platform.isMacOS) {
       final webKit = controller.platform as WebKitWebViewController;
       await _browserChannel.invokeMethod<void>(
@@ -48,7 +49,7 @@ class BrowserDownloads {
     } else if (Platform.isWindows) {
       await saveWindowsDownloads(
         controller.platform,
-        start: (url, name) => start(url, name, vpn: vpn),
+        start: (url, name) => start(url, name, route),
         ended: ended,
       );
     }
@@ -56,20 +57,19 @@ class BrowserDownloads {
 
   /// The file to save a download of [url], which the site names
   /// [suggested], to: a new file in the Downloads folder, held for it until
-  /// [ended]. Null, with the failure notice, when the Browser's address
-  /// rule refuses [url] or there is no Downloads folder.
+  /// [ended]. Null, with the failure notice, when [route]'s address rule
+  /// refuses [url] or there is no Downloads folder.
   Future<String?> start(
     String url,
-    String suggested, {
-    bool vpn = false,
-  }) async {
+    String suggested, [
+    BrowserRoute route = BrowserRoute.device,
+  ]) async {
     final name = _cleanName(suggested);
     final scheme = Uri.tryParse(url)?.scheme;
     // blob: and data: downloads come from the page itself, not the network.
     final allowed = scheme == 'blob' || scheme == 'data'
         ? true
-        : ['http', 'https'].contains(scheme) &&
-              await publicPageAllowed(url, vpn: vpn);
+        : ['http', 'https'].contains(scheme) && await pageAllowed(url, route);
     final folder = allowed ? await _folder() : null;
     if (folder == null) {
       _notice(_failed(name));
@@ -109,7 +109,7 @@ class BrowserDownloads {
         return start(
           arguments['url'] as String,
           arguments['name'] as String,
-          vpn: arguments['vpn'] == true,
+          routeOfProfile(arguments['profile'] as String?),
         );
       case 'ended':
         ended(arguments['path'] as String, saved: arguments['saved'] == true);

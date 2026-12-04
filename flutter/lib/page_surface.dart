@@ -3,10 +3,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'browser_route.dart';
 import 'relay_api.dart';
 
-/// Whether this device opens VPN tabs ([PageSpec.vpn]): the Mac, Windows and
-/// Android apps; elsewhere a VPN tab loads as a normal one.
+/// Whether this device opens VPN tabs ([BrowserRoute.vpn]): the Mac, Windows
+/// and Android apps; elsewhere a VPN tab loads as a normal one.
 bool get vpnTabsOpen =>
     defaultTargetPlatform == TargetPlatform.macOS ||
     defaultTargetPlatform == TargetPlatform.windows ||
@@ -30,16 +31,16 @@ class PageSpec {
     required this.relayOrigin,
     this.appView,
     this.report,
-    this.vpn = false,
+    this.route = BrowserRoute.device,
   });
   final String id, appId, name, sessionId;
   final Uri relayOrigin;
   final Json? appView;
   final Json? report;
 
-  /// A Browser tab whose pages go out through the Relay backend and WSL's
-  /// NordVPN, where [vpnTabsOpen].
-  final bool vpn;
+  /// How a Browser tab's pages reach websites.
+  final BrowserRoute route;
+  bool get vpn => route == BrowserRoute.vpn;
   bool get browser => appId == WorkspaceApp.browserId;
   Uri get hostUri => relayOrigin
       .resolve('/flutter-host.html')

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/tab_icon.dart';
 import 'package:relay_flutter/workspace.dart';
 
@@ -16,7 +17,10 @@ void main() {
     tester,
   ) async {
     WorkspaceTab tab({bool vpn = false, bool icon = false}) =>
-        WorkspaceTab(isBrowser: true, vpn: vpn)
+        WorkspaceTab(
+            isBrowser: true,
+            route: vpn ? BrowserRoute.vpn : BrowserRoute.device,
+          )
           ..unloaded = UnloadedPage(
             url: 'https://site.test/',
             title: 'Site',

@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/windows_web_view.dart';
@@ -100,7 +101,7 @@ void main() {
       name: 'Browser',
       sessionId: 'vpn-check',
       relayOrigin: Uri.parse('http://127.0.0.1:${port ?? proxy.port}'),
-      vpn: vpn,
+      route: vpn ? BrowserRoute.vpn : BrowserRoute.device,
     );
 
     final pages = <PageSurface>[];

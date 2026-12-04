@@ -132,8 +132,12 @@ void main() {
   });
 
   test('popup pages follow the Browser address rule', () async {
+    // The VPN tabs' profile, named as the Mac window names a popup's.
     Future<Object?> ask(String url, {bool vpn = false}) => browserChannelCall(
-      MethodCall('allowPopupPage', {'url': url, 'vpn': vpn}),
+      MethodCall('allowPopupPage', {
+        'url': url,
+        if (vpn) 'profile': '836FE52C-C91B-4D73-8100-C001C828F21E',
+      }),
     );
     // A VPN tab's names are looked up in WSL, by the backend's proxy; a name
     // the Mac cannot resolve passes, but address literals are still checked.

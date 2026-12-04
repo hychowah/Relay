@@ -1,10 +1,26 @@
 import 'dart:io';
 
-// Main-frame navigation guard only. webview_flutter has no subresource
-// interception, so this is not network isolation. A [vpn] tab's names are
-// looked up in WSL, where the Relay backend's proxy applies the same rule;
-// its address literals and localhost, which need no lookup, are checked here.
-Future<Uri> browserUrl(String text, {bool vpn = false}) async {
+/// How a Browser tab's pages reach websites. A page keeps its route for its
+/// whole life: a tab changes route only by getting a new page (`Workspace`).
+/// Each route has its own address rule ([browserUrl]);
+/// `routed_web_view.dart` sets a page's route up on each platform.
+enum BrowserRoute {
+  /// The device's own network.
+  device,
+
+  /// Out of WSL through the Relay backend and NordVPN, where `vpnTabsOpen`.
+  vpn,
+}
+
+/// What [text], typed or a link, opens in a Browser tab on [route]; throws
+/// with the reason when the route's rule refuses it. Both routes open only
+/// public websites.
+///
+/// Main-frame navigation guard only. webview_flutter has no subresource
+/// interception, so this is not network isolation. A VPN tab's names are
+/// looked up in WSL, where the Relay backend's proxy applies the same rule;
+/// its address literals and localhost, which need no lookup, are checked here.
+Future<Uri> browserUrl(String text, BrowserRoute route) async {
   final value = text.trim();
   final uri = Uri.parse(
     value.contains('://')
@@ -34,7 +50,9 @@ Future<Uri> browserUrl(String text, {bool vpn = false}) async {
       !RegExp(r'^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$').hasMatch(host)) {
     throw Exception('Use a public HTTP or HTTPS website.');
   }
-  if (vpn && InternetAddress.tryParse(host) == null && host != 'localhost') {
+  if (route == BrowserRoute.vpn &&
+      InternetAddress.tryParse(host) == null &&
+      host != 'localhost') {
     return uri;
   }
   final addresses = await InternetAddress.lookup(uri.host);
@@ -64,12 +82,13 @@ Future<Uri> browserUrl(String text, {bool vpn = false}) async {
   return uri;
 }
 
-/// Whether a Browser tab or popup may load [url] in its main frame.
-Future<bool> publicPageAllowed(String url, {bool vpn = false}) async {
+/// Whether a Browser page on [route], or its popup, may load [url] in its
+/// main frame.
+Future<bool> pageAllowed(String url, BrowserRoute route) async {
   if (url == 'about:blank') return true;
   if (!['https', 'http'].contains(Uri.tryParse(url)?.scheme)) return false;
   try {
-    await browserUrl(url, vpn: vpn);
+    await browserUrl(url, route);
     return true;
   } catch (_) {
     return false;

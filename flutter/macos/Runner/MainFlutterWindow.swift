@@ -142,19 +142,19 @@ class MainFlutterWindow: NSWindow {
       // tunnel carries only TCP, so WebRTC, whose UDP would show the Mac's
       // address, is turned off with WebKit's private setting, which also
       // covers frames and popups; a VPN tab without it does not load.
-      if call.method == "vpnProxy" {
+      if call.method == "proxyPage" {
         guard let registry = flutterViewController, let arguments = call.arguments as? [String: Any],
               let identifier = arguments["view"] as? NSNumber, let host = arguments["host"] as? String,
               let port = arguments["port"] as? Int,
               let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
                 forIdentifier: identifier.int64Value, withPluginRegistry: registry
               ) else {
-          result(FlutterError(code: "vpnProxy", message: "The page has no web view.", details: nil))
+          result(FlutterError(code: "proxyPage", message: "The page has no web view.", details: nil))
           return
         }
         let preferences = view.configuration.preferences
         guard preferences.responds(to: Selector(("_setPeerConnectionEnabled:"))) else {
-          result(FlutterError(code: "vpnProxy", message: "WebRTC cannot be turned off on this macOS.", details: nil))
+          result(FlutterError(code: "proxyPage", message: "WebRTC cannot be turned off on this macOS.", details: nil))
           return
         }
         preferences.setValue(false, forKey: "peerConnectionEnabled")
@@ -536,7 +536,7 @@ private func previewJPEG(_ image: NSImage) -> Data? {
 
 extension WKWebView {
   /// The session settings for every fetch Relay makes for a tab, such as its
-  /// PDF or site icon: they carry the tab's proxy (see "vpnProxy" above), so a
+  /// PDF or site icon: they carry the tab's proxy (see "proxyPage" above), so a
   /// VPN tab's fetches never leave its tunnel. Ephemeral, with no cookies.
   var tabFetches: URLSessionConfiguration {
     let fetches = URLSessionConfiguration.ephemeral

@@ -83,7 +83,9 @@ extension WorkspaceSession on Workspace {
               appId: appId,
               name: name,
               isBrowser: app.isBrowser,
-              vpn: item['vpn'] == true,
+              route: item['vpn'] == true
+                  ? BrowserRoute.vpn
+                  : BrowserRoute.device,
             )
             ..unloaded = UnloadedPage(
               // A tab saved without its page's title, by an older build or
