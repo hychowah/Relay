@@ -94,6 +94,19 @@ void main() {
       tester.getRect(result).bottom,
       lessThan(tester.getRect(find.byTooltip('New tab')).top),
     );
+    // The on-screen keyboard lifts the toolbar, and the list stays above it.
+    const keyboard = 300.0;
+    tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(result).bottom,
+      lessThan(tester.getRect(find.byTooltip('New tab')).top),
+    );
+    expect(
+      tester.getRect(find.byTooltip('New tab')).bottom,
+      lessThan(844 - keyboard),
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
