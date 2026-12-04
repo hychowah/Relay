@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'browser_ad_block.dart';
+import 'browser_route.dart';
 import 'page_surface.dart';
 import 'workspace.dart';
 
@@ -271,7 +272,8 @@ class BrowserBar extends StatelessWidget {
         onPressed: () => w.browserAction('reload'),
         icon: const Icon(Icons.refresh),
       ),
-      if (vpnTabsOpen) _vpnSwitch(tab, label: wide),
+      if (vpnTabsOpen && tab.route != BrowserRoute.local)
+        _vpnSwitch(tab, label: wide),
       Expanded(
         child: tab == w.active ? _addressField() : _addressShown(context),
       ),

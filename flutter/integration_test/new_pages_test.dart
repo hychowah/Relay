@@ -74,8 +74,13 @@ void main() {
         relayOrigin: Uri.parse('http://127.0.0.1:9'),
       ),
       (_) {},
-      openInNewTab: (opener, url, {required vpn, required show}) =>
-          newTabs.add('$opener $url ${show ? 'shown' : 'behind'}'),
+      openInNewTab: (
+        opener,
+        url, {
+        required vpn,
+        required local,
+        required show,
+      }) => newTabs.add('$opener $url ${show ? 'shown' : 'behind'}'),
     );
     var disposed = false;
     addTearDown(() => disposed ? null : page.dispose());

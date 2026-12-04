@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:relay_flutter/browser_route.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
@@ -17,12 +19,14 @@ void main() {
         opener.id,
         'https://a.example/',
         vpn: false,
+        local: false,
         show: false,
       );
       await f.w.openInNewTab(
         opener.id,
         'https://b.example/',
         vpn: false,
+        local: false,
         show: false,
       );
       expect(f.w.active, opener);
@@ -51,11 +55,35 @@ void main() {
       opener.id,
       'https://a.example/',
       vpn: true,
+      local: false,
       show: true,
     );
     expect(f.w.active, isNot(opener));
     expect(f.w.active!.vpn, isTrue);
     expect((f.w.active!.page! as FakePage).spec.vpn, isTrue);
+  });
+
+  test('on the Mac only a link the user opened gets a local tab', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final opener = await f.w.openApp(f.w.apps[0]);
+    Future<BrowserRoute> open({required bool local}) async {
+      await f.w.openInNewTab(
+        opener.id,
+        'http://localhost:9766/',
+        vpn: false,
+        local: local,
+        show: true,
+      );
+      return (f.w.active!.page! as FakePage).spec.route;
+    }
+
+    // A link in chat or an app's tab; then a public page's link.
+    expect(await open(local: true), BrowserRoute.local);
+    expect(await open(local: false), BrowserRoute.device);
   });
 
   test('with Newest tab first a new tab goes to the left end', () async {
@@ -69,6 +97,7 @@ void main() {
       opener.id,
       'https://a.example/',
       vpn: false,
+      local: false,
       show: false,
     );
     expect((f.w.tabs.first.page! as FakePage).navigated, [
@@ -83,7 +112,13 @@ void main() {
     final opener = await f.w.openApp(f.w.apps[0]);
     final count = f.w.tabs.length;
     for (final url in ['', 'about:blank', 'javascript:alert(1)']) {
-      await f.w.openInNewTab(opener.id, url, vpn: false, show: true);
+      await f.w.openInNewTab(
+        opener.id,
+        url,
+        vpn: false,
+        local: false,
+        show: true,
+      );
     }
     expect(f.w.tabs, hasLength(count));
     expect(f.w.active, opener);

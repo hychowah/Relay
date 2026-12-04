@@ -12,7 +12,7 @@ Future<void> openLink(Uri url, String openerId, OpenInNewTab? inRelay) async {
       defaultTargetPlatform == TargetPlatform.macOS ||
       defaultTargetPlatform == TargetPlatform.windows;
   if (desktop && inRelay != null && ['http', 'https'].contains(url.scheme)) {
-    inRelay(openerId, '$url', vpn: false, show: true);
+    inRelay(openerId, '$url', vpn: false, local: true, show: true);
     return;
   }
   await launchUrl(url, mode: LaunchMode.externalApplication);

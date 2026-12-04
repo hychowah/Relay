@@ -5,23 +5,22 @@ import 'package:relay_flutter/links.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   tearDown(() => debugDefaultTargetPlatformOverride = null);
-  final opened = <(String, String, bool, bool)>[];
+  final opened = <(String, String, bool, bool, bool)>[];
   void inRelay(
     String opener,
     String url, {
     required bool vpn,
+    required bool local,
     required bool show,
-  }) => opened.add((opener, url, vpn, show));
+  }) => opened.add((opener, url, vpn, local, show));
   setUp(opened.clear);
 
-  test(
-    'on the Mac a web link opens a shown Relay tab beside its opener',
-    () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      await openLink(Uri.parse('https://a.example/'), 'tab', inRelay);
-      expect(opened, [('tab', 'https://a.example/', false, true)]);
-    },
-  );
+  test('on the Mac a web link opens a shown Relay tab beside its opener, '
+      'where a local address may open a local tab', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await openLink(Uri.parse('https://a.example/'), 'tab', inRelay);
+    expect(opened, [('tab', 'https://a.example/', false, true, true)]);
+  });
 
   test('a mail link, and any link on Android, stays outside Relay', () async {
     for (final (platform, url) in [

@@ -67,7 +67,7 @@ String _host(String url) => Uri.tryParse(url)?.host ?? '';
 
 const _blockedPage =
     '<!doctype html><title>Blocked</title><body style="font:16px system-ui;'
-    'padding:40px;color:#888">Relay blocked a private address in this tab.</body>';
+    'padding:40px;color:#888">Relay blocked that address in this tab.</body>';
 
 T _same<T extends Enum>(List<T> values, Enum value, T fallback) {
   for (final candidate in values) {

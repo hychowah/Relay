@@ -476,6 +476,19 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             if (request.isMainFrame) await blocking?.navigating(request.url);
             return NavigationDecision.navigate;
           }
+          // A local page's link to a public site opens in a tab of its own.
+          // Plain localhost, by a full link or a redirect, is refused: the
+          // tab reaches it only as relay.localhost, and a server that
+          // redirects there would otherwise open tabs without end.
+          final target = Uri.tryParse(request.url);
+          if (_route == BrowserRoute.local &&
+              target != null &&
+              ['http', 'https'].contains(target.scheme) &&
+              BrowserRoute.of(target, vpn: false, local: true) !=
+                  BrowserRoute.local) {
+            _openInNewTab(request.url, show: true);
+            return NavigationDecision.prevent;
+          }
           _refused = true;
           return NavigationDecision.prevent;
         },
@@ -572,7 +585,13 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   void _openInNewTab(String url, {required bool show}) => _disposed
       ? null
-      : _openInNewTabs?.call(spec.id, url, vpn: spec.vpn, show: show);
+      : _openInNewTabs?.call(
+          spec.id,
+          url,
+          vpn: spec.vpn,
+          local: _route == BrowserRoute.local,
+          show: show,
+        );
 
   /// A message from the page's scripts, or from the Mac's PDF viewer about
   /// the PDF it shows in the page's place.
