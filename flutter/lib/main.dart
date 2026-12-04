@@ -677,6 +677,38 @@ class _RelayShellState extends State<RelayShell> {
     ],
   );
 
+  /// The tab strip, beside the mark or the toolbar's tab search.
+  Widget _tabStrip() => ValueListenableBuilder(
+    valueListenable: tabMemory,
+    builder: (context, memory, _) {
+      // Narrow windows show only the selected tab, never the split.
+      final split = MediaQuery.sizeOf(context).width >= wideWorkspace
+          ? w.shownSplit
+          : null;
+      return WorkspaceTabs(
+        tabs: List.of(w.tabs),
+        selected: layout.only ? null : split ?? w.active,
+        split: split?.layout.tabs,
+        draggable: MediaQuery.sizeOf(context).width >= wideWorkspace,
+        onMove: w.moveTab,
+        onLeaveSplit: w.leaveSplit,
+        memory: memory,
+        number: widget.tabKeys?.numberOf,
+        hoverCard: switch (widget.tabPictures) {
+          final pictures? => (tab, shown) => TabPreview(
+            tab: tab,
+            shown: shown,
+            pictures: pictures,
+            read: () => readMemory(_loadedPages()),
+          ),
+          null => null,
+        },
+        onSelect: _selectTab,
+        onClose: w.closeTab,
+      );
+    },
+  );
+
   static const _toolbarHeight = 48.0;
 
   Widget _toolbar() => Container(
@@ -694,47 +726,23 @@ class _RelayShellState extends State<RelayShell> {
     ),
     child: Row(
       children: [
-        switch (widget.tabSearch) {
-          final search? => TabSearchField(
-            search,
-            onSelect: _selectTab,
-            pictures: widget.tabPictures,
-            child: _mark(),
-          ),
-          null => _mark(),
-        },
-        const SizedBox(width: 18),
         Expanded(
-          child: ValueListenableBuilder(
-            valueListenable: tabMemory,
-            builder: (context, memory, _) {
-              // Narrow windows show only the selected tab, never the split.
-              final split = MediaQuery.sizeOf(context).width >= wideWorkspace
-                  ? w.shownSplit
-                  : null;
-              return WorkspaceTabs(
-                tabs: List.of(w.tabs),
-                selected: layout.only ? null : split ?? w.active,
-                split: split?.layout.tabs,
-                draggable: MediaQuery.sizeOf(context).width >= wideWorkspace,
-                onMove: w.moveTab,
-                onLeaveSplit: w.leaveSplit,
-                memory: memory,
-                number: widget.tabKeys?.numberOf,
-                hoverCard: switch (widget.tabPictures) {
-                  final pictures? => (tab, shown) => TabPreview(
-                    tab: tab,
-                    shown: shown,
-                    pictures: pictures,
-                    read: () => readMemory(_loadedPages()),
-                  ),
-                  null => null,
-                },
-                onSelect: _selectTab,
-                onClose: w.closeTab,
-              );
-            },
-          ),
+          child: switch (widget.tabSearch) {
+            final search? => TabSearchField(
+              search,
+              onSelect: _selectTab,
+              pictures: widget.tabPictures,
+              tabs: _tabStrip(),
+              child: _mark(),
+            ),
+            null => Row(
+              children: [
+                _mark(),
+                const SizedBox(width: 18),
+                Expanded(child: _tabStrip()),
+              ],
+            ),
+          },
         ),
         IconButton(
           tooltip: 'New tab',
