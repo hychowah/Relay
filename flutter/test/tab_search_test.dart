@@ -9,7 +9,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/split_layout.dart';
 import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/tab_search_box.dart';
@@ -753,5 +755,45 @@ void main() {
         await tester.pumpAndSettle();
       }
     }
+  });
+
+  testWidgets("a lower split pane's search lists its tabs below its field", (
+    tester,
+  ) async {
+    final f = Fixture();
+    await f.w.start();
+    final research = await f.w.openApp(f.w.apps[2]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    f.w.dropInSplit(room, research, SplitSide.bottom);
+    tester.view.physicalSize = const Size(1400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        saveDraft: (_) async {},
+        tabSearch: TabSearch(f.w.api),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(ValueKey('pane-buttons-${room.id}')),
+        matching: find.byTooltip('Show another tab here'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = tester.getRect(
+      find.descendant(
+        of: find.byKey(ValueKey('pane-search-${room.id}')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(field.center.dy, greaterThan(400));
+    expect(
+      tester.getRect(find.byType(ListView)).top,
+      greaterThan(field.bottom),
+    );
+    await tester.pumpWidget(const SizedBox());
   });
 }
