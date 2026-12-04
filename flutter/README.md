@@ -194,7 +194,21 @@ the key reaches Relay only while a page does not have the keyboard.
 
 Browser tabs open public websites; a top-level navigation from a public tab to
 a private address is checked (the Browser's address rule). All pages except VPN
-tabs share WebKit's persistent website data, which keeps cookies between starts.
+and local tabs share WebKit's persistent website data, which keeps cookies
+between starts.
+
+On macOS and Windows, a page that the computer running the Relay backend serves
+on its own localhost, such as a preview at `localhost:9766`, opens in a **local
+tab**: type its address, or click a link to it in chat, in an app's tab or in
+another local tab. The tab shows it as `relay.localhost:9766`, and a page that
+sends it to plain `localhost`, by a full link or a redirect, is refused there.
+A public page's link to a local address stays refused, and the agent cannot
+open one, though it can read a local tab you opened. A local tab shows only
+those pages: a link to a public site opens in a new tab. On the Mac, images and
+scripts a local page takes from public sites come through the Relay backend and
+NordVPN, so they load only while NordVPN is on. Local tabs have no VPN switch.
+Through the Relay backend, any device on your tailnet can reach that
+computer's localhost pages.
 
 A click that focuses the address bar selects the whole address, as in other
 browsers; a further click places the caret. On the desktop, the address bar

@@ -357,6 +357,12 @@ fresh frame, but not from a normal tab; that a closed page stops at once; and
 that a VPN tab whose setup failed loads nothing. It needs the Mac on the
 tailnet, the deployed backend and NordVPN in WSL; the tool passes
 `relay.appUrl` to it as `RELAY_URL`.
+`browser_local_test.dart` needs no backend: a stand-in proxy answers as the
+backend's does. It checks that a typed `localhost` address in a local tab
+reaches the stand-in as `relay.localhost` with the `local` login after a 407;
+that a VPN tab open at the same time answers its page's `relay.localhost`
+image with `vpn`, never `local`, and has no WebRTC; and that a local page's
+public link opens a new tab while the page stays.
 
 ### Measure the client's performance
 
@@ -395,8 +401,8 @@ while it is set, also while Relay is in the background.
 - VPN tabs use the HTTP proxy on the Relay backend's existing port
   (`server/browser-proxy.ts`): CONNECT tunnels, which WebKit uses for every
   load, and absolute-form plain http requests, which Chromium sends for http
-  pages. Both pass one gate: the NordVPN check, names looked up through
-  NordVPN, then the Browser's address rule. It repeats the NordVPN check every
+  pages. Both pass one gate (local tabs, below, skip it): the NordVPN check,
+  names looked up through NordVPN, then the Browser's address rule. It repeats the NordVPN check every
   2 seconds while connections are open and closes them all when a check
   fails. On the Mac, WebRTC is turned off with a private WebKit setting that
   also covers frames (popups take the opener's settings); a macOS without
@@ -409,6 +415,16 @@ while it is set, also while Relay is in the background.
   their own, answer `vpn` and are passed on to the backend's proxy; other
   pages answer `direct` and leave from the phone. The same script removes
   WebRTC there (`VpnTabs.kt`).
+- On the Mac, local tabs use the same proxy with the proxy login `local`,
+  which skips the VPN gate and reaches only `relay.localhost`, connected as
+  WSL's `localhost`. A request for that name without a login gets 407,
+  because WebKit sends a profile's login only when asked; Mac VPN tabs answer
+  with `vpn`, which gets the VPN gate. Each kind of tab has a WebKit profile of
+  its own, so no tab sends another's login. A local page's requests for
+  other hosts carry no login, so they pass the VPN gate like a VPN tab's.
+  Windows local tabs load
+  `relay.localhost` directly: Windows resolves it to its own loopback, and
+  WSL's localhost forwarding carries it into WSL.
 - The PDF viewer is the Mac's PDFKit. Relay fetches the PDF a second time for
   it, with the tab's cookies and only from the address the tab shows; a
   redirect is not followed. The viewer reads the PDF in Relay's own process,
@@ -595,6 +611,10 @@ and the site icon reach only the proxy, WebRTC is gone (also in a fresh
 frame), a refused plain http page (an empty 503 from the proxy) and a closed
 proxy give the VPN message, and a tab naming another proxy
 loads nothing. It needs no Relay server or NordVPN.
+`integration_test/windows_local_test.dart`, run the same way, checks that a
+local tab loads a loopback fixture by `relay.localhost`, that a normal tab
+refuses the same address, and that the local page's public link opens a new
+tab. It needs no Relay server.
 `integration_test/browser_ad_block_test.dart`, run the same way, checks ad
 blocking with synthetic rules: a blocked image with 200 others loading at
 once, a hidden element, the count and a site turned off.

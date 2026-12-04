@@ -52,7 +52,11 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   network.
 - **Address rule.** A tunnel is refused unless every address of the name is
   public, and it connects to the address it checked, so a page cannot reach
-  WSL's local services through the tab.
+  WSL's local services through the tab. The one exception is a local Browser
+  tab's `local` login ([prototype R25](../prototype/master-plan.md)): it skips
+  the VPN check and reaches only WSL's localhost, by the name
+  `relay.localhost`. A request for that name without a login gets 407, which
+  Mac VPN tabs answer with `vpn`.
 - **Privacy.** The proxy logs no destinations.
 - **New tabs.** A tab that a VPN tab's page opens is a VPN tab (V02).
 - **Mac profile and proxy.** A patched copy of `webview_flutter_wkwebview`
@@ -133,7 +137,8 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 ## Limits
 
 - No proxy password: any tailnet device, and any local process that can
-  reach the port, can send traffic out through WSL's NordVPN.
+  reach the port, can send traffic out through WSL's NordVPN, and with the
+  `local` login reach any port on WSL's localhost.
 - NordVPN's Kill Switch is off in WSL. After a drop, open tunnels close at the
   next check, up to about 2 seconds later, or about 7 if `nordvpn status`
   hangs; until then their traffic can leave over the normal network. The user

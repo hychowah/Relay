@@ -91,6 +91,11 @@ The service has two entry points: `server/index.ts` serves the web page, and
 - Not checked by a rule: a device reaches the service over the user's private
   tailnet, through a forward to the service's loopback port ([Open it from
   another device](running.md#open-it-from-another-device)).
+- Not checked by a rule: only a local Browser tab (`BrowserRoute.local`),
+  which the user opens, reaches the localhost of the computer that runs the
+  backend: on the Mac through the backend's proxy with the `local` login,
+  which reaches nothing else, and on Windows directly. A public page's link
+  never gets a local tab, and the agent's presentations never open or move one.
 - Not checked by a rule: the Flutter client talks to the service only over
   HTTP and WebSocket, and apps join only by the protocol. On the Mac every
   fetch Relay makes for a Browser tab (its PDF, its site icon) uses the tab's
