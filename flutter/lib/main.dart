@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import 'address_bar.dart';
 import 'android_full_screen.dart';
 import 'area_capture.dart';
+import 'back_swipe.dart';
 import 'chat_dock.dart';
 import 'chat_panel.dart';
 import 'page_press.dart';
@@ -563,15 +564,19 @@ class _RelayShellState extends State<RelayShell> {
     }
     final screen = full != null;
     w.pageShown = !layout.only || screen;
-    return Scaffold(
-      body: SafeArea(
-        child: TweenAnimationBuilder(
-          tween: Tween<double>(end: widget.topBar?.shown == false ? 0 : 1),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
-          builder: (context, barShown, _) => _shell(screen, barShown),
+    return BackSwipe(
+      w,
+      layout,
+      child: Scaffold(
+        body: SafeArea(
+          child: TweenAnimationBuilder(
+            tween: Tween<double>(end: widget.topBar?.shown == false ? 0 : 1),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            curve: Curves.easeInOut,
+            builder: (context, barShown, _) => _shell(screen, barShown),
+          ),
         ),
       ),
     );

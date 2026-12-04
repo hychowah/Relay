@@ -7,6 +7,7 @@ import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/workspace_style.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fake_page.dart';
 import 'support/fixture.dart';
 
 void main() {
@@ -95,6 +96,55 @@ void main() {
       tester.getRect(result).bottom,
       lessThan(tester.getRect(find.byTooltip('New tab')).top),
     );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the back gesture closes chat, then goes back in the page, then '
+      'leaves the app', (tester) async {
+    final left = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemNavigator.pop') left.add(call.method);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final f = Fixture();
+    await f.w.start();
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final page = browser.page! as FakePage;
+    page.canGoBack = true;
+    phone(tester);
+    await tester.pumpWidget(
+      RelayApp(workspace: f.w, saveDraft: (_) async {}, barsAtBottom: true),
+    );
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('conversation-panel'));
+    expect(panel, findsOneWidget);
+
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    await back();
+    expect(panel, findsNothing);
+    expect(page.actions, isEmpty);
+    await back();
+    expect(page.actions, ['back']);
+    expect(left, isEmpty);
+    page.canGoBack = false;
+    page.changed(false);
+    await tester.pumpAndSettle();
+    await back();
+    expect(page.actions, ['back']);
+    expect(left, ['SystemNavigator.pop']);
     await tester.pumpWidget(const SizedBox());
   });
 
