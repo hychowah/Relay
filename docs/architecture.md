@@ -139,6 +139,7 @@ the window has its own module:
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and address bars sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
+| `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes a phone's chat, then goes back in the page |
 
 On Android the shell puts the toolbar below the page and `PageStack` puts a
 Browser tab's bar below its page (`barsAtBottom`).

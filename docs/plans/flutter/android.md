@@ -38,6 +38,10 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   bottom address bar; address suggestions and the tab search list open
   upward. **Full screen** in Appearance, saved on the phone, hides the
   status bar only; the navigation bar stays.
+- **Back goes back** (the user's choice on 2026-12-05, after the back
+  gesture left the app from any page). Back first closes an open chat
+  sheet, then goes back in the shown Browser page; with nothing to go back
+  to, Android leaves the app as before.
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
   web view drew each page into a texture that Flutter copied into its own
@@ -116,7 +120,8 @@ together are unchecked on a phone.
    scroll smoothly with pages as native layers.
 4. With the next APK, check the bars at the bottom with the on-screen
    keyboard open (they should rise above it), address suggestions and the
-   tab search opening upward, and that Full screen keeps the status bar
-   hidden after the app returns to the front. Only widget tests have
-   checked these.
+   tab search opening upward, that Full screen keeps the status bar
+   hidden after the app returns to the front, and that the back gesture
+   closes chat, goes back in a page and then leaves the app. Only widget
+   tests have checked these.
 5. Then decide with the user which gaps to close first.

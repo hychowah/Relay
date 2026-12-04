@@ -33,7 +33,9 @@ the phone, which hides the status bar; the back and home buttons stay.
 
 On Android the toolbar with the tabs sits at the bottom of the screen, and a
 Browser tab's address bar just above it, in reach of a thumb, as in Chrome
-with its address bar at the bottom.
+with its address bar at the bottom. Android's back gesture closes chat when
+it is open, then goes back to the Browser page before; with no page before
+it, it leaves Relay as usual.
 
 ## Tabs
 
