@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/address_bar.dart';
+import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/split_layout.dart';
 
@@ -415,6 +416,20 @@ void main() {
       expect(siteHighlighted(), isFalse);
     },
   );
+
+  testWidgets('a local tab has no VPN switch', (tester) async {
+    final f = Fixture();
+    await f.w.start();
+    final tab = await f.w.openApp(f.w.apps[0]);
+    await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.vpn_lock_outlined), findsOneWidget);
+    tab.route = BrowserRoute.local;
+    f.w.changed();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.vpn_lock_outlined), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('Back, Forward and Highlight follow the page', (tester) async {
     final f = Fixture();

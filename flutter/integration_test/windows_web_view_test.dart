@@ -178,7 +178,7 @@ void main() {
     await controller.runJavaScript("document.getElementById('link').click()");
     await wait(const Duration(seconds: 3));
     expect(seen.where((url) => url.contains('/private')), isEmpty);
-    expect(await text(), contains('Relay blocked a private address'));
+    expect(await text(), contains('Relay blocked that address'));
 
     // A page not given downloads, as app pages are not, saves nothing.
     final downloads = Directory(
@@ -295,7 +295,7 @@ void main() {
         expect(await shows(), isNot(contains('PRIVATE')));
         await wait(const Duration(milliseconds: 20));
       }
-      expect(await shows(), contains('Relay blocked a private address'));
+      expect(await shows(), contains('Relay blocked that address'));
       expect(pages.where((url) => url.contains('/private')), isEmpty);
       expect(messages, isNot(contains('private')));
     }

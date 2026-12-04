@@ -1,0 +1,58 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:relay_flutter/browser_route.dart';
+
+void main() {
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  test('a typed local address is an http page, not a search', () {
+    expect(
+      browserAddress('localhost:9766').toString(),
+      'http://localhost:9766',
+    );
+    expect(
+      browserAddress('127.0.0.1:9766/a').toString(),
+      'http://127.0.0.1:9766/a',
+    );
+    expect(browserAddress('example.com').scheme, 'https');
+    expect(browserAddress('local host').host, 'www.google.com');
+  });
+
+  test('only the user opens a local tab, on the Mac and Windows', () {
+    final url = Uri.parse('http://localhost:9766/');
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    expect(BrowserRoute.of(url, vpn: false, local: true), BrowserRoute.local);
+    expect(BrowserRoute.of(url, vpn: true, local: false), BrowserRoute.vpn);
+    expect(
+      BrowserRoute.of(Uri.parse('https://a.example/'), vpn: false, local: true),
+      BrowserRoute.device,
+    );
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(BrowserRoute.of(url, vpn: false, local: true), BrowserRoute.device);
+  });
+
+  test('a local tab opens only localhost, by relay.localhost', () async {
+    for (final text in ['localhost:9766/a', 'http://127.0.0.1:9766/a']) {
+      expect(
+        '${await browserUrl(text, BrowserRoute.local)}',
+        'http://relay.localhost:9766/a',
+      );
+    }
+    for (final text in ['https://example.com/', 'http://127.0.0.2:9766/']) {
+      await expectLater(browserUrl(text, BrowserRoute.local), throwsException);
+    }
+    // A page reaches the Mac's own localhost by the plain names.
+    expect(
+      await pageAllowed('http://relay.localhost:1/', BrowserRoute.local),
+      isTrue,
+    );
+    expect(
+      await pageAllowed('http://localhost:1/', BrowserRoute.local),
+      isFalse,
+    );
+    for (final route in [BrowserRoute.device, BrowserRoute.vpn]) {
+      expect(await pageAllowed('http://localhost:1/', route), isFalse);
+      expect(await pageAllowed('http://127.0.0.1:1/', route), isFalse);
+    }
+  });
+}

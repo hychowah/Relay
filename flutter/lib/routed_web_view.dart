@@ -10,23 +10,28 @@ import 'windows_web_view.dart';
 
 const _browserChannel = MethodChannel('app.relay/browser');
 
-/// The WebKit profile (website data store) that all VPN tabs share, apart
-/// from the default one that normal tabs use.
+/// The WebKit profiles (website data stores) that all VPN tabs, and all
+/// local tabs, share, apart from the default one that normal tabs use. A
+/// profile holds its tabs' proxy, so no other tab's loads use its login.
 const _vpnProfile = '836fe52c-c91b-4d73-8100-c001c828f21e';
+const _localProfile = '2da861ac-8866-44a3-b07a-fc8910ed5edb';
 
-/// The web view for a Browser page on [route]. On macOS a VPN page gets the
-/// VPN tabs' own WebKit profile, and WebKit's popup blocker stays on (it
-/// lets scripts open windows without a user action unless told otherwise).
-/// On Windows a VPN page runs in a WebView2 browser of its own whose every
-/// load goes to [relayOrigin]'s proxy ([windowsProxiedPage]).
+/// The web view for a Browser page on [route]. On macOS a VPN or local page
+/// gets its route's own WebKit profile, and WebKit's popup blocker stays on
+/// (it lets scripts open windows without a user action unless told
+/// otherwise). On Windows a VPN page runs in a WebView2 browser of its own
+/// whose every load goes to [relayOrigin]'s proxy ([windowsProxiedPage]); a
+/// local page loads directly, as a normal one does.
 WebViewController routedController(BrowserRoute route, Uri relayOrigin) =>
     Platform.isMacOS
     ? WebViewController.fromPlatformCreationParams(
         WebKitWebViewControllerCreationParams(
           javaScriptCanOpenWindowsAutomatically: false,
-          websiteDataStoreIdentifier: route == BrowserRoute.vpn
-              ? _vpnProfile
-              : null,
+          websiteDataStoreIdentifier: switch (route) {
+            BrowserRoute.device => null,
+            BrowserRoute.vpn => _vpnProfile,
+            BrowserRoute.local => _localProfile,
+          },
         ),
       )
     : Platform.isWindows && route == BrowserRoute.vpn
@@ -36,11 +41,14 @@ WebViewController routedController(BrowserRoute route, Uri relayOrigin) =>
     : WebViewController();
 
 /// Sets up [controller]'s route before its page loads anything, and throws
-/// when it cannot; such a page must load nothing. On macOS every load of the
-/// VPN profile, popups' too, tunnels through [relayOrigin]'s backend, which
-/// sends it out of WSL through NordVPN, and WebRTC is off (see
-/// MainFlutterWindow.swift). On Android [routeVpnTabOnAndroid] routes it; on
-/// Windows [routedController] already did.
+/// when it cannot; such a page must load nothing. On macOS every load of a
+/// VPN or local profile, popups' too, tunnels through [relayOrigin]'s
+/// backend (see MainFlutterWindow.swift). Each answers the backend's 407 with
+/// its route's proxy login (server/browser-proxy.ts): `vpn`, whose loads leave
+/// WSL through NordVPN, with WebRTC off, or `local`, which reaches only the
+/// backend computer's localhost. A profile without a login would never finish
+/// a load the backend asks a login for. On Android [routeVpnTabOnAndroid]
+/// routes a VPN page; on Windows [routedController] already did.
 Future<void> routeWebView(
   WebViewController controller,
   BrowserRoute route,
@@ -53,6 +61,8 @@ Future<void> routeWebView(
           (controller.platform as WebKitWebViewController).webViewIdentifier,
       'host': relayOrigin.host,
       'port': relayOrigin.port,
+      'login': route == BrowserRoute.local ? 'local' : 'vpn',
+      'webRtc': route == BrowserRoute.local,
     });
   } else if (Platform.isAndroid) {
     await routeVpnTabOnAndroid(controller, relayOrigin);
@@ -62,6 +72,8 @@ Future<void> routeWebView(
 /// The route of a page in the WebKit [profile] the Mac window names for a
 /// popup or a download; null is the default profile.
 BrowserRoute routeOfProfile(String? profile) =>
-    profile?.toLowerCase() == _vpnProfile
-    ? BrowserRoute.vpn
-    : BrowserRoute.device;
+    switch (profile?.toLowerCase()) {
+      _vpnProfile => BrowserRoute.vpn,
+      _localProfile => BrowserRoute.local,
+      _ => BrowserRoute.device,
+    };

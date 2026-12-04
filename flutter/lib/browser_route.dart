@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 /// How a Browser tab's pages reach websites. A page keeps its route for its
 /// whole life: a tab changes route only by getting a new page (`Workspace`).
 /// Each route has its own address rule ([browserUrl]);
@@ -10,21 +12,46 @@ enum BrowserRoute {
 
   /// Out of WSL through the Relay backend and NordVPN, where `vpnTabsOpen`.
   vpn,
+
+  /// Desktop only. The pages the computer that runs the Relay backend serves
+  /// on its own localhost, by the name `relay.localhost`: on the Mac through
+  /// the backend's proxy, on Windows, which is that computer, directly. Only
+  /// the user opens one ([of]).
+  local;
+
+  /// The route of a tab that opens [url]. A local address gets [local] on
+  /// the Mac and Windows when [local] says the user opened it: typed, or a
+  /// link in chat, in an app's tab or in a local page. Anything else gets
+  /// [vpn] or [device], whose rule refuses local addresses, so a public
+  /// page's link to one stays refused.
+  static BrowserRoute of(Uri url, {required bool vpn, required bool local}) =>
+      local &&
+          _localHosts.contains(url.host) &&
+          (defaultTargetPlatform == TargetPlatform.macOS ||
+              defaultTargetPlatform == TargetPlatform.windows)
+      ? BrowserRoute.local
+      : vpn
+      ? BrowserRoute.vpn
+      : BrowserRoute.device;
 }
 
-/// What [text], typed or a link, opens in a Browser tab on [route]; throws
-/// with the reason when the route's rule refuses it. Both routes open only
-/// public websites.
-///
-/// Main-frame navigation guard only. webview_flutter has no subresource
-/// interception, so this is not network isolation. A VPN tab's names are
-/// looked up in WSL, where the Relay backend's proxy applies the same rule;
-/// its address literals and localhost, which need no lookup, are checked here.
-Future<Uri> browserUrl(String text, BrowserRoute route) async {
+/// The name a local tab opens this computer's localhost by; macOS never
+/// sends `localhost` or `127.0.0.1` to a proxy. The Relay backend's proxy
+/// maps it (server/browser-proxy.ts); Windows resolves any `.localhost` name
+/// to its own loopback.
+const _localName = 'relay.localhost';
+const _localHosts = {'localhost', '127.0.0.1', _localName};
+
+/// The address [text] means, typed or a link: a local host without a scheme
+/// gets http, which local servers use, another name https, and other text a
+/// search.
+Uri browserAddress(String text) {
   final value = text.trim();
-  final uri = Uri.parse(
+  return Uri.parse(
     value.contains('://')
         ? value
+        : _localHosts.contains(Uri.tryParse('http://$value')?.host)
+        ? 'http://$value'
         : RegExp(
             r'^[\w.-]+\.[a-z]{2,}([/:?#]|$)',
             caseSensitive: false,
@@ -32,10 +59,28 @@ Future<Uri> browserUrl(String text, BrowserRoute route) async {
         ? 'https://$value'
         : 'https://www.google.com/search?q=${Uri.encodeQueryComponent(value)}',
   );
+}
+
+/// What [text], typed or a link, opens in a Browser tab on [route]; throws
+/// with the reason when the route's rule refuses it. A local tab opens only
+/// local addresses, by [_localName]; the other routes only public websites.
+///
+/// Main-frame navigation guard only. webview_flutter has no subresource
+/// interception, so this is not network isolation. A VPN tab's names are
+/// looked up in WSL, where the Relay backend's proxy applies the same rule;
+/// its address literals and localhost, which need no lookup, are checked here.
+Future<Uri> browserUrl(String text, BrowserRoute route) async {
+  final uri = browserAddress(text);
   if (!['https', 'http'].contains(uri.scheme) ||
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty) {
     throw Exception('Use a public HTTP or HTTPS website.');
+  }
+  if (route == BrowserRoute.local) {
+    if (!_localHosts.contains(uri.host)) {
+      throw Exception('A local tab opens only localhost pages.');
+    }
+    return uri.host == _localName ? uri : uri.replace(host: _localName);
   }
   // Browsers read a host that ends in a number as an IPv4 address, also in
   // spellings such as 127.1, 2130706433 or 0x7f000001; only plain dotted
@@ -83,13 +128,13 @@ Future<Uri> browserUrl(String text, BrowserRoute route) async {
 }
 
 /// Whether a Browser page on [route], or its popup, may load [url] in its
-/// main frame.
+/// main frame: a local page only by the name [browserUrl] gives it.
 Future<bool> pageAllowed(String url, BrowserRoute route) async {
   if (url == 'about:blank') return true;
-  if (!['https', 'http'].contains(Uri.tryParse(url)?.scheme)) return false;
+  final uri = Uri.tryParse(url);
+  if (!['https', 'http'].contains(uri?.scheme)) return false;
   try {
-    await browserUrl(url, route);
-    return true;
+    return await browserUrl(url, route) == uri;
   } catch (_) {
     return false;
   }

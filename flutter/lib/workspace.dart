@@ -636,23 +636,26 @@ class Workspace extends ChangeNotifier {
 
   /// Desktop only. Opens [url] in a new Browser tab beside tab [openerId],
   /// after the tabs that tab already opened this way (at the left end with
-  /// [newestTabFirst]). [show] selects it. Only an http or https address opens
-  /// a tab. A refused address or a failed load shows in [error], as a typed
-  /// address does.
+  /// [newestTabFirst]), on the route [BrowserRoute.of] gives [vpn] and
+  /// [local]. [show] selects it. Only an http or https address opens a tab. A
+  /// refused address or a failed load shows in [error], as a typed address
+  /// does.
   Future<void> openInNewTab(
     String openerId,
     String url, {
     required bool vpn,
+    required bool local,
     required bool show,
   }) async {
-    if (!['http', 'https'].contains(Uri.tryParse(url)?.scheme)) return;
+    final address = Uri.tryParse(url);
+    if (address == null || !['http', 'https'].contains(address.scheme)) return;
     recorder.action('open in new tab', {'show': show});
     final tab =
         WorkspaceTab(
             appId: WorkspaceApp.browserId,
             name: apps.firstWhere((app) => app.isBrowser).name,
             isBrowser: true,
-            route: vpn ? BrowserRoute.vpn : BrowserRoute.device,
+            route: BrowserRoute.of(address, vpn: vpn, local: local),
           )
           ..openerId = openerId
           // Opening counts as use, so the tab limits do not unload it first.
@@ -792,23 +795,32 @@ class Workspace extends ChangeNotifier {
   }
 
   /// An unloaded tab goes to [text] once a reload under way has ended; after
-  /// a failed one it starts afresh there.
+  /// a failed one it starts afresh there. A Browser tab whose route [text]
+  /// does not fit, such as a local address in a normal tab, gets a new page
+  /// on the route that does ([BrowserRoute.of]).
   Future<void> navigate(String text) async {
     recorder.action('browser navigate', {'address': text});
     try {
       _manual();
       final tab = active;
-      if (tab != null && tab.unloaded != null) {
-        await tab.reloading;
-        if (tab.unloaded != null) {
-          tab.unloaded = null;
-          tab.error = null;
-          // A start page left by a failed network switch.
-          tab.dropPage();
-          await _loadPage(tab);
+      final route = tab == null || !tab.isBrowser
+          ? null
+          : BrowserRoute.of(browserAddress(text), vpn: tab.vpn, local: true);
+      if (route != null && route != tab!.route) {
+        await _reroute(tab, route, text);
+      } else {
+        if (tab != null && tab.unloaded != null) {
+          await tab.reloading;
+          if (tab.unloaded != null) {
+            tab.unloaded = null;
+            tab.error = null;
+            // A start page left by a failed network switch.
+            tab.dropPage();
+            await _loadPage(tab);
+          }
         }
+        await tab?.page?.browser?.navigate(text);
       }
-      await tab?.page?.browser?.navigate(text);
       error = null;
     } catch (e) {
       error = e.toString();
@@ -826,16 +838,8 @@ class Workspace extends ChangeNotifier {
     _switchingVpn = true;
     recorder.action('browser vpn', {'on': !tab.vpn});
     _manual();
-    await tab.reloading;
-    final url = tab.address;
-    tab.dropPage();
-    tab.route = tab.vpn ? BrowserRoute.device : BrowserRoute.vpn;
     try {
-      if (await _loadPage(tab) && url != null && url != 'about:blank') {
-        await tab.page!.browser!.navigate(url);
-      }
-      tab.unloaded = null;
-      tab.error = null;
+      await _reroute(tab, tab.vpn ? BrowserRoute.device : BrowserRoute.vpn);
       error = null;
     } catch (e) {
       error = e.toString();
@@ -846,6 +850,24 @@ class Workspace extends ChangeNotifier {
   }
 
   bool _switchingVpn = false;
+
+  /// Gives Browser [tab] a new page on [route] at [text], else at its own
+  /// address; its back history is not kept.
+  Future<void> _reroute(
+    WorkspaceTab tab,
+    BrowserRoute route, [
+    String? text,
+  ]) async {
+    await tab.reloading;
+    final url = text ?? tab.address;
+    tab.dropPage();
+    tab.route = route;
+    if (await _loadPage(tab) && url != null && url != 'about:blank') {
+      await tab.page!.browser!.navigate(url);
+    }
+    tab.unloaded = null;
+    tab.error = null;
+  }
 
   /// An unloaded tab loads again, off screen, to answer; a read counts as use.
   Future<BrowserSurface> browserTab(String tabId) async {
@@ -1164,8 +1186,11 @@ class Workspace extends ChangeNotifier {
         return;
       }
       var target = active;
+      // The agent never moves a local tab: its page goes to a new tab.
       final newSurface =
-          target?.appId != command.appId || target?.report != null;
+          target?.appId != command.appId ||
+          target?.report != null ||
+          target?.route == BrowserRoute.local;
       if (newSurface) {
         final app = apps.where((app) => app.id == command.appId).firstOrNull;
         if (app == null) throw StateError('App is unavailable.');

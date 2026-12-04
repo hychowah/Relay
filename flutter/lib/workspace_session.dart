@@ -18,6 +18,7 @@ extension WorkspaceSession on Workspace {
             'appId': tab.appId,
             'title': kept.title,
             if (tab.vpn) 'vpn': true,
+            if (tab.route == BrowserRoute.local) 'local': true,
             'url': kept.url,
             'source': kept.source,
             'context': kept.view,
@@ -83,9 +84,11 @@ extension WorkspaceSession on Workspace {
               appId: appId,
               name: name,
               isBrowser: app.isBrowser,
-              route: item['vpn'] == true
-                  ? BrowserRoute.vpn
-                  : BrowserRoute.device,
+              route: BrowserRoute.of(
+                Uri.tryParse(url ?? '') ?? Uri(),
+                vpn: item['vpn'] == true,
+                local: item['local'] == true,
+              ),
             )
             ..unloaded = UnloadedPage(
               // A tab saved without its page's title, by an older build or

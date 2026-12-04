@@ -60,12 +60,15 @@ typedef PageRead = void Function(String tabId, bool vpn, Json read);
 
 /// Desktop only. Opens [url], which the page of tab [openerId] asked to open
 /// in a new tab, as a new Browser tab on the opener's network ([vpn]); [show]
-/// selects it, else it loads behind the shown tab. The new tab applies the
-/// Browser's address rule as it loads, as for a typed address.
+/// selects it, else it loads behind the shown tab. [local] says the user
+/// opened it from chat, an app's tab or a local page, so a local address
+/// gets a local tab (`BrowserRoute.of`). The new tab applies its route's
+/// address rule as it loads, as for a typed address.
 typedef OpenInNewTab = void Function(
   String openerId,
   String url, {
   required bool vpn,
+  required bool local,
   required bool show,
 });
 
