@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import 'android_file_chooser.dart';
@@ -17,6 +16,7 @@ import 'browser_comment.dart';
 import 'browser_downloads.dart';
 import 'browser_transcript.dart';
 import 'highlight_menu.dart';
+import 'links.dart';
 import 'page_fullscreen.dart';
 import 'page_keyboard.dart';
 import 'page_picture.dart';
@@ -157,7 +157,7 @@ PageSurface createWebPage(
   PageRead? onRead,
   OpenInNewTab? openInNewTab,
 }) {
-  if (spec.report != null) return _ReportPage(spec, changed);
+  if (spec.report != null) return _ReportPage(spec, changed, openInNewTab);
   if (spec.browser) {
     return _BrowserPage(
       spec,
@@ -169,7 +169,7 @@ PageSurface createWebPage(
       openInNewTab,
     );
   }
-  return _AppPage(spec, changed);
+  return _AppPage(spec, changed, openInNewTab);
 }
 
 abstract class _WebPage extends PageSurface {
@@ -1256,7 +1256,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 }
 
 abstract class _HostedPage extends _WebPage {
-  _HostedPage(super.spec, super.changed);
+  _HostedPage(super.spec, super.changed, this._openInNewTabs);
+  final OpenInNewTab? _openInNewTabs;
   Completer<Json>? _presentation;
   String? _presentationId;
 
@@ -1271,7 +1272,7 @@ abstract class _HostedPage extends _WebPage {
             if (target.origin == spec.relayOrigin.origin) {
               return NavigationDecision.navigate;
             }
-            unawaited(launchUrl(target, mode: LaunchMode.externalApplication));
+            unawaited(openLink(target, spec.id, _openInNewTabs));
           }
           return NavigationDecision.prevent;
         },
@@ -1345,7 +1346,7 @@ abstract class _HostedPage extends _WebPage {
 }
 
 class _AppPage extends _HostedPage {
-  _AppPage(super.spec, super.changed) {
+  _AppPage(super.spec, super.changed, super._openInNewTabs) {
     _initialize();
   }
   String? _theme, _sentTheme;
@@ -1389,7 +1390,7 @@ class _AppPage extends _HostedPage {
 }
 
 class _ReportPage extends _HostedPage {
-  _ReportPage(super.spec, super.changed) {
+  _ReportPage(super.spec, super.changed, super._openInNewTabs) {
     _context = {'legacy': true, 'source': spec.report!['source']};
     _initialize();
   }

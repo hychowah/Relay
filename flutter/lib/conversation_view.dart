@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import 'links.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
@@ -137,7 +137,8 @@ class ConversationMessages extends StatelessWidget {
       } else {
         final url = Uri.tryParse(href);
         if (url != null && ['http', 'https', 'mailto'].contains(url.scheme)) {
-          await launchUrl(url, mode: LaunchMode.externalApplication);
+          final opener = workspace.active?.id ?? '';
+          await openLink(url, opener, workspace.openInNewTab);
         }
       }
     } catch (e) {

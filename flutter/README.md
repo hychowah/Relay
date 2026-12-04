@@ -229,8 +229,12 @@ closes when its page closes it, when the user closes it, or when its tab or the
 main window closes. Popup pages follow the Browser's address rule, and windows
 that pages open without a user action stay blocked. On Windows, a sized window
 loads in the same tab, and the link menu has only **Open link in new tab**.
-App views keep sending a new window's address to the default browser. A page
-dialog or file chooser raised inside a popup window is not shown.
+A page dialog or file chooser raised inside a popup window is not shown.
+
+On macOS and Windows, a web link in chat, or one in an app's view that leaves
+the app's own site, opens in a new Relay tab that is shown at once. On
+Android it opens in the phone's browser, and a mail link opens the mail app
+everywhere.
 
 ### Downloads
 
