@@ -1,6 +1,6 @@
-// Desktop only. Unloads tabs off screen to free memory: a Browser tab left
-// silent for 30 minutes, and the tabs past the limits the user sets in
-// "Tab limits…", least recently used first.
+// Unloads tabs off screen to free memory: a Browser tab left silent for 30
+// minutes, and the tabs past the limits the user sets in "Tab limits…",
+// least recently used first.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -15,15 +15,16 @@ import 'workspace_dialogs.dart';
 /// The tab limits saved on this device; null turns a limit off.
 typedef TabLimits = ({int? tabs, int? megabytes});
 
-/// Desktop only. Unloads loaded tabs off screen, least recently used first,
-/// by three rules: a Browser tab off screen and silent for [silentFor]; more
-/// loaded tabs than [limits].tabs; or, where a memory reader is given
-/// (macOS), loaded pages using more than [limits].megabytes, counting a
-/// shared web process once and leaving out Relay's own window. Tabs on
-/// screen, and Browser tabs playing sound, never unload; an unloaded tab
-/// stays in the strip and loads again when shown. Each unload first awaits
-/// beforeUnload, while the tab still has its page. Create after the
-/// workspace; dispose before it.
+/// Unloads loaded tabs off screen, least recently used first, by three
+/// rules: a Browser tab off screen and silent for [silentFor]; more loaded
+/// tabs than [limits].tabs; or, where a memory reader is given (macOS),
+/// loaded pages using more than [limits].megabytes, counting a shared web
+/// process once and leaving out Relay's own window. Android has no memory
+/// reader: its WebView may run all the app's pages in one sandboxed process,
+/// so no page's own memory can be read. Tabs on screen, and Browser tabs
+/// playing sound, never unload; an unloaded tab stays in the strip and loads
+/// again when shown. Each unload first awaits beforeUnload, while the tab
+/// still has its page. Create after the workspace; dispose before it.
 class TabUnloading {
   TabUnloading(
     this._w,
@@ -200,8 +201,8 @@ class TabUnloading {
   }
 }
 
-/// Desktop only. Sets the most loaded tabs and, where Relay reads memory,
-/// the most memory their pages may use; a blank field turns a limit off.
+/// Sets the most loaded tabs and, where Relay reads memory, the most memory
+/// their pages may use; a blank field turns a limit off.
 class TabLimitsDialog extends StatefulWidget {
   const TabLimitsDialog(this.unloading, {super.key});
   final TabUnloading unloading;
