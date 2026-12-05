@@ -29,7 +29,8 @@ default), Light or Dark, saved per device. System follows the device's
 appearance as it changes. Pages from apps and websites keep their own look, and
 the Mac title bar follows macOS. On the Mac and Windows it also holds
 [Hide top bar](#full-screen). On Android it holds **Full screen**, saved on
-the phone, which hides the status bar; the back and home buttons stay.
+the phone, which hides the status bar and gives its place, up to the camera,
+to the page; the back and home buttons stay.
 
 On Android the toolbar with the tabs sits at the bottom of the screen, and a
 Browser tab's address bar just above it, in reach of a thumb, as in Chrome

@@ -417,6 +417,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.tabKeys?.addListener(_redraw);
     HardwareKeyboard.instance.addHandler(_tabKey);
     widget.topBar?.addListener(_redraw);
+    widget.fullScreen?.addListener(_redraw);
     // Hidden bars come out while an address is typed or the toolbar's tab
     // search is open.
     address.focus.addListener(_holdTopBar);
@@ -481,6 +482,7 @@ class _RelayShellState extends State<RelayShell> {
   @override
   void dispose() {
     widget.topBar?.removeListener(_redraw);
+    widget.fullScreen?.removeListener(_redraw);
     _lifecycle.dispose();
     tabMemory.dispose();
     chat.dispose();
@@ -568,7 +570,10 @@ class _RelayShellState extends State<RelayShell> {
       w,
       layout,
       child: Scaffold(
+        // Full screen gives the page the status bar's place, under the
+        // camera's cutout too.
         body: SafeArea(
+          top: widget.fullScreen?.on != true,
           child: TweenAnimationBuilder(
             tween: Tween<double>(end: widget.topBar?.shown == false ? 0 : 1),
             duration: MediaQuery.disableAnimationsOf(context)

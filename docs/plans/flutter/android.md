@@ -39,7 +39,8 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   upward. **Full screen** in Appearance, saved on the phone, hides the
   status bar only; the navigation bar stays. The window hides the bar
   itself (`StatusBar.kt`): Android ignores Flutter's `SystemChrome` modes
-  in an app that targets SDK 36.
+  in an app that targets SDK 36. The page then takes the bar's place,
+  under the camera's cutout too.
 - **Back goes back** (the user's choice on 2026-12-05, after the back
   gesture left the app from any page). Back first closes an open chat
   sheet, then goes back in the shown Browser page; with nothing to go back
@@ -123,7 +124,8 @@ together are unchecked on a phone.
 4. With the next APK, check the bars at the bottom with the on-screen
    keyboard open (they should rise above it), address suggestions and the
    tab search opening upward, that Full screen keeps the status bar
-   hidden after the app returns to the front, and that the back gesture
+   hidden after the app returns to the front and lets the page reach the
+   top of the screen with no empty band, and that the back gesture
    closes chat, goes back in a page and then leaves the app. Only widget
    tests have checked these.
 5. Then decide with the user which gaps to close first.
