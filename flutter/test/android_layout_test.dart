@@ -164,19 +164,18 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final overlays = <Object?>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'SystemChrome.setEnabledSystemUIOverlays') {
-          overlays.add(call.arguments);
-        }
-        return null;
-      },
-    );
+    // What the window was asked to do with the status bar (StatusBar.kt).
+    final hidden = <Object?>[];
+    const window = MethodChannel('app.relay/browser');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(window, (
+      call,
+    ) async {
+      if (call.method == 'hideStatusBar') hidden.add(call.arguments['hidden']);
+      return null;
+    });
     addTearDown(
       () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
+        window,
         null,
       ),
     );
@@ -192,8 +191,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    const shown = ['SystemUiOverlay.top', 'SystemUiOverlay.bottom'];
-    expect(overlays, [shown]);
+    expect(hidden, [false]);
 
     Future<void> turn() async {
       await tester.tap(find.byTooltip('Workspace menu'));
@@ -206,14 +204,14 @@ void main() {
 
     await turn();
     expect(prefs.getBool('fullScreen'), isTrue);
-    expect(overlays.last, ['SystemUiOverlay.bottom']);
+    expect(hidden.last, true);
     // It opens hidden on the next start.
     FullScreen(prefs);
-    expect(overlays.last, ['SystemUiOverlay.bottom']);
+    expect(hidden, [false, true, true]);
 
     await turn();
     expect(prefs.getBool('fullScreen'), isFalse);
-    expect(overlays.last, shown);
+    expect(hidden.last, false);
     await tester.pumpWidget(const SizedBox());
   });
 }

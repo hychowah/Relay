@@ -6,7 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Android only. Whether the status bar hides, saved on the phone.
+const _browserChannel = MethodChannel('app.relay/browser');
+
+/// Android only. Whether the status bar hides, saved on the phone. The
+/// window hides it (`StatusBar.kt`): Android ignores Flutter's
+/// `SystemChrome` modes in an app that targets SDK 36.
 class FullScreen extends ChangeNotifier {
   FullScreen(this._prefs) : _on = _prefs.getBool(_key) ?? false {
     _apply();
@@ -25,11 +29,7 @@ class FullScreen extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Flutter applies the mode again each time the app returns to the front.
   void _apply() => unawaited(
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: _on ? const [SystemUiOverlay.bottom] : SystemUiOverlay.values,
-    ),
+    _browserChannel.invokeMethod<void>('hideStatusBar', {'hidden': _on}),
   );
 }
