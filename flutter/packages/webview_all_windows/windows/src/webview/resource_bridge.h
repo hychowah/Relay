@@ -28,7 +28,7 @@ private:
   HRESULT EnsureHandler();
   HRESULT UpdateFilters();
   ICoreWebView2 *view_;
-  EventRegistrationToken token_{};
+  EventRegistrationToken token_{}, navigation_token_{};
   bool registered_ = false;
   std::vector<std::wstring> filters_;
   std::shared_ptr<Registry> registry_;

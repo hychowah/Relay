@@ -80,6 +80,7 @@ void main() {
         required vpn,
         required local,
         required show,
+        openedBy,
       }) => newTabs.add('$opener $url ${show ? 'shown' : 'behind'}'),
     );
     var disposed = false;

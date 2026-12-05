@@ -39,8 +39,6 @@ test("forms that run code, rewrite requests or need more than names are dropped"
     "||ads.example^$redirect=noop.js",
     "||ads.example^$csp=script-src 'none'",
     "||ads.example^$removeparam=utm",
-    "||ads.example^$popup",
-    "||ads.example^$document",
     "||ads.example^$domain=example.*",
     "||ads.example^$domain=a.example|~b.a.example",
     "||ads.example^$domain=|",
@@ -55,6 +53,25 @@ test("forms that run code, rewrite requests or need more than names are dropped"
   assert.deepEqual(set.block, []);
   assert.deepEqual(set.hide.sites, {});
   assert.deepEqual(set.hide.generic, []);
+});
+
+test("page rules are kept apart from request rules", () => {
+  const set = parse([
+    "||stake.example/*&clickId=$document",
+    "||casino.example^$doc,third-party",
+    "||pops.example^$popup,domain=stream.example",
+    "||both.example^$popup,document",
+    "@@||pops.example/ok^$popup",
+    "||frames.example^$popup,subdocument",
+    "||gone.example^$popup",
+    "||gone.example^$popup,badfilter",
+  ].join("\n"));
+  assert.deepEqual(set.pages, {
+    block: [{ pattern: "||stake.example/*&clickid=" }, { pattern: "||casino.example^", party: "third" }, { pattern: "||both.example^" }],
+    popup: [{ pattern: "||pops.example^", sites: ["stream.example"] }],
+    popupAllow: [{ pattern: "||pops.example/ok^" }],
+  });
+  assert.deepEqual([set.block, set.allow, set.allowSites], [[], [], []]);
 });
 
 test("a badfilter rule cancels its twin from any list", () => {

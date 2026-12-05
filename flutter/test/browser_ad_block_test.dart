@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/browser_ad_block.dart';
 import 'package:relay_flutter/page_surface.dart';
@@ -23,7 +28,9 @@ class _Blocking implements PageBlocking {
   }
 
   @override
-  Future<void> navigating(String url) async {}
+  Future<bool> navigating(String url) async => true;
+  @override
+  void openedBy(Uri opener, void Function() close) {}
   @override
   void started(String url) {}
   @override
@@ -47,6 +54,53 @@ void main() {
       expect(adBlock.onFor('https://shop.example/'), isTrue);
     },
   );
+
+  test('the page rules are kept on this device for the next start', () async {
+    SharedPreferences.setMockInitialValues({});
+    final folder = await Directory.systemTemp.createTemp('relay-ad-block.');
+    addTearDown(() => folder.delete(recursive: true));
+    final asked = <String?>[];
+    Future<void> started() async {
+      final client = MockClient((request) async {
+        asked.add(request.headers['If-None-Match']);
+        if (request.headers.containsKey('If-None-Match')) {
+          return http.Response('', 304);
+        }
+        return http.Response(
+          jsonEncode({
+            'version': 'v1',
+            'block': [],
+            'popup': [],
+            'popupAllow': [],
+            'allowSites': [],
+          }),
+          200,
+          headers: {'etag': '"v1"'},
+        );
+      });
+      BrowserAdBlock(
+        RelayApi(Uri.parse('http://relay.invalid'), client: client),
+        await SharedPreferences.getInstance(),
+        folder: () async => folder,
+      ).start();
+    }
+
+    Future<void> until(bool Function() done) async {
+      final end = DateTime.now().add(const Duration(seconds: 10));
+      while (!done() && DateTime.now().isBefore(end)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+
+    final saved = File('${folder.path}/ad-block-pages.json');
+    await started();
+    await until(saved.existsSync);
+    asked.clear();
+    await started();
+    await until(() => asked.isNotEmpty);
+    // The saved copy's version, so the service has nothing new to send.
+    expect(asked, ['"v1"']);
+  });
 
   testWidgets(
     'the shield shows the count and turns blocking off for the site',

@@ -1,5 +1,6 @@
-// Desktop only (Windows). The Browser's ad blocking rules, matched against
-// each request a Windows page makes; on the Mac WebKit matches them itself.
+// Desktop only. The Browser's ad blocking rules: [RuleSet], matched against
+// each request a Windows page makes (on the Mac WebKit matches those itself),
+// and [PageRules], for the page a tab itself loads on both platforms.
 import 'dart:convert';
 
 import 'relay_records.dart';
@@ -56,6 +57,46 @@ class RuleSet {
   /// the sites the lists let off and the sites in [off].
   String hidingData(Iterable<String> off) =>
       jsonEncode({..._hide, 'allowSites': _allowSites, 'off': off.toList()});
+}
+
+/// The rules for the page a Browser tab itself loads, as the service sends
+/// them: `PageRules` and `allowSites` in server/filter-lists.ts. Both desktop
+/// platforms match them here, before the load starts.
+class PageRules {
+  PageRules.fromJson(Json json)
+    : version = json['version'] as String,
+      _block = _index(json['block']),
+      _popup = _index(json['popup']),
+      _popupAllow = _index(json['popupAllow']),
+      _allowSites = _strings(json['allowSites']);
+
+  final String version;
+  final _Index _block, _popup, _popupAllow;
+  final List<String> _allowSites;
+
+  static _Index _index(Object? rules) =>
+      _Index([for (final rule in rules as List) _Rule(rule)]);
+
+  /// Whether a tab must not load [page] when the page at [from] sends it
+  /// there: the tab's current page or, for a new tab in its first seconds
+  /// ([popup]), the page that opened it. Rules' sites and party are
+  /// [from]'s; nothing is refused from or to a site the lists let off.
+  bool refuses(Uri page, Uri from, {required bool popup}) {
+    final pageHost = page.host.toLowerCase(),
+        fromHost = from.host.toLowerCase();
+    if (!page.isScheme('http') && !page.isScheme('https') ||
+        _onAny(fromHost, _allowSites) ||
+        _onAny(pageHost, _allowSites)) {
+      return false;
+    }
+    final url = page.toString(), lower = url.toLowerCase();
+    final third = _base(pageHost) != _base(fromHost);
+    bool matches(_Rule rule) => rule.matches(url, lower, null, third, fromHost);
+    return _block.any(page, url, matches) ||
+        popup &&
+            _popup.any(page, url, matches) &&
+            !_popupAllow.any(page, url, matches);
+  }
 }
 
 List<String> _strings(Object? list) => [

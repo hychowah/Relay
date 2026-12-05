@@ -28,7 +28,7 @@ function blocker(replies: Partial<Record<keyof typeof filterLists, Reply>>, fold
 }
 
 test("the lists are fetched from their pinned addresses without redirects and served as rules", async () => {
-  const b = blocker({ easylist: "[Adblock Plus 2.0]\n||ads.example^\n##.ad", easyprivacy: "! EasyPrivacy\n||track.example^" });
+  const b = blocker({ easylist: "[Adblock Plus 2.0]\n||ads.example^\n##.ad\n||casino.example^$popup\n@@||ok.example^$document", easyprivacy: "! EasyPrivacy\n||track.example^" });
   assert.equal((await b.get("/api/ad-block/rules")).status, 503);
   await b.refresh();
   assert.deepEqual(b.asked.map(({ redirect }) => redirect), ["error", "error", "error"]);
@@ -40,6 +40,10 @@ test("the lists are fetched from their pinned addresses without redirects and se
   assert.equal(webkit.version, rules.version);
   assert.equal(webkit.lists.length, 2);
   assert.equal((await b.get("/api/ad-block/webkit", reply.headers.get("ETag")!)).status, 304);
+  // Page rules go only to their own body, which every desktop client reads.
+  assert.equal(rules.pages, undefined);
+  assert.deepEqual(await json(await b.get("/api/ad-block/pages")),
+    { version: rules.version, block: [], popup: [{ pattern: "||casino.example^" }], popupAllow: [], allowSites: ["ok.example"] });
   b.done();
 });
 

@@ -139,6 +139,7 @@ void main() {
           required vpn,
           required local,
           required show,
+          openedBy,
         }) => opened.add('$opener $url vpn=$vpn local=$local show=$show'),
       );
       pages.add(page);

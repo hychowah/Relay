@@ -63,13 +63,16 @@ typedef PageRead = void Function(String tabId, bool vpn, Json read);
 /// selects it, else it loads behind the shown tab. [local] says the user
 /// opened it from chat, an app's tab or a local page, so a local address
 /// gets a local tab (`BrowserRoute.of`). The new tab applies its route's
-/// address rule as it loads, as for a typed address.
+/// address rule as it loads, as for a typed address. [openedBy] is the
+/// address of the Browser page that opened it, if a page did; the ad
+/// blocker judges the new tab's first seconds by it.
 typedef OpenInNewTab = void Function(
   String openerId,
   String url, {
   required bool vpn,
   required bool local,
   required bool show,
+  Uri? openedBy,
 });
 
 typedef MessageContext = ({Json fields, Json? savedSource, bool anchorsView});
@@ -243,9 +246,14 @@ abstract interface class PageBlocking {
   /// Turns blocking off for [site], or on again, and reloads the page.
   Future<void> toggle();
 
-  /// Desktop only (macOS). Call before the tab's main frame loads [url]. On
-  /// Windows the page comes from filterWindowsRequests instead.
-  Future<void> navigating(String url);
+  /// Desktop only (macOS). Call before the tab's main frame loads [url];
+  /// false: the ad blocker refused it. On Windows filterWindowsRequests asks.
+  Future<bool> navigating(String url);
+
+  /// Desktop only. The page at [opener] opened this tab. For its first
+  /// seconds a page that a popup or page rule names closes the tab through
+  /// [close] instead of loading.
+  void openedBy(Uri opener, void Function() close);
 
   /// Desktop only (macOS). Call when the tab's new document at [url] starts,
   /// or comes back from WebKit's back/forward cache.

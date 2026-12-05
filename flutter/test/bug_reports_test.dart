@@ -284,7 +284,9 @@ class _Blocking implements PageBlocking {
   @override
   Future<void> toggle() async {}
   @override
-  Future<void> navigating(String url) async {}
+  Future<bool> navigating(String url) async => true;
+  @override
+  void openedBy(Uri opener, void Function() close) {}
   @override
   void started(String url) {}
   @override

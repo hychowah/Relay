@@ -473,8 +473,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       NavigationDelegate(
         onNavigationRequest: (request) async {
           if (!request.isMainFrame || await pageAllowed(request.url, _route)) {
-            if (request.isMainFrame) await blocking?.navigating(request.url);
-            return NavigationDecision.navigate;
+            return !request.isMainFrame ||
+                    await blocking?.navigating(request.url) != false
+                ? NavigationDecision.navigate
+                : NavigationDecision.prevent;
           }
           // A local page's link to a public site opens in a tab of its own.
           // Plain localhost, by a full link or a redirect, is refused: the
@@ -562,7 +564,11 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       ),
     );
     await _downloads?.attach(controller, _route);
-    blocking = await _adBlock?.attach(controller, () => changed(false));
+    blocking = await _adBlock?.attach(
+      controller,
+      () => changed(false),
+      refused: _keepPage,
+    );
     // The pages this page opens: see BrowserNewPages and watchWindowsNewTabs.
     if (Platform.isMacOS) {
       _macPages[_webViewId] = this;
@@ -591,6 +597,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           vpn: spec.vpn,
           local: _route == BrowserRoute.local,
           show: show,
+          openedBy: Uri.tryParse(_url),
         );
 
   /// A message from the page's scripts, or from the Mac's PDF viewer about
