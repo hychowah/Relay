@@ -59,8 +59,7 @@ class ShellActions {
   final BuildContext _context;
   final Workspace workspace;
 
-  /// Desktop only. What Tab limits sets; without it the menu has no Tab
-  /// limits.
+  /// What Tab limits sets; without it the menu has no Tab limits.
   final TabUnloading? tabUnloading;
   final AppUpdates? _updates;
   final ChatLayout _layout;

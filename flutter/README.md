@@ -59,7 +59,7 @@ lists the other devices, and **Open ⟨device⟩'s tabs here** opens a copy besi
 the tabs already open. Nothing follows live afterwards. Saved tabs, like the
 browsing history, are not given to the agent.
 
-On desktop, a Browser tab off screen for 30 minutes unloads to free its memory,
+A Browser tab off screen for 30 minutes unloads to free its memory,
 unless its page plays sound; its time off screen counts from when it falls
 silent. It keeps its address and title, and loads again, without a new history
 visit, when shown or when the agent reads it. Unloading loses text typed in the
@@ -67,11 +67,12 @@ page but not sent, and closes the tab's popup windows. If the new load fails,
 as when the network is not back after waking, the tab stays unloaded with the
 error; clicking it, Reload, Go or the agent showing a view in it tries again. A
 VPN tab loads again on the VPN. On the Mac WebKit says whether a page plays
-sound; on Windows only the page's own audio and video elements are seen. The
+sound; on Windows and Android only the page's own audio and video elements
+are seen. The
 agent's first read of an unloaded tab waits for the page, so a slow page can
 run past the read's time limit; reading again works.
 
-**Workspace menu → Tabs → Tab limits…**, on desktop, sets the most tabs that
+**Workspace menu → Tabs → Tab limits…** sets the most tabs that
 stay loaded and, on macOS, the most memory all tabs' pages may use together
 (a web process that tabs share counts once; Relay's own window does not
 count). Both are off by default and saved per device. Past a limit, Relay

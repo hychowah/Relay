@@ -40,7 +40,7 @@ class WorkspaceTab {
   String? openerId;
 
   /// A tab without its page, until a reload has loaded it: a restored tab not
-  /// yet shown, or (desktop only) a tab unloaded to free its memory.
+  /// yet shown, or a tab unloaded to free its memory.
   UnloadedPage? unloaded;
 
   /// The reload of an unloaded tab under way.
@@ -325,8 +325,8 @@ class Workspace extends ChangeNotifier {
   /// The tabs on screen: the shown split's panes, else the active tab.
   List<WorkspaceTab> get shownTabs => shownSplit?.layout.tabs ?? [?active];
 
-  /// Desktop only. Loaded tabs that may unload now, least recently used
-  /// first: off screen, not loading, holding their own page.
+  /// Loaded tabs that may unload now, least recently used first: off screen,
+  /// not loading, holding their own page.
   List<WorkspaceTab> get unloadable =>
       tabs.where(_mayUnload).toList()..sort((a, b) => a.used - b.used);
 
@@ -336,11 +336,10 @@ class Workspace extends ChangeNotifier {
       !tab._loading &&
       !shownTabs.contains(tab);
 
-  /// Desktop only. Unloads [tab] to free its page's memory. Like a restored
-  /// tab, it keeps what loading it again needs (a Browser tab its address,
-  /// an app tab its saved source or view) and loads again when shown or read.
-  /// Returns false, changing nothing, when [tab] may not unload now (see
-  /// [unloadable]).
+  /// Unloads [tab] to free its page's memory. Like a restored tab, it keeps
+  /// what loading it again needs (a Browser tab its address, an app tab its
+  /// saved source or view) and loads again when shown or read. Returns false,
+  /// changing nothing, when [tab] may not unload now (see [unloadable]).
   bool unload(WorkspaceTab tab) {
     if (!tabs.contains(tab) || !_mayUnload(tab)) return false;
     recorder.action('unload tab', {'tab': tab.title});

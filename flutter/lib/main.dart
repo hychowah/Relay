@@ -117,14 +117,12 @@ Future<void> main() async {
           ),
         )
       : null;
-  final tabUnloading = Platform.isMacOS || Platform.isWindows
-      ? TabUnloading(
-          workspace,
-          prefs,
-          readMemory: Platform.isMacOS ? readMemory : null,
-          beforeUnload: tabPictures?.keep,
-        )
-      : null;
+  final tabUnloading = TabUnloading(
+    workspace,
+    prefs,
+    readMemory: Platform.isMacOS ? readMemory : null,
+    beforeUnload: tabPictures?.keep,
+  );
   final tabKeys = Platform.isMacOS || Platform.isWindows
       ? TabKeys(workspace, prefs)
       : null;
@@ -235,8 +233,7 @@ class RelayApp extends StatefulWidget {
   /// has no search.
   final TabSearch? tabSearch;
 
-  /// Desktop only. Unloads tabs off screen; without it the menu has no Tab
-  /// limits.
+  /// Unloads tabs off screen; without it the menu has no Tab limits.
   final TabUnloading? tabUnloading;
 
   /// Desktop only (macOS). Pictures of tab pages for hover cards and the tab

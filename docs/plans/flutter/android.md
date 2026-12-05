@@ -28,6 +28,11 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   of the screen). With chat closed, narrow layouts show only a slim progress
   line with Stop while the agent works (R20); chat opens from the toolbar's
   chat button or that line.
+- **Hidden tabs unload as on the desktop** (the user's choice, 2026-12-05):
+  a Browser tab hidden and silent for 30 minutes, and the oldest tab past
+  the **Tab limits…** count. As on Windows there is no memory limit: the
+  WebView may run every page in one sandboxed process, so no page's memory
+  can be read.
 
 - **VPN tabs per tab, as on the desktop** (the user's choice on 2026-12-02,
   over one switch for the whole app). How they work, and what is unverified,
@@ -59,8 +64,7 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
 
 The desktop-only features: ad blocking, downloads, Browser history, form
 filling (the agent is told only the desktop app fills forms), region
-screenshots, unloading hidden tabs, tab hover cards and self-updating
-(install each APK by hand).
+screenshots, tab hover cards and self-updating (install each APK by hand).
 
 ## Known gaps
 
@@ -128,4 +132,8 @@ together are unchecked on a phone.
    top of the screen with no empty band, and that the back gesture
    closes chat, goes back in a page and then leaves the app. Only widget
    tests have checked these.
-5. Then decide with the user which gaps to close first.
+5. With the next APK, check that a Browser tab left hidden and silent for
+   30 minutes, and the oldest tab past a **Tab limits…** count, unload and
+   load again at their address when shown. Only widget tests check the
+   rules.
+6. Then decide with the user which gaps to close first.
