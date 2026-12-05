@@ -16,7 +16,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, site icon fetches, the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `StatusBar.kt`, Full screen's hidden status bar ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools, and `flutter-experiment.ts` (below) | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |

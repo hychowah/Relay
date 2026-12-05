@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     // The page waiting for the file picker; one picker opens at a time.
     private var pending: MethodChannel.Result? = null
+    private val statusBar = StatusBar(this)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -24,6 +25,10 @@ class MainActivity : FlutterActivity() {
                             call.argument<Boolean>("multiple") ?: false,
                         )
                     }
+                    "hideStatusBar" -> {
+                        statusBar.hide(call.argument<Boolean>("hidden")!!)
+                        result.success(null)
+                    }
                     "tabProxy" -> vpnTabs.tabProxy(call.argument<Int>("port")!!, result)
                     "vpnPage" -> vpnTabs.vpnPage(
                         call.argument<Number>("view")!!.toLong(),
@@ -33,6 +38,11 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        statusBar.apply()
     }
 
     // A page's accept list names MIME types ("image/*") or extensions (".pdf");

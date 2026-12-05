@@ -37,7 +37,9 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   tab's address bar, always sit at the bottom on Android, as in Chrome's
   bottom address bar; address suggestions and the tab search list open
   upward. **Full screen** in Appearance, saved on the phone, hides the
-  status bar only; the navigation bar stays.
+  status bar only; the navigation bar stays. The window hides the bar
+  itself (`StatusBar.kt`): Android ignores Flutter's `SystemChrome` modes
+  in an app that targets SDK 36.
 - **Back goes back** (the user's choice on 2026-12-05, after the back
   gesture left the app from any page). Back first closes an open chat
   sheet, then goes back in the shown Browser page; with nothing to go back
