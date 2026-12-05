@@ -638,13 +638,14 @@ class Workspace extends ChangeNotifier {
   /// [newestTabFirst]), on the route [BrowserRoute.of] gives [vpn] and
   /// [local]. [show] selects it. Only an http or https address opens a tab. A
   /// refused address or a failed load shows in [error], as a typed address
-  /// does.
+  /// does. A tab [openedBy] a page closes when its ad blocker says so.
   Future<void> openInNewTab(
     String openerId,
     String url, {
     required bool vpn,
     required bool local,
     required bool show,
+    Uri? openedBy,
   }) async {
     final address = Uri.tryParse(url);
     if (address == null || !['http', 'https'].contains(address.scheme)) return;
@@ -665,7 +666,14 @@ class Workspace extends ChangeNotifier {
     tabs.insert(newestTabFirst ? 0 : (last < 0 ? tabs.length : last + 1), tab);
     show ? select(tab, opened: true) : changed();
     try {
-      if (await _loadPage(tab)) await tab.page!.browser!.navigate(url);
+      if (await _loadPage(tab)) {
+        if (openedBy != null) {
+          tab.page!.browser!.blocking?.openedBy(openedBy, () {
+            if (tabs.contains(tab)) closeTab(tab);
+          });
+        }
+        await tab.page!.browser!.navigate(url);
+      }
     } catch (e) {
       // A tab closed while it loaded needs no word.
       if (tabs.contains(tab)) error = e.toString();

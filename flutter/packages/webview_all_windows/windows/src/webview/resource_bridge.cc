@@ -365,7 +365,7 @@ struct ResourceBridgeWindows::State {
   static void Begin(const std::shared_ptr<State>& state,
                     ICoreWebView2WebResourceRequestedEventArgs* args,
                     ICoreWebView2WebResourceRequest* request,
-                    const std::string& url) {
+                    const std::string& url, bool main_frame) {
     auto pending = std::make_shared<Pending>();
     pending->args = args;
     if (FAILED(args->GetDeferral(pending->deferral.put()))) return;
@@ -432,8 +432,11 @@ struct ResourceBridgeWindows::State {
     arguments[EncodableValue("bodyAvailable")] = EncodableValue(available);
     if (available)
       arguments[EncodableValue("body")] = EncodableValue(std::move(body));
-    // ResourceContext cannot distinguish main-frame and iframe documents;
-    // isForMainFrame intentionally remains null.
+    // ResourceContext cannot distinguish main-frame and iframe documents.
+    // Relay: a document whose address a main-frame NavigationStarting just
+    // named is the main frame's; otherwise isForMainFrame stays null.
+    if (main_frame)
+      arguments[EncodableValue("isForMainFrame")] = EncodableValue(true);
     state->channel->InvokeMethod(
         "open", std::make_unique<EncodableValue>(arguments),
         std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
@@ -459,6 +462,26 @@ struct ResourceBridgeWindows::Registry {
   wil::com_ptr<ICoreWebView2Environment> environment;
   std::shared_ptr<State> resource, http, schemes;
   std::vector<Rule> rules;
+  // Relay: the addresses of the last main-frame navigations, redirects
+  // included, without their fragment. NavigationStarting comes before the
+  // navigation's document request and never for a frame.
+  std::vector<std::string> main_frame;
+  static std::string WithoutFragment(const std::string& url) {
+    return url.substr(0, url.find('#'));
+  }
+  void NavigationStarting(const std::string& url) {
+    main_frame.push_back(WithoutFragment(url));
+    if (main_frame.size() > 8) main_frame.erase(main_frame.begin());
+  }
+  bool MainFrame(COREWEBVIEW2_WEB_RESOURCE_CONTEXT context,
+                 const std::string& url) {
+    if (context != COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) return false;
+    const auto found =
+        std::find(main_frame.begin(), main_frame.end(), WithoutFragment(url));
+    if (found == main_frame.end()) return false;
+    main_frame.erase(found);
+    return true;
+  }
   static std::vector<int> Contexts(const std::string& name) {
     if (name == "document") return {COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT};
     if (name == "styleSheet")
@@ -505,7 +528,7 @@ struct ResourceBridgeWindows::Registry {
     // resources, custom schemes and HTTP interception cannot double-respond.
     for (const auto& state : {resource, schemes, http}) {
       if (state && state->Selects(url)) {
-        State::Begin(state, args, request.get(), url);
+        State::Begin(state, args, request.get(), url, MainFrame(context, url));
         break;
       }
     }
@@ -516,7 +539,10 @@ struct ResourceBridgeWindows::Registry {
 ResourceBridgeWindows::ResourceBridgeWindows(ICoreWebView2* view)
     : view_(view), registry_(std::make_shared<Registry>()) {}
 ResourceBridgeWindows::~ResourceBridgeWindows() {
-  if (registered_) view_->remove_WebResourceRequested(token_);
+  if (registered_) {
+    view_->remove_WebResourceRequested(token_);
+    view_->remove_NavigationStarting(navigation_token_);
+  }
   for (const auto& filter : filters_)
     view_->RemoveWebResourceRequestedFilter(
         filter.c_str(), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
@@ -526,7 +552,10 @@ HRESULT ResourceBridgeWindows::Reattach() {
   // WebView2 requires WebResourceRequested registration after put_NewWindow.
   // Some Runtimes retain the earlier registration; remove it before adding a
   // new one so the same request cannot be answered twice.
-  if (registered_) view_->remove_WebResourceRequested(token_);
+  if (registered_) {
+    view_->remove_WebResourceRequested(token_);
+    view_->remove_NavigationStarting(navigation_token_);
+  }
   registered_ = false;
   for (const auto& filter : filters_)
     view_->RemoveWebResourceRequestedFilter(
@@ -552,7 +581,24 @@ HRESULT ResourceBridgeWindows::EnsureHandler() {
           })
           .Get(),
       &token_);
-  if (SUCCEEDED(hr)) registered_ = true;
+  if (FAILED(hr)) return hr;
+  hr = view_->add_NavigationStarting(
+      Microsoft::WRL::Callback<ICoreWebView2NavigationStartingEventHandler>(
+          [weak](ICoreWebView2*,
+                 ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+            auto registry = weak.lock();
+            wil::unique_cotaskmem_string uri;
+            if (registry && SUCCEEDED(args->get_Uri(uri.put())) && uri)
+              registry->NavigationStarting(util::Utf8FromUtf16(uri.get()));
+            return S_OK;
+          })
+          .Get(),
+      &navigation_token_);
+  if (FAILED(hr)) {
+    view_->remove_WebResourceRequested(token_);
+    return hr;
+  }
+  registered_ = true;
   return hr;
 }
 HRESULT ResourceBridgeWindows::UpdateFilters() {

@@ -8,10 +8,12 @@ import { webkitRules } from "./webkit-rules.ts";
 
 /**
  * The Browser's ad blocking rules, made once here for every client:
- * `GET /api/ad-block/rules` gives `{version, ...RuleSet}` (see
- * filter-lists.ts) for clients that match requests themselves, and
+ * `GET /api/ad-block/rules` gives `{version, ...RuleSet}` without `pages`
+ * (see filter-lists.ts) for clients that match requests themselves,
  * `GET /api/ad-block/webkit` gives `{version, lists}`, WKContentRuleList
- * JSON for the Mac. Both answer 304 to an `If-None-Match` of the current
+ * JSON for the Mac, and `GET /api/ad-block/pages` gives
+ * `{version, ...PageRules, allowSites}`, which every desktop client matches
+ * itself. All answer 304 to an `If-None-Match` of the current
  * version, and 503 until a first copy of the lists exists.
  *
  * The lists come only from these addresses. A missing copy, or one older
@@ -30,7 +32,7 @@ const maxBytes = 10 * 1024 * 1024;
 
 export function addAdBlock(app: Hono, folder: string, { fetch = globalThis.fetch, now = Date.now } = {}) {
   mkdirSync(folder, { recursive: true });
-  let served: { version: string; rules: Buffer; webkit: Buffer } | undefined;
+  let served: { version: string; rules: Buffer; webkit: Buffer; pages: Buffer } | undefined;
 
   // A failure here keeps the rules served before: list text must never
   // stop the service or its start.
@@ -46,9 +48,11 @@ export function addAdBlock(app: Hono, folder: string, { fetch = globalThis.fetch
       // The version covers both bodies: a change to the WebKit conversion
       // alone must also reach Macs, which keep lists of an unchanged version.
       const version = createHash("sha256").update(JSON.stringify([set, webkit])).digest("hex").slice(0, 16);
+      const { pages, ...requests } = set;
       served = {
         version,
-        rules: gzipSync(JSON.stringify({ version, ...set })),
+        rules: gzipSync(JSON.stringify({ version, ...requests })),
+        pages: gzipSync(JSON.stringify({ version, ...pages, allowSites: set.allowSites })),
         webkit: gzipSync(JSON.stringify({ version, lists: webkit })),
       };
     } catch (error) {
@@ -77,7 +81,8 @@ export function addAdBlock(app: Hono, folder: string, { fetch = globalThis.fetch
     renameSync(`${copy(name)}.part`, copy(name));
   }
 
-  for (const [path, body] of [["/api/ad-block/rules", "rules"], ["/api/ad-block/webkit", "webkit"]] as const) {
+  for (const body of ["rules", "webkit", "pages"] as const) {
+    const path = `/api/ad-block/${body}`;
     app.get(path, (c) => {
       if (!served) return c.json({ error: "The ad blocking lists are not ready yet." }, 503);
       const etag = `"${served.version}"`;

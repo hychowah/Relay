@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/page_surface.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
@@ -123,4 +126,69 @@ void main() {
     expect(f.w.tabs, hasLength(count));
     expect(f.w.active, opener);
   });
+
+  test('a tab a page opened closes when its ad blocker says so', () async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final opener = await f.w.openApp(f.w.apps[0]);
+    Future<_Blocking> open({Uri? openedBy}) async {
+      final hold = f.holdPages = Completer<void>();
+      final opening = f.w.openInNewTab(
+        opener.id,
+        'https://ad.example/',
+        vpn: false,
+        local: false,
+        show: true,
+        openedBy: openedBy,
+      );
+      await pumpEventQueue();
+      final blocking = _Blocking();
+      f.pages.last.blocking = blocking;
+      hold.complete();
+      await opening;
+      return blocking;
+    }
+
+    final stream = Uri.parse('https://stream.example/race');
+    final popup = await open(openedBy: stream);
+    expect(popup.opener, stream);
+    final count = f.w.tabs.length;
+    popup.close!();
+    expect(f.w.tabs, hasLength(count - 1));
+    // Closed already by the person: nothing more happens.
+    popup.close!();
+    expect(f.w.tabs, hasLength(count - 1));
+
+    // A link from chat or an app's tab is no page's popup.
+    final link = await open();
+    expect(link.opener, isNull);
+  });
+}
+
+class _Blocking implements PageBlocking {
+  Uri? opener;
+  void Function()? close;
+  @override
+  void openedBy(Uri opener, void Function() close) {
+    this.opener = opener;
+    this.close = close;
+  }
+
+  @override
+  String? get site => null;
+  @override
+  bool get on => true;
+  @override
+  int get blocked => 0;
+  @override
+  List<String> get blockedLoads => const [];
+  @override
+  Future<void> toggle() async {}
+  @override
+  Future<bool> navigating(String url) async => true;
+  @override
+  void started(String url) {}
+  @override
+  void dispose() {}
 }

@@ -152,15 +152,19 @@ void checkWindowsPagesAfterStart(PlatformWebViewController controller) =>
 
 /// Desktop only (Windows). Refuses each http(s) request of [controller]'s
 /// pages that [refuses] names, given what it loads, when WebView2 tells, and
-/// the address of the page it is for. A page's own document is never
-/// refused. [newPage] hears each page start, before the app's check of its
-/// address. A request the package cannot pass to Dart, or answers itself
-/// (more than 64 waiting, a timeout, an address it cannot read), loads
-/// unfiltered: Relay's copy of the package, in flutter/packages, blocks only
-/// a refusal marked as [_refusal] marks it.
+/// the address of the page it is for, and each page load (a main-frame
+/// document, which Relay's copy of the package marks by the main frame's
+/// NavigationStarting) that [refusesPage] names: the tab keeps its page.
+/// [newPage]
+/// hears each page start, before the app's check of its address. A request
+/// the package cannot pass to Dart, or answers itself (more than 64
+/// waiting, a timeout, an address it cannot read), loads unfiltered:
+/// Relay's copy of the package, in flutter/packages, blocks only a refusal
+/// marked as [_refusal] marks it.
 Future<void> filterWindowsRequests(
   PlatformWebViewController controller, {
   required bool Function(Uri request, RequestType? type, Uri page) refuses,
+  required bool Function(Uri page) refusesPage,
   required void Function(Uri page) newPage,
 }) async {
   final windows = controller as _Controller;
@@ -170,6 +174,13 @@ Future<void> filterWindowsRequests(
       urlPatterns: const ['http://*', 'https://*'],
       onRequest: (request) {
         final page = Uri.tryParse(windows._pageUrl);
+        if (request.isForMainFrame == true) {
+          if (!refusesPage(request.uri)) {
+            return const all.WebViewRequestDecision.allow();
+          }
+          windows._pageRefusedAt = DateTime.now();
+          return _pageRefusal;
+        }
         final type = _requestType(request.headers);
         return page != null &&
                 type != _RequestKind.document &&
@@ -196,14 +207,21 @@ Future<void Function()> addWindowsDocumentScript(
 }
 
 // The header marks the refusal for the package's native side.
-final _refusal = all.WebViewRequestDecision.respond(
-  all.WebViewResourceResponse.bytes(
-    Uint8List(0),
-    mimeType: 'text/plain',
-    statusCode: 403,
-    headers: const {'x-relay-refused': '1'},
-  ),
-);
+final _refusal = _refused(403);
+// A page load answered "no content" leaves the page before in place.
+final _pageRefusal = _refused(204);
+// WebView2's COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED.
+const _connectionAborted = 9;
+
+all.WebViewRequestDecision _refused(int status) =>
+    all.WebViewRequestDecision.respond(
+      all.WebViewResourceResponse.bytes(
+        Uint8List(0),
+        mimeType: 'text/plain',
+        statusCode: status,
+        headers: const {'x-relay-refused': '1'},
+      ),
+    );
 
 // WebView2 says what a request loads only through its headers: the
 // Sec-Fetch-Dest it sends, when it sends one, else the Accept.
@@ -304,6 +322,10 @@ class _Controller extends PlatformWebViewController {
   // page or another site has replaced the page.
   String _checkedUrl = '';
   int _moves = 0;
+  // When [filterWindowsRequests] last refused a page load. WebView2 ends
+  // each with a main-frame "connection aborted" (the package holds it back
+  // 100 ms), which is no failure of the page that stays.
+  DateTime? _pageRefusedAt;
 
   // The package lets the first load after Back, Forward or Reload through
   // without asking, and keeps that pass until a new document starts, which a
@@ -364,7 +386,11 @@ class _Controller extends PlatformWebViewController {
   }
 
   @override
-  Future<String?> currentUrl() => inner.currentUrl();
+  Future<String?> currentUrl() async {
+    final url = await inner.currentUrl();
+    return url == null ? null : _shown(url);
+  }
+
   @override
   Future<bool> canGoBack() => inner.canGoBack();
   @override
@@ -599,6 +625,14 @@ class _NavigationDelegate extends PlatformNavigationDelegate {
   Future<void> setOnWebResourceError(
     WebResourceErrorCallback onWebResourceError,
   ) => inner.setOnWebResourceError((error) {
+    final controller = _controller;
+    if ((error.isForMainFrame ?? false) &&
+        error.errorCode == _connectionAborted &&
+        controller != null &&
+        DateTime.now().difference(controller._pageRefusedAt ?? DateTime(0)) <
+            const Duration(seconds: 1)) {
+      return;
+    }
     if (error.isForMainFrame ?? false) _failed = true;
     onWebResourceError(
       WebResourceError(

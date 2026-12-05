@@ -160,4 +160,60 @@ void main() {
     final page = Uri.parse('https://news.example/ad/story');
     expect(set.refuses(page, null, page), isFalse);
   });
+
+  test('page rules: document rules for any tab, popup rules for new tabs', () {
+    final pages = PageRules.fromJson({
+      'version': 'v1',
+      'block': [
+        {'pattern': '||stake.example/*&clickid='},
+      ],
+      'popup': [
+        {'pattern': '||pwrgamerz.example^'},
+        {
+          'pattern': '||pops.example^',
+          'sites': ['stream.example'],
+        },
+      ],
+      'popupAllow': [
+        {'pattern': '||pwrgamerz.example/ok^'},
+      ],
+      'allowSites': ['trusted.example'],
+    });
+    final stream = Uri.parse('https://live.stream.example/race');
+    bool refusedPage(String url, {bool popup = false, Uri? from}) =>
+        pages.refuses(Uri.parse(url), from ?? stream, popup: popup);
+
+    // The tab-under of the report: the page sends its own tab to the ad.
+    expect(refusedPage('https://stake.example/?c=x&clickId=1'), isTrue);
+    expect(
+      refusedPage('https://stake.example/?c=x&clickId=1', popup: true),
+      isTrue,
+    );
+    expect(refusedPage('https://stake.example/'), isFalse);
+    // The new tab's hop to a popup-ruled address.
+    expect(
+      refusedPage('https://to.pwrgamerz.example/cmp/1', popup: true),
+      isTrue,
+    );
+    expect(refusedPage('https://to.pwrgamerz.example/cmp/1'), isFalse);
+    expect(refusedPage('https://pwrgamerz.example/ok/1', popup: true), isFalse);
+    // Sites name the page that sends the tab there.
+    expect(refusedPage('https://pops.example/', popup: true), isTrue);
+    expect(
+      refusedPage(
+        'https://pops.example/',
+        popup: true,
+        from: Uri.parse('https://news.example/'),
+      ),
+      isFalse,
+    );
+    // Sites the lists let off, as the sender or the page.
+    expect(
+      refusedPage(
+        'https://stake.example/?clickId=1',
+        from: Uri.parse('https://trusted.example/'),
+      ),
+      isFalse,
+    );
+  });
 }

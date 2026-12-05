@@ -12,6 +12,9 @@ import { domainToASCII } from "node:url";
  *   the options listed in `optionTypes` and `third-party`/`3p`, `first-party`/
  *   `1p` (and their `~` forms), `domain=`/`from=`, `match-case`, `badfilter`;
  *   `important` is read and ignored, which can only weaken a rule.
+ * - Page rules, for the page a tab itself loads (see `PageRules`): `$document`
+ *   or `$doc` (any tab), `$popup` (a new tab a page opens) and exceptions
+ *   `@@pattern$popup`, with the options above but no request types.
  * - Exceptions `@@||site^$document` (no blocking at all on that site),
  *   `$elemhide`/`$ehide` (no hiding) and `$generichide`/`$ghide` (only the
  *   site's own hiding rules).
@@ -20,7 +23,8 @@ import { domainToASCII } from "node:url";
  *
  * Dropped: scriptlets and every other injected form (`##+js`, `#%#`, `#$#`,
  * `#?#`, `##^`), regular-expression patterns, `$redirect`, `$csp`,
- * `$replace`, `$removeparam`, `$popup` and every other option, entity domains
+ * `$replace`, `$removeparam` and every other option, narrower `@@…$document`
+ * exceptions, a page option mixed with request types, entity domains
  * (`example.*`), `!#if` blocks (`!#include` is never followed), and lines
  * over 2,048 characters.
  */
@@ -30,6 +34,7 @@ export interface RuleSet {
   allow: RequestRule[];
   /** Sites where nothing is blocked or hidden. */
   allowSites: string[];
+  pages: PageRules;
   // The Records below are keyed by selectors and sites from the lists, such
   // as `constructor`: read them only by their own keys (Object.hasOwn).
   hide: {
@@ -47,10 +52,27 @@ export interface RuleSet {
 }
 
 /**
- * A request rule. `pattern` is an Adblock Plus address pattern: `||` matches
- * the start of a host or one of its subdomains, a leading `|` the address's
- * start and a trailing `|` its end, `*` any text and `^` a separator (any
- * character but a letter, digit or `_-.%`, or the address's end). It is in
+ * Rules for the page a tab itself loads (its main frame), never for what a
+ * page loads. Their `sites`, `notSites` and `party` name the page that sends
+ * the tab there: its current page, or for a new tab the page that opened it.
+ * `allowSites` lets these off too.
+ */
+export interface PageRules {
+  /** Pages no tab may load: `$document`, `$doc`. */
+  block: RequestRule[];
+  /** Pages a page may not open in a new tab, nor that tab move to in its first seconds: `$popup`. */
+  popup: RequestRule[];
+  /** Exceptions to `popup`: `@@pattern$popup`. */
+  popupAllow: RequestRule[];
+}
+
+/**
+ * A request rule, or a page rule (`PageRules`), which has no `types`.
+ *
+ * `pattern` is an Adblock Plus address pattern: `||` matches the start of a
+ * host or one of its subdomains, a leading `|` the address's start and a
+ * trailing `|` its end, `*` any text and `^` a separator (any character but
+ * a letter, digit or `_-.%`, or the address's end). It is in
  * lower case unless `matchCase`. Without `types` a rule matches every
  * request a page makes, frames included, but never the page itself.
  * `sites` and `notSites` name the page's site (lower-case ASCII host, which
@@ -116,7 +138,7 @@ export function safeSelector(selector: string): boolean {
 
 /** Reads every list into one RuleSet, so one list's exceptions apply to the others' rules. */
 export function parseFilterLists(lists: { name: string; text: string }[]): RuleSet {
-  const requests: { key: string; allow: boolean; rule: RequestRule }[] = [];
+  const requests: Extract<ParsedRequest, { rule: RequestRule }>[] = [];
   const badKeys = new Set<string>(), badPages = new Set<string>();
   const allowSites = new Set<string>(), noGeneric = new Set<string>(), noHiding = new Set<string>();
   const generic = new Set<string>();
@@ -189,10 +211,13 @@ export function parseFilterLists(lists: { name: string; text: string }[]): RuleS
     }
   }
   const kept = requests.filter(({ key }) => !badKeys.has(key));
+  const rules = (allow: boolean, page?: "document" | "popup") =>
+    kept.filter((rule) => rule.allow === allow && rule.page === page).map(({ rule }) => rule);
   return {
-    block: kept.filter((rule) => !rule.allow).map(({ rule }) => rule),
-    allow: kept.filter((rule) => rule.allow).map(({ rule }) => rule),
+    block: rules(false),
+    allow: rules(true),
     allowSites: [...allowSites],
+    pages: { block: rules(false, "document"), popup: rules(false, "popup"), popupAllow: rules(true, "popup") },
     hide: {
       generic: [...generic],
       genericExcept: Object.fromEntries([...genericExcept].filter(([selector]) => generic.has(selector)).map(([selector, on]) => [selector, [...on]])),
@@ -204,7 +229,7 @@ export function parseFilterLists(lists: { name: string; text: string }[]): RuleS
 }
 
 type ParsedRequest =
-  | { key: string; allow: boolean; rule: RequestRule }
+  | { key: string; allow: boolean; page?: "document" | "popup"; rule: RequestRule }
   | { bad: string }
   | { kind: "document" | "elemhide" | "generichide"; site: string; badfilter: boolean };
 
@@ -222,6 +247,8 @@ function requestRule(line: string): ParsedRequest | undefined {
   const rule: RequestRule = { pattern: "" };
   const types = new Set<RequestType>(), notTypes = new Set<RequestType>();
   let page: "document" | "elemhide" | "generichide" | undefined;
+  // A page rule's kind: a rule for both a popup and any page is a page rule.
+  let loads: "document" | "popup" | undefined;
   let bad = false;
   for (const option of options) {
     const [name, value] = option.split("=", 2);
@@ -239,6 +266,8 @@ function requestRule(line: string): ParsedRequest | undefined {
     else if (name === "important") continue;
     else if (name === "badfilter") bad = true;
     else if (allow && (name === "document" || name === "doc")) page = "document";
+    else if (name === "document" || name === "doc") loads = "document";
+    else if (name === "popup") loads ??= "popup";
     else if (allow && (name === "elemhide" || name === "ehide")) page = "elemhide";
     else if (allow && (name === "generichide" || name === "ghide")) page = "generichide";
     else return;
@@ -250,6 +279,7 @@ function requestRule(line: string): ParsedRequest | undefined {
     const ascii = siteName(site);
     return ascii ? { kind: page, site: ascii, badfilter: bad } : undefined;
   }
+  if (loads && (types.size || notTypes.size)) return;
   if (types.size || notTypes.size) {
     const chosen = (types.size ? [...types] : allTypes).filter((type) => !notTypes.has(type));
     if (!chosen.length) return;
@@ -259,7 +289,7 @@ function requestRule(line: string): ParsedRequest | undefined {
   rule.pattern = pattern;
   // A badfilter rule cancels the rule written the same way without it.
   const key = `${allow ? "@@" : ""}${pattern}$${options.filter((option) => option !== "badfilter").sort().join(",")}`;
-  return bad ? { bad: key } : { key, allow, rule };
+  return bad ? { bad: key } : { key, allow, ...(loads && { page: loads }), rule };
 }
 
 // A list of sites as rules write them: `a.com,~b.a.com`. A list that names

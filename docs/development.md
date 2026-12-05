@@ -230,13 +230,16 @@ files), and format the output with `dart format --page-width 100` and Xcode's
 if the package gains them.
 
 `flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
-release with three changes. In `windows/src/webview/resource_bridge.cc`, an
+release with four changes. In `windows/src/webview/resource_bridge.cc`, an
 http request is answered only by a reply marked `x-relay-refused`, the ad
 blocker's refusal (`windows_web_view.dart`); any other reply, or none (more
 than 64 waiting, a timeout, a closed bridge, the Dart bridge's own errors
 for an address it cannot read), lets the request load untouched. Without
 it a Browser page that starts many loads at once, or has an address such
-as `/m%FCnchen.html`, loses those loads. And
+as `/m%FCnchen.html`, loses those loads. The same file marks a document
+request `isForMainFrame` when a main-frame `NavigationStarting` (redirects
+included) just named its address, which WebView2's request event cannot
+tell from a frame's; the ad blocker refuses only such page loads. And
 `WindowsWebViewControllerCreationParams.environment` (a
 `WindowsWebViewEnvironment`) puts a web view and its popups in a WebView2
 browser of its own, with its own data folder and start-up switches, which
@@ -461,15 +464,26 @@ while it is set, also while Relay is in the background.
   (over 10 MB) or non-list download keeps the last copy in
   `<data>/ad-block/`. Making the rules from the three lists takes about
   0.7 s of the event loop, at start and when a list changes.
-  `server/filter-lists.ts` keeps only request rules, their exceptions and
-  element hiding with plain CSS selectors, and drops scriptlets, regular
-  expressions, redirects and every other option; `server/webkit-rules.ts`
-  writes the Mac's WKContentRuleList JSON. Clients fetch the rules at start
-  and hourly, and every ten minutes until a first check succeeds. On the Mac
-  WebKit compiles them into the app's own content rule store (removed with
-  the test app's data after a Mac test run) and reports each blocked load
-  through a private navigation-delegate call; lists WebKit refuses leave
-  the previous lists in place, and that version is not fetched again. On Windows
+  `server/filter-lists.ts` keeps only request rules, their exceptions,
+  page rules (`$document` and `$popup`) and element hiding with plain CSS
+  selectors, and drops scriptlets, regular expressions, redirects and every
+  other option; `server/webkit-rules.ts` writes the Mac's WKContentRuleList
+  JSON. The service serves three bodies of one version: `rules` (Windows'
+  request and hiding rules), `webkit` (the Mac's) and `pages`, the page
+  rules both desktop platforms match in Dart (`PageRules` in
+  `flutter/lib/rule_set.dart`): the Mac before each main-frame load
+  through the navigation delegate, Windows through the request delegate,
+  which answers a refused page load "204 No Content" so the page before
+  stays. A tab a page opened is judged by its opener's address and by
+  popup rules for its first 10 seconds, and closes when a rule refuses its
+  page. Clients fetch the rules at start and hourly, and every ten minutes
+  until a first check succeeds. On the Mac WebKit compiles them into the
+  app's own content rule store (removed with the test app's data after a
+  Mac test run) and reports each blocked load through a private
+  navigation-delegate call; lists WebKit refuses leave the previous lists
+  in place, and that version is not fetched again. Both platforms keep the
+  page rules (and Windows its request rules) in `ad-block-<body>.json` in
+  the app's support folder for the next start. On Windows
   `flutter/lib/rule_set.dart` decides each request through the WebView2
   package's request delegate, and `flutter/assets/page_ad_hiding.js` hides
   elements (`tests/page-ad-hiding.test.ts` checks it in Chromium). The

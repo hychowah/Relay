@@ -12,6 +12,7 @@ void main() {
     required bool vpn,
     required bool local,
     required bool show,
+    Uri? openedBy,
   }) => opened.add((opener, url, vpn, local, show));
   setUp(opened.clear);
 

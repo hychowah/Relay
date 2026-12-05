@@ -1,8 +1,9 @@
 // Desktop only. The Browser's ad blocker: which sites it is off for, the
 // rules it gets from the service, each tab's count of blocked loads, and the
-// shield in the Browser bar. WebKit blocks on the Mac
+// shield in the Browser bar. WebKit blocks what pages load on the Mac
 // (macos/Runner/BrowserAdBlock.swift); rule_set.dart and
-// assets/page_ad_hiding.js block on Windows.
+// assets/page_ad_hiding.js block it on Windows. Each tab decides here which
+// pages it may load itself, by rule_set.dart's PageRules.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -25,7 +26,8 @@ const _adBlockChannel = MethodChannel('app.relay/ad-block');
 
 /// Desktop only. Blocks ads and trackers in Browser tabs, by the rules the
 /// service makes from EasyList, EasyPrivacy and uBlock filters: it refuses
-/// their loads and hides their elements. It is on for every site except
+/// their loads and hides their elements, keeps a tab from loading an ad page
+/// and closes an ad a page opens in a new tab. It is on for every site except
 /// those the user turns it off for, which this device remembers. A tab
 /// without rules yet, or whose engine refuses them, loads everything.
 class BrowserAdBlock {
@@ -46,6 +48,7 @@ class BrowserAdBlock {
   final _tabs = <_TabBlocking>{};
   // Windows only: the rules this device matches itself.
   RuleSet? _rules;
+  PageRules? _pages;
   // Mac only: the version of lists WebKit could not compile.
   String? _refused;
   DateTime? _checked;
@@ -73,12 +76,14 @@ class BrowserAdBlock {
 
   /// Blocks on [controller]'s Browser page and counts what it blocks; call
   /// it after the page's navigation delegate is set. [changed] redraws the
-  /// tab's bar.
+  /// tab's bar. [refused] hears each page load refused while the page before
+  /// stays, to end a pending navigation as a download does.
   Future<PageBlocking?> attach(
     WebViewController controller,
-    void Function() changed,
-  ) async {
-    final tab = _TabBlocking(this, controller, changed);
+    void Function() changed, {
+    required void Function() refused,
+  }) async {
+    final tab = _TabBlocking(this, controller, changed, refused);
     _tabs.add(tab);
     if (Platform.isWindows) {
       await filterWindowsRequests(
@@ -90,6 +95,7 @@ class BrowserAdBlock {
           if (refused) tab._count(request);
           return refused;
         },
+        refusesPage: (page) => !tab._allows(page),
         newPage: tab._newPage,
       );
       await tab._apply();
@@ -97,56 +103,99 @@ class BrowserAdBlock {
     return tab;
   }
 
+  // Each body of rules updates on its own; tabs keep the rules they have
+  // until a later check succeeds.
   Future<void> _update() async {
-    try {
-      if (Platform.isMacOS) {
-        final version = await _browserChannel.invokeMethod<String>(
-          'adBlockVersion',
-        );
-        // Lists WebKit refused are not fetched again; the tabs keep the
-        // lists they had until the service has another version.
-        final lists = await _api.adBlockRules('webkit', _refused ?? version);
-        final failure = lists == null
-            ? null
-            : await _browserChannel.invokeMethod<String>(
-                'adBlockRules',
-                lists.body,
-              );
-        if (lists != null) _refused = failure == null ? null : lists.version;
-        if (failure != null) {
-          debugPrint('WebKit refused the ad blocking lists: $failure');
-        }
-      } else if (Platform.isWindows) {
-        final file = File(
-          '${(await _folder()).path}${Platform.pathSeparator}ad-block-rules.json',
-        );
-        if (_rules == null && await file.exists()) {
-          try {
-            _rules = await _parse(await file.readAsString());
-            await _applyAll();
-          } catch (_) {
-            // A copy cut short, or of an older format: fetch anew.
-            await file.delete();
-          }
-        }
-        final text = (await _api.adBlockRules('rules', _rules?.version))?.body;
-        if (text != null) {
-          _rules = await _parse(text);
-          final part = File('${file.path}.part');
-          await part.writeAsString(text);
-          await part.rename(file.path);
-          await _applyAll();
-        }
+    var updated = true;
+    Future<void> update(Future<void> Function() body) async {
+      try {
+        await body();
+      } catch (error) {
+        updated = false;
+        debugPrint('Ad blocking rules not updated: $error');
       }
-      _checked = DateTime.now();
-    } catch (error) {
-      // Tabs keep the rules they have; a later check tries again.
-      debugPrint('Ad blocking rules not updated: $error');
+    }
+
+    await Future.wait([
+      if (Platform.isMacOS) update(_updateWebKit),
+      if (Platform.isWindows)
+        update(
+          () => _keep('rules', _rules?.version, RuleSet.fromJson, (rules) {
+            _rules = rules;
+            return _applyAll();
+          }),
+        ),
+      update(
+        () => _keep('pages', _pages?.version, PageRules.fromJson, (pages) {
+          _pages = pages;
+          return Future.value();
+        }),
+      ),
+    ]);
+    if (updated) _checked = DateTime.now();
+  }
+
+  Future<void> _updateWebKit() async {
+    final version = await _browserChannel.invokeMethod<String>(
+      'adBlockVersion',
+    );
+    // Lists WebKit refused are not fetched again; the tabs keep the lists
+    // they had until the service has another version.
+    final lists = await _api.adBlockRules('webkit', _refused ?? version);
+    final failure = lists == null
+        ? null
+        : await _browserChannel.invokeMethod<String>(
+            'adBlockRules',
+            lists.body,
+          );
+    if (lists != null) _refused = failure == null ? null : lists.version;
+    if (failure != null) {
+      debugPrint('WebKit refused the ad blocking lists: $failure');
     }
   }
 
-  static Future<RuleSet> _parse(String text) =>
-      Isolate.run(() => RuleSet.fromJson(jsonDecode(text) as Json));
+  // Brings the service's [body] of rules up to date on this device: at the
+  // first check from the copy saved here, then from the service whenever it
+  // has a newer [version] than the copy in use, saving that copy for the
+  // next start. [use] takes each copy read.
+  Future<void> _keep<T>(
+    String body,
+    String? version,
+    T Function(Json json) parse,
+    Future<void> Function(T rules) use,
+  ) async {
+    final file = File(
+      '${(await _folder()).path}${Platform.pathSeparator}ad-block-$body.json',
+    );
+    Future<String> read(String text) async {
+      final (rules, read) = await _parse(text, parse);
+      await use(rules);
+      return read;
+    }
+
+    if (version == null && await file.exists()) {
+      try {
+        version = await read(await file.readAsString());
+      } catch (_) {
+        // A copy cut short, or of an older format: fetch anew.
+        await file.delete();
+      }
+    }
+    final text = (await _api.adBlockRules(body, version))?.body;
+    if (text == null) return;
+    await read(text);
+    final part = File('${file.path}.part');
+    await part.writeAsString(text);
+    await part.rename(file.path);
+  }
+
+  // Static, so that the isolate gets only the text and the parser, never
+  // this object's own state.
+  static Future<(T, String)> _parse<T>(String text, T Function(Json) parse) =>
+      Isolate.run(() {
+        final json = jsonDecode(text) as Json;
+        return (parse(json), json['version'] as String);
+      });
 
   // A copy: tabs open and close while this waits.
   Future<void> _applyAll() async {
@@ -181,11 +230,16 @@ class BrowserAdBlock {
 }
 
 class _TabBlocking implements PageBlocking {
-  _TabBlocking(this._owner, this._controller, this._changed);
+  _TabBlocking(this._owner, this._controller, this._changed, this._refused);
 
   final BrowserAdBlock _owner;
   final WebViewController _controller;
-  final void Function() _changed;
+  final void Function() _changed, _refused;
+  // While a page-opened tab is in its first seconds: the page that opened
+  // it, and how to close the tab.
+  Uri? _opener;
+  void Function()? _close;
+  Timer? _popupTime;
   String _page = '';
   int _blocked = 0;
   final _blockedLoads = <String>[];
@@ -217,12 +271,47 @@ class _TabBlocking implements PageBlocking {
   List<String> get blockedLoads => List.unmodifiable(_blockedLoads);
 
   // On the Mac a main-frame load first puts the site's rules on the tab or
-  // takes them off. Windows decides each request as it comes, and learns of
-  // a new page from the page itself (see [filterWindowsRequests]).
+  // takes them off. Windows decides each request as it comes, pages
+  // included, and learns of a new page from the page itself (see
+  // [filterWindowsRequests]).
   @override
-  Future<void> navigating(String url) async {
-    if (!Platform.isMacOS) return;
+  Future<bool> navigating(String url) async {
+    if (!Platform.isMacOS) return true;
+    final page = Uri.tryParse(url);
+    if (page != null && !_allows(page)) return false;
     await _macRules(_owner.onFor(url));
+    return true;
+  }
+
+  @override
+  void openedBy(Uri opener, void Function() close) {
+    _opener = opener;
+    _close = close;
+    _popupTime = Timer(popupTime, () {
+      _opener = null;
+      _close = null;
+    });
+  }
+
+  // Whether the tab may load [page]. A refused page is counted, and either
+  // closes a page-opened tab in its first seconds or leaves the page before.
+  // The rules judge the page that sends the tab there, by its site.
+  bool _allows(Uri page) {
+    final opener = _opener, close = _close;
+    final from = opener ?? Uri.tryParse(_page) ?? Uri();
+    final pages = _owner._pages;
+    if (pages == null ||
+        !_owner.onFor(from.toString()) ||
+        !pages.refuses(page, from, popup: opener != null)) {
+      return true;
+    }
+    _count(page);
+    if (close != null) {
+      close();
+    } else {
+      _refused();
+    }
+    return false;
   }
 
   // From the page's new document on; a load that never replaces the page,
@@ -247,6 +336,7 @@ class _TabBlocking implements PageBlocking {
   void dispose() {
     _owner._tabs.remove(this);
     _redraw?.cancel();
+    _popupTime?.cancel();
     _removeHiding?.call();
   }
 
@@ -300,6 +390,10 @@ class _TabBlocking implements PageBlocking {
   /// The most addresses a page keeps in [blockedLoads]: the first blocks,
   /// made while it loads, are the ones most likely to break it.
   static const maxBlockedLoads = 100;
+
+  /// How long a page-opened tab is judged by the page that opened it and by
+  /// popup rules: an ad's redirects take a second or two.
+  static const popupTime = Duration(seconds: 10);
 }
 
 /// Desktop only. The shield in a Browser tab's bar: blocking is on, with the

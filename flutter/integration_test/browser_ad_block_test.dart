@@ -27,7 +27,8 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 const installedBundleId = 'app.relay.flutterExperiment';
 
 // The same rules in the service's two forms (server/webkit-rules.ts and
-// server/filter-lists.ts): images under /ads/ are blocked, .ad-box hidden.
+// server/filter-lists.ts): images under /ads/ are blocked, .ad-box hidden;
+// and page rules (`PageRules`): no tab loads /tab-under, no new tab /popup-ad.
 final webkit = {
   'version': 'abc123',
   'lists': [
@@ -75,6 +76,18 @@ final rules = {
   },
 };
 
+final pages = {
+  'version': 'abc123',
+  'block': [
+    {'pattern': '/tab-under'},
+  ],
+  'popup': [
+    {'pattern': '/popup-ad'},
+  ],
+  'popupAllow': [],
+  'allowSites': [],
+};
+
 // A 1×1 transparent PNG.
 final pixel = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
@@ -110,12 +123,19 @@ void main() {
           // An address the Dart bridge cannot decode (not UTF-8).
           response.headers.contentType = ContentType.html;
           response.write('<title>M</title><img src="/img/m%FCnchen.png">');
+        } else if (path == '/hop') {
+          // An ad's own page, which sends its new tab on to the ad.
+          response.headers.contentType = ContentType.html;
+          response.write(
+            "<title>Redirecting</title><script>location = '/popup-ad'</script>",
+          );
         } else if (path == '/page') {
           response.headers.contentType = ContentType.html;
           response.write(
             '''<!doctype html><title>Ads</title>
           <div class="ad-box">ad</div><div id="story">story</div>
           <img src="/ads/banner.png?visitor=1">
+          <iframe src="/tab-under-frame"></iframe>
           ${[for (var i = 0; i < 200; i++) '<img src="/img/$i.png">'].join()}''',
           );
         } else {
@@ -130,7 +150,11 @@ void main() {
         Uri.parse('http://relay.invalid'),
         client: MockClient(
           (request) async => http.Response(
-            jsonEncode(request.url.path.endsWith('/webkit') ? webkit : rules),
+            jsonEncode(switch (request.url.pathSegments.last) {
+              'webkit' => webkit,
+              'pages' => pages,
+              _ => rules,
+            }),
             200,
           ),
         ),
@@ -145,28 +169,55 @@ void main() {
       )..start();
 
       // Set up as web_page.dart sets up a Browser tab.
-      var finished = 0;
+      var finished = 0, refusals = 0;
       var shown = '';
-      late final PageBlocking blocking;
-      final controller = WebViewController();
-      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      if (Platform.isWindows) checkWindowsPagesAfterStart(controller.platform);
-      await controller.setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (request) async {
-            if (request.isMainFrame) await blocking.navigating(request.url);
-            return NavigationDecision.navigate;
-          },
-          onPageStarted: (url) => shown = url,
-          onPageFinished: (_) => finished++,
-        ),
-      );
+      final failures = <String>[];
+      final views = <WebViewController, PageBlocking>{};
+      Future<WebViewController> view() async {
+        final controller = WebViewController();
+        await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+        if (Platform.isWindows) {
+          checkWindowsPagesAfterStart(controller.platform);
+        }
+        await controller.setNavigationDelegate(
+          NavigationDelegate(
+            onNavigationRequest: (request) async =>
+                !request.isMainFrame ||
+                    await views[controller]!.navigating(request.url)
+                ? NavigationDecision.navigate
+                : NavigationDecision.prevent,
+            onPageStarted: (url) => shown = url,
+            onPageFinished: (_) => finished++,
+            onWebResourceError: (error) {
+              if (error.isForMainFrame == true) failures.add(error.description);
+            },
+          ),
+        );
+        return controller;
+      }
+
+      // The tab, and a second one for a page-opened tab.
+      final controller = await view(), popup = await view();
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: WebViewWidget(controller: controller)),
+          home: Scaffold(
+            body: Row(
+              children: [
+                Expanded(child: WebViewWidget(controller: controller)),
+                Expanded(child: WebViewWidget(controller: popup)),
+              ],
+            ),
+          ),
         ),
       );
-      blocking = (await adBlock.attach(controller, () {}))!;
+      for (final each in [controller, popup]) {
+        views[each] = (await adBlock.attach(
+          each,
+          () {},
+          refused: () => refusals++,
+        ))!;
+      }
+      final blocking = views[controller]!;
 
       Future<void> wait(Duration time) async {
         final end = DateTime.now().add(time);
@@ -221,6 +272,9 @@ void main() {
       await load();
       expect(served.where((path) => path.startsWith('/img/')), hasLength(200));
       expect(served, isNot(contains('/ads/banner.png')));
+      // A frame is not a page load: page rules leave it alone.
+      expect(served, contains('/tab-under-frame'));
+      expect(refusals, 0);
       expect(blocking.blocked, greaterThanOrEqualTo(1));
       expect(blocking.blockedLoads, contains(endsWith('/ads/banner.png')));
       expect(blocking.blockedLoads, everyElement(isNot(contains('visitor'))));
@@ -228,6 +282,33 @@ void main() {
       expect(await display('#story'), 'block');
       expect(blocking.site, '127.0.0.1');
       expect(blocking.on, isTrue);
+
+      // A page that sends its own tab to an ad stays where it is, without
+      // a failure, and the refusal counts.
+      served.clear();
+      final blocked = blocking.blocked;
+      await controller.runJavaScript("location = '/tab-under'");
+      await wait(const Duration(seconds: 2));
+      expect(served, isNot(contains('/tab-under')));
+      expect(await controller.currentUrl(), page);
+      expect(refusals, 1);
+      expect(failures, isEmpty);
+      expect(blocking.blocked, blocked + 1);
+      expect(blocking.blockedLoads, contains(endsWith('/tab-under')));
+
+      // A tab the page opened closes when its ad's page sends it on to an
+      // address a popup rule names.
+      var closed = 0;
+      views[popup]!.openedBy(Uri.parse(page), () => closed++);
+      await popup.loadRequest(Uri.parse('http://127.0.0.1:${server.port}/hop'));
+      final closing = DateTime.now().add(const Duration(seconds: 10));
+      while (closed == 0 && DateTime.now().isBefore(closing)) {
+        await wait(const Duration(milliseconds: 100));
+      }
+      expect(closed, 1);
+      expect(served, contains('/hop'));
+      expect(served, isNot(contains('/popup-ad')));
+      expect(refusals, 1);
 
       // A page and an image at addresses that are not UTF-8 still load.
       served.clear();
