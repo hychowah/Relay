@@ -159,6 +159,48 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('in Full screen the page uses the top of the screen', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'fullScreen': true});
+    final prefs = await SharedPreferences.getInstance();
+    const window = MethodChannel('app.relay/browser');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      window,
+      (_) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        window,
+        null,
+      ),
+    );
+    final f = Fixture();
+    await f.w.start();
+    final browser = await f.w.openApp(f.w.apps[0]);
+    phone(tester);
+    // The camera's cutout stays as padding once the status bar hides.
+    tester.view.padding = const FakeViewPadding(top: 100);
+    addTearDown(tester.view.resetPadding);
+    final fullScreen = FullScreen(prefs);
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        initialChatOpen: false,
+        saveDraft: (_) async {},
+        fullScreen: fullScreen,
+        barsAtBottom: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = find.byKey(ValueKey('page-${browser.id}'));
+    expect(tester.getRect(page).top, 0);
+    fullScreen.turn(false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(page).top, 100);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Full screen in the menu hides the status bar and is saved', (
     tester,
   ) async {
