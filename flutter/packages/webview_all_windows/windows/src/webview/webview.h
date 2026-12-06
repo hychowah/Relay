@@ -184,6 +184,7 @@ struct EventRegistrations {
   EventRegistrationToken got_focus_token_{};
   EventRegistrationToken lost_focus_token_{};
   EventRegistrationToken move_focus_requested_token_{};
+  EventRegistrationToken accelerator_key_pressed_token_{};
   EventRegistrationToken web_message_received_token_{};
   EventRegistrationToken web_resource_response_received_token_{};
   EventRegistrationToken basic_authentication_requested_token_{};
@@ -323,6 +324,17 @@ public:
     new_tab_callback_ = std::move(callback);
   }
   bool SetNewTabsEnabled(bool enabled);
+  // Relay: a host key, a virtual key pressed with Ctrl and listed with
+  // whether Shift is held, never reaches the page that has the keyboard: it
+  // goes to the callback, and its repeats go nowhere. Alt or the Windows key
+  // held, or a page showing something fullscreen, leave every key to the page.
+  using HostKeyCallback = std::function<void(uint32_t, bool)>;
+  void OnHostKeyPressed(HostKeyCallback callback) {
+    host_key_callback_ = std::move(callback);
+  }
+  void SetHostKeys(std::vector<std::pair<uint32_t, bool>> keys) {
+    host_keys_ = std::move(keys);
+  }
   void OnWindowCloseRequested(std::function<void()> callback) {
     window_close_callback_ = std::move(callback);
   }
@@ -540,6 +552,8 @@ private:
   // Whether the last click asked for a tab behind the shown one.
   bool behind_click_ = false;
   NewTabCallback new_tab_callback_;
+  std::vector<std::pair<uint32_t, bool>> host_keys_;
+  HostKeyCallback host_key_callback_;
   std::function<void()> window_close_callback_;
   struct PendingCapture {
     CaptureCallback completion;
