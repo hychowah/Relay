@@ -255,6 +255,11 @@ abstract interface class PageBlocking {
   /// [close] instead of loading.
   void openedBy(Uri opener, void Function() close);
 
+  /// Desktop only. This tab's page opened a tab in front of it. For a moment
+  /// the page cannot send this tab to another site: a page that does both on
+  /// one click moves its tab, out of sight, to an ad (a tab-under).
+  void openedTab();
+
   /// Desktop only (macOS). Call when the tab's new document at [url] starts,
   /// or comes back from WebKit's back/forward cache.
   void started(String url);

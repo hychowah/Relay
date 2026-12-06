@@ -25,8 +25,8 @@ import { domainToASCII } from "node:url";
  * `#?#`, `##^`), regular-expression patterns, `$redirect`, `$csp`,
  * `$replace`, `$removeparam` and every other option, narrower `@@…$document`
  * exceptions, a page option mixed with request types, entity domains
- * (`example.*`), `!#if` blocks (`!#include` is never followed), and lines
- * over 2,048 characters.
+ * (`example.*`), `!#if` blocks, and lines over 2,048 characters. The
+ * service puts each `!#include`d file in its list's text (ad-block.ts).
  */
 export interface RuleSet {
   /** Requests to refuse, unless an `allow` rule matches too. */

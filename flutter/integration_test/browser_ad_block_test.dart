@@ -296,6 +296,27 @@ void main() {
       expect(blocking.blocked, blocked + 1);
       expect(blocking.blockedLoads, contains(endsWith('/tab-under')));
 
+      // Just after its page opens a tab in front, a tab may load its own site
+      // but not another (a tab-under), though no rule names it; a moment
+      // later it may.
+      served.clear();
+      blocking.openedTab();
+      await controller.runJavaScript("location = '/same-site'");
+      await wait(const Duration(seconds: 1));
+      expect(served, contains('/same-site'));
+      final elsewhere = 'http://localhost:${server.port}/other-site';
+      blocking.openedTab();
+      await controller.runJavaScript("location = '$elsewhere'");
+      await wait(const Duration(seconds: 1));
+      expect(served, isNot(contains('/other-site')));
+      expect(await controller.currentUrl(), endsWith('/same-site'));
+      expect(refusals, 2);
+      expect(failures, isEmpty);
+      await wait(const Duration(seconds: 3));
+      await controller.runJavaScript("location = '$elsewhere'");
+      await wait(const Duration(seconds: 1));
+      expect(served, contains('/other-site'));
+
       // A tab the page opened closes when its ad's page sends it on to an
       // address a popup rule names.
       var closed = 0;
@@ -308,7 +329,17 @@ void main() {
       expect(closed, 1);
       expect(served, contains('/hop'));
       expect(served, isNot(contains('/popup-ad')));
-      expect(refusals, 1);
+      expect(refusals, 2);
+
+      // In its first seconds, a page-opened tab that is sent elsewhere as
+      // its page opens a tab keeps that page, and stays open.
+      served.clear();
+      views[popup]!.openedTab();
+      await popup.runJavaScript("location = '$elsewhere'");
+      await wait(const Duration(seconds: 1));
+      expect(served, isNot(contains('/other-site')));
+      expect(closed, 1);
+      expect(refusals, 3);
 
       // A page and an image at addresses that are not UTF-8 still load.
       served.clear();

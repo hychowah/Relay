@@ -463,10 +463,11 @@ while it is set, also while Relay is in the background.
   the fill.
 - Ad blocking: the Flutter backend (`tools/flutter-experiment.ts`, not the
   web page service) fetches EasyList, EasyPrivacy and uBlock filters from
-  their pinned HTTPS addresses (`server/ad-block.ts`) when a copy is missing
+  their pinned HTTPS addresses (`server/ad-block.ts`), with the files a
+  list pulls in by `!#include` from its own folder, when a copy is missing
   or over four days old, checked hourly; a failed, redirected, oversized
-  (over 10 MB) or non-list download keeps the last copy in
-  `<data>/ad-block/`. Making the rules from the three lists takes about
+  (over 10 MB with its included files) or non-list download keeps the last
+  copy in `<data>/ad-block/`. Making the rules from the three lists takes about
   0.7 s of the event loop, at start and when a list changes.
   `server/filter-lists.ts` keeps only request rules, their exceptions,
   page rules (`$document` and `$popup`) and element hiding with plain CSS
@@ -480,12 +481,14 @@ while it is set, also while Relay is in the background.
   which answers a refused page load "204 No Content" so the page before
   stays. A tab a page opened is judged by its opener's address and by
   popup rules for its first 10 seconds, and closes when a rule refuses its
-  page. Clients fetch the rules at start and hourly, and every ten minutes
-  until a first check succeeds. On the Mac WebKit compiles them into the
-  app's own content rule store (removed with the test app's data after a
-  Mac test run) and reports each blocked load through a private
-  navigation-delegate call; lists WebKit refuses leave the previous lists
-  in place, and that version is not fetched again. Both platforms keep the
+  page. For 3 seconds after a page opens a tab in front, its own tab cannot
+  load another site (a tab-under), whatever the rules. Clients fetch the
+  rules at start and hourly, and every ten minutes until a first check
+  succeeds. On the Mac WebKit compiles them into the app's own content rule
+  store (removed with the test app's data after a Mac test run) and reports
+  each blocked load through a private navigation-delegate call; lists
+  WebKit refuses leave the previous lists in place, and that version is
+  not fetched again. Both platforms keep the
   page rules (and Windows its request rules) in `ad-block-<body>.json` in
   the app's support folder for the next start. On Windows
   `flutter/lib/rule_set.dart` decides each request through the WebView2

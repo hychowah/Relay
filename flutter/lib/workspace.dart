@@ -649,7 +649,11 @@ class Workspace extends ChangeNotifier {
   }) async {
     final address = Uri.tryParse(url);
     if (address == null || !['http', 'https'].contains(address.scheme)) return;
-    recorder.action('open in new tab', {'show': show});
+    recorder.action('open in new tab', {
+      'show': show,
+      'url': url,
+      if (openedBy != null) 'openedBy': '$openedBy',
+    });
     final tab =
         WorkspaceTab(
             appId: WorkspaceApp.browserId,

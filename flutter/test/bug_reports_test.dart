@@ -288,6 +288,8 @@ class _Blocking implements PageBlocking {
   @override
   void openedBy(Uri opener, void Function() close) {}
   @override
+  void openedTab() {}
+  @override
   void started(String url) {}
   @override
   void dispose() {}

@@ -589,16 +589,18 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     );
   }
 
-  void _openInNewTab(String url, {required bool show}) => _disposed
-      ? null
-      : _openInNewTabs?.call(
-          spec.id,
-          url,
-          vpn: spec.vpn,
-          local: _route == BrowserRoute.local,
-          show: show,
-          openedBy: Uri.tryParse(_url),
-        );
+  void _openInNewTab(String url, {required bool show}) {
+    if (_disposed) return;
+    if (show) blocking?.openedTab();
+    _openInNewTabs?.call(
+      spec.id,
+      url,
+      vpn: spec.vpn,
+      local: _route == BrowserRoute.local,
+      show: show,
+      openedBy: Uri.tryParse(_url),
+    );
+  }
 
   /// A message from the page's scripts, or from the Mac's PDF viewer about
   /// the PDF it shows in the page's place.
