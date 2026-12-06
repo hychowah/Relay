@@ -224,6 +224,41 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
               enabled && webview_->SetNewTabsEnabled(*enabled)));
           return;
         }
+        // Relay: see Webview::OnHostKeyPressed. Each key is a map of
+        // "key" (the virtual key) and "shift".
+        if (call.method_name() == "setHostKeys") {
+          const auto *list = call.arguments()
+                                 ? std::get_if<flutter::EncodableList>(
+                                       call.arguments())
+                                 : nullptr;
+          if (!list) {
+            result->Error("invalid_argument", "A list of keys is required.");
+            return;
+          }
+          std::vector<std::pair<uint32_t, bool>> keys;
+          for (const auto &item : *list) {
+            const auto *map = std::get_if<flutter::EncodableMap>(&item);
+            const auto field =
+                [map](const char *name) -> const flutter::EncodableValue * {
+              if (!map) return nullptr;
+              const auto found = map->find(flutter::EncodableValue(name));
+              return found == map->end() ? nullptr : &found->second;
+            };
+            const auto *key = field("key");
+            const auto *shift = field("shift");
+            const auto *code = key ? std::get_if<int32_t>(key) : nullptr;
+            const auto *held = shift ? std::get_if<bool>(shift) : nullptr;
+            if (!code || !held) {
+              result->Error("invalid_argument",
+                            "Each key needs an int key and a bool shift.");
+              return;
+            }
+            keys.emplace_back(static_cast<uint32_t>(*code), *held);
+          }
+          webview_->SetHostKeys(std::move(keys));
+          result->Success();
+          return;
+        }
         if (call.method_name() == "supportsPdf") {
           result->Success(flutter::EncodableValue(webview_->SupportsPdf()));
           return;
@@ -566,6 +601,16 @@ void WebviewBridge::RegisterEventHandlers() {
         {flutter::EncodableValue(kEventValue),
          flutter::EncodableValue(
              flutter::EncodableMap{{"url", url}, {"show", show}})},
+    }));
+  });
+  // Relay: see Webview::OnHostKeyPressed.
+  webview_->OnHostKeyPressed([this](uint32_t key, bool shift) {
+    EmitEvent(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue(kEventType),
+         flutter::EncodableValue("hostKeyPressed")},
+        {flutter::EncodableValue(kEventValue),
+         flutter::EncodableValue(flutter::EncodableMap{
+             {"key", static_cast<int32_t>(key)}, {"shift", shift}})},
     }));
   });
   webview_->OnWindowCloseRequested([this]() {

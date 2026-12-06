@@ -230,7 +230,7 @@ files), and format the output with `dart format --page-width 100` and Xcode's
 if the package gains them.
 
 `flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
-release with four changes. In `windows/src/webview/resource_bridge.cc`, an
+release with five changes. In `windows/src/webview/resource_bridge.cc`, an
 http request is answered only by a reply marked `x-relay-refused`, the ad
 blocker's refusal (`windows_web_view.dart`); any other reply, or none (more
 than 64 waiting, a timeout, a closed bridge, the Dart bridge's own errors
@@ -250,8 +250,12 @@ code changes. And `WindowsWebViewController.setNewTabHandler` hears the links
 a person opens in a new tab (`watchWindowsNewTabs`): `windows/src/webview`
 (marked `Relay:`) passes Ctrl and Shift with each click, turns a clicked
 unsized new window into a `newTabRequested` event on the web view's own
-channel, and shows a link's menu with only "Open link in new tab". On a
-package upgrade, reapply the changes, or drop the copy if the package gains
+channel, and shows a link's menu with only "Open link in new tab". And
+`WindowsWebViewController.setHostKeyHandler` keeps the keys it lists from
+the page and hands them over instead: `windows/src/webview` (marked `Relay:`)
+answers WebView2's `AcceleratorKeyPressed` and sends a `hostKeyPressed`
+event, which `windows_web_view.dart` passes to Relay's keyboard handlers. On
+a package upgrade, reapply the changes, or drop the copy if the package gains
 them.
 
 ### Run the Flutter backend
@@ -640,6 +644,10 @@ menu need a person's own input.
 page's fullscreen in a pane and on the whole screen, and F11 full screen. It
 covers the screen for a few seconds and presses real Escape and F11 keys, so
 leave the test window in front.
+`integration_test/windows_page_keys_test.dart`, run the same way, checks that
+Relay's own keys reach Relay while a page has the keyboard, never the page,
+and that a page showing something fullscreen keeps them. It presses real
+keys, so leave the test window in front.
 
 ## Android test build
 

@@ -349,6 +349,15 @@ class WebviewController extends ValueNotifier<WebviewValue> {
         ) ??
         false;
   }
+
+  // Relay: see [WindowsWebViewController.setHostKeyHandler].
+  final hostKeys = StreamController<Map<Object?, Object?>>.broadcast();
+
+  Future<void> setHostKeys(List<Map<String, Object>> keys) async {
+    await ready;
+    await _methodChannel.invokeMethod<void>('setHostKeys', keys);
+  }
+
   final windowCloseRequests = StreamController<void>.broadcast();
 
   static const MethodChannel _dataChannel = MethodChannel(
@@ -774,6 +783,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
           case 'newTabRequested':
             newTabRequests.add(Map<Object?, Object?>.from(map['value'] as Map));
             break;
+          case 'hostKeyPressed':
+            hostKeys.add(Map<Object?, Object?>.from(map['value'] as Map));
+            break;
           case 'containsFullScreenElementChanged':
             _containsFullScreenElementChangedStreamController.add(map['value']);
             break;
@@ -1052,6 +1064,7 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     unawaited(_cursorStreamController.close());
     unawaited(newWindowRequests.close());
     unawaited(newTabRequests.close());
+    unawaited(hostKeys.close());
     unawaited(windowCloseRequests.close());
     unawaited(processFailures.close());
     unawaited(_focusEvents.close());

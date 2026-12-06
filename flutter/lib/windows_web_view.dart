@@ -7,8 +7,8 @@
 // of webview_flutter's platform interface, so this file maps the calls Relay
 // makes through webview_flutter onto it; the rest of the app is unchanged.
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:webview_all_windows/webview_all_windows.dart' as win;
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -274,6 +274,64 @@ _RequestKind? _requestType(Map<String, String> headers) {
 Future<void> exitWindowsFullScreen(PlatformWebViewController controller) =>
     (controller as _Controller).inner.exitFullscreen();
 
+// Relay's own keys, which a page with the keyboard would keep: WebView2 takes
+// a page's keys in its own process, out of Flutter's reach. By Windows
+// virtual-key code pressed with Ctrl, and whether Shift is held: Ctrl+Shift+F
+// opens the tab search (tab_search_box.dart), Ctrl+Shift+B turns Hide top
+// bar (top_bar_hiding.dart), Ctrl+T opens a new tab (main.dart), and Ctrl
+// with a top-row digit gives a tab its number or shows that tab
+// (tab_keys.dart). The Mac window takes the same keys
+// (MainFlutterWindow.swift).
+const _relayKeys = <(int, bool), (PhysicalKeyboardKey, LogicalKeyboardKey)>{
+  (0x46, true): (PhysicalKeyboardKey.keyF, LogicalKeyboardKey.keyF),
+  (0x42, true): (PhysicalKeyboardKey.keyB, LogicalKeyboardKey.keyB),
+  (0x54, false): (PhysicalKeyboardKey.keyT, LogicalKeyboardKey.keyT),
+  (0x30, false): (PhysicalKeyboardKey.digit0, LogicalKeyboardKey.digit0),
+  (0x31, false): (PhysicalKeyboardKey.digit1, LogicalKeyboardKey.digit1),
+  (0x32, false): (PhysicalKeyboardKey.digit2, LogicalKeyboardKey.digit2),
+  (0x33, false): (PhysicalKeyboardKey.digit3, LogicalKeyboardKey.digit3),
+  (0x34, false): (PhysicalKeyboardKey.digit4, LogicalKeyboardKey.digit4),
+  (0x35, false): (PhysicalKeyboardKey.digit5, LogicalKeyboardKey.digit5),
+  (0x36, false): (PhysicalKeyboardKey.digit6, LogicalKeyboardKey.digit6),
+  (0x37, false): (PhysicalKeyboardKey.digit7, LogicalKeyboardKey.digit7),
+  (0x38, false): (PhysicalKeyboardKey.digit8, LogicalKeyboardKey.digit8),
+  (0x39, false): (PhysicalKeyboardKey.digit9, LogicalKeyboardKey.digit9),
+};
+
+/// Hands Relay's keyboard handlers a key a page kept ([_relayKeys]), with
+/// Ctrl and, if [shift], Shift held, as Flutter's own keyboard would: each
+/// key down, then up in reverse order. A key Flutter already counts as held
+/// stays as it is.
+void _replay(
+  (PhysicalKeyboardKey, LogicalKeyboardKey) key, {
+  required bool shift,
+}) {
+  final keyboard = HardwareKeyboard.instance;
+  final pressed = [
+    (PhysicalKeyboardKey.controlLeft, LogicalKeyboardKey.controlLeft),
+    if (shift) (PhysicalKeyboardKey.shiftLeft, LogicalKeyboardKey.shiftLeft),
+    key,
+  ].where((key) => !keyboard.physicalKeysPressed.contains(key.$1)).toList();
+  for (final (physicalKey, logicalKey) in pressed) {
+    keyboard.handleKeyEvent(
+      KeyDownEvent(
+        physicalKey: physicalKey,
+        logicalKey: logicalKey,
+        timeStamp: Duration.zero,
+      ),
+    );
+  }
+  for (final (physicalKey, logicalKey) in pressed.reversed) {
+    keyboard.handleKeyEvent(
+      KeyUpEvent(
+        physicalKey: physicalKey,
+        logicalKey: logicalKey,
+        timeStamp: Duration.zero,
+      ),
+    );
+  }
+}
+
 // Each running download's file, by its web view and the id the package
 // numbers per web view. The key holds the web view: the package disposes a
 // web view nothing refers to, and that cancels its downloads.
@@ -306,7 +364,14 @@ class _Controller extends PlatformWebViewController {
           environment: params is _ProxiedPage ? params.environment : null,
         ),
       ),
-      super.implementation();
+      super.implementation() {
+    // A web view that fails to start reports it through the page's own calls.
+    inner.setHostKeyHandler(_relayKeys.keys, (key, shift) {
+      if (_relayKeys[(key, shift)] case final relayKey?) {
+        _replay(relayKey, shift: shift);
+      }
+    }).ignore();
+  }
 
   final win.WindowsWebViewController inner;
   // A proxied page loads nothing until WebRTC is gone ([noWebRtcScript]).

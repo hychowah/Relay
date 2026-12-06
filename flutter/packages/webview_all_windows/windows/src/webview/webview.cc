@@ -820,6 +820,40 @@ void Webview::RegisterEventHandlers() {
           .Get(),
       &event_registrations_.move_focus_requested_token_);
 
+  // Relay: see OnHostKeyPressed. WebView2 asks here before the page gets a
+  // key pressed with Ctrl; GetKeyState gives the keys held with it.
+  webview_controller_->add_AcceleratorKeyPressed(
+      Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
+          [this](ICoreWebView2Controller *,
+                 ICoreWebView2AcceleratorKeyPressedEventArgs *args)
+              -> HRESULT {
+            COREWEBVIEW2_KEY_EVENT_KIND kind;
+            UINT key = 0;
+            COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
+            BOOL fullscreen = FALSE;
+            if (!host_key_callback_ || FAILED(args->get_KeyEventKind(&kind)) ||
+                kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN ||
+                FAILED(args->get_VirtualKey(&key)) ||
+                FAILED(args->get_PhysicalKeyStatus(&status)) ||
+                GetKeyState(VK_CONTROL) >= 0 || GetKeyState(VK_MENU) < 0 ||
+                GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ||
+                std::find(host_keys_.begin(), host_keys_.end(),
+                          std::make_pair(static_cast<uint32_t>(key),
+                                         GetKeyState(VK_SHIFT) < 0)) ==
+                    host_keys_.end() ||
+                (SUCCEEDED(webview_->get_ContainsFullScreenElement(
+                     &fullscreen)) &&
+                 fullscreen)) {
+              return S_OK;
+            }
+            if (!status.WasKeyDown) {
+              host_key_callback_(key, GetKeyState(VK_SHIFT) < 0);
+            }
+            return args->put_Handled(TRUE);
+          })
+          .Get(),
+      &event_registrations_.accelerator_key_pressed_token_);
+
   webview_->add_WebMessageReceived(
       Callback<ICoreWebView2WebMessageReceivedEventHandler>(
           [this](ICoreWebView2 *sender,

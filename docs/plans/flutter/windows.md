@@ -64,6 +64,14 @@ user decides otherwise.
   another program holds F11, it does nothing. The window stays covered while
   either app full screen or a page's fullscreen wants it; F11 does nothing
   while a page's fullscreen alone covers the screen.
+- **Relay's keys from a page.** Ctrl+Shift+F, Ctrl+Shift+B, Ctrl+T and
+  Ctrl+0–9 reach Relay while a page has the keyboard, as on the Mac (bug
+  report of 2026-12-06). WebView2 asks the host about every key pressed with
+  Ctrl before the page gets it (`AcceleratorKeyPressed`); Relay's copy of the
+  package keeps these keys from the page, and `windows_web_view.dart` hands
+  them to Relay's keyboard handlers as Flutter's own keys. A page showing
+  something fullscreen keeps them, even in a split pane, where the Mac takes
+  them.
 - **Ad blocking** decides each Browser request in Dart through the
   package's request delegate (`rule_set.dart`): the package's own content
   rules stop at 256 and the lists hold over 100,000. WebView2 tells a
@@ -192,6 +200,12 @@ page's own `history.back()` across documents adds a history entry.
   window back, and F11 during a page's fullscreen leaves nothing behind. The
   F11 hotkey passed 1 of 1 run, pressed while a page had the keyboard. Not
   tried in the installed app.
+- `integration_test/windows_page_keys_test.dart` passed 1 of 1 run on
+  2026-12-06 with Windows' Zhuyin input method on: from a page's text box,
+  real Ctrl+1, Ctrl+T and Ctrl+Shift+B reached Relay and not the page, a
+  page's fullscreen kept Ctrl+T, and Ctrl+Shift+F opened the tab search,
+  which then got the typing. Two earlier runs failed in the test's own
+  typing check, before any of Relay's keys. Not tried in the installed app.
 - Unverified: page dialogs, typing in pages, sign-ins surviving a reinstall,
   and sending a chat message.
 - Cross-device chat and tabs: source only. 107 server and 80 Flutter tests
