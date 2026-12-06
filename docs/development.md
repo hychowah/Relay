@@ -230,7 +230,7 @@ files), and format the output with `dart format --page-width 100` and Xcode's
 if the package gains them.
 
 `flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
-release with five changes. In `windows/src/webview/resource_bridge.cc`, an
+release with six changes. In `windows/src/webview/resource_bridge.cc`, an
 http request is answered only by a reply marked `x-relay-refused`, the ad
 blocker's refusal (`windows_web_view.dart`); any other reply, or none (more
 than 64 waiting, a timeout, a closed bridge, the Dart bridge's own errors
@@ -254,9 +254,11 @@ channel, and shows a link's menu with only "Open link in new tab". And
 `WindowsWebViewController.setHostKeyHandler` keeps the keys it lists from
 the page and hands them over instead: `windows/src/webview` (marked `Relay:`)
 answers WebView2's `AcceleratorKeyPressed` and sends a `hostKeyPressed`
-event, which `windows_web_view.dart` passes to Relay's keyboard handlers. On
-a package upgrade, reapply the changes, or drop the copy if the package gains
-them.
+event, which `windows_web_view.dart` passes to Relay's keyboard handlers. And
+`WindowsWebViewController.isPlayingAudio` answers from WebView2's
+`IsDocumentPlayingAudio` (`windowsPlayingAudio`), which hears every frame and
+player, so a hidden tab playing music stays loaded. On a package upgrade,
+reapply the changes, or drop the copy if the package gains them.
 
 ### Run the Flutter backend
 
@@ -332,7 +334,7 @@ one self-contained integration test on the Mac against real WKWebViews:
 `new_pages_test.dart` (with its own loopback fixture),
 `tab_memory_test.dart` (about three minutes), which checks each tab's memory
 figure, reports what a reading costs, pictures a tab hidden for two minutes and
-plays silent audio to check the playing-sound rule,
+checks that a tab playing silent audio still counts as playing once hidden,
 `video_fullscreen_test.dart`, which puts the test window into macOS fullscreen
 for a few seconds, `pdf_viewer_test.dart`, which opens one arXiv paper as
 a PDF and as a web page and so needs the internet on the Mac,
@@ -643,6 +645,9 @@ once, a hidden element, the count and a site turned off.
 a clicked new-tab link opens a shown tab, a middle-clicked one a tab behind,
 and that a sized window still loads in the same view; Ctrl-click and the link
 menu need a person's own input.
+`integration_test/windows_tab_sound_test.dart`, run the same way, checks
+that WebView2 hears a faint tone from a player kept outside the page, on
+screen and hidden, and silence once it pauses.
 `integration_test/windows_fullscreen_test.dart`, run the same way, checks a
 page's fullscreen in a pane and on the whole screen, and F11 full screen. It
 covers the screen for a few seconds and presses real Escape and F11 keys, so

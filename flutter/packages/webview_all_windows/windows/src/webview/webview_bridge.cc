@@ -263,6 +263,13 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
           result->Success(flutter::EncodableValue(webview_->SupportsPdf()));
           return;
         }
+        // Relay: see Webview::IsPlayingAudio; null where WebView2 cannot tell.
+        if (call.method_name() == "isPlayingAudio") {
+          const auto playing = webview_->IsPlayingAudio();
+          result->Success(playing ? flutter::EncodableValue(*playing)
+                                  : flutter::EncodableValue());
+          return;
+        }
         if (call.method_name() == "supportsAudioMuting") {
           result->Success(flutter::EncodableValue(webview_->SupportsAudioMuting())); return;
         }

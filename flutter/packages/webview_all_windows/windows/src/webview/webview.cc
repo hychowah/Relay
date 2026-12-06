@@ -2378,6 +2378,13 @@ bool Webview::SetAudioMuted(bool muted) {
   auto view = webview_.try_query<ICoreWebView2_8>();
   return view && SUCCEEDED(view->put_IsMuted(muted ? TRUE : FALSE));
 }
+std::optional<bool> Webview::IsPlayingAudio() {
+  if (!IsValid()) return std::nullopt;
+  auto view = webview_.try_query<ICoreWebView2_8>();
+  BOOL playing = FALSE;
+  if (!view || FAILED(view->get_IsDocumentPlayingAudio(&playing))) return std::nullopt;
+  return playing != FALSE;
+}
 
 void Webview::CompleteFind(std::shared_ptr<PendingFind> pending,
                            bool available) {

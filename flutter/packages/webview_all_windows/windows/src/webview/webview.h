@@ -302,6 +302,9 @@ public:
   bool SetNativeContextMenus(bool enabled);
   bool SetAudioMuted(bool muted);
   bool SupportsAudioMuting();
+  // Relay: whether the page plays sound in any frame, even while muted;
+  // nullopt where WebView2 cannot tell.
+  std::optional<bool> IsPlayingAudio();
   HRESULT ConfigureNetworkBridge(flutter::BinaryMessenger* messenger,
                                 const flutter::EncodableMap& configuration);
   HRESULT ConfigureContentRules(const flutter::EncodableList& rules);

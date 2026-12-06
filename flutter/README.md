@@ -66,11 +66,11 @@ visit, when shown or when the agent reads it. Unloading loses text typed in the
 page but not sent, and closes the tab's popup windows. If the new load fails,
 as when the network is not back after waking, the tab stays unloaded with the
 error; clicking it, Reload, Go or the agent showing a view in it tries again. A
-VPN tab loads again on the VPN. On the Mac WebKit says whether a page plays
-sound; on Windows and Android only the page's own audio and video elements
-are seen. The
-agent's first read of an unloaded tab waits for the page, so a slow page can
-run past the read's time limit; reading again works.
+VPN tab loads again on the VPN. On the Mac and Windows the web view itself
+says whether a page plays sound, from any player in it; on Android only the
+page's own audio and video elements are seen. The agent's first read of an
+unloaded tab waits for the page, so a slow page can run past the read's time
+limit; reading again works.
 
 **Workspace menu → Tabs → Tab limits…** sets the most tabs that
 stay loaded and, on macOS, the most memory all tabs' pages may use together
