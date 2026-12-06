@@ -222,8 +222,8 @@ Through the Relay backend, any device on your tailnet can reach that
 computer's localhost pages.
 
 A click that focuses the address bar selects the whole address, as in other
-browsers; a further click places the caret. On the desktop, the address bar
-suggests pages visited before once you type in it, best first by how often and
+browsers; a further click places the caret. The address bar suggests pages
+visited before once you type in it, best first by how often and
 how recently each was visited; an address opened from the address bar counts
 more than a followed link, and pages the agent opens in a Browser tab count as
 visits too. As in Chrome, the best suggestion's address fills in after what you
@@ -231,7 +231,7 @@ type when it starts with it, with the filled-in part selected; Backspace or Esc
 removes it, and a paste fills nothing in. Arrow keys and Enter, or a click,
 open a suggestion. With none highlighted, Enter opens the suggested page while
 its address is filled in, and otherwise what was typed. The history is kept on
-the Relay server, one entry per address, so every desktop using that server
+the Relay server, one entry per address, so every device using that server
 shares it. The agent and app integrations never get it. Pages not visited for
 90 days drop out unless **Stored data** says otherwise.
 

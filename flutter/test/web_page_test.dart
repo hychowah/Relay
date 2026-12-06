@@ -282,7 +282,8 @@ void main() {
   );
 
   test(
-    'a restored Browser page is not a visit, and each visit sends one title',
+    'with history only, as on Android, a restored Browser page is not a '
+    'visit, each visit sends one title, and no highlights are asked for',
     () async {
       final platform = TestWebPlatform();
       WebViewPlatform.instance = platform;
@@ -290,9 +291,6 @@ void main() {
       final api = RelayApi(
         Uri.parse('http://relay.test'),
         client: MockClient((request) async {
-          if (request.url.path.startsWith('/api/highlights')) {
-            return http.Response('[]', 200);
-          }
           sent.add('${request.url.pathSegments.last} ${request.body}');
           return http.Response('{}', 200);
         }),
@@ -306,7 +304,7 @@ void main() {
           relayOrigin: api.origin,
         ),
         (_) {},
-        records: api,
+        history: api,
       );
       addTearDown(page.dispose);
       final controller = platform.controller;
@@ -315,6 +313,7 @@ void main() {
         ..location = 'about:blank'
         ..delegate.finished('about:blank');
       await page.ready;
+      expect(page.browser!.canHighlight, isFalse);
 
       Future<void> open(String url, {bool restoring = false}) async {
         final done = page.browser!.navigate(url, restoring: restoring);

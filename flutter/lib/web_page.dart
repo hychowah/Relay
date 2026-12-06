@@ -147,14 +147,16 @@ Future<MemoryReading> readMemory(Iterable<PageSurface> pages) async {
   );
 }
 
-/// Browser tabs keep the pages they show in the server's browsing history,
-/// and the text highlighted on them, through [records] when it is given,
-/// save their downloads through [downloads], block ads through [adBlock],
+/// Browser tabs keep the pages they show in the server's browsing history
+/// through [history], keep the text highlighted on them and a bug recording's
+/// page trace through [records] (desktop only), when each is given, save
+/// their downloads through [downloads], block ads through [adBlock],
 /// hand the read of each page they finish loading to [onRead] and the links
 /// their pages open in new tabs to [openInNewTab].
 PageSurface createWebPage(
   PageSpec spec,
   void Function(bool) changed, {
+  RelayApi? history,
   RelayApi? records,
   BrowserDownloads? downloads,
   BrowserAdBlock? adBlock,
@@ -166,6 +168,7 @@ PageSurface createWebPage(
     return _BrowserPage(
       spec,
       changed,
+      history,
       records,
       downloads,
       adBlock,
@@ -313,6 +316,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   _BrowserPage(
     PageSpec spec,
     void Function(bool) changed,
+    this._history,
     this._records,
     this._downloads,
     this._adBlock,
@@ -335,7 +339,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   bool _routed = false;
   Completer<void>? _navigation;
   String _title = '', _url = 'about:blank';
-  final RelayApi? _records;
+  final RelayApi? _history, _records;
   final BrowserDownloads? _downloads;
   final BrowserAdBlock? _adBlock;
   final PageRead? _onRead;
@@ -652,7 +656,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           _title.isNotEmpty &&
           _historyAddress(_url) == untitled) {
         _untitled = null;
-        _records?.browserTitle(untitled, _title);
+        _history?.browserTitle(untitled, _title);
       }
       changed(false);
       return;
@@ -1015,12 +1019,12 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // A reload or #fragment change of the page shown is not another visit.
   void _visit([String? title]) {
     final address = _historyAddress(_url);
-    if (_records == null || address == null || address == _visited) return;
+    if (_history == null || address == null || address == _visited) return;
     final restored = _restoring;
     _visited = address;
     _restoring = false;
     _untitled = (restored || (title?.isNotEmpty ?? false)) ? null : address;
-    if (!restored) _records.browserVisit(address, title);
+    if (!restored) _history.browserVisit(address, title);
   }
 
   int get _webViewId =>
