@@ -128,6 +128,11 @@ Future<void> watchWindowsNewTabs(
   (url, show) => open(url, show: show),
 );
 
+/// Desktop only (Windows). Whether [controller]'s page plays sound in any
+/// frame, as WebView2 sees it; null where WebView2 cannot tell.
+Future<bool?> windowsPlayingAudio(PlatformWebViewController controller) =>
+    (controller as _Controller).inner.isPlayingAudio();
+
 /// Desktop only (Windows). WebView2 shows a page's fullscreen element, such
 /// as a video, filling the web view, as page_fullscreen.js does on the Mac.
 /// [changed] hears each start and end.

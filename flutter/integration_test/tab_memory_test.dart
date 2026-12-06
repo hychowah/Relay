@@ -1,5 +1,5 @@
 // Mac check of tab memory readings, a hidden tab's hover-card picture and
-// the playing-sound check against real
+// the playing-sound check, also once a tab is hidden, against real
 // WKWebViews. Run it from WSL with `npm run test:mac -- tab_memory_test.dart`,
 // which builds under its own bundle id so it cannot read or write the
 // installed app's settings and data. Its pages are local documents: no
@@ -41,15 +41,15 @@ void main() {
     addTearDown(light.dispose);
     addTearDown(heavy.dispose);
     // Hidden like a tab off screen: Flutter takes its view out of the window.
-    Future<void> show({bool heavyHidden = false}) => tester.pumpWidget(
+    Future<void> show({bool hidden = false}) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Column(
             children: [
-              Expanded(child: light.widget),
-              Expanded(
-                child: Offstage(offstage: heavyHidden, child: heavy.widget),
-              ),
+              for (final page in [light, heavy])
+                Expanded(
+                  child: Offstage(offstage: hidden, child: page.widget),
+                ),
             ],
           ),
         ),
@@ -114,21 +114,10 @@ void main() {
     );
     expect(micros, lessThan(5000), reason: 'A reading must stay cheap.');
 
-    // A hover-card picture of a tab hidden for two minutes, while WebKit
-    // slows its page: small, and of the page as it is now. It was red on
-    // screen and turns blue once hidden.
-    await controller(heavy).runJavaScript(
-      "document.documentElement.style.background = 'rgb(200, 0, 0)'",
-    );
-    await show(heavyHidden: true);
-    final hiddenAt = DateTime.now();
-    await tester.pump(const Duration(milliseconds: 300));
-    await controller(heavy).runJavaScript(
-      "document.documentElement.style.background = 'rgb(0, 0, 200)'",
-    );
-
-    // Silent looping audio counts as playing sound, so its tab stays loaded.
-    // It is never added to the page, which only WebKit's own flag can see.
+    // Silent looping audio counts as playing sound, so its tab stays loaded,
+    // also once hidden (checked below). It is never added to the page, which
+    // only WebKit's own flag can see. It plays in the light page, so WebKit
+    // still slows the pictured one.
     expect(await light.browser!.playing(), isFalse);
     await controller(light).runJavaScript('''
       const wav = new Uint8Array(44 + 8000);
@@ -148,10 +137,28 @@ void main() {
       'A page playing audio must count as playing sound',
     );
 
+    // A hover-card picture of a tab hidden for two minutes, while WebKit
+    // slows its page: small, and of the page as it is now. It was red on
+    // screen and turns blue once hidden.
+    await controller(heavy).runJavaScript(
+      "document.documentElement.style.background = 'rgb(200, 0, 0)'",
+    );
+    await show(hidden: true);
+    final hiddenAt = DateTime.now();
+    await tester.pump(const Duration(milliseconds: 300));
+    await controller(heavy).runJavaScript(
+      "document.documentElement.style.background = 'rgb(0, 0, 200)'",
+    );
+
     final left =
         const Duration(minutes: 2) - DateTime.now().difference(hiddenAt);
     if (left > Duration.zero) await Future<void>.delayed(left);
     await tester.pump();
+    expect(
+      await light.browser!.playing(),
+      isTrue,
+      reason: 'A tab hidden two minutes must still count as playing sound',
+    );
     final bytes = (await heavy.preview())?.jpeg;
     expect(bytes, isNotNull, reason: 'A hidden tab must give a picture.');
     final picture = (await (await ui.instantiateImageCodec(

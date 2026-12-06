@@ -385,6 +385,14 @@ class WindowsWebViewController extends PlatformWebViewController
     ]);
   }
 
+  /// Relay: whether the page plays sound in any frame, Web Audio and media
+  /// elements outside the document included, even while muted; null where
+  /// WebView2 cannot tell.
+  Future<bool?> isPlayingAudio() async {
+    await _ensureInitialized();
+    return _webviewController.browserFlag('isPlayingAudio');
+  }
+
   @override
   Future<void> setOnWindowCloseRequested(VoidCallback? callback) async {
     await _ensureInitialized();
