@@ -277,13 +277,15 @@ closes. App pages, popup windows and frames inside a page do not download.
 On macOS and Windows, Browser tabs block ads and trackers with the
 EasyList, EasyPrivacy and uBlock filter lists: their loads are refused and
 the boxes they leave are hidden. When a page tries to send its own tab to
-an ad page the lists name, the tab stays where it was; when a page opens an
-ad in a new tab, that tab closes within its first seconds. Nothing from a
-list ever runs in a page, so ads that need a page script to beat, such as
-YouTube's video ads, may still play. A shield beside the address shows how
-many loads it blocked on the page. Press it to turn blocking off for that
-site (and its subdomains), and again to turn it back on; the page reloads,
-and this device remembers the choice. App pages are never filtered.
+an ad page the lists name, or to another site just as it opens a new tab,
+the tab stays where it was; when a page opens an ad the lists name in a new
+tab, that tab closes within its first seconds. Nothing from a list ever runs
+in a page, so ads that need a page script to beat may still show, such as
+YouTube's video ads or a new tab that a click on a video opens to an ad the
+lists do not name yet. A shield beside the address shows how many loads
+it blocked on the page. Press it to turn blocking off for that site (and
+its subdomains), and again to turn it back on; the page reloads, and this
+device remembers the choice. App pages are never filtered.
 
 ### VPN tabs
 

@@ -27,9 +27,11 @@ const _adBlockChannel = MethodChannel('app.relay/ad-block');
 /// Desktop only. Blocks ads and trackers in Browser tabs, by the rules the
 /// service makes from EasyList, EasyPrivacy and uBlock filters: it refuses
 /// their loads and hides their elements, keeps a tab from loading an ad page
-/// and closes an ad a page opens in a new tab. It is on for every site except
-/// those the user turns it off for, which this device remembers. A tab
-/// without rules yet, or whose engine refuses them, loads everything.
+/// and closes an ad a page opens in a new tab. With or without rules, a page
+/// that opens a tab cannot at once move its own tab to another site. It is
+/// on for every site except those the user turns it off for, which this
+/// device remembers. A tab without rules yet, or whose engine refuses them,
+/// loads every request.
 class BrowserAdBlock {
   BrowserAdBlock(
     this._api,
@@ -240,6 +242,8 @@ class _TabBlocking implements PageBlocking {
   Uri? _opener;
   void Function()? _close;
   Timer? _popupTime;
+  // When this tab's page last opened a tab in front of it.
+  DateTime? _openedTab;
   String _page = '';
   int _blocked = 0;
   final _blockedLoads = <String>[];
@@ -293,12 +297,22 @@ class _TabBlocking implements PageBlocking {
     });
   }
 
+  @override
+  void openedTab() => _openedTab = DateTime.now();
+
   // Whether the tab may load [page]. A refused page is counted, and either
-  // closes a page-opened tab in its first seconds or leaves the page before.
+  // closes a page-opened tab in its first seconds or leaves the page before;
+  // a tab-under always leaves the page, which is the one the person wanted.
   // The rules judge the page that sends the tab there, by its site.
   bool _allows(Uri page) {
     final opener = _opener, close = _close;
-    final from = opener ?? Uri.tryParse(_page) ?? Uri();
+    final current = Uri.tryParse(_page) ?? Uri();
+    if (_owner.onFor(current.toString()) && _tabUnder(page, current)) {
+      _count(page);
+      _refused();
+      return false;
+    }
+    final from = opener ?? current;
     final pages = _owner._pages;
     if (pages == null ||
         !_owner.onFor(from.toString()) ||
@@ -312,6 +326,16 @@ class _TabBlocking implements PageBlocking {
       _refused();
     }
     return false;
+  }
+
+  // Whether the page at [current] opened a tab in front a moment ago and
+  // now sends this tab to another site.
+  bool _tabUnder(Uri page, Uri current) {
+    final opened = _openedTab;
+    return opened != null &&
+        DateTime.now().difference(opened) < tabUnderTime &&
+        (page.isScheme('http') || page.isScheme('https')) &&
+        !sameSite(page.host, current.host);
   }
 
   // From the page's new document on; a load that never replaces the page,
@@ -394,6 +418,12 @@ class _TabBlocking implements PageBlocking {
   /// How long a page-opened tab is judged by the page that opened it and by
   /// popup rules: an ad's redirects take a second or two.
   static const popupTime = Duration(seconds: 10);
+
+  /// How long after a page opens a tab in front it cannot send its own tab
+  /// to another site. A tab-under script moves the tab at once, within about
+  /// 0.1 s of the new tab; a person cannot click in the hidden tab that
+  /// fast.
+  static const tabUnderTime = Duration(seconds: 3);
 }
 
 /// Desktop only. The shield in a Browser tab's bar: blocking is on, with the

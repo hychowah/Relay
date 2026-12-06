@@ -11,14 +11,15 @@ type Reply = string | Error | Response;
 // Rules are sent compressed; clients' HTTP stacks unpack them.
 const json = async (reply: Response) => JSON.parse(gunzipSync(Buffer.from(await reply.arrayBuffer())).toString());
 
-function blocker(replies: Partial<Record<keyof typeof filterLists, Reply>>, folder = mkdtempSync(join(tmpdir(), "relay-ad-block-"))) {
+// `files`: other addresses' replies, such as a list's included files.
+function blocker(replies: Partial<Record<keyof typeof filterLists, Reply>>, folder = mkdtempSync(join(tmpdir(), "relay-ad-block-")), files: Record<string, Reply> = {}) {
   const app = new Hono();
   const asked: { url: string; redirect?: string }[] = [];
   const clock = { time: Date.now() };
   const fetch = async (url: string | URL | Request, init?: RequestInit) => {
     asked.push({ url: String(url), redirect: init?.redirect });
-    const name = Object.entries(filterLists).find(([, address]) => address === String(url))![0] as keyof typeof filterLists;
-    const reply = replies[name] ?? new Error("offline");
+    const name = Object.entries(filterLists).find(([, address]) => address === String(url))?.[0] as keyof typeof filterLists | undefined;
+    const reply = (name ? replies[name] : files[String(url)]) ?? new Error("offline");
     if (reply instanceof Error) throw reply;
     return typeof reply === "string" ? new Response(reply) : reply;
   };
@@ -78,4 +79,22 @@ test("a copy younger than four days is not fetched again", async () => {
   await b.refresh();
   assert.equal(b.asked.length, 6);
   b.done();
+});
+
+test("a list's included files from its own folder take their lines' place", async () => {
+  const folder = "https://ublockorigin.github.io/uAssets/filters/";
+  const ublock = "! uBlock\n||a.example^\n!#include filters-2025.txt\n!#if env_mobile\n!#include filters-mobile.txt\n!#endif\n!#include ../private.txt";
+  const b = blocker({ ublock }, undefined, { [`${folder}filters-2025.txt`]: "! 2025\n||b.example^" });
+  await b.refresh();
+  assert.deepEqual(b.asked.map(({ url }) => url).filter((url) => url.startsWith(folder)), [filterLists.ublock, `${folder}filters-2025.txt`]);
+  const rules = await json(await b.get("/api/ad-block/rules"));
+  assert.deepEqual(rules.block.map((rule: { pattern: string }) => rule.pattern), ["||a.example^", "||b.example^"]);
+  b.done();
+
+  // A file that cannot be fetched keeps the whole list back.
+  const failed = blocker({ ublock, easylist: "! list\n||c.example^" });
+  await failed.refresh();
+  const kept = await json(await failed.get("/api/ad-block/rules"));
+  assert.deepEqual(kept.block.map((rule: { pattern: string }) => rule.pattern), ["||c.example^"]);
+  failed.done();
 });

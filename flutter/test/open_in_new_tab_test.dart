@@ -151,8 +151,15 @@ void main() {
     }
 
     final stream = Uri.parse('https://stream.example/race');
+    f.w.recorder.recording = true;
     final popup = await open(openedBy: stream);
     expect(popup.opener, stream);
+    // A bug report shows which page opened the tab, and where to.
+    final opened = f.w.recorder.events.lastWhere(
+      (event) => event['name'] == 'open in new tab',
+    );
+    expect(opened['url'], 'https://ad.example/');
+    expect(opened['openedBy'], '$stream');
     final count = f.w.tabs.length;
     popup.close!();
     expect(f.w.tabs, hasLength(count - 1));
@@ -175,6 +182,8 @@ class _Blocking implements PageBlocking {
     this.close = close;
   }
 
+  @override
+  void openedTab() {}
   @override
   String? get site => null;
   @override

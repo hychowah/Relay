@@ -127,6 +127,11 @@ String _base(String host) {
   return labels.sublist(labels.length - take).join('.');
 }
 
+/// Whether [a] and [b] are hosts of one site, as [_base] judges it: a
+/// mistake takes two sites for one.
+bool sameSite(String a, String b) =>
+    _base(a.toLowerCase()) == _base(b.toLowerCase());
+
 const _registries = {
   'co',
   'com',

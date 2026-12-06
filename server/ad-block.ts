@@ -16,9 +16,11 @@ import { webkitRules } from "./webkit-rules.ts";
  * itself. All answer 304 to an `If-None-Match` of the current
  * version, and 503 until a first copy of the lists exists.
  *
- * The lists come only from these addresses. A missing copy, or one older
- * than four days, is fetched at the next `refresh`, which the caller runs
- * hourly; a fetch that fails, redirects, passes 10 MB or is not a filter
+ * The lists come only from these addresses, and the files a list names
+ * with `!#include` from its own folder (uBlock filters keep most of their
+ * rules in such files). A missing copy, or one older than four days, is
+ * fetched at the next `refresh`, which the caller runs hourly; a fetch that
+ * fails, redirects, passes 10 MB with its included files or is not a filter
  * list keeps the last good copy in `folder`, so a restart without the
  * network serves what it had.
  */
@@ -65,19 +67,38 @@ export function addAdBlock(app: Hono, folder: string, { fetch = globalThis.fetch
     catch { return Infinity; }
   };
 
-  async function download(name: string, address: string) {
+  async function fetchList(address: string, limit: number) {
     const response = await fetch(address, { redirect: "error", signal: AbortSignal.timeout(60_000) });
     if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
     const parts: Uint8Array[] = [];
     let size = 0;
     for await (const part of response.body) {
       size += part.length;
-      if (size > maxBytes) throw new Error("over 10 MB");
+      if (size > limit) throw new Error("over 10 MB");
       parts.push(part);
     }
     const text = Buffer.concat(parts).toString("utf8");
-    if (!/^(\[Adblock Plus|!)/.test(text)) throw new Error("not a filter list");
-    writeFileSync(`${copy(name)}.part`, text);
+    if (!/^(\[Adblock Plus|!)/.test(text)) throw new Error(`${address} is not a filter list`);
+    return { text, size };
+  }
+
+  // Each `!#include` outside an `!#if` block takes the named file's place;
+  // one inside such a block is for another platform, and parseFilterLists
+  // skips the block. Only a file of the list's own folder is named this way.
+  async function download(name: string, address: string) {
+    const list = await fetchList(address, maxBytes);
+    let size = list.size, depth = 0;
+    const lines = list.text.split(/\r?\n/);
+    for (const [index, line] of lines.entries()) {
+      if (line.startsWith("!#if")) depth++;
+      else if (line.startsWith("!#endif")) depth = Math.max(0, depth - 1);
+      const file = /^!#include (\w[\w.-]*\.txt)\s*$/.exec(line)?.[1];
+      if (depth || !file) continue;
+      const included = await fetchList(new URL(file, address).href, maxBytes - size);
+      size += included.size;
+      lines[index] = included.text;
+    }
+    writeFileSync(`${copy(name)}.part`, lines.join("\n"));
     renameSync(`${copy(name)}.part`, copy(name));
   }
 
