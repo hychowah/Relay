@@ -50,6 +50,11 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   gesture left the app from any page). Back first closes an open chat
   sheet, then goes back in the shown Browser page; with nothing to go back
   to, Android leaves the app as before.
+- **Browser history as on the desktop** (the user's choice on 2026-12-06,
+  after finding the phone had none). Browser tabs add their pages to the
+  history the server keeps for every device, and the address bar suggests
+  pages from it. Highlights and a bug recording's page trace, which used
+  the same switch, stay desktop only.
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
   web view drew each page into a texture that Flutter copied into its own
@@ -62,7 +67,7 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
 
 ## Off on Android
 
-The desktop-only features: ad blocking, downloads, Browser history, form
+The desktop-only features: ad blocking, downloads, highlights, form
 filling (the agent is told only the desktop app fills forms), region
 screenshots, tab hover cards and self-updating (install each APK by hand).
 
@@ -136,4 +141,9 @@ together are unchecked on a phone.
    30 minutes, and the oldest tab past a **Tab limits…** count, unload and
    load again at their address when shown. Only widget tests check the
    rules.
-6. Then decide with the user which gaps to close first.
+6. With the next APK, check that pages opened on the phone come back as
+   address suggestions on the phone and the Mac, and whether the best
+   suggestion fills in after the typed text with the phone's keyboard:
+   the fill-in waits until the keyboard is composing no word. Only widget
+   tests check this.
+7. Then decide with the user which gaps to close first.

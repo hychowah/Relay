@@ -64,11 +64,11 @@ Future<void> main() async {
       ),
     ),
   );
-  // Desktop only: Browser history, highlights and downloads.
-  final browserHistory = Platform.isMacOS || Platform.isWindows;
+  // Desktop only: highlights, the page trace, downloads and ad blocking.
+  final desktop = Platform.isMacOS || Platform.isWindows;
   final messenger = GlobalKey<ScaffoldMessengerState>();
-  final downloads = browserHistory ? BrowserDownloads(messenger) : null;
-  final adBlock = browserHistory ? (BrowserAdBlock(api, prefs)..start()) : null;
+  final downloads = desktop ? BrowserDownloads(messenger) : null;
+  final adBlock = desktop ? (BrowserAdBlock(api, prefs)..start()) : null;
   // Shown to the user's other devices beside the tabs this one saves.
   final deviceName = Platform.isMacOS
       ? 'Mac'
@@ -83,7 +83,8 @@ Future<void> main() async {
     pages: (spec, changed) => createWebPage(
       spec,
       changed,
-      records: browserHistory ? api : null,
+      history: api,
+      records: desktop ? api : null,
       downloads: downloads,
       adBlock: adBlock,
       onRead: tabSearch.pageRead,
@@ -172,7 +173,7 @@ Future<void> main() async {
         await prefs.setString('themeMode', mode.name);
       },
       onClose: connection.close,
-      browserHistory: browserHistory,
+      browserHistory: true,
       messenger: messenger,
       tabSearch: tabSearch,
       tabUnloading: tabUnloading,
@@ -222,8 +223,8 @@ class RelayApp extends StatefulWidget {
   final VoidCallback? onClose;
   final AppUpdates? updates;
 
-  /// Desktop only. Browser tabs keep the server's browsing history, and the
-  /// address bar suggests pages from it.
+  /// Browser tabs keep the server's browsing history, and the address bar
+  /// suggests pages from it.
   final bool browserHistory;
 
   /// Shows notices from outside the widget tree, such as downloads'.

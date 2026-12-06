@@ -188,7 +188,7 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     limit the tab used longest ago unloads, Browser or app tab. Only widget
     tests cover it; check on the Mac that with a limit set the oldest tab
     unloads, its process exits, and an app tab reopens its view.
-12. Browser history (desktop only) is in Stable 0.0.16 and on the live
+12. Browser history is in Stable 0.0.16 and on the live
     backend. Check on the Mac: one titled entry per redirect or reload;
     instant, clickable suggestions; a restored tab's page is not counted
     again; one title per visit; inline fill-in (none after paste; Right+Enter
