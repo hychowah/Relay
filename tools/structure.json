@@ -79,7 +79,6 @@
     }
   ],
   "sizes": {
-    "flutter/lib/main.dart": 768,
     "flutter/lib/web_page.dart": 1530,
     "flutter/lib/workspace.dart": 1262,
     "flutter/test/web_page_test.dart": 840,
