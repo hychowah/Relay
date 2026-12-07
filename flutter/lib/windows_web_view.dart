@@ -294,15 +294,16 @@ Future<void> exitWindowsFullScreen(PlatformWebViewController controller) =>
 // Relay's own keys, which a page with the keyboard would keep: WebView2 takes
 // a page's keys in its own process, out of Flutter's reach. By Windows
 // virtual-key code pressed with Ctrl, and whether Shift is held: Ctrl+Shift+F
-// opens the tab search (tab_search_box.dart), Ctrl+Shift+B turns Hide top
-// bar (top_bar_hiding.dart), Ctrl+T opens a new tab (main.dart), and Ctrl
-// with a top-row digit gives a tab its number or shows that tab
-// (tab_keys.dart). The Mac window takes the same keys
-// (MainFlutterWindow.swift).
+// opens the toolbar's search box and Ctrl+L opens it with the Browser tab's
+// address (toolbar_search.dart), Ctrl+Shift+B turns Hide top bar
+// (top_bar_hiding.dart), Ctrl+T opens a new tab (main.dart), and Ctrl with a
+// top-row digit gives a tab its number or shows that tab (tab_keys.dart).
+// The Mac window takes the same keys (MainFlutterWindow.swift).
 const _relayKeys = <(int, bool), (PhysicalKeyboardKey, LogicalKeyboardKey)>{
   (0x46, true): (PhysicalKeyboardKey.keyF, LogicalKeyboardKey.keyF),
   (0x42, true): (PhysicalKeyboardKey.keyB, LogicalKeyboardKey.keyB),
   (0x54, false): (PhysicalKeyboardKey.keyT, LogicalKeyboardKey.keyT),
+  (0x4C, false): (PhysicalKeyboardKey.keyL, LogicalKeyboardKey.keyL),
   (0x30, false): (PhysicalKeyboardKey.digit0, LogicalKeyboardKey.digit0),
   (0x31, false): (PhysicalKeyboardKey.digit1, LogicalKeyboardKey.digit1),
   (0x32, false): (PhysicalKeyboardKey.digit2, LogicalKeyboardKey.digit2),
