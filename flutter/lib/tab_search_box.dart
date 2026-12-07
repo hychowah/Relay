@@ -97,7 +97,7 @@ class _TabSearchFieldState extends State<TabSearchField> {
     );
   }
 
-  bool get _open => search.open && search.pane == null;
+  bool get _open => search.place is InToolbar;
 
   /// The mark, or the open search's field [width] wide.
   Widget _field(BuildContext context, double width) {
@@ -170,7 +170,7 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   final _highlightedTile = GlobalKey();
   // The search this box was opened for, so that it never closes the one
   // opened in its place, as the shortcut does over a pane's search.
-  late final _pane = search.pane;
+  late final _place = search.place;
   int _highlighted = 0;
   // The tab the user moved the highlight to, kept while the query stays.
   String? _chosen;
@@ -178,7 +178,7 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   String _listed = '';
 
   bool get _composing => !_text.value.composing.isCollapsed;
-  bool get _mine => search.open && search.pane == _pane;
+  bool get _mine => search.open && search.place == _place;
 
   @override
   void initState() {
@@ -211,7 +211,7 @@ class _TabSearchBoxState extends State<TabSearchBox> {
       _wasComposing = false;
       _text.clear();
     }
-    final listed = _mine && (search.query.isNotEmpty || _pane != null);
+    final listed = _mine && (search.query.isNotEmpty || _place is InPane);
     if (listed != _results.isShowing) {
       listed ? _results.show() : _results.hide();
     }
@@ -247,18 +247,10 @@ class _TabSearchBoxState extends State<TabSearchBox> {
     super.dispose();
   }
 
-  // The picked tab's page takes the keyboard, as a browser's does when it
-  // switches tabs, so a key such as Space reaches the page rather than Relay.
-  // An unloaded tab's page is waited for, and the page must be on screen.
   void _pick(WorkspaceTab tab) {
     search.hide();
     widget.onPick(tab);
-    unawaited(
-      (tab.reloading ?? Future<void>.value())
-          .catchError((_) {})
-          .then((_) => WidgetsBinding.instance.endOfFrame)
-          .then((_) => tab.loadedPage?.takeKeyboard()),
-    );
+    giveKeyboardOnceShown(tab);
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
@@ -356,28 +348,10 @@ class _TabSearchBoxState extends State<TabSearchBox> {
                     padding: const EdgeInsets.all(6),
                     children: [
                       for (final (index, tab) in results.indexed)
-                        ListTile(
+                        TabResultTile(
+                          tab,
                           key: index == _highlighted ? _highlightedTile : null,
-                          dense: true,
                           selected: index == _highlighted,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          leading: TabIcon(tab, size: 16),
-                          minLeadingWidth: 16,
-                          title: Text(
-                            tab.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: tab.isBrowser && tab.address != null
-                              ? Text(
-                                  Uri.tryParse(tab.address!)?.host ??
-                                      tab.address!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                )
-                              : null,
                           onTap: () => _pick(tab),
                         ),
                       if (results.isEmpty && search.query.isNotEmpty)
@@ -418,3 +392,46 @@ class _TabSearchBoxState extends State<TabSearchBox> {
     );
   }
 }
+
+/// An open tab listed as a search result: its icon, its title and, for a
+/// Browser tab, its site.
+class TabResultTile extends StatelessWidget {
+  const TabResultTile(
+    this.tab, {
+    super.key,
+    required this.selected,
+    required this.onTap,
+  });
+  final WorkspaceTab tab;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    dense: true,
+    selected: selected,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+    leading: TabIcon(tab, size: 16),
+    minLeadingWidth: 16,
+    title: Text(tab.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: tab.isBrowser && tab.address != null
+        ? Text(
+            Uri.tryParse(tab.address!)?.host ?? tab.address!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          )
+        : null,
+    onTap: onTap,
+  );
+}
+
+/// Gives the page of [tab], just picked, the keyboard, as a browser's page
+/// does when it switches tabs, so a key such as Space reaches the page rather
+/// than Relay. An unloaded tab's page is waited for, and the page must be on
+/// screen.
+void giveKeyboardOnceShown(WorkspaceTab tab) => unawaited(
+  (tab.reloading ?? Future<void>.value())
+      .catchError((_) {})
+      .then((_) => WidgetsBinding.instance.endOfFrame)
+      .then((_) => tab.loadedPage?.takeKeyboard()),
+);

@@ -56,7 +56,7 @@ void main() {
     final rice = browserTab('c', 'Rice curry', 'https://food.test/c');
     search.follow([chicken, thai, rice, WorkspaceTab()]);
 
-    search.show(pane: thai, shownInSplit: [thai]);
+    search.show(InPane(thai, [thai]));
     expect(search.pane, thai);
     expect(resultTitles(search), ['Chicken curry', 'Rice curry']);
     search.type('curry');
@@ -133,6 +133,44 @@ void main() {
     expect(resultTitles(search).first, 'Rice cooker');
     search.dispose();
   });
+
+  test(
+    "the address bar's search leaves out its own tab, keeps word matches "
+    'in place as meaning answers, and asks nothing about an address',
+    () async {
+      final relay = TabSearchRelay()..scores = {'c': .6, 'b': .5};
+      final search = TabSearch(relay.api, pause: Duration.zero);
+      final a = browserTab('a', 'Chicken curry', 'https://food.test/a');
+      final b = browserTab('b', 'Stir fry', 'https://food.test/b');
+      final c = browserTab('c', 'Japanese cooking', 'https://food.test/c');
+      final rice = browserTab('rice', 'Rice', 'https://shop.test/');
+      final cooker = browserTab('cooker', 'Rice cooker', 'https://shop.test/c');
+      final tabs = [a, b, c, cooker, rice];
+      search.follow(tabs);
+      for (final tab in tabs) {
+        readTabPage(search, tab, tab == c ? 'Nothing here' : 'rice');
+      }
+      search.show(InAddressBar(cooker));
+
+      search.type('rice');
+      expect(resultTitles(search), ['Rice', 'Chicken curry', 'Stir fry']);
+      expect(search.titleMatch, rice);
+      await _settle();
+      expect(resultTitles(search), [
+        'Rice',
+        'Chicken curry',
+        'Stir fry',
+        'Japanese cooking',
+      ]);
+
+      search.type('shop.test');
+      await _settle();
+      expect(resultTitles(search), ['Rice']);
+      expect(search.titleMatch, isNull);
+      expect(relay.queries, ['rice']);
+      search.dispose();
+    },
+  );
 
   test('one question runs at a time: the newest query is asked next, those between never, and a late answer is dropped', () async {
     final relay = TabSearchRelay()
