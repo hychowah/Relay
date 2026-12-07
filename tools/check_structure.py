@@ -17,9 +17,12 @@ edit cannot loosen the check. It also compares the staged config with
 HEAD's and fails when the change loosens it: a recorded size added or raised,
 an allow entry added, a rule removed or its files or forbid changed, maxLines
 or growth raised, or fewer files checked (an exclude pattern added or changed,
-an include pattern removed or changed). Only the orchestrator or the user commits such a change,
-with STRUCTURE_ALLOW_CONFIG_CHANGE=1 in the environment and the reason in the
-commit message. A rename of a recorded file (staged, or made with git mv) carries its size.
+an include pattern removed or changed). A recorded size is added or raised on the
+user's decision alone; the other changes are the orchestrator's or the user's.
+Either is committed with STRUCTURE_ALLOW_CONFIG_CHANGE=1 in the environment and
+the reason in the commit message. The size limit asks for a look at what a
+file's changes cost, as the map's Large files section says; it does not ask
+for a split. A rename of a recorded file (staged, or made with git mv) carries its size.
 --staged also fails when the config is deleted or untracked in the commit while HEAD has it,
 and reports an invalid HEAD config as a problem the same opt-in allows.
 --update only ratchets the config down: it lowers or removes recorded sizes
@@ -221,6 +224,14 @@ def violations(rule, lines):
 
 ASK = ('ask the orchestrator or the user; they commit the change with '
        'STRUCTURE_ALLOW_CONFIG_CHANGE=1 and give the reason.')
+# Printed with each size failure. It must not push the reader to split a file:
+# a move made only to pass the count hides nothing.
+LOOK = ('The limit asks for a look at what this file\'s changes cost, not for a split: follow '
+        '"Large files" in {map}. Do not move code only to pass the count, and do not record or '
+        'raise a size yourself: report what the look found, and the user decides.')
+SIZE_ASK = ('Only the user decides this, one file at a time: report what the look at the file found, as '
+            '"Large files" in the map says. The decision is committed with '
+            'STRUCTURE_ALLOW_CONFIG_CHANGE=1 and the reason.')
 
 
 def loosening(cfg, old, moved):
@@ -230,9 +241,9 @@ def loosening(cfg, old, moved):
     for path, size in cfg.get('sizes', {}).items():
         origin = moved.get(path)
         if path in old_sizes and size > old_sizes[path]:
-            found.append((f'recorded size for {path} raised from {old_sizes[path]} to {size}.', 'Move code out instead.'))
+            found.append((f'recorded size for {path} raised from {old_sizes[path]} to {size}.', SIZE_ASK))
         elif path not in old_sizes and not (origin in old_sizes and origin not in cfg.get('sizes', {}) and size <= old_sizes[origin]):
-            found.append((f'recorded size for {path} added ({size} lines).', 'Move code out instead of recording a size.'))
+            found.append((f'recorded size for {path} added ({size} lines).', SIZE_ASK))
     old_rules = {rule['name']: rule for rule in old.get('rules', [])}
     new_rules = {rule['name']: rule for rule in cfg.get('rules', [])}
     for name, rule in old_rules.items():
@@ -272,7 +283,7 @@ def config_findings(root, config_path, cfg, moved):
         found = [(f"HEAD's structure config {origin} is invalid ({error}); compare by hand.", '')]
     if allowed:
         return [], [f'{rel}: {what} Allowed by STRUCTURE_ALLOW_CONFIG_CHANGE=1; the commit message must give the reason.' for what, _ in found]
-    return [(rel, 0, ' '.join(filter(None, [f'{rel}: {what}', instead, f'If the change is needed, {ASK}']))) for what, instead in found], []
+    return [(rel, 0, ' '.join(filter(None, [f'{rel}: {what}', instead, '' if instead == SIZE_ASK else f'If the change is needed, {ASK}']))) for what, instead in found], []
 
 
 def check(root, cfg, staged, config_path=None):
@@ -287,13 +298,13 @@ def check(root, cfg, staged, config_path=None):
         if included(cfg, path):
             recorded = sizes.get(path, sizes.get(moved.get(path)))
             if recorded is None and count > limit:
-                problems.append((path, 0, f'{path}: {count} lines, over the {limit}-line limit. Split it by what each part '
-                                 f'owns; see {map_name}. Do not add a recorded size yourself; if the file should stay whole, ask the orchestrator or the user.'))
+                problems.append((path, 0, f'{path}: {count} lines, over the {limit}-line limit. '
+                                 + LOOK.format(map=map_name)))
             elif recorded is not None and count > recorded + growth:
                 where = f' (recorded for {moved[path]})' if path not in sizes else ''
                 problems.append((path, 0, f'{path}: {count} lines, {count - recorded} past its recorded size of {recorded}{where} '
-                                 f'(at most {growth} allowed). Put the new code in its own file or move code out of this one; see {map_name}. '
-                                 f'Do not raise the recorded size; if the file should stay whole, ask the orchestrator or the user.'))
+                                 f'(at most {growth} allowed). '
+                                 + LOOK.format(map=map_name)))
         for rule in cfg.get('rules', []):
             if matches(path, rule['files']) and path not in rule.get('allow', []):
                 for n in violations(rule, lines):

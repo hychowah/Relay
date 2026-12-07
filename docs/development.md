@@ -35,11 +35,14 @@ git config core.hooksPath tools/hooks
 
 The structure check stops a file over 800 lines from growing more than 50
 lines past its size recorded in `tools/structure.json`, and keeps the
-boundaries in the [architecture map](architecture.md). Fix a failure by moving
-code where the map says. `python3 tools/check_structure.py --report` lists the
-large files and how much each may still grow. After a change shrinks a large
-file, run `python3 tools/check_structure.py --update`: it only lowers recorded
-sizes, and the lower sizes are committed with the change.
+boundaries in the [architecture map](architecture.md). A broken boundary is
+fixed by moving code where the map says. A size failure asks for a look at
+what the file's changes cost; the map's
+[Large files](architecture.md#large-files) says when code moves and when the
+user raises the recorded size. `python3 tools/check_structure.py --report`
+lists the large files and how much each may still grow. After a change shrinks
+a large file, run `python3 tools/check_structure.py --update`: it only lowers
+recorded sizes, and the lower sizes are committed with the change.
 
 ## Lint and format
 

@@ -28,7 +28,8 @@ The service has two entry points: `server/index.ts` serves the web page, and
 
 - A service feature: `server/<feature>.ts` exporting `add<Feature>(app,
   store)`, added in `runtime.ts`, like `devices.ts`. `store.ts` is at its
-  limit: a feature that needs new tables first splits it as Known debt says,
+  limit: a feature that needs new tables first looks at it as
+  [Large files](#large-files) says and, if the look finds a cost, splits it
   in a commit of its own.
 - A change to the app protocol: `shared/types.ts`, `server/integrations/http.ts`,
   `public/app-bridge.js`, the Room example and [the protocol](integration.md)
@@ -112,15 +113,37 @@ The service has two entry points: `server/index.ts` serves the web page, and
   proxy (`android_vpn.dart`), which sends a load to the backend's proxy only
   when its page answers the proxy login as a VPN tab.
 
-## Known debt
+## Large files
 
-| File | Lines | Where its code should go |
-|---|---|---|
-| `flutter/lib/web_page.dart`, `flutter/test/web_page_test.dart` | 1,425, 840 | `mac_browser.dart` (macOS), `page_highlights.dart`, `hosted_page.dart`; the test's fake to `flutter/test/support/` |
-| `flutter/lib/workspace.dart` | 1,220 | `conversation_state.dart`; saving and restoring tabs lives in `workspace_session.dart`, a `part` of it |
-| `server/store.ts` | 877 | Keeps the database and schema; `store-browser.ts`, `store-runs.ts`, `store-memory.ts` |
-| `server/app.ts` | 864 | `tool-handlers.ts`, `runs.ts`; bots and memories to `add*` route modules |
-| `web/App.tsx`, `web/style.css` | 1,875, 2,305 | Maintained fallback, not split |
+The structure check fails a commit that takes a file past 800 lines, or more
+than 50 lines past its size recorded in `tools/structure.json`. The limit is
+a prompt to look at the file, not a verdict on it: a long file whose changes
+each land in one place is fine.
+
+The session that reaches a file's limit looks at what its recent changes
+cost, and reports what it found: which methods each commit edited
+(`git log -p -- <file>`), and whether one decision needed several edits. One
+of two things follows, and size alone decides neither:
+
+- **Move code** when the look finds a cost: one decision edited in several
+  places, a rule written out in more than one module, state that other files
+  reach into, or fixes the arrangement caused. The move names what it hides
+  or which repeated decision it removes. A file or `part` made only to pass
+  the count is not such a move.
+- **Raise the recorded size** when the changes each land in one place. Only
+  the user decides a raise, one file at a time. Its commit records the file's
+  size and a dated row below: what the look found, and what would change it.
+  Weigh that evidence against the code as it is now; an earlier raise or
+  move is not a reason for the next one.
+
+| File | Recorded | Looked at | What the look found, and what would change it |
+|---|---|---|---|
+| `flutter/lib/web_page.dart` | 1,474 | 2026-12-07 | Stays whole. The 15 changes after `5132b8f` each landed in one place, most as a few lines in `_load`, where a Browser capability attaches. The highlights code (about 290 lines with its own state) is the one job a move would hide, as `page_highlights.dart`: move it when that code next changes. `hosted_page.dart` is a real boundary without a cost yet. A `mac_browser.dart` is no boundary; it would only open private members |
+| `flutter/lib/workspace.dart` | 1,262 | 2026-12-07 | Stays whole. The 20 changes after `5132b8f` each edited one or two methods, and tab and chat edits did not meet. A `conversation_state.dart` first needs an interface for the agent's view commands and `send`. Dropping a tab's page (drop, clear `unloaded`, clear `error`) is written in five places, in orders that differ on purpose; gather them when a change next has to edit several. Saving and restoring tabs is `workspace_session.dart`, a `part` |
+| `flutter/test/web_page_test.dart` | 840 | not yet | Earlier note, unchecked: the test's fake to `flutter/test/support/` |
+| `server/store.ts` | 877 | not yet | Earlier note, unchecked: keeps the database and schema; `store-browser.ts`, `store-runs.ts`, `store-memory.ts` |
+| `server/app.ts` | 864 | not yet | Earlier note, unchecked: `tool-handlers.ts`, `runs.ts`; bots and memories to `add*` route modules |
+| `web/App.tsx`, `web/style.css` | 1,875, 2,305 | | Maintained fallback, not split |
 
 ## The Flutter shell
 
