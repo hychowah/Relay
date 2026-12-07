@@ -26,6 +26,15 @@ extension WorkspaceSession on Workspace {
     ],
   };
 
+  /// The ids of this device's tabs: the open ones and the saved ones still to
+  /// restore, whose files kept on this device stay. A restore may stay
+  /// incomplete for a whole run.
+  Set<String> get sessionTabIds => {
+    for (final tab in tabs) tab.id,
+    for (final saved in pendingSession?['tabs'] as List? ?? const [])
+      if (saved is Map && saved['id'] is String) saved['id'] as String,
+  };
+
   /// Adds every saved tab unloaded, with its saved title, and selects the
   /// saved active one, which loads; every other tab loads when shown. Returns
   /// whether every saved tab's app was available. [placed] collects the added
