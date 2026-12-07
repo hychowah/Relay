@@ -288,28 +288,12 @@ class _RelayAppState extends State<RelayApp> {
       ),
     ),
     home: RelayShell(
-      workspace: widget.workspace,
-      initialDraft: widget.initialDraft,
-      initialChatWidth: widget.initialChatWidth,
-      saveChatWidth: widget.saveChatWidth,
-      initialChatOpen: widget.initialChatOpen,
-      saveChatOpen: widget.saveChatOpen,
-      saveDraft: widget.saveDraft,
+      app: widget,
       themeMode: themeMode,
       onThemeMode: (mode) {
         setState(() => themeMode = mode);
         widget.saveThemeMode?.call(mode);
       },
-      onClose: widget.onClose,
-      updates: widget.updates,
-      browserHistory: widget.browserHistory,
-      tabSearch: widget.tabSearch,
-      tabUnloading: widget.tabUnloading,
-      tabPictures: widget.tabPictures,
-      tabKeys: widget.tabKeys,
-      topBar: widget.topBar,
-      fullScreen: widget.fullScreen,
-      barsAtBottom: widget.barsAtBottom,
     ),
   );
 }
@@ -317,80 +301,50 @@ class _RelayAppState extends State<RelayApp> {
 class RelayShell extends StatefulWidget {
   const RelayShell({
     super.key,
-    required this.workspace,
-    required this.initialDraft,
-    this.initialChatWidth = .30,
-    this.saveChatWidth,
-    this.initialChatOpen = true,
-    this.saveChatOpen,
-    required this.saveDraft,
+    required this.app,
     required this.themeMode,
     required this.onThemeMode,
-    this.onClose,
-    this.updates,
-    this.browserHistory = false,
-    this.tabSearch,
-    this.tabUnloading,
-    this.tabPictures,
-    this.tabKeys,
-    this.topBar,
-    this.fullScreen,
-    this.barsAtBottom = false,
   });
-  final Workspace workspace;
-  final String initialDraft;
-  final double initialChatWidth;
-  final Future<void> Function(double)? saveChatWidth;
-  final bool initialChatOpen;
-  final Future<void> Function(bool)? saveChatOpen;
-  final Future<void> Function(String) saveDraft;
+
+  /// The app, whose owners and settings the shell uses.
+  final RelayApp app;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeMode;
-  final VoidCallback? onClose;
-  final AppUpdates? updates;
-  final bool browserHistory;
-  final TabSearch? tabSearch;
-  final TabUnloading? tabUnloading;
-  final TabPictures? tabPictures;
-  final TabKeys? tabKeys;
-  final TopBarHiding? topBar;
-  final FullScreen? fullScreen;
-  final bool barsAtBottom;
   @override
   State<RelayShell> createState() => _RelayShellState();
 }
 
 class _RelayShellState extends State<RelayShell> {
   ColorScheme get colors => Theme.of(context).colorScheme;
-  Workspace get w => widget.workspace;
+  Workspace get w => widget.app.workspace;
   late final address = AddressInput(
     w,
-    history: widget.browserHistory,
-    tabs: widget.tabSearch,
+    history: widget.app.browserHistory,
+    tabs: widget.app.tabSearch,
     onSwitch: _selectTab,
   );
   late final layout = ChatLayout(
-    widget.initialChatOpen,
-    widget.initialChatWidth,
-    widget.saveChatOpen,
-    widget.saveChatWidth,
+    widget.app.initialChatOpen,
+    widget.app.initialChatWidth,
+    widget.app.saveChatOpen,
+    widget.app.saveChatWidth,
   );
   late final capture = AreaCapture(context, w, layout);
   late final chat = ChatInput(
     w,
     layout,
     capture,
-    widget.initialDraft,
-    widget.saveDraft,
+    widget.app.initialDraft,
+    widget.app.saveDraft,
   );
   late final actions = ShellActions(
     context,
     w,
-    widget.updates,
+    widget.app.updates,
     layout,
     chat.flush,
     _selectedConversation,
-    tabUnloading: widget.tabUnloading,
+    tabUnloading: widget.app.tabUnloading,
   );
 
   int lastPresentation = 0;
@@ -410,7 +364,7 @@ class _RelayShellState extends State<RelayShell> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         unawaited(w.openCurrentConversation());
-        unawaited(widget.updates?.check());
+        unawaited(widget.app.updates?.check());
       },
     );
     chat.addListener(_redraw);
@@ -418,20 +372,23 @@ class _RelayShellState extends State<RelayShell> {
     capture.addListener(_redraw);
     w.addListener(_changed);
     w.recorder.addListener(_changed);
-    widget.updates?.addListener(_changed);
-    widget.tabKeys?.addListener(_redraw);
+    widget.app.updates?.addListener(_changed);
+    widget.app.tabKeys?.addListener(_redraw);
     HardwareKeyboard.instance.addHandler(_tabKey);
-    widget.topBar?.addListener(_redraw);
-    widget.fullScreen?.addListener(_redraw);
+    widget.app.topBar?.addListener(_redraw);
+    widget.app.fullScreen?.addListener(_redraw);
     // Hidden bars come out while an address is typed or the toolbar's tab
     // search is open.
     address.focus.addListener(_holdTopBar);
-    widget.tabSearch?.addListener(_holdTopBar);
+    widget.app.tabSearch?.addListener(_holdTopBar);
   }
 
   void _holdTopBar() {
-    widget.topBar?.hold(address, address.focus.hasFocus);
-    widget.topBar?.hold(TabSearch, widget.tabSearch?.place is InToolbar);
+    widget.app.topBar?.hold(address, address.focus.hasFocus);
+    widget.app.topBar?.hold(
+      TabSearch,
+      widget.app.tabSearch?.place is InToolbar,
+    );
   }
 
   // A dialog over the workspace keeps the keyboard.
@@ -441,7 +398,7 @@ class _RelayShellState extends State<RelayShell> {
       _newTab();
       return true;
     }
-    return widget.tabKeys?.handle(event, _selectTab) == true;
+    return widget.app.tabKeys?.handle(event, _selectTab) == true;
   }
 
   // Ctrl+T, or Cmd+T on the Mac, opens a new tab, as the New tab button
@@ -482,8 +439,8 @@ class _RelayShellState extends State<RelayShell> {
 
   @override
   void dispose() {
-    widget.topBar?.removeListener(_redraw);
-    widget.fullScreen?.removeListener(_redraw);
+    widget.app.topBar?.removeListener(_redraw);
+    widget.app.fullScreen?.removeListener(_redraw);
     _lifecycle.dispose();
     tabMemory.dispose();
     chat.dispose();
@@ -492,16 +449,16 @@ class _RelayShellState extends State<RelayShell> {
     capture.dispose();
     w.removeListener(_changed);
     w.recorder.removeListener(_changed);
-    widget.updates?.removeListener(_changed);
-    widget.updates?.dispose();
-    widget.tabSearch?.dispose();
-    widget.tabUnloading?.dispose();
-    widget.tabPictures?.dispose();
+    widget.app.updates?.removeListener(_changed);
+    widget.app.updates?.dispose();
+    widget.app.tabSearch?.dispose();
+    widget.app.tabUnloading?.dispose();
+    widget.app.tabPictures?.dispose();
     HardwareKeyboard.instance.removeHandler(_tabKey);
-    widget.tabKeys?.dispose();
-    widget.topBar?.dispose();
+    widget.app.tabKeys?.dispose();
+    widget.app.topBar?.dispose();
     w.dispose();
-    widget.onClose?.call();
+    widget.app.onClose?.call();
     super.dispose();
   }
 
@@ -550,7 +507,7 @@ class _RelayShellState extends State<RelayShell> {
   @override
   Widget build(BuildContext context) {
     address.follow(w.active);
-    widget.tabSearch?.follow(List.of(w.tabs));
+    widget.app.tabSearch?.follow(List.of(w.tabs));
     // Several controls open or close chat; the panel reopens as it was left.
     layout.saveOpenIfChanged();
     // A fullscreen page takes the whole screen when its tab shows alone; in
@@ -574,9 +531,11 @@ class _RelayShellState extends State<RelayShell> {
         // Full screen gives the page the status bar's place, under the
         // camera's cutout too.
         body: SafeArea(
-          top: widget.fullScreen?.on != true,
+          top: widget.app.fullScreen?.on != true,
           child: TweenAnimationBuilder(
-            tween: Tween<double>(end: widget.topBar?.shown == false ? 0 : 1),
+            tween: Tween<double>(
+              end: widget.app.topBar?.shown == false ? 0 : 1,
+            ),
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
                 : const Duration(milliseconds: 200),
@@ -592,8 +551,8 @@ class _RelayShellState extends State<RelayShell> {
   /// [TopBarHiding]).
   Widget _shell(bool screen, double barShown) => Column(
     children: [
-      if (!screen && !widget.barsAtBottom)
-        switch (widget.topBar) {
+      if (!screen && !widget.app.barsAtBottom)
+        switch (widget.app.topBar) {
           final topBar? => TopBar(
             topBar,
             shown: barShown,
@@ -630,11 +589,11 @@ class _RelayShellState extends State<RelayShell> {
               _choose,
               () => actions.run(WorkspaceAction.servers),
               _redraw,
-              search: widget.tabSearch,
-              pictures: widget.tabPictures,
+              search: widget.app.tabSearch,
+              pictures: widget.app.tabPictures,
               barShown: barShown,
-              onBarPointer: widget.topBar?.pointer,
-              barsAtBottom: widget.barsAtBottom,
+              onBarPointer: widget.app.topBar?.pointer,
+              barsAtBottom: widget.app.barsAtBottom,
             );
             return ChatDock(
               layout,
@@ -642,7 +601,7 @@ class _RelayShellState extends State<RelayShell> {
               size,
               screen,
               page,
-              barBelow: widget.barsAtBottom && w.active?.isBrowser == true
+              barBelow: widget.app.barsAtBottom && w.active?.isBrowser == true
                   ? BrowserBar.height
                   : 0,
               ChatPanel(
@@ -658,7 +617,7 @@ class _RelayShellState extends State<RelayShell> {
           },
         ),
       ),
-      if (!screen && widget.barsAtBottom) _toolbar(),
+      if (!screen && widget.app.barsAtBottom) _toolbar(),
     ],
   );
 
@@ -699,8 +658,8 @@ class _RelayShellState extends State<RelayShell> {
         onMove: w.moveTab,
         onLeaveSplit: w.leaveSplit,
         memory: memory,
-        number: widget.tabKeys?.numberOf,
-        hoverCard: switch (widget.tabPictures) {
+        number: widget.app.tabKeys?.numberOf,
+        hoverCard: switch (widget.app.tabPictures) {
           final pictures? => (tab, shown) => TabPreview(
             tab: tab,
             shown: shown,
@@ -721,23 +680,23 @@ class _RelayShellState extends State<RelayShell> {
     height: _toolbarHeight,
     // The mark's button adds 4 on its left, so the mark stays 10 in.
     padding: EdgeInsets.only(
-      left: widget.tabSearch == null ? 10 : 6,
+      left: widget.app.tabSearch == null ? 10 : 6,
       right: 10,
     ),
     decoration: BoxDecoration(
       color: colors.surfaceContainerHighest,
-      border: widget.barsAtBottom
+      border: widget.app.barsAtBottom
           ? Border(top: BorderSide(color: colors.outline))
           : Border(bottom: BorderSide(color: colors.outline)),
     ),
     child: Row(
       children: [
         Expanded(
-          child: switch (widget.tabSearch) {
+          child: switch (widget.app.tabSearch) {
             final search? => TabSearchField(
               search,
               onSelect: _selectTab,
-              pictures: widget.tabPictures,
+              pictures: widget.app.tabPictures,
               tabs: _tabStrip(),
               child: _mark(),
             ),
@@ -782,13 +741,13 @@ class _RelayShellState extends State<RelayShell> {
         WorkspaceMenu(
           actions,
           w,
-          widget.updates,
+          widget.app.updates,
           widget.themeMode,
           widget.onThemeMode,
           tabMemory,
-          tabSearch: widget.tabSearch,
-          topBar: widget.topBar,
-          fullScreen: widget.fullScreen,
+          tabSearch: widget.app.tabSearch,
+          topBar: widget.app.topBar,
+          fullScreen: widget.app.fullScreen,
         ),
       ],
     ),
