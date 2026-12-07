@@ -7,9 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/split_layout.dart';
+import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/tab_search_box.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/browser_tab.dart';
 import 'support/fake_page.dart';
@@ -18,15 +20,18 @@ import 'support/tab_search_relay.dart';
 
 void main() {
   testWidgets(
-    'the Relay mark opens a field whose results pick a tab, and Esc closes it',
+    'the Relay mark opens a field whose results pick a tab, which comes '
+    'first for that text next time, and Esc closes it',
     (tester) async {
+      SharedPreferences.setMockInitialValues({});
       final search = TabSearch(
         TabSearchRelay().api,
         pause: const Duration(days: 1),
+        picks: TabPicks(await SharedPreferences.getInstance()),
       );
       final tabs = [
         browserTab('a', 'Chicken curry', 'https://food.test/a'),
-        browserTab('b', 'Thai curry', 'https://food.test/b'),
+        browserTab('b', 'Thai curry', 'https://thai.test/b'),
       ];
       search.follow(tabs);
       final picked = <String>[];
@@ -62,6 +67,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'curry');
       await tester.pump();
+      expect(search.results.first.id, 'b');
       await tester.tap(find.text('Chicken curry'));
       await tester.pumpAndSettle();
       expect(picked, ['b', 'a']);

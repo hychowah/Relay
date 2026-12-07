@@ -33,6 +33,7 @@ import 'page_surface.dart';
 import 'tab_icons.dart';
 import 'tab_keys.dart';
 import 'tab_memory.dart';
+import 'tab_picks.dart';
 import 'tab_pictures.dart';
 import 'tab_preview.dart';
 import 'tab_search.dart';
@@ -76,7 +77,7 @@ Future<void> main() async {
       : Platform.isWindows
       ? 'Windows PC'
       : Platform.operatingSystem;
-  final tabSearch = TabSearch(api);
+  final tabSearch = TabSearch(api, picks: TabPicks(prefs));
   late final Workspace workspace;
   late final TabIcons tabIcons;
   workspace = Workspace(

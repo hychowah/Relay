@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/workspace.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/browser_tab.dart';
 import 'support/fake_page.dart';
@@ -131,6 +133,49 @@ void main() {
     search.type('rice cooker');
     await _settle();
     expect(resultTitles(search).first, 'Rice cooker');
+    search.dispose();
+  });
+
+  test('a site picked before for the text comes first, in the address bar '
+      'only among its kind of match, and the title match stays', () async {
+    SharedPreferences.setMockInitialValues({});
+    final relay = TabSearchRelay()..scores = {'bowl': .7};
+    final search = TabSearch(
+      relay.api,
+      pause: Duration.zero,
+      picks: TabPicks(await SharedPreferences.getInstance()),
+    );
+    final rice = browserTab('rice', 'Rice', 'https://shop.test/');
+    final fried = browserTab('fried', 'Fried rice', 'https://food.test/');
+    final bowl = browserTab('bowl', 'Bowl', 'https://bowl.test/');
+    final own = browserTab('own', 'Home', 'https://home.test/');
+    final tabs = [rice, fried, bowl, own];
+    search.follow(tabs);
+    for (final tab in tabs) {
+      readTabPage(search, tab, 'Nothing here');
+    }
+    for (final tab in [fried, bowl]) {
+      search
+        ..show()
+        ..type('rice');
+      await _settle();
+      search.pick(tab);
+      expect(search.open, isFalse);
+    }
+
+    search
+      ..show()
+      ..type('ric');
+    await _settle();
+    expect(resultTitles(search), ['Fried rice', 'Bowl', 'Rice']);
+    expect(search.titleMatch, rice);
+
+    // Bowl matches by meaning only, so it stays after the word matches.
+    search
+      ..show(InAddressBar(own))
+      ..type('ric');
+    await _settle();
+    expect(resultTitles(search), ['Fried rice', 'Rice', 'Bowl']);
     search.dispose();
   });
 

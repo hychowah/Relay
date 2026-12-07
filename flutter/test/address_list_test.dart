@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/address_list.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
@@ -26,6 +28,8 @@ void main() {
         ..url = 'https://github.com/';
       final here = await f.w.openApp(f.w.apps[0]);
       final page = here.page! as FakePage;
+      SharedPreferences.setMockInitialValues({});
+      final picks = TabPicks(await SharedPreferences.getInstance());
       tester.view.physicalSize = const Size(1400, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -35,7 +39,11 @@ void main() {
           workspace: f.w,
           saveDraft: (_) async {},
           browserHistory: true,
-          tabSearch: TabSearch(f.w.api, pause: const Duration(days: 1)),
+          tabSearch: TabSearch(
+            f.w.api,
+            pause: const Duration(days: 1),
+            picks: picks,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -75,6 +83,7 @@ void main() {
       await submit();
       expect(f.w.active, hub);
       expect((hub.page! as FakePage).keyboardTaken, 1);
+      expect(picks.count(hub, 'gi'), 1);
 
       // Down goes to the first tab, Right to the first visited page.
       await type('git');
