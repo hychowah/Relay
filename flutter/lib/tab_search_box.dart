@@ -1,5 +1,6 @@
 // The tab search's field and list, from the toolbar or a split pane, over
-// the TabSearch model in tab_search.dart.
+// the TabSearch model in tab_search.dart, and the tab row and keyboard
+// hand-over the address bar's list shares.
 import 'dart:async';
 import 'dart:math';
 
@@ -394,17 +395,19 @@ class _TabSearchBoxState extends State<TabSearchBox> {
 }
 
 /// An open tab listed as a search result: its icon, its title and, for a
-/// Browser tab, its site.
+/// Browser tab, its site, then [trailing].
 class TabResultTile extends StatelessWidget {
   const TabResultTile(
     this.tab, {
     super.key,
     required this.selected,
     required this.onTap,
+    this.trailing,
   });
   final WorkspaceTab tab;
   final bool selected;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -421,6 +424,7 @@ class TabResultTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           )
         : null,
+    trailing: trailing,
     onTap: onTap,
   );
 }
