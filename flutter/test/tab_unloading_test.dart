@@ -200,6 +200,25 @@ void main() {
     expect(report.page, isNotNull);
     expect(report.report?['source'], deskReport);
   });
+  testWidgets('a click in an app tab while its view reopens keeps the page', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.loadConfig();
+    final room = await f.w.openApp(f.w.apps[1]);
+    await f.w.openApp(f.w.apps[0]);
+    expect(f.w.unload(room), isTrue);
+    f.holdPages = Completer<void>();
+    f.w.select(room);
+    await tester.pump();
+    // The app answers stale when the user's own input comes first.
+    (room.page as FakePage).result = {'status': 'stale'};
+    f.holdPages!.complete();
+    await room.reloading;
+    expect(room.page, isNotNull);
+    expect((room.unloaded, room.error), (null, null));
+  });
   testWidgets('Tab limits saves both limits, and empty turns one off', (
     tester,
   ) async {

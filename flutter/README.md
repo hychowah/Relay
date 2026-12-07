@@ -251,8 +251,10 @@ filled-in page, or, with nothing filled in, to the tab whose title is or starts
 with what you typed; otherwise open what the field shows. Down moves into the
 list, Up and Down move within a column, Left and Right between the tabs and the
 pages, and Enter or a click opens the highlighted row: a tab switches to it, a
-page opens as a typed address does. On the desktop, Alt+1–9 (Option on the Mac)
-opens that tab and Alt+Shift+1–9 that page; the numbers show while Alt is held.
+page opens as a typed address does. With Ctrl (Cmd on the Mac) held, Enter or
+a click opens the typed text or a page in a new tab instead; a tab still
+switches. On the desktop, Alt+1–9 (Option on the Mac) opens that tab and
+Alt+Shift+1–9 that page; the numbers show while Alt is held.
 Esc, Enter or a pick closes the box and gives the keyboard back to the page.
 The history is kept on the Relay server, one entry per address, so every device
 using that server shares it. The agent and app integrations never get it. Pages
