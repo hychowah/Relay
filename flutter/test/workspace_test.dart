@@ -496,9 +496,8 @@ void main() {
       'zone': 'work',
     });
   });
-  testWidgets('only a Browser tab on screen has its form read or filled', (
-    tester,
-  ) async {
+  testWidgets('only a Browser tab on screen has its form read or filled, or '
+      'an image copied', (tester) async {
     final f = Fixture();
     addTearDown(f.w.dispose);
     await f.w.loadConfig();
@@ -512,10 +511,11 @@ void main() {
         .then((_) => 'none', onError: (Object e) => '$e');
 
     expect(await f.w.shownBrowserTab(shown.id), same(shown.page));
-    // A tab off screen is refused and stays unloaded; an app tab is no form.
-    expect(await refusal(hidden), contains('Open that tab to fill its form.'));
+    // A tab off screen is refused and stays unloaded; an app tab is no page.
+    const refused = 'Show that tab on screen first.';
+    expect(await refusal(hidden), contains(refused));
     expect(hidden.page, isNull);
-    expect(await refusal(room), contains('Open that tab'));
+    expect(await refusal(room), contains(refused));
 
     // Both panes of a split show, but a narrow window shows only one.
     f.w.dropInSplit(hidden, shown, SplitSide.right);
@@ -524,7 +524,7 @@ void main() {
     expect(await f.w.shownBrowserTab(shown.id), same(shown.page));
     f.w.splitShown = false;
     final other = f.w.active == hidden ? shown : hidden;
-    expect(await refusal(other), contains('Open that tab'));
+    expect(await refusal(other), contains(refused));
     expect(await refusal(f.w.active!), 'none');
 
     // An expanded conversation covers every page.
