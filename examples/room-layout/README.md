@@ -20,11 +20,11 @@ RELAY_PROVIDER=fixture RELAY_DATA_DIR=tmp/room-layout-demo \
 RELAY_APPS_FILE=examples/room-layout/apps.json node server/index.ts
 ```
 
-Build Relay first with `npm run build`. Its default port is 3210; use this command
+Build Relay first with `npm run build`. Its default port is 3250; use this command
 when that port is free. The scripted provider discovers the first operation,
 uses its schema defaults and presents its returned intent; it does not interpret
 arbitrary questions. DeepSeek can choose a zone when configured.
 
 `PORT` sets the example app's port. `RELAY_ALLOWED_ORIGINS` is a comma-separated
 list of permitted Relay browser origins; defaults are localhost and 127.0.0.1
-on port 3210. Remote use also needs a reachable `browserUrl` in the registration.
+on port 3250. Remote use also needs a reachable `browserUrl` in the registration.

@@ -6,9 +6,10 @@
 // that Cmd+Shift+F opens the tab search from a text box on the page, which
 // AppKit would give the key to first (bug report of 2026-12-02), that Cmd+1
 // from that box gives the shown tab its number key, that Cmd+T from it
-// reaches Relay, which opens a new tab with it (main.dart), and that a tab
-// search pick gives the page the keyboard, so a space reaches it (as reported
-// 2026-12-03). A debug build's runner queues AppKit events, as for
+// reaches Relay, which opens a new tab with it (main.dart), that Cmd+L from
+// it opens the toolbar's search box, and that a tab search pick gives the
+// page the keyboard, so a space reaches it (as reported 2026-12-03). A
+// debug build's runner queues AppKit events, as for
 // highlight_clicks_test.dart. Run it from WSL with
 // `npm run test:mac -- page_keyboard_test.dart` on a Mac that is awake,
 // unlocked and left alone for about half a minute.
@@ -23,7 +24,7 @@ import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
-import 'package:relay_flutter/tab_search_box.dart';
+import 'package:relay_flutter/toolbar_search.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/window_capture.dart';
 import 'package:relay_flutter/workspace.dart';
@@ -35,9 +36,8 @@ void main() {
 
   testWidgets('only a press on the page takes the keyboard from the field, '
       'Cmd+Shift+F takes it to the tab search, Cmd+1 gives a tab its number, '
-      'Cmd+T reaches Relay, and a tab search pick gives it to the page', (
-    tester,
-  ) async {
+      'Cmd+T and Cmd+L reach Relay, and a tab search pick gives it to the '
+      'page', (tester) async {
     expect(Platform.isMacOS, isTrue, reason: 'Run on macOS.');
     binding.shouldPropagateDevicePointerEvents = true;
     addTearDown(() => binding.shouldPropagateDevicePointerEvents = false);
@@ -75,6 +75,8 @@ void main() {
     w
       ..tabs.add(tab)
       ..select(tab);
+    final toolbar = ToolbarSearch(w, tabs: search, onSwitch: (_) {});
+    addTearDown(toolbar.dispose);
     SharedPreferences.setMockInitialValues({});
     final keys = TabKeys(w, await SharedPreferences.getInstance());
     addTearDown(keys.dispose);
@@ -107,10 +109,13 @@ void main() {
                     Expanded(
                       child: TextField(controller: text, focusNode: focus),
                     ),
-                    TabSearchField(
-                      search,
-                      onSelect: (_) {},
-                      child: const Text('Relay'),
+                    SizedBox(
+                      width: 420,
+                      child: ToolbarSearchField(
+                        toolbar,
+                        tabs: const SizedBox(),
+                        child: const Text('Relay'),
+                      ),
                     ),
                   ],
                 ),
@@ -232,6 +237,14 @@ void main() {
     await type('t', command: true);
     await type('t', command: true);
     expect(newTabKeys, 2, reason: '$routed');
+    expect(await box(), 'true');
+
+    // Cmd+L reaches Relay from the box too, and opens the toolbar's search
+    // box, which takes the keyboard.
+    expect(await pageHasKeyboard(), isTrue, reason: '$routed');
+    await type('l', command: true);
+    expect(toolbar.isOpen, isTrue, reason: '$routed');
+    expect(await pageHasKeyboard(), isFalse, reason: '$routed');
     expect(await box(), 'true');
 
     // A tab search pick hands its page the keyboard from Relay's field

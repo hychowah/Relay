@@ -3,10 +3,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:relay_flutter/browser_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/split_layout.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/tab_search_box.dart';
+import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,7 +41,7 @@ void main() {
       final element = tester.element(view);
       final alone = tester.getRect(view);
       final menu = find.byTooltip('Workspace menu');
-      final address = find.text('Search or enter a web address');
+      final bar = find.byType(BrowserBar);
       final chat = find.text('Keep this draft');
       Future<void> pageFullScreen(bool on) async {
         video.fullScreen = on;
@@ -50,7 +53,7 @@ void main() {
       expect(tester.getRect(view), const Rect.fromLTWH(0, 0, 1400, 800));
       expect(video.screenFills, [true]);
       expect(menu, findsNothing);
-      expect(address, findsNothing);
+      expect(bar, findsNothing);
       // Chat stays built, with its draft, but hidden.
       expect(chat, findsNothing);
       expect(find.text('Keep this draft', skipOffstage: false), findsOneWidget);
@@ -373,7 +376,7 @@ void main() {
     }
 
     await searchFor(room.title);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(f.w.active, room);
     expect((room.page! as FakePage).keyboardTaken, 1);
@@ -381,7 +384,7 @@ void main() {
     await searchFor(browser.title);
     await tester.tap(
       find.descendant(
-        of: find.byType(ListTile),
+        of: find.byType(TabResultTile),
         matching: find.text(browser.title),
       ),
     );
@@ -464,14 +467,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(WorkspaceTabs), findsOneWidget);
-    await tester.tap(find.byTooltip('Search tabs'));
+    await tester.tap(find.byTooltip('Search tabs or type a web address'));
     await tester.pumpAndSettle();
     expect(find.byType(WorkspaceTabs), findsNothing);
     tester.testTextInput.enterText(browser.title);
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byType(ListTile),
+        of: find.byType(ToolbarSearchList),
         matching: find.text(browser.title),
       ),
       findsOneWidget,

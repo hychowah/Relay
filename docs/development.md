@@ -75,11 +75,11 @@ problem or show the screen in question, then press the red record button again.
 Choose **Bug** or **Request** (something new, or a change to something that
 exists) and describe it. The recording holds your actions, the keys you press
 until you press stop, each server request and reply (a repeated poll reply is kept once; Browser history and highlight
-requests are left out, though addresses typed in the address bar are still
-recorded as navigation), error messages, the open tabs and a screenshot of the
-whole window, at most 2,000 pixels on its longest side, with each shown page's
-own snapshot in place (a page that cannot be captured shows as a grey area
-marked "Page not captured"). Pixels are not redacted, so the picture shows
+requests are left out, though addresses typed in the toolbar's search box are
+still recorded as navigation), error messages, the open tabs and a screenshot
+of the whole window, at most 2,000 pixels on its longest side, with each shown
+page's own snapshot in place (a page that cannot be captured shows as a grey
+area marked "Page not captured"). Pixels are not redacted, so the picture shows
 whatever was on screen. Each key is named with the modifier keys held, such as
 Ctrl+Shift+F, so text you type can be read back from the report. Keys typed in
 a field that hides its text, such as the API key's, are left out.
@@ -209,8 +209,8 @@ loop (`runAsync`, or the end of the test). Until then the test keeps every
 `TextField` it built, with its whole subtree, so a test that never settles
 and keeps rebuilding one can grow by gigabytes and restart WSL. It is a test
 effect: in a test that answers the call (a mock handler on
-`SystemChannels.processText`), opening and closing New Tab, chat or the
-address bar 30 times keeps at most the field in use and the last focused one.
+`SystemChannels.processText`), opening and closing New Tab or chat 30 times
+keeps at most the field in use and the last focused one.
 The running app gets the answer from its event loop; it was not measured
 there. The cap stops only the test run; when the suite outgrows it, measure
 the peak again before raising it.
@@ -268,15 +268,19 @@ DevTools call `Page.captureScreenshot` that the full-document capture already
 uses. On a package upgrade, reapply the changes, or drop the copy if the
 package gains them.
 
-### Run the Flutter backend
+### Run the backend
 
-Start it from the repository root:
+One service, `server/index.ts`, serves the Flutter app and the web page from
+the same records. Start it from the repository root:
 
 ```sh
 npm ci --ignore-scripts
 npm rebuild @opencode/cli
-node --import tsx tools/flutter-experiment.ts
+node server/index.ts
 ```
+
+The web page is the built `dist/`; run `npm run build` first to open it, and
+again after a change under `web/`. The Flutter app needs no build of it.
 
 With the backend running, run the HTML bridge check in another terminal. It
 starts its own temporary Room Layout fixture:
@@ -285,12 +289,12 @@ starts its own temporary Room Layout fixture:
 node tests/flutter-host.smoke.mjs
 ```
 
-The backend listens on 3250, with its own `runtime/flutter/` data. Default mode
-is scripted. To use the saved DeepSeek connection, set `RELAY_PROVIDER_DIR` to
-import the existing private provider settings once; subsequent provider changes
-belong to this deployment. Keys remain in WSL and existing provider VPN checks
+The backend listens on 3250 (`PORT`), with its data in `RELAY_DATA_DIR`
+(default `runtime/`). Default mode is scripted; set a model connection in the
+page or the app. Keys remain in WSL and existing provider VPN checks
 apply. No keys go in Dart defines. If the connection uses a key file, also set
-`DEEPSEEK_API_KEY_FILE` on the backend.
+`DEEPSEEK_API_KEY_FILE` on the backend. `RELAY_AD_BLOCK=off` fetches no ad
+blocking lists, for a test or measurement that must not use the network.
 
 `RELAY_APPS_FILE` optionally adds existing HTTP integrations beside the
 built-in Browser and Files apps, using Relay's usual registration format. For
@@ -310,7 +314,7 @@ App library and Bots dialog show them when they open. See
 controls; see [Manage app servers](running.md#manage-app-servers).
 
 For remote devices, forward the port through the private tailnet and set
-`FLUTTER_RELAY_ORIGIN` to its device-reachable origin when starting the
+`RELAY_ORIGIN` to its device-reachable origin when starting the
 backend, as [Open it from another device](running.md#open-it-from-another-device)
 describes. The backend refuses requests that name any other address than that
 origin, `127.0.0.1:3250` and `localhost:3250`. After every backend restart,
@@ -363,7 +367,7 @@ Queued events never hold the mouse button down, so a PDF press always ends
 at once there; by hand, drag-select and click a highlight in a PDF, click
 elsewhere after dragging the PDF's scroll bar, and highlight on a few real
 sites, one a single-page app; and hold a press on the menu, and on
-**Highlight** beside the address bar, for a second before releasing. Like the
+**Highlight** in the Browser bar, for a second before releasing. Like the
 smoothness suite below, it builds a temporary copy under its own bundle id,
 `app.relay.flutterTest`, and removes the copy and the test app's data
 afterwards. It refuses `workflow_test.dart`,
@@ -479,8 +483,7 @@ while it is set, also while Relay is in the background.
   a person can scroll. Relay itself presses no button or key and calls no
   submit, but a page's own handlers can; a fill reports a submit seen during
   the fill.
-- Ad blocking: the Flutter backend (`tools/flutter-experiment.ts`, not the
-  web page service) fetches EasyList, EasyPrivacy and uBlock filters from
+- Ad blocking: the backend fetches EasyList, EasyPrivacy and uBlock filters from
   their pinned HTTPS addresses (`server/ad-block.ts`), with the files a
   list pulls in by `!#include` from its own folder, when a copy is missing
   or over four days old, checked hourly; a failed, redirected, oversized
@@ -513,8 +516,8 @@ while it is set, also while Relay is in the background.
   package's request delegate, and `flutter/assets/page_ad_hiding.js` hides
   elements (`tests/page-ad-hiding.test.ts` checks it in Chromium). The
   sites turned off are kept per device in the app's settings.
-- The address bar's list, its open tabs and its Alt keys, and highlights
-  are not yet checked on Windows.
+- The toolbar's search box, with its open tabs, visited pages, Alt keys and
+  Ctrl+L, and highlights are not yet checked on Windows.
 
 ## Publish the Flutter app
 
@@ -547,7 +550,7 @@ Set the served release directory once in WSL. Linked worktrees share this Git
 setting.
 
 ```sh
-git config --local relay.flutterReleases /absolute/path/to/served/runtime/flutter/releases
+git config --local relay.flutterReleases /absolute/path/to/relay-data/releases
 ```
 
 Publishing needs an SSH wrapper. Configure it once in WSL:

@@ -1,4 +1,4 @@
-// Desktop only. Hide top bar: the toolbar and the Browser tabs' address bars
+// Desktop only. Hide top bar: the toolbar and the Browser tabs' bars
 // slide out of view, as in a browser's F11, and slide back while the pointer
 // is at the window's top edge or on them.
 import 'dart:async';

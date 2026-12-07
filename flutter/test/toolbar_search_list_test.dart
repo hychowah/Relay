@@ -1,18 +1,19 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/address_list.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
+import 'support/toolbar_search.dart';
 
 void main() {
   testWidgets(
-    'the address bar lists open tabs beside visited pages, Enter switches to '
+    'the toolbar search lists open tabs beside visited pages, Enter switches to '
     'a tab whose title starts with the text, and Alt numbers open a row',
     (tester) async {
       final f = Fixture()
@@ -38,7 +39,6 @@ void main() {
         RelayApp(
           workspace: f.w,
           saveDraft: (_) async {},
-          browserHistory: true,
           tabSearch: TabSearch(
             f.w.api,
             pause: const Duration(days: 1),
@@ -47,16 +47,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // Entered at once over the whole address, so nothing fills in.
+      // Entered at once over the whole text, so nothing fills in.
       Future<void> type(String text) async {
         f.w.select(here);
         await tester.pumpAndSettle();
-        final controller = tester.widget<TextField>(address).controller!;
+        await openToolbarSearch(tester);
+        final controller = tester.widget<TextField>(toolbarField).controller!;
         controller.selection = TextSelection(
           baseOffset: 0,
           extentOffset: controller.text.length,
         );
-        await tester.enterText(address, text);
+        await tester.enterText(toolbarField, text);
         await tester.pumpAndSettle();
       }
 
@@ -129,12 +130,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester.widget<TextField>(address).controller!.text,
+        tester.widget<TextField>(toolbarField).controller!.text,
         'docs.github.com',
       );
       expect(
         find.descendant(
-          of: find.byType(AddressList),
+          of: find.byType(ToolbarSearchList),
           matching: find.text('Dodo'),
         ),
         findsOneWidget,
@@ -156,7 +157,7 @@ void main() {
       await type('github.com:owner/repo');
       expect(
         find.descendant(
-          of: find.byType(AddressList),
+          of: find.byType(ToolbarSearchList),
           matching: find.byIcon(Icons.search),
         ),
         findsOneWidget,
@@ -170,10 +171,3 @@ void main() {
     },
   );
 }
-
-/// The selected Browser tab's address field.
-final address = find.byWidgetPredicate(
-  (w) =>
-      w is TextField &&
-      w.decoration?.hintText == 'Search or enter a web address',
-);

@@ -145,7 +145,7 @@ void main() {
     await Future<void>.delayed(const Duration(seconds: 1));
     expect(requests, isNot(contains('/private')));
 
-    // Opened from the address bar, an attachment and a file the tab cannot
+    // Opened as a typed address, an attachment and a file the tab cannot
     // show download, and the tab keeps the page it showed. WebKit reports
     // such a load as interrupted (102).
     Future<void> open(String url, String reason) async {
