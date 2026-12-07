@@ -67,7 +67,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        RelayApp(workspace: f.w, saveDraft: (_) async {}, browserHistory: true),
+        RelayApp(workspace: f.w, saveDraft: (_) async {}),
       );
       await tester.pumpAndSettle();
       final address = find.byWidgetPredicate(
@@ -216,7 +216,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        RelayApp(workspace: f.w, saveDraft: (_) async {}, browserHistory: true),
+        RelayApp(workspace: f.w, saveDraft: (_) async {}),
       );
       await tester.pumpAndSettle();
       final address = find.byWidgetPredicate(
@@ -372,7 +372,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        RelayApp(workspace: f.w, saveDraft: (_) async {}, browserHistory: true),
+        RelayApp(workspace: f.w, saveDraft: (_) async {}),
       );
       await tester.pumpAndSettle();
       final address = find.byWidgetPredicate(
@@ -513,42 +513,6 @@ void main() {
     },
   );
 
-  testWidgets('Go records the page it opens as typed only with history', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    for (final history in [true, false]) {
-      final f = Fixture()..historyPages = [];
-      await f.w.start();
-      await f.w.openApp(f.w.apps[0]);
-      await tester.pumpWidget(
-        RelayApp(
-          workspace: f.w,
-          saveDraft: (_) async {},
-          browserHistory: history,
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(address, 'example.org');
-      await tester.tap(find.byTooltip('Go'));
-      await tester.pumpAndSettle();
-      expect(f.pages.single.navigated, ['example.org']);
-      expect(
-        f.history.where((call) => call.startsWith('POST')),
-        history
-            ? [
-                'POST /api/browser-history/typed '
-                    '{"url":"https://example.com/desk"}',
-              ]
-            : isEmpty,
-      );
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
-
   testWidgets(
     'a Browser tab that could not load again shows its address, and Go from '
     'it records the page it opens as typed',
@@ -562,7 +526,7 @@ void main() {
       final browser = await f.w.openApp(f.w.apps[0]);
       await f.w.openApp(f.w.apps[1]);
       await tester.pumpWidget(
-        RelayApp(workspace: f.w, saveDraft: (_) async {}, browserHistory: true),
+        RelayApp(workspace: f.w, saveDraft: (_) async {}),
       );
       f.w.unload(browser);
       await tester.pump();

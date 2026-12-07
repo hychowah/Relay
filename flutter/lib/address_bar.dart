@@ -19,22 +19,15 @@ import 'workspace.dart';
 /// the bar, which is rebuilt as the selected tab, its pane or fullscreen
 /// changes, so an unsent edit stays until the selected page's address changes.
 /// Call [follow] with the selected tab, of any kind, on every shell build.
-/// With [history], the list has visited pages and Go records the page it
-/// opens as typed; with [tabs], it has the open tabs that match. Every edit
-/// returns the keys to the text; the list shows while the field has the
-/// keyboard and a column has rows.
+/// With [tabs], the list has the open tabs that match. Every edit returns the
+/// keys to the text; the list shows while the field has the keyboard and a
+/// column has rows.
 class AddressInput extends ChangeNotifier {
-  AddressInput(
-    this.workspace, {
-    required this.onSwitch,
-    this.history = false,
-    this.tabs,
-  }) {
+  AddressInput(this.workspace, {required this.onSwitch, this.tabs}) {
     _addressFocus.addListener(_focusChanged);
     tabs?.addListener(notifyListeners);
   }
   final Workspace workspace;
-  final bool history;
 
   /// Finds the open tabs the list offers.
   final TabSearch? tabs;
@@ -242,7 +235,7 @@ class AddressInput extends ChangeNotifier {
   /// Opens the visited [page] in the selected tab.
   void openPage(VisitedPage page) {
     _addressFocus.unfocus();
-    _go(page.url);
+    unawaited(w.openTyped(page.url));
   }
 
   /// A pointer went down on the field; [tapped] then knows whether the tap
@@ -260,7 +253,7 @@ class AddressInput extends ChangeNotifier {
   }
 
   /// The Go button: opens the field's address.
-  void go() => _go(_addressTarget);
+  void go() => unawaited(w.openTyped(_addressTarget));
 
   /// Applies the user's own edits, and asks what the list shows for them.
   /// Typing the next filled-in character keeps the rest filled in without
@@ -330,15 +323,13 @@ class AddressInput extends ChangeNotifier {
       _visited = const [];
       if (tabs?.place is InAddressBar) tabs!.hide();
     } else {
-      if (history) {
-        // The same query, as when an input method commits the text it
-        // composed, fills in again from the answer it already has.
-        final asked = _asked?.query == query
-            ? _asked!
-            : (query: query, pages: w.api.browserSuggestions(query));
-        _asked = asked;
-        unawaited(asked.pages.then((pages) => _answered(asked, pages)));
-      }
+      // The same query, as when an input method commits the text it
+      // composed, fills in again from the answer it already has.
+      final asked = _asked?.query == query
+          ? _asked!
+          : (query: query, pages: w.api.browserSuggestions(query));
+      _asked = asked;
+      unawaited(asked.pages.then((pages) => _answered(asked, pages)));
       if (tabs case final tabs? when tab != null) {
         tabs.show(InAddressBar(tab));
         tabs.type(query, composing: composing);
@@ -402,19 +393,6 @@ class AddressInput extends ChangeNotifier {
   /// text drops its scheme, `www.` and final `/`; otherwise the text as typed.
   String get _addressTarget =>
       _address.text == _fill?.text ? _fill!.url : _address.text;
-
-  /// Opens [text] from the address bar; the page it lands on counts as typed.
-  Future<void> _go(String text) async {
-    final tab = w.active;
-    // A loaded tab's page is the one Go loads in, even if a network switch
-    // replaces it meanwhile; an unloaded tab gets its page from navigating.
-    final loaded = tab?.loadedPage;
-    await w.navigate(text);
-    final page = loaded ?? tab?.page;
-    if (!_disposed && w.error == null && page != null && history) {
-      w.api.browserTyped(page.url);
-    }
-  }
 
   bool _filled(TextEditingValue value) =>
       value.text == _fill?.text &&

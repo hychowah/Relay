@@ -38,7 +38,6 @@ void main() {
         RelayApp(
           workspace: f.w,
           saveDraft: (_) async {},
-          browserHistory: true,
           tabSearch: TabSearch(
             f.w.api,
             pause: const Duration(days: 1),

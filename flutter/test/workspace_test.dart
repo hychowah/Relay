@@ -388,7 +388,7 @@ void main() {
     await f.w.start();
     final tab = await f.w.openApp(f.w.apps[0]);
     final normal = tab.page as FakePage;
-    await f.w.navigate('localhost:9766');
+    await f.w.openTyped('localhost:9766');
     final local = tab.page as FakePage;
     expect(normal.disposed, isTrue);
     expect(local.spec.route, BrowserRoute.local);
@@ -412,8 +412,36 @@ void main() {
     await next.w.start();
     expect(next.w.tabs.first.route, BrowserRoute.local);
     next.w.select(next.w.tabs.first);
-    await next.w.navigate('https://example.org/');
+    await next.w.openTyped('https://example.org/');
     expect(next.w.active!.route, BrowserRoute.device);
+  });
+
+  test('a typed address opens in the selected Browser tab, else in a new '
+      'Browser tab in place of a blank one, and counts as typed', () async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await f.w.openTyped('example.org');
+    expect((browser.page as FakePage).navigated, ['example.org']);
+    final room = await f.w.openApp(f.w.apps[1]);
+    await f.w.openTyped('example.net');
+    expect(f.w.active, isNot(anyOf(browser, room)));
+    expect(f.w.active!.isBrowser, isTrue);
+    expect((f.w.active!.page as FakePage).navigated, ['example.net']);
+    expect(f.w.tabs, hasLength(3));
+    f.w.newTab();
+    await f.w.openTyped('example.com');
+    expect(f.w.tabs, hasLength(4));
+    expect(f.w.active!.isBrowser, isTrue);
+    await pumpEventQueue();
+    expect(
+      f.history.where((call) => call.startsWith('POST')),
+      List.filled(
+        3,
+        'POST /api/browser-history/typed {"url":"https://example.com/desk"}',
+      ),
+    );
   });
 
   test('a request without context presents in the app already open', () async {
@@ -534,7 +562,7 @@ void main() {
     ]);
 
     await failedWhileShown();
-    await f.w.navigate('https://example.org/next');
+    await f.w.openTyped('https://example.org/next');
     expect(reading.unloaded, isNull);
     expect((reading.page as FakePage).navigated, ['https://example.org/next']);
 
