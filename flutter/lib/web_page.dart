@@ -25,6 +25,7 @@ import 'page_trace.dart';
 import 'relay_api.dart';
 import 'routed_web_view.dart';
 import 'site_icon.dart';
+import 'tab_fetch.dart';
 import 'tab_memory.dart';
 import 'windows_web_view.dart';
 import 'workspace_style.dart';
@@ -391,17 +392,26 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // Where the highlight menu shows, and the highlight it is for; none for
   // selected text.
   ({Rect at, String? id})? _menu;
+
+  /// This tab's [TabFetch].
+  Future<Uint8List?> _fetch(Uri url, {required int largest}) => Platform.isMacOS
+      ? _browserChannel
+            .invokeMethod<Uint8List>('fetch', {
+              'view': _webViewId,
+              'url': '$url',
+              'largest': largest,
+            })
+            .catchError((Object _) => null)
+      : fetchDirectly(
+          url,
+          largest: largest,
+          proxy: _vpn ? spec.relayOrigin : null,
+        );
+
   late final _icon = SiteIcon(
     address: () => _url,
     run: controller.runJavaScript,
-    fetch: (url) => Platform.isMacOS
-        ? _browserChannel
-              .invokeMethod<Uint8List>('icon', {
-                'view': _webViewId,
-                'url': '$url',
-              })
-              .catchError((Object _) => null)
-        : fetchIconDirectly(url, proxy: _vpn ? spec.relayOrigin : null),
+    fetch: (url) => _fetch(url, largest: 512 * 1024),
     changed: () {
       if (!_disposed) changed(false);
     },

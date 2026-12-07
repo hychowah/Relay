@@ -284,17 +284,18 @@ class MainFlutterWindow: NSWindow {
         BrowserPDF.perform(arguments, on: view, identifier: identifier.int64Value, channel: browser, result: result)
         return
       }
-      if call.method == "icon" {
+      if call.method == "fetch" {
         guard let registry = flutterViewController, let arguments = call.arguments as? [String: Any],
               let identifier = arguments["view"] as? NSNumber,
               let address = arguments["url"] as? String, let url = URL(string: address),
+              let largest = arguments["largest"] as? Int,
               let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
                 forIdentifier: identifier.int64Value, withPluginRegistry: registry
               ) else {
           result(nil)
           return
         }
-        BrowserIcon.fetch(url, for: view, result: result)
+        BrowserFetch.fetch(url, largest: largest, for: view, result: result)
         return
       }
       // A preview is the picture of a tab's page (tab_pictures.dart), at the

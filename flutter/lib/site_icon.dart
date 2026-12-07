@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -11,10 +9,8 @@ import 'package:flutter/services.dart';
 /// first icon the page declares (assets/page_icons.js) that [fetch] returns
 /// and Flutter can decode, shrunk to a PNG at most 64 px wide.
 ///
-/// The fetch sends no cookies, and its bytes reach only Relay's tab listings,
-/// never the page, so it needs no address rule. A VPN tab's fetch goes
-/// through the tab's own route: the Mac runner's BrowserIcon.swift, or on
-/// Windows and Android [fetchIconDirectly] through the backend's proxy.
+/// The fetch is the tab's own (tab_fetch.dart), and its bytes reach only
+/// Relay's tab listings, never the page, so it needs no address rule.
 class SiteIcon {
   SiteIcon({
     required this.address,
@@ -131,32 +127,5 @@ class SiteIcon {
       descriptor?.dispose();
       buffer?.dispose();
     }
-  }
-}
-
-/// Fetches [url] without cookies, through the HTTP proxy at [proxy]'s host
-/// and port when given, else on this device's own network: at most 512 KB,
-/// within 10 s; null on any failure.
-Future<Uint8List?> fetchIconDirectly(Uri url, {Uri? proxy}) async {
-  const largest = 512 * 1024;
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-  if (proxy != null) {
-    client.findProxy = (_) => 'PROXY ${proxy.host}:${proxy.port}';
-  }
-  try {
-    return await () async {
-      final response = await (await client.getUrl(url)).close();
-      if (response.statusCode < 200 || response.statusCode > 299) return null;
-      final bytes = BytesBuilder(copy: false);
-      await for (final chunk in response) {
-        bytes.add(chunk);
-        if (bytes.length > largest) return null;
-      }
-      return bytes.takeBytes();
-    }().timeout(const Duration(seconds: 10));
-  } catch (_) {
-    return null;
-  } finally {
-    client.close(force: true);
   }
 }
