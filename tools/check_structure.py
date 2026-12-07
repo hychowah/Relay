@@ -25,7 +25,8 @@ file's changes cost, as the map's Large files section says; it does not ask
 for a split. A rename of a recorded file (staged, or made with git mv) carries its size.
 --staged also fails when the config is deleted or untracked in the commit while HEAD has it,
 and reports an invalid HEAD config as a problem the same opt-in allows.
---update only ratchets the config down: it lowers or removes recorded sizes
+--update only ratchets the config down: it lowers recorded sizes, and removes one
+once its file, with the growth, fits under the limit again
 (moving a size to the new path of a file renamed since HEAD; after a plain mv it keeps
 the size and asks you to stage the rename first) and drops allow
 entries that no longer apply. It never adds or raises, so any worker may run it.
@@ -286,6 +287,15 @@ def config_findings(root, config_path, cfg, moved):
     return [(rel, 0, ' '.join(filter(None, [f'{rel}: {what}', instead, '' if instead == SIZE_ASK else f'If the change is needed, {ASK}']))) for what, instead in found], []
 
 
+def spent(size, count, limit, growth):
+    """True when a recorded size gives its file, now at or under the limit, no room past the limit.
+
+    A size may be recorded for a file just under the limit, so that it has
+    room to cross it; that size stays until the file shrinks this far. So
+    does the size of a large file that shrinks to just under the limit."""
+    return count <= limit and min(size, count) + growth <= limit
+
+
 def check(root, cfg, staged, config_path=None):
     files = scan(root, cfg, staged)
     limit, growth, sizes, map_name = cfg['maxLines'], cfg.get('growth', 50), cfg.get('sizes', {}), cfg.get('map', 'the architecture map')
@@ -313,8 +323,8 @@ def check(root, cfg, staged, config_path=None):
         for path, size in sizes.items():
             if path not in files:
                 notes.append(f'{path} is in sizes but no longer exists or is no longer covered. Run --update.')
-            elif len(files[path]) <= limit:
-                notes.append(f'{path} is in sizes but is now at or under {limit} lines. Run --update.')
+            elif spent(size, len(files[path]), limit, growth):
+                notes.append(f'{path} is in sizes but now fits under {limit} lines with its growth. Run --update.')
             elif len(files[path]) < size:
                 notes.append(f'{path} shrank below its recorded size of {size}. Run --update.')
         for rule in cfg.get('rules', []):
@@ -341,7 +351,7 @@ def write_config(path, cfg):
 def update(root, cfg, config_path):
     files = scan(root, cfg, False)
     now_at = {old: new for new, old in renames(root, False).items()}
-    limit, sizes, changes, notes = cfg['maxLines'], cfg.get('sizes', {}), [], []
+    limit, growth, sizes, changes, notes = cfg['maxLines'], cfg.get('growth', 50), cfg.get('sizes', {}), [], []
     # A plain mv leaves the new file untracked, where Git cannot see a rename: keep the size until it is staged.
     untracked = {p for p in git(root, 'ls-files', '-z', '--others', '--exclude-standard').stdout.decode('utf-8', 'replace').split('\0')
                  if p in files and included(cfg, p) and p not in sizes}
@@ -350,8 +360,8 @@ def update(root, cfg, config_path):
         if path not in files and new in files and included(cfg, new):
             del sizes[path]
             count = len(files[new])
-            if count <= limit:
-                changes.append(f'removed size for {path}: moved to {new}, {count} lines, at or under {limit}')
+            if spent(size, count, limit, growth):
+                changes.append(f'removed size for {path}: moved to {new}, {count} lines, under {limit} with its growth')
             elif new not in sizes:
                 sizes[new] = min(size, count)
                 changes.append(f'moved size for {path} to {new}: {sizes[new]}')
@@ -361,9 +371,9 @@ def update(root, cfg, config_path):
         elif path not in files:
             del sizes[path]
             changes.append(f'removed size for {path}: file no longer exists or is no longer covered')
-        elif len(files[path]) <= limit:
+        elif spent(size, len(files[path]), limit, growth):
             del sizes[path]
-            changes.append(f'removed size for {path}: {len(files[path])} lines, at or under {limit}')
+            changes.append(f'removed size for {path}: {len(files[path])} lines, under {limit} with its growth')
         elif len(files[path]) < size:
             sizes[path] = len(files[path])
             changes.append(f'lowered size for {path}: {size} to {len(files[path])}')
@@ -403,9 +413,9 @@ def finish(config_path, cfg, changes, notes=()):
 def report(root, cfg):
     files = scan(root, cfg, False)
     sizes, growth = cfg.get('sizes', {}), cfg.get('growth', 50)
-    print(f'Files over {cfg["maxLines"]} lines:')
+    print(f'Files over {cfg["maxLines"]} lines, or with a recorded size:')
     for path, lines in sorted(files.items(), key=lambda kv: -len(kv[1])):
-        if included(cfg, path) and len(lines) > cfg['maxLines']:
+        if included(cfg, path) and (len(lines) > cfg['maxLines'] or path in sizes):
             if path in sizes:
                 room = max(0, sizes[path] + growth - len(lines))
                 print(f'  {path}: {len(lines)} lines, recorded {sizes[path]}, {room} lines of growth left')
