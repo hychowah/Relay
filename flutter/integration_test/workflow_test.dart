@@ -115,7 +115,7 @@ void main() {
       ),
     );
     await complete(
-      workspace.navigate(
+      workspace.openTyped(
         research
             ? 'https://robostore.com/products/unitree-dex3-1-dexterous-hands'
             : 'https://example.com',

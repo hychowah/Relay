@@ -2,8 +2,8 @@
 // its page still shows what it looked like.
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
@@ -51,6 +51,21 @@ class TabPictures {
   final _taking = <String, Future<void>>{};
   late Set<WorkspaceTab> _lastShown;
   bool _disposed = false;
+  final _showing = ValueNotifier(false);
+  final _shown = <State<TabPicture>>{};
+
+  /// Whether a [TabPicture] is on screen with a picture, or its box while
+  /// one comes, so the pages behind it can step back.
+  ValueListenable<bool> get showing => _showing;
+
+  // A picture comes and goes while widgets build or unmount, when the pages
+  // cannot rebuild, so [showing] changes just after.
+  void _show(State<TabPicture> picture, bool on) {
+    if (!(on ? _shown.add(picture) : _shown.remove(picture))) return;
+    scheduleMicrotask(() {
+      if (!_disposed) _showing.value = _shown.isNotEmpty;
+    });
+  }
 
   File _file(String id) => File('${folder.path}/$id.jpg');
 
@@ -146,6 +161,7 @@ class TabPictures {
 /// a live capture, asked once this widget has stayed 150 ms, so a highlight
 /// passing over search results captures none. A grey 16:10 box, as large as
 /// fits, while it comes; nothing when there is none or it cannot be decoded.
+/// Counts in [TabPictures.showing] while it shows a picture or its box.
 /// Removes its image from Flutter's cache on dispose.
 class TabPicture extends StatefulWidget {
   const TabPicture(this.pictures, this.tab, {super.key});
@@ -167,17 +183,23 @@ class _TabPictureState extends State<TabPicture> {
     if (widget.tab.loadedPage == null) {
       _ask();
     } else {
+      widget.pictures._show(this, true);
       _wait = Timer(const Duration(milliseconds: 150), () => setState(_ask));
     }
   }
 
   void _ask() {
     _asked = true;
-    _picture = widget.pictures.picture(widget.tab);
+    final picture = _picture = widget.pictures.picture(widget.tab);
+    widget.pictures._show(this, picture != null);
+    picture?.then((bytes) {
+      if (bytes == null && mounted) widget.pictures._show(this, false);
+    });
   }
 
   @override
   void dispose() {
+    widget.pictures._show(this, false);
     _wait?.cancel();
     unawaited(_image?.evict());
     super.dispose();

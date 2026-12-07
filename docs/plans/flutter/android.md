@@ -38,23 +38,22 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   over one switch for the whole app). How they work, and what is unverified,
   is in the [Browser VPN plan](../browser-vpn/master-plan.md) (phase A).
 - **Bars at the bottom, optional full screen** (the user's choice on
-  2026-12-05). The toolbar with the tabs, and below the page a Browser
-  tab's address bar, always sit at the bottom on Android, as in Chrome's
-  bottom address bar; address suggestions and the tab search list open
-  upward. **Full screen** in Appearance, saved on the phone, hides the
-  status bar only; the navigation bar stays. The window hides the bar
-  itself (`StatusBar.kt`): Android ignores Flutter's `SystemChrome` modes
-  in an app that targets SDK 36. The page then takes the bar's place,
-  under the camera's cutout too.
+  2026-12-05). The toolbar with the tabs and the search box, and below the page
+  a Browser tab's bar, always sit at the bottom on Android, as in Chrome's
+  bottom address bar; the search box's list opens upward. **Full screen** in
+  Appearance, saved on the phone, hides the status bar only; the navigation bar
+  stays. The window hides the bar itself (`StatusBar.kt`): Android ignores
+  Flutter's `SystemChrome` modes in an app that targets SDK 36. The page then
+  takes the bar's place, under the camera's cutout too.
 - **Back goes back** (the user's choice on 2026-12-05, after the back
   gesture left the app from any page). Back first closes an open chat
   sheet, then goes back in the shown Browser page; with nothing to go back
   to, Android leaves the app as before.
-- **Browser history as on the desktop** (the user's choice on 2026-12-06,
-  after finding the phone had none). Browser tabs add their pages to the
-  history the server keeps for every device, and the address bar suggests
-  pages from it. Highlights and a bug recording's page trace, which used
-  the same switch, stay desktop only.
+- **Browser history as on the desktop** (the user's choice on 2026-12-06, after
+  finding the phone had none). Browser tabs add their pages to the history the
+  server keeps for every device, and the toolbar's search box suggests pages
+  from it. Highlights and a bug recording's page trace, which used the same
+  switch, stay desktop only.
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
   web view drew each page into a texture that Flutter copied into its own

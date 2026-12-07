@@ -18,11 +18,11 @@ adds, moves or removes an area.
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
 | Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `StatusBar.kt`, Full screen's hidden status bar ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
-| Tools | `tools/` | Developer tools, and `flutter-experiment.ts` (below) | `server/`, `shared/` |
+| Tools | `tools/` | Developer tools | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
 
-The service has two entry points: `server/index.ts` serves the web page, and
-`tools/flutter-experiment.ts` serves the Flutter client.
+The service has one entry point, `server/index.ts`. It serves the Flutter
+client and the web page from the same records.
 
 ## Where new code goes
 
@@ -150,7 +150,7 @@ of two things follows, and size alone decides neither:
 
 | File | Recorded | Looked at | What the look found, and what would change it |
 |---|---|---|---|
-| `flutter/lib/main.dart` | 796 | 2026-12-07 | Stays whole. It holds the app's start and the shell, and the 23 changes after `5132b8f` each landed in the shell or the start-up wiring. Recorded just under the limit so that it has room to cross it. A toolbar file of its own would only wrap calls |
+| `flutter/lib/main.dart` | 768 | 2026-12-07 | Stays whole. It holds the app's start and the shell, and the 23 changes after `5132b8f` each landed in the shell or the start-up wiring. Recorded just under the limit so that it has room to cross it. A toolbar file of its own would only wrap calls |
 | `flutter/lib/web_page.dart` | 1,530 | 2026-12-07 | Stays whole. The 15 changes after `5132b8f` each landed in one place, most as a few lines in `_load`, where a Browser capability attaches. The image copy, raised by the user to 1,530, likewise added `copyImage`, `_askPage` (shared with transcripts), the image list in `_readPage` and a redirect switch in `_fetch`, each in one place. The highlights code (about 290 lines with its own state) is the one job a move would hide, as `page_highlights.dart`: move it when that code next changes. `hosted_page.dart` is a real boundary without a cost yet. A `mac_browser.dart` is no boundary; it would only open private members |
 | `flutter/lib/workspace.dart` | 1,262 | 2026-12-07 | Stays whole. The 20 changes after `5132b8f` each edited one or two methods, and tab and chat edits did not meet. A `conversation_state.dart` first needs an interface for the agent's view commands and `send`. Dropping a tab's page (drop, clear `unloaded`, clear `error`) is written in five places, in orders that differ on purpose; gather them when a change next has to edit several. Saving and restoring tabs is `workspace_session.dart`, a `part` |
 | `flutter/test/web_page_test.dart` | 840 | not yet | Earlier note, unchecked: the test's fake to `flutter/test/support/` |
@@ -166,19 +166,20 @@ the window has its own module:
 
 | Module | Region |
 |---|---|
-| `address_bar.dart` | `BrowserBar`, its address field, and `AddressInput`: fill-in, the list's rows and keys, Go |
-| `address_list.dart` | `AddressList`: the address bar's list of open tabs and visited pages, with what Enter does above them |
+| `toolbar_search.dart` | `ToolbarSearch` and `ToolbarSearchField`: the toolbar's one search box for open tabs, visited pages and typed addresses; fill-in, the list's rows and keys |
+| `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs and visited pages, with what Enter does above them |
+| `browser_bar.dart` | `BrowserBar`: a Browser pane's buttons and its address as text, which opens in the toolbar search |
 | `new_tab_page.dart` | `NewTabPage`: app search, other devices' tabs |
-| `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones |
+| `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones, the dim behind a tab picture |
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
-| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar, a split pane or an address bar |
-| `tab_search_box.dart` | `TabSearchField` and `TabSearchBox`: the tab search's field, with the toolbar's tab strip beside it, and its list, from the toolbar or a split pane; the tab row and keyboard hand-over the address bar's list shares |
+| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar or a split pane |
+| `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
 | `tab_keys.dart` | `TabKeys` (desktop only): the number keys that give a tab a number and show that tab |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
-| `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and address bars sliding out of view |
+| `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and Browser bars sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
 | `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes a phone's chat, then goes back in the page |
 

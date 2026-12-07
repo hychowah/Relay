@@ -39,7 +39,7 @@ header. Replies group activity, Markdown and saved sources by turn.
 
 Flutter 3.50.0 / Dart 3.14.0, pinned dependencies. Bundle identity:
 `app.relay.flutterExperiment`. Building a package does not replace the installed
-app. The backend entry is `tools/flutter-experiment.ts`; it listens on 3250.
+app. The backend entry is `server/index.ts`; it listens on 3250.
 Research is registered at its own server with
 `trustedNative: true` for PDF embedding, and its launcher allows the Flutter
 origin. SDK locations, the Mac build setup, services and addresses are in the
@@ -55,7 +55,7 @@ works. Chromium checks pass v2 presentation and v1 Research source reopening
 and highlights. The native workflow test (Browser read, Research reads and
 presentations, retained tabs, conversation lifecycle, one real DeepSeek
 request) last passed against the deployed backend before Stable 0.0.8; it has
-not been rerun on 0.0.20 to 0.0.25. Native tests render frames themselves in an occluded window.
+not been rerun on 0.0.20 to 0.0.26. Native tests render frames themselves in an occluded window.
 
 The Mac replacement helper and the Dart installer each passed on an isolated
 signed fixture app, including relaunch and a preserved draft. Neither
@@ -94,16 +94,16 @@ frame wait. The installed app reached about
 3.3 GB after 1.2 h, about 90% in WebKit with one page at 1.5 GB, on an 8 GB Mac
 already using 6–7 GB of swap.
 
-Current state. Stable 0.0.25 (`43e850a`) was published from `main` on
-2026-12-04, at the user's request ("build a stable version"); the commit
+Current state. Stable 0.0.26 (`6a5528f`) was published from `main` on
+2026-12-07, at the user's request ("publish stable version"); the commit
 history has what each release adds. Of 0.0.24 the user said "all seeems
 working" (2026-12-03) after trying the test build `tab-search`; which of
 Next's Mac checks that trial covered is not recorded, so they stay open. Closing VPN-tab connections when
-NordVPN drops is untested with a real drop. The web page service starts from
-the main checkout at each WSL restart. Each service answers only requests
-that name its own address (`FLUTTER_RELAY_ORIGIN`, `RELAY_ORIGIN`), and the
-host page frames only app pages; curl from WSL and from Windows gave 200 at
-each service's own addresses and 403 for a foreign Host.
+NordVPN drops is untested with a real drop. Since 2026-12-07 one service
+(`relay-app`) serves the app and the web page; the old web page unit is
+disabled. It answers only requests that name its own address
+(`RELAY_ORIGIN`), and the host page frames only app pages; curl from WSL and
+from Windows gave 200 there and 403 for a foreign Host.
 
 The user's own reports. Of 0.0.19's test build they said it all works well,
 without testing unloading, and wrote "confirm file picker is working"
@@ -133,7 +133,7 @@ and `video_fullscreen_test.dart` checks video fullscreen.
    check **Updates** build times.
 2. Republishing a test build's name leaves its earlier ZIP in the release
    folder on WSL. Remove it at publish time if that folder grows.
-3. Review Stable 0.0.25 on the Mac: the panel, tab and menu transitions and
+3. Review Stable 0.0.26 on the Mac: the panel, tab and menu transitions and
    text selection. Compare any reported hitch with a fresh `npm run perf:ui`. Region capture selecting inside the active tab and sent
    screenshots shown again in reopened chats (Stable since 0.0.9; widget and
    service tests only) are unverified when dragging over a live WKWebView and
@@ -203,7 +203,7 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     guide's by-hand highlight checks and check drag smoothness, then mark the
     2026-11-23 report solved.
 14. Form filling (`browser.form`, `browser.fill`; desktop only) has passed only
-    Chromium and WSL tests. On the Mac, in Stable 0.0.25, ask the real agent
+    Chromium and WSL tests. On the Mac, in Stable 0.0.26, ask the real agent
     to fill a test form in WKWebView: the outlines show, the page scrolls to
     the first field, a React form takes the values and Relay does not submit.
     A fill aimed at a hidden tab, or made while the conversation is expanded,
@@ -238,14 +238,14 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     agent's comment card and leaves fullscreen, as a new page would.
 18. Ad blocking passed only synthetic rules on the devices. The backend serves
     the rules since 2026-11-29: try real sites on Windows (the build of that
-    day) and, in Stable 0.0.25, on the Mac (count, off switch, broken sites),
+    day) and, in Stable 0.0.26, on the Mac (count, off switch, broken sites),
     time the MacBook's first compile (about 45 s on the second Mac), and
     measure the Windows hiding script on pages with many frames.
-19. In Stable 0.0.25 on the Mac, with a page open, type an address with
-    spaces: the spaces must arrive (bug report of 2026-12-01, open until
-    then). The stray letter that a test's queued keys left in the address
-    bar after a key pressed on a page did not appear with real typing: the
-    user tried it on 2026-12-02 ("no bug it seems"; build not stated).
+19. In Stable 0.0.26 on the Mac, with a page open, type an address with
+    spaces in the search box: the spaces must arrive (report of 2026-12-01
+    on the old address field). The stray letter that a test's queued keys
+    left there after a key pressed on a page did not appear with real
+    typing: the user tried it on 2026-12-02 ("no bug it seems"; build unstated).
 20. Starting with saved tabs loads only the shown tab (WSL tests only). On
     the Mac, quit with many tabs, a Room tab and a saved report: check that
     only the shown tab's web process starts, that the others show their names
@@ -262,15 +262,19 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     then check their files in the app's `tab-pictures` folder: not blank,
     about 50 to 150 KB, and none for a login page or VPN tab. An unloaded
     tab's hover card, up to half the window, and the tab search's picture
-    beside the list show the picture after a restart; a tab opened behind and
-    unloaded before it was shown may have none. On Windows, also open a PDF
-    tab and note whether its picture is blank.
-23. The address bar's open tabs and Alt keys passed only WSL tests. In a
-    build on the Mac and on Windows, check that Option+1 and Alt+1 open a tab
-    without typing a character, that Windows lets Alt+Shift+1 through with
-    Zhuyin on and still types the next key after Alt alone, that a tab and
-    its visited page count as one page, and that the first letter typed with
-    many tabs open does not pause.
+    beside the list show the picture after a restart, with the page on
+    screen dimmed behind it and clear again once it goes; a tab opened behind
+    and unloaded before it was shown may have none. On Windows, also open a
+    PDF tab and note whether its picture is blank.
+23. The toolbar's one search box, in place of the Browser's address field,
+    passed only WSL tests. In a build on the Mac and on Windows, check that a
+    click on a Browser bar's address, and Cmd+L or Ctrl+L also from a page,
+    open the box with the address selected; that Esc and Enter give the page
+    the keyboard; that Option+1 and Alt+1 open a tab without typing a
+    character, that Windows lets Alt+Shift+1 through with Zhuyin on and still
+    types the next key after Alt alone, that a tab and its visited page count
+    as one page, and that the first letter typed with many tabs open does not
+    pause.
 24. Tab search picks passed only WSL tests. In a build on the Mac, pick one
     of several sites that match a word: next time, also after a restart, it
     lists first for that word and its first letters. As picks build up, ask

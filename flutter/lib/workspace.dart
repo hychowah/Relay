@@ -810,22 +810,35 @@ class Workspace extends ChangeNotifier {
     changed();
   }
 
-  /// An unloaded tab goes to [text] once a reload under way has ended; after
-  /// a failed one it starts afresh there. A Browser tab whose route [text]
-  /// does not fit, such as a local address in a normal tab, gets a new page
-  /// on the route that does ([BrowserRoute.of]).
-  Future<void> navigate(String text) async {
+  /// Opens [text], an address or a search the user typed or picked, in the
+  /// selected Browser tab; when another kind of tab is selected, or none, in
+  /// a new Browser tab, which takes a blank tab's place ([openApp]). A tab
+  /// whose route [text] does not fit, such as a local address in a normal
+  /// tab, gets a new page on the route that does ([BrowserRoute.of]); an
+  /// unloaded tab goes there once a reload under way has ended, and after a
+  /// failed one starts afresh there. The page it lands on counts as typed in
+  /// the Browser history. A refused address or a failed load shows in
+  /// [error].
+  Future<void> openTyped(String text) async {
     recorder.action('browser navigate', {'address': text});
     try {
       _manual();
-      final tab = active;
-      final route = tab == null || !tab.isBrowser
-          ? null
-          : BrowserRoute.of(browserAddress(text), vpn: tab.vpn, local: true);
-      if (route != null && route != tab!.route) {
+      var tab = active;
+      if (tab == null || !tab.isBrowser) {
+        tab = await openApp(apps.firstWhere((app) => app.isBrowser));
+      }
+      // A loaded tab's page is the one this loads in, even if a network
+      // switch replaces it meanwhile; an unloaded tab gets its page here.
+      final loaded = tab.loadedPage;
+      final route = BrowserRoute.of(
+        browserAddress(text),
+        vpn: tab.vpn,
+        local: true,
+      );
+      if (route != tab.route) {
         await _reroute(tab, route, text);
       } else {
-        if (tab != null && tab.unloaded != null) {
+        if (tab.unloaded != null) {
           await tab.reloading;
           if (tab.unloaded != null) {
             tab.unloaded = null;
@@ -835,9 +848,10 @@ class Workspace extends ChangeNotifier {
             await _loadPage(tab);
           }
         }
-        await tab?.page?.browser?.navigate(text);
+        await tab.page?.browser?.navigate(text);
       }
       error = null;
+      if ((loaded ?? tab.page) case final page?) api.browserTyped(page.url);
     } catch (e) {
       error = e.toString();
     }

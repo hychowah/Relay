@@ -1,10 +1,10 @@
 // Windows check that Relay's own keys reach Relay while a page has the
 // keyboard, against a real WebView2 and real key presses: Ctrl+1 gives the
-// tab its number, Ctrl+T and Ctrl+Shift+B reach their handlers, and
-// Ctrl+Shift+F opens the tab search, which then gets the typing (bug report
-// of 2026-12-06). The page gets none of those keys, and a page showing
-// something fullscreen keeps them. Run it on Windows from a copy of flutter/
-// on the Windows drive with
+// tab its number, Ctrl+T and Ctrl+Shift+B reach their handlers,
+// Ctrl+Shift+F opens the toolbar's search box, which then gets the typing
+// (bug report of 2026-12-06), and so does Ctrl+L. The page gets none of
+// those keys, and a page showing something fullscreen keeps them. Run it on
+// Windows from a copy of flutter/ on the Windows drive with
 // `flutter test integration_test/windows_page_keys_test.dart -d windows`.
 // It loads only its own page into a temporary WebView2 data folder. Leave the
 // test window in front: its keys go to whichever window is.
@@ -20,7 +20,7 @@ import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
-import 'package:relay_flutter/tab_search_box.dart';
+import 'package:relay_flutter/toolbar_search.dart';
 import 'package:relay_flutter/top_bar_hiding.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/windows_web_view.dart';
@@ -62,6 +62,8 @@ void main() {
     w
       ..tabs.add(tab)
       ..select(tab);
+    final toolbar = ToolbarSearch(w, tabs: search, onSwitch: (_) {});
+    addTearDown(toolbar.dispose);
     SharedPreferences.setMockInitialValues({});
     final keys = TabKeys(w, await SharedPreferences.getInstance());
     addTearDown(keys.dispose);
@@ -90,9 +92,9 @@ void main() {
         home: Scaffold(
           body: Column(
             children: [
-              TabSearchField(
-                search,
-                onSelect: (_) {},
+              ToolbarSearchField(
+                toolbar,
+                tabs: const SizedBox(),
                 child: const Text('Relay'),
               ),
               SizedBox(
@@ -204,6 +206,16 @@ void main() {
     expect(await read('box.value'), typed);
     expect(await read('keys.join()'), 'KeyT');
 
+    // Ctrl+L from the box opens the search box too; the page never gets it.
+    await click(const Offset(100, 60));
+    expect(toolbar.isOpen, isFalse, reason: await state());
+    expect(await read('document.hasFocus()'), 'true');
+    await press([_ctrl, _l]);
+    expect(toolbar.isOpen, isTrue, reason: await state());
+    expect(await read('document.hasFocus()'), 'false');
+    expect(await read('box.value'), typed);
+    expect(await read('keys.join()'), 'KeyT');
+
     await tester.pumpWidget(const SizedBox());
   });
 }
@@ -215,6 +227,7 @@ final _user32 = DynamicLibrary.open('user32.dll');
 const _ctrl = (0x11, 0x1D), _shift = (0x10, 0x2A), _escape = (0x1B, 0x01);
 const _a = (0x41, 0x1E), _b = (0x42, 0x30), _f = (0x46, 0x21);
 const _t = (0x54, 0x14), _x = (0x58, 0x2D), _one = (0x31, 0x02);
+const _l = (0x4C, 0x26);
 
 /// Presses [chord] through Windows itself, each key down in order and up in
 /// reverse, so it reaches the focused page and the window as a person's

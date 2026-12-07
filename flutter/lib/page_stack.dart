@@ -1,7 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'address_bar.dart';
 import 'area_capture.dart';
+import 'browser_bar.dart';
 import 'chat_dock.dart';
 import 'conversation_view.dart';
 import 'new_tab_page.dart';
@@ -24,7 +25,7 @@ class PageStack extends StatefulWidget {
   const PageStack(
     this.workspace,
     this.desktop,
-    this.address,
+    this.onAddress,
     this.capture,
     this.layout,
     this.onChoose,
@@ -41,7 +42,10 @@ class PageStack extends StatefulWidget {
 
   /// Split panes and drop zones show only in a wide workspace.
   final bool desktop;
-  final AddressInput address;
+
+  /// Opens the selected Browser tab's address for editing, as a click on it
+  /// in its bar does.
+  final VoidCallback onAddress;
   final AreaCapture capture;
 
   /// A tab dropped on a pane shows the page again, ending chat only.
@@ -57,7 +61,8 @@ class PageStack extends StatefulWidget {
   /// Finds the tab a split pane shows next; without it a pane offers none.
   final TabSearch? search;
 
-  /// Desktop only. Pictures of tabs for a pane's search.
+  /// Desktop only. Pictures of tabs for a pane's search. While one shows
+  /// anywhere, in a search or a tab's hover card, the shown pages dim.
   final TabPictures? pictures;
 
   /// Desktop only. How far Browser tabs' bars are out, from 0 (hidden) to 1,
@@ -358,13 +363,11 @@ class _PageStackState extends State<PageStack> {
               key: ValueKey('loading-${tab.id}'),
               const Center(child: CircularProgressIndicator()),
             ),
-          // The selected tab's bar keeps one key as the selection moves
-          // between panes, so its address field, with the shared controller
-          // and focus, is never built twice. A hidden bar is kept, so its
-          // field can still take the keyboard, which brings the bars out.
+          if (widget.pictures case final pictures?)
+            below(tab, key: ValueKey('dim-${tab.id}'), _Dim(pictures.showing)),
           if (tab.isBrowser && !full(tab))
             Positioned.fromRect(
-              key: ValueKey(w.active == tab ? 'address-bar' : 'bar-${tab.id}'),
+              key: ValueKey('bar-${tab.id}'),
               rect: barRow(tab),
               child: SlideOut(
                 height: BrowserBar.height,
@@ -372,7 +375,7 @@ class _PageStackState extends State<PageStack> {
                 // kept out too: these buttons act on the selected tab.
                 child: ExcludeFocus(
                   excluding: w.active != tab,
-                  child: BrowserBar(w, tab, widget.address, atBottom: bottom),
+                  child: BrowserBar(w, tab, onAddress: widget.onAddress),
                 ),
               ),
             ),
@@ -557,6 +560,33 @@ class _PaneButtons extends StatelessWidget {
   }
 }
 
+/// A dark veil over a page while [on], so a preview picture over the page
+/// stands out even in the page's own colours. Nothing is painted otherwise,
+/// since anything painted over a native page takes its mouse on macOS.
+class _Dim extends StatelessWidget {
+  const _Dim(this.on);
+  final ValueListenable<bool> on;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: on,
+    builder: (context, on, _) => !on
+        ? const SizedBox.shrink()
+        : IgnorePointer(
+            child: TweenAnimationBuilder(
+              tween: Tween(begin: 0.0, end: .4),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 120),
+              builder: (context, alpha, _) => ColoredBox(
+                color: Theme.of(context).colorScheme.scrim
+                    .withValues(alpha: alpha),
+              ),
+            ),
+          ),
+  );
+}
+
 /// The tab search of a split pane, over its title row while open: before
 /// anything is typed it lists every tab the pane can show, and the picked
 /// tab takes the pane.
@@ -581,7 +611,6 @@ class _PaneSearch extends StatelessWidget {
                 child: TabSearchBox(
                   search,
                   hint: 'Search tabs to show here',
-                  compact: true,
                   pictures: pictures,
                   onPick: (other) => w.showInPane(tab, other),
                   footer: ListTile(

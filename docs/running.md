@@ -16,7 +16,7 @@ live requests are sent only while the host's NordVPN client is connected; set
 ## Tab search by meaning
 
 The Flutter app's tab search matches words on the device. To also match by
-meaning, in any of English, Japanese and Chinese, the Flutter backend runs a
+meaning, in any of English, Japanese and Chinese, the service runs a
 local embedding model on the host's NVIDIA GPU (CUDA). Page text and queries
 never leave the host, and the vectors stay in the backend's memory. Without
 the model the search matches words only, and its list says why.
@@ -38,11 +38,9 @@ the model the search matches words only, and its list says why.
      --revision 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3 --query-prompt query
    ```
 
-3. Start the Flutter backend with `RELAY_TAB_SEARCH_PYTHON` set to that
+3. Start the service with `RELAY_TAB_SEARCH_PYTHON` set to that
    environment's `python`. It loads the model in about 8 seconds and keeps
-   1.5 GB of GPU memory and about 1.3 GB of RAM while it runs. Leave it unset
-   for the web page's service, which has no tab search screen: each service
-   with it set starts its own engine and holds its own memory.
+   1.5 GB of GPU memory and about 1.3 GB of RAM while it runs.
 
 **Search tabs by meaning**, under Tabs in the app's workspace menu, turns
 meaning search off for every device: the engine stops and frees its memory,
@@ -74,9 +72,9 @@ them.
 
 ## Open it from another device
 
-Relay's services listen by default only on the computer's own loopback address: the web
-page on port 3210 and the Flutter backend on port 3250. Other devices reach
-them over a private [Tailscale](https://tailscale.com) network (a tailnet).
+Relay is one service for the Flutter app and the web page. By default it
+listens only on the computer's own loopback address, on port 3250. Other
+devices reach it over a private [Tailscale](https://tailscale.com) network (a tailnet).
 Nothing is opened to the internet. Relay has no login of its own, so every
 device on the tailnet can use it.
 
@@ -87,7 +85,7 @@ pages or transcripts. Install a newer build.
 
 1. Install Tailscale on the host computer and on each device, all in the same
    tailnet.
-2. On the host, forward one tailnet port per service to its loopback port:
+2. On the host, forward one tailnet port to the service's loopback port:
 
    ```sh
    tailscale serve --bg --tcp=<tailnet port> tcp://127.0.0.1:<service port>
@@ -95,18 +93,17 @@ pages or transcripts. Install a newer build.
 
    `tailscale serve status` lists the forwards. `tailscale serve --tcp=<tailnet
    port> off` removes one.
-3. Start the service with the address devices will open, `http://<host>:<tailnet
-   port>`: `RELAY_ORIGIN` for the web page, `FLUTTER_RELAY_ORIGIN` for the
-   Flutter backend. Built apps get the same address at build time; see the
-   [development guide](development.md#run-the-flutter-backend).
-4. From another device, open that address. Do this after every restart of a
-   service, not only on the host.
+3. Start the service with `RELAY_ORIGIN` set to the address devices will
+   open, `http://<host>:<tailnet port>`. Built apps get the same address at
+   build time; see the [development guide](development.md#run-the-backend).
+4. From another device, open that address: in a browser it shows the web
+   page. Do this after every restart of the service, not only on the host.
 
-The Flutter backend's port also lets the Browser's local tabs on the Mac open
+The service's port also lets the Browser's local tabs on the Mac open
 pages the host serves on its own localhost, any port, so every tailnet device
 can reach those pages too.
 
-A service answers only requests whose Host is `127.0.0.1` or `localhost` on its
+The service answers only requests whose Host is `127.0.0.1` or `localhost` on its
 port, or the host and port of the origin you set. Any other Host gets 403, so a website that points its
 own name at Relay (DNS rebinding) is refused.
 
@@ -157,7 +154,7 @@ WantedBy=default.target
 
 Run `systemctl --user daemon-reload`, then add one line for it to a private
 servers file outside the repository, and set `RELAY_SERVERS_FILE` on the
-Flutter backend to that file's path:
+service to that file's path:
 
 ```json
 [
@@ -168,7 +165,7 @@ Flutter backend to that file's path:
 `id` uses lowercase letters, digits, `-` and `_`; `name` is shown on the
 screen; `unit` is the user unit Relay controls. A request names only a server
 id, so the screen can act only on units the file lists. Do not list Relay's
-own backend or web page units: Stop would end the backend mid-request, and
+own unit: Stop would end the backend mid-request, and
 the client could not start it again. A unit without an `[Install]` section
 cannot start with the computer, and its switch shows as not available.
 

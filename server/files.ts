@@ -76,10 +76,9 @@ export function createFiles(dataDir: string, env: NodeJS.ProcessEnv = process.en
     try { renameSync(file, join(dataDir, aside)); } catch { kept = false; }
     console.warn(`The shared folders file is damaged${kept ? `; it was kept as ${aside}` : ""}. No folders are shared until they are added again in Settings.`);
   }
-  // The service's records, imported provider settings and key files. Provider
-  // settings are saved in the data directory; RELAY_PROVIDER_DIR is where the
-  // Flutter backend imports them from once.
-  const guarded = [dataDir, env.RELAY_PROVIDER_DIR,
+  // The service's records and key files. Provider settings are saved in the
+  // data directory.
+  const guarded = [dataDir,
     ...Object.entries(env).filter(([name]) => name.endsWith("_API_KEY_FILE")).map(([, value]) => value)]
     .filter((path): path is string => Boolean(path)).map((path) => realOrSelf(resolve(path)));
   // The last PDF read, so paging through it does not extract it again.

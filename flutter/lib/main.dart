@@ -9,7 +9,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import 'address_bar.dart';
 import 'android_full_screen.dart';
 import 'area_capture.dart';
 import 'back_swipe.dart';
@@ -17,6 +16,7 @@ import 'chat_dock.dart';
 import 'chat_panel.dart';
 import 'page_press.dart';
 import 'page_stack.dart';
+import 'browser_bar.dart';
 import 'browser_connection.dart';
 import 'browser_ad_block.dart';
 import 'browser_downloads.dart';
@@ -37,8 +37,8 @@ import 'tab_picks.dart';
 import 'tab_pictures.dart';
 import 'tab_preview.dart';
 import 'tab_search.dart';
-import 'tab_search_box.dart';
 import 'tab_unloading.dart';
+import 'toolbar_search.dart';
 import 'top_bar_hiding.dart';
 import 'window_capture.dart';
 
@@ -175,7 +175,6 @@ Future<void> main() async {
         await prefs.setString('themeMode', mode.name);
       },
       onClose: connection.close,
-      browserHistory: true,
       messenger: messenger,
       downloads: downloads,
       tabSearch: tabSearch,
@@ -204,7 +203,6 @@ class RelayApp extends StatefulWidget {
     this.saveThemeMode,
     this.onClose,
     this.updates,
-    this.browserHistory = false,
     this.messenger,
     this.downloads,
     this.tabSearch,
@@ -227,10 +225,6 @@ class RelayApp extends StatefulWidget {
   final VoidCallback? onClose;
   final AppUpdates? updates;
 
-  /// Browser tabs keep the server's browsing history, and the address bar
-  /// suggests pages from it.
-  final bool browserHistory;
-
   /// Shows notices from outside the widget tree, such as downloads'.
   final GlobalKey<ScaffoldMessengerState>? messenger;
 
@@ -252,7 +246,7 @@ class RelayApp extends StatefulWidget {
   /// Desktop only. Number keys for tabs; without it chips show no number.
   final TabKeys? tabKeys;
 
-  /// Desktop only. Hides the toolbar and address bars; without it the menu
+  /// Desktop only. Hides the toolbar and Browser bars; without it the menu
   /// has no Hide top bar.
   final TopBarHiding? topBar;
 
@@ -323,9 +317,8 @@ class RelayShell extends StatefulWidget {
 class _RelayShellState extends State<RelayShell> {
   ColorScheme get colors => Theme.of(context).colorScheme;
   Workspace get w => widget.app.workspace;
-  late final address = AddressInput(
+  late final search = ToolbarSearch(
     w,
-    history: widget.app.browserHistory,
     tabs: widget.app.tabSearch,
     onSwitch: _selectTab,
   );
@@ -383,19 +376,11 @@ class _RelayShellState extends State<RelayShell> {
     HardwareKeyboard.instance.addHandler(_tabKey);
     widget.app.topBar?.addListener(_redraw);
     widget.app.fullScreen?.addListener(_redraw);
-    // Hidden bars come out while an address is typed or the toolbar's tab
-    // search is open.
-    address.focus.addListener(_holdTopBar);
-    widget.app.tabSearch?.addListener(_holdTopBar);
+    // Hidden bars come out while the toolbar's search is open.
+    search.addListener(_holdTopBar);
   }
 
-  void _holdTopBar() {
-    widget.app.topBar?.hold(address, address.focus.hasFocus);
-    widget.app.topBar?.hold(
-      TabSearch,
-      widget.app.tabSearch?.place is InToolbar,
-    );
-  }
+  void _holdTopBar() => widget.app.topBar?.hold(search, search.isOpen);
 
   // A dialog over the workspace keeps the keyboard.
   bool _tabKey(KeyEvent event) {
@@ -450,7 +435,7 @@ class _RelayShellState extends State<RelayShell> {
     _lifecycle.dispose();
     tabMemory.dispose();
     chat.dispose();
-    address.dispose();
+    search.dispose();
     layout.dispose();
     capture.dispose();
     w.removeListener(_changed);
@@ -478,11 +463,12 @@ class _RelayShellState extends State<RelayShell> {
           builder: (_) => AppLibrary(workspace: w, appId: id),
         ),
       );
-      // The new Browser tab is selected by now; once its bar is built, the
-      // keyboard goes to its address field, as a browser's new tab does.
+      // The new Browser tab is selected by now; once it is built, the
+      // keyboard goes to the toolbar's search, as a browser's new tab gives
+      // it to its address bar.
       if (app.isBrowser) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) address.focus.requestFocus();
+          if (mounted) search.open();
         });
       }
       await chosen;
@@ -512,7 +498,6 @@ class _RelayShellState extends State<RelayShell> {
 
   @override
   Widget build(BuildContext context) {
-    address.follow(w.active);
     widget.app.tabSearch?.follow(List.of(w.tabs));
     // Several controls open or close chat; the panel reopens as it was left.
     layout.saveOpenIfChanged();
@@ -589,7 +574,7 @@ class _RelayShellState extends State<RelayShell> {
             final page = PageStack(
               w,
               desktop,
-              address,
+              search.editAddress,
               capture,
               layout,
               _choose,
@@ -686,10 +671,7 @@ class _RelayShellState extends State<RelayShell> {
   Widget _toolbar() => Container(
     height: _toolbarHeight,
     // The mark's button adds 4 on its left, so the mark stays 10 in.
-    padding: EdgeInsets.only(
-      left: widget.app.tabSearch == null ? 10 : 6,
-      right: 10,
-    ),
+    padding: const EdgeInsets.only(left: 6, right: 10),
     decoration: BoxDecoration(
       color: colors.surfaceContainerHighest,
       border: widget.app.barsAtBottom
@@ -699,22 +681,12 @@ class _RelayShellState extends State<RelayShell> {
     child: Row(
       children: [
         Expanded(
-          child: switch (widget.app.tabSearch) {
-            final search? => TabSearchField(
-              search,
-              onSelect: _selectTab,
-              pictures: widget.app.tabPictures,
-              tabs: _tabStrip(),
-              child: _mark(),
-            ),
-            null => Row(
-              children: [
-                _mark(),
-                const SizedBox(width: 18),
-                Expanded(child: _tabStrip()),
-              ],
-            ),
-          },
+          child: ToolbarSearchField(
+            search,
+            pictures: widget.app.tabPictures,
+            tabs: _tabStrip(),
+            child: _mark(),
+          ),
         ),
         IconButton(
           tooltip: 'New tab',

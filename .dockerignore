@@ -9,3 +9,5 @@
 !shared/**
 !web/
 !web/**
+!public/
+!public/**

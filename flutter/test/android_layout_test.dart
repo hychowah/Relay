@@ -2,8 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/android_full_screen.dart';
+import 'package:relay_flutter/browser_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:relay_flutter/workspace_style.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +20,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('with bars at the bottom the address bar sits under the page '
+  testWidgets('with bars at the bottom the Browser bar sits under the page '
       'and the toolbar under it, and the progress line stays above both', (
     tester,
   ) async {
@@ -36,13 +38,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final page = tester.getRect(find.byKey(ValueKey('page-${browser.id}')));
-    final address = tester.getRect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is TextField &&
-            w.decoration?.hintText == 'Search or enter a web address',
-      ),
-    );
+    final address = tester.getRect(find.byType(BrowserBar));
     final newTab = tester.getRect(find.byTooltip('New tab'));
     expect(page.top, 0);
     expect(address.top, greaterThanOrEqualTo(page.bottom));
@@ -87,7 +83,7 @@ void main() {
     tester.testTextInput.enterText(browser.title);
     await tester.pumpAndSettle();
     final result = find.descendant(
-      of: find.byType(ListTile),
+      of: find.byType(ToolbarSearchList),
       matching: find.text(browser.title),
     );
     expect(

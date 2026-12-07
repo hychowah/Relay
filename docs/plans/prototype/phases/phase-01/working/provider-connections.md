@@ -119,9 +119,9 @@ Limits:
 - Screenshots are allowed for every OpenAI model; a model without image input
   fails at OpenAI.
 - Flutter builds before Stable 0.0.19 do not list OpenAI and cannot choose it;
-  a choice made on the web page applies only to the web page service. After a
-  newer client chooses OpenAI for the Flutter backend, as is now the case on
-  the live one, an older client's provider settings may show an empty choice
+  the web page and the app share the one service's choice. After a
+  newer client chooses OpenAI, as is now the case on
+  the live service, an older client's provider settings may show an empty choice
   (not seen yet).
 - Like the Claude test, the OpenAI round trip depends on polling time and fails
   if `RELAY_VPN_CHECK=off` is set while tests run.
@@ -140,13 +140,10 @@ through `nordlynx`.
 
 Refresh Relay to use the model picker. A real Claude conversation is the
 remaining provider-readiness check. OpenAI at `2d7d489` was deployed on
-2026-11-23 to both services: `relay` serves the web page from the main
-checkout, and `relay-app` (relay-live) is the Flutter backend. They keep
-separate provider settings, so a key saved through one does not reach the
-other. Now the Flutter backend holds the OpenAI mode (see the user's report
-above), so the rollback limit applies to it, and builds up to Stable 0.0.18
-meet the older-client limit. The web page service is on Anthropic and its
-served page lists OpenAI; choosing OpenAI there is untried and waits for the
-user to want it. No other OpenAI step remains.
+2026-11-23. Since 2026-12-07 one service, `relay-app` (relay-live), serves
+the Flutter app and the web page with one set of provider settings. It holds
+the OpenAI mode (see the user's report above), so the rollback limit applies
+to it, and builds up to Stable 0.0.18 meet the older-client limit. No other
+OpenAI step remains.
 Treat the documented precheck and OS egress guarantee separately; the observed
 disabled kill switch has not been enabled by this change.
