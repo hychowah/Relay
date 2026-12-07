@@ -1,5 +1,5 @@
-// Desktop only (macOS): small pictures of tab pages, kept on this device so a
-// tab without its page still shows what it looked like.
+// Desktop only: pictures of tab pages, kept on this device so a tab without
+// its page still shows what it looked like.
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'page_surface.dart';
 import 'workspace.dart';
 
-/// Keeps one small JPEG per open tab in [folder], so a tab without its page
+/// Keeps one JPEG per open tab in [folder], so a tab without its page
 /// (unloaded, or restored at start) still shows what the page looked like.
 /// A tab's picture is taken when the tab leaves the screen and just before
 /// it unloads ([keep]), never on a timer or at quit, and not again within
@@ -141,11 +141,12 @@ class TabPictures {
   }
 }
 
-/// [tab]'s picture from [pictures], 240 by 135. A loaded tab's picture is a
-/// live capture, asked once this widget has stayed 150 ms, so a highlight
-/// passing over search results captures none. A grey box while it comes;
-/// nothing when there is none or it cannot be decoded. Removes its image
-/// from Flutter's cache on dispose.
+/// [tab]'s picture from [pictures], at its own size or smaller to fit the
+/// room its parent gives, keeping the page's shape. A loaded tab's picture is
+/// a live capture, asked once this widget has stayed 150 ms, so a highlight
+/// passing over search results captures none. A grey 16:10 box, as large as
+/// fits, while it comes; nothing when there is none or it cannot be decoded.
+/// Removes its image from Flutter's cache on dispose.
 class TabPicture extends StatefulWidget {
   const TabPicture(this.pictures, this.tab, {super.key});
   final TabPictures pictures;
@@ -184,11 +185,13 @@ class _TabPictureState extends State<TabPicture> {
 
   @override
   Widget build(BuildContext context) {
-    final box = Container(
-      height: 135,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
+    final box = AspectRatio(
+      aspectRatio: 16 / 10,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(6),
+        ),
       ),
     );
     if (!_asked) return box;
@@ -199,10 +202,9 @@ class _TabPictureState extends State<TabPicture> {
           borderRadius: BorderRadius.circular(6),
           child: Image(
             image: _image ??= MemoryImage(bytes),
-            width: 240,
-            height: 135,
-            fit: BoxFit.cover,
-            alignment: Alignment.topCenter,
+            fit: BoxFit.contain,
+            frameBuilder: (_, image, frame, now) =>
+                frame == null && !now ? box : image,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         ),

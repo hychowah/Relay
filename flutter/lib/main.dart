@@ -116,7 +116,7 @@ Future<void> main() async {
   );
   final support = (await getApplicationSupportDirectory()).path;
   tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
-  final tabPictures = Platform.isMacOS
+  final tabPictures = desktop
       ? await TabPictures.open(workspace, Directory('$support/tab-pictures'))
       : null;
   final tabUnloading = TabUnloading(
@@ -238,7 +238,7 @@ class RelayApp extends StatefulWidget {
   /// Unloads tabs off screen; without it the menu has no Tab limits.
   final TabUnloading? tabUnloading;
 
-  /// Desktop only (macOS). Pictures of tab pages for hover cards and the tab
+  /// Desktop only. Pictures of tab pages for hover cards and the tab
   /// search; without it neither shows one.
   final TabPictures? tabPictures;
 
@@ -704,7 +704,7 @@ class _RelayShellState extends State<RelayShell> {
             tab: tab,
             shown: shown,
             pictures: pictures,
-            read: () => readMemory(_loadedPages()),
+            read: Platform.isMacOS ? () => readMemory(_loadedPages()) : null,
           ),
           null => null,
         },

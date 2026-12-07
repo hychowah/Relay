@@ -256,13 +256,16 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     In a build on the Mac, check Cmd-click and middle-click open a tab behind,
     Cmd-Shift-click a shown one, and the link menu's **Open Link in New Tab**;
     on Windows, Ctrl-click and the menu's **Open link in new tab**.
-22. Saved tab pictures (macOS) passed only WSL tests with fake pages. In a
-    build on the Mac, leave a few tabs, then check their files in the app's
-    `tab-pictures` folder: not blank, each a few KB, no text readable even
-    from a half-width split pane, and none for a login page or VPN tab. An
-    unloaded tab's hover card and the tab search's highlighted result show
-    the picture after a restart; a tab opened behind and unloaded before it
-    was shown may have none.
+22. Saved tab pictures, now 1000 px wide on macOS and Windows, passed WSL
+    tests with fake pages and, on Windows, `windows_page_picture_test.dart`.
+    On the Mac, run `tab_memory_test.dart` once (the picture's width). In a
+    build on each, leave a few tabs, then check their files in the app's
+    `tab-pictures` folder: not blank, about 50 to 150 KB, and none for a
+    login page or VPN tab. An unloaded tab's hover card, up to half the
+    window, and the tab search's picture beside the list show the picture
+    after a restart; a tab opened behind and unloaded before it was shown
+    may have none. On Windows, also open a PDF tab and note whether its
+    picture is blank.
 23. The address bar's open tabs and Alt keys passed only WSL tests. In a
     build on the Mac and on Windows, check that Option+1 and Alt+1 open a tab
     without typing a character, that Windows lets Alt+Shift+1 through with

@@ -138,7 +138,7 @@ void main() {
     );
 
     // A hover-card picture of a tab hidden for two minutes, while WebKit
-    // slows its page: small, and of the page as it is now. It was red on
+    // slows its page: of the page as it is now. It was red on
     // screen and turns blue once hidden.
     await controller(heavy).runJavaScript(
       "document.documentElement.style.background = 'rgb(200, 0, 0)'",
@@ -174,7 +174,11 @@ void main() {
       '${picture.width}x${picture.height}, ${bytes.length ~/ 1024} KB, '
       'middle red $red blue $blue',
     );
-    expect(picture.width, 240);
+    expect(
+      picture.width,
+      inInclusiveRange(241, 1000),
+      reason: '1000 pixels wide, or the page\'s own width if narrower.',
+    );
     expect((blue > 150, red < 80), (true, true), reason: 'The page is blue.');
   });
 }

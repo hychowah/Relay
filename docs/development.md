@@ -230,7 +230,7 @@ files), and format the output with `dart format --page-width 100` and Xcode's
 if the package gains them.
 
 `flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
-release with six changes. In `windows/src/webview/resource_bridge.cc`, an
+release with seven changes. In `windows/src/webview/resource_bridge.cc`, an
 http request is answered only by a reply marked `x-relay-refused`, the ad
 blocker's refusal (`windows_web_view.dart`); any other reply, or none (more
 than 64 waiting, a timeout, a closed bridge, the Dart bridge's own errors
@@ -257,8 +257,12 @@ answers WebView2's `AcceleratorKeyPressed` and sends a `hostKeyPressed`
 event, which `windows_web_view.dart` passes to Relay's keyboard handlers. And
 `WindowsWebViewController.isPlayingAudio` answers from WebView2's
 `IsDocumentPlayingAudio` (`windowsPlayingAudio`), which hears every frame and
-player, so a hidden tab playing music stays loaded. On a package upgrade,
-reapply the changes, or drop the copy if the package gains them.
+player, so a hidden tab playing music stays loaded. And
+`WindowsWebViewController.capturePicture` gives the visible part of a page as
+a JPEG of a set width (`windowsPageJpeg`, for tab pictures), through the
+DevTools call `Page.captureScreenshot` that the full-document capture already
+uses. On a package upgrade, reapply the changes, or drop the copy if the
+package gains them.
 
 ### Run the Flutter backend
 
@@ -640,6 +644,10 @@ loads nothing. It needs no Relay server or NordVPN.
 local tab loads a loopback fixture by `relay.localhost`, that a normal tab
 refuses the same address, and that the local page's public link opens a new
 tab. It needs no Relay server.
+`integration_test/windows_page_picture_test.dart`, run the same way, checks
+that WebView2 gives a tab's picture, a JPEG of the visible part of the page
+at most 1000 pixels wide, on screen, hidden, and hidden just after it was
+asked for, and prints each picture's size and time.
 `integration_test/browser_ad_block_test.dart`, run the same way, checks ad
 blocking with synthetic rules: a blocked image with 200 others loading at
 once, a hidden element, the count and a site turned off.

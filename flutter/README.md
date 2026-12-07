@@ -105,22 +105,25 @@ Motion skips the slide.
 
 On macOS, **Show tab memory** in the Workspace menu puts each tab's memory on
 its chip while it is on (the physical footprint that Activity Monitor shows),
-except when many tabs make the chips narrow. Nothing is read while it is off or Relay is not the active app. Resting the
-pointer on an app's or a website's tab for half a second shows its card: the
-title, a small picture of the page when the tab is off screen (none for a PDF in
-Relay's viewer), and the memory of its web process (whole, when tabs share
-one), of all pages and of Relay itself. An unloaded tab's card shows the
-picture kept of its page and says it is unloaded, or that it is loading again,
-or why loading failed.
+except when many tabs make the chips narrow. Nothing is read while it is off
+or Relay is not the active app.
 
-On macOS, Relay keeps a small picture of each tab's page on this device, so an
-unloaded tab, or one not yet loaded after a restart, still shows what its page
-looked like. It takes one when you leave a tab, at most once in five minutes
-for the same page, and just before Relay unloads a tab; never on a timer. A
-picture is 240 pixels wide, too coarse to read the page's text, and a few KB.
-None is kept of a VPN tab or of a page with a password field, and a tab's
-picture is deleted when the tab closes. Pictures are never sent or saved with
-your tabs.
+On macOS and Windows, resting the pointer on an app's or a website's tab for
+half a second shows its card: the title, a picture of the page when the tab
+is off screen, up to half the window in size (none for a PDF in Relay's
+viewer on the Mac), and on macOS the memory of its web process (whole, when
+tabs share one), of all pages and of Relay itself. An unloaded tab's card
+shows the picture kept of its page and says it is unloaded, or that it is
+loading again, or why loading failed.
+
+On macOS and Windows, Relay keeps a picture of each tab's page on this
+device, so an unloaded tab, or one not yet loaded after a restart, still
+shows what its page looked like. It takes one when you leave a tab, at most
+once in five minutes for the same page, and just before Relay unloads a tab;
+never on a timer. A picture is 1000 pixels wide, sharp enough to read the
+page's text. None is kept of a VPN tab or of a page with a password field,
+and a tab's picture is deleted when the tab closes. Pictures are never sent
+or saved with your tabs.
 
 ### Tab search
 
@@ -131,8 +134,8 @@ listed when every word is in its title, its address or its page's text. A word
 of three letters or more also matches when its letters come in order within
 one word of the title or address ("ghub" finds GitHub), and a word of four
 letters or more when it is a typo away from one ("githbu" finds GitHub). App
-tabs match by title only. On macOS, a picture of the highlighted result's page
-shows below the list.
+tabs match by title only. On macOS and Windows, a picture of the highlighted
+result's page shows beside the list, across most of the window's free side.
 
 A moment after you pause, Relay also matches by meaning (semantic search),
 across English, Japanese and Chinese: "apple" also finds a page about りんご,

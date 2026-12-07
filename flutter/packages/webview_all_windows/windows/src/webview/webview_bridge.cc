@@ -293,21 +293,35 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
             {flutter::EncodableValue("state"), flutter::EncodableValue("presented")}}));
           return;
         }
-        if (call.method_name() == "captureLayoutMetrics" || call.method_name() == "captureFullDocument") {
+        // Relay: capturePicture too.
+        if (call.method_name() == "captureLayoutMetrics" || call.method_name() == "captureFullDocument" ||
+            call.method_name() == "capturePicture") {
           std::string parameters = "{}";
-          if (call.method_name() == "captureFullDocument") {
-            const auto* values = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
-            const auto number = [values](const char* key) {
-              if (values) {
-                const auto found = values->find(flutter::EncodableValue(key));
-                if (found != values->end()) {
-                  if (const auto* v = std::get_if<double>(&found->second)) return *v;
-                  if (const auto* v = std::get_if<int32_t>(&found->second)) return static_cast<double>(*v);
-                  if (const auto* v = std::get_if<int64_t>(&found->second)) return static_cast<double>(*v);
-                }
+          const auto* values = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+          const auto number = [values](const char* key) {
+            if (values) {
+              const auto found = values->find(flutter::EncodableValue(key));
+              if (found != values->end()) {
+                if (const auto* v = std::get_if<double>(&found->second)) return *v;
+                if (const auto* v = std::get_if<int32_t>(&found->second)) return static_cast<double>(*v);
+                if (const auto* v = std::get_if<int64_t>(&found->second)) return static_cast<double>(*v);
               }
-              return std::numeric_limits<double>::quiet_NaN();
-            };
+            }
+            return std::numeric_limits<double>::quiet_NaN();
+          };
+          // Relay: see WindowsWebViewController.capturePicture. The clip is the
+          // visible part of the page, in CSS pixels; Dart gives every number.
+          // A hidden view draws for it (see pictures_in_flight_).
+          const bool picture = call.method_name() == "capturePicture";
+          if (picture) {
+            ++pictures_in_flight_;
+            webview_->SetVisible(true);
+            parameters = "{\"format\":\"jpeg\",\"quality\":" + std::to_string(static_cast<int>(number("quality"))) +
+              ",\"fromSurface\":true,\"clip\":{\"x\":" + std::to_string(number("x")) + ",\"y\":" + std::to_string(number("y")) +
+              ",\"width\":" + std::to_string(number("width")) + ",\"height\":" + std::to_string(number("height")) +
+              ",\"scale\":" + std::to_string(number("scale")) + "}}";
+          }
+          if (call.method_name() == "captureFullDocument") {
             const double width = std::ceil(number("width"));
             const double height = std::ceil(number("height"));
             if (!std::isfinite(width) || !std::isfinite(height) || width <= 0 || height <= 0 || width * height > 16 * 1024 * 1024) {
@@ -318,8 +332,11 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
           }
           auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
           webview_->CallBrowserProtocol(call.method_name() == "captureLayoutMetrics" ? "Page.getLayoutMetrics" : "Page.captureScreenshot",
-            parameters, [reply, active = async_replies_enabled_](bool success, const std::string& data) {
+            parameters, [this, alive = alive_, picture, reply, active = async_replies_enabled_](bool success, const std::string& data) {
               if (!*active) return;
+              if (picture && *alive && --pictures_in_flight_ == 0 && !(surface_attached_ && surface_size_set_ && !suspended_)) {
+                webview_->SetVisible(false);
+              }
               if (!success || data.size() > 90 * 1024 * 1024) reply->Error("capture_failed", "Native full-document capture failed or exceeded its output limit.");
               else reply->Success(flutter::EncodableValue(data));
             }); return;
@@ -573,6 +590,7 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
 }
 
 WebviewBridge::~WebviewBridge() {
+  *alive_ = false;  // Relay: see pictures_in_flight_.
   if (method_channel_)
     method_channel_->SetMethodCallHandler(nullptr);
   event_sink_.reset();
@@ -1180,6 +1198,7 @@ std::optional<WindowsRenderingError> WebviewBridge::UpdateRenderingState() {
       surface_attached_ && surface_size_set_ && !suspended_;
   if (!should_render) {
     texture_bridge_->Stop();
+    if (pictures_in_flight_ > 0) return std::nullopt;  // Relay
     const HRESULT result = webview_->SetVisible(false);
     if (FAILED(result)) {
       return RenderingError("webview_visibility_update_failed",

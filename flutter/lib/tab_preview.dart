@@ -1,4 +1,6 @@
-// Desktop only (macOS): the card shown while the pointer rests on a tab.
+// Desktop only: the card shown while the pointer rests on a tab.
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
@@ -6,23 +8,25 @@ import 'tab_memory.dart';
 import 'tab_pictures.dart';
 import 'workspace.dart';
 
-/// A tab's title, a small picture of its page and the memory it uses, read
-/// once when the card opens. A tab on screen [shown] needs no picture; an
-/// unloaded tab shows the picture kept of it, and no memory.
+/// A tab's title, a picture of its page of up to half the window each way,
+/// and the memory it uses, read once when the card opens. A tab on screen
+/// [shown] needs no picture; an unloaded tab shows the picture kept of it,
+/// and no memory.
 class TabPreview extends StatefulWidget {
   const TabPreview({
     super.key,
     required this.tab,
     required this.shown,
     required this.pictures,
-    required this.read,
+    this.read,
   });
   final WorkspaceTab tab;
   final TabPictures pictures;
   final bool shown;
 
-  /// Reads the memory of every loaded tab.
-  final Future<MemoryReading> Function() read;
+  /// Reads the memory of every loaded tab; null where page memory cannot be
+  /// read (Windows).
+  final Future<MemoryReading> Function()? read;
 
   @override
   State<TabPreview> createState() => _TabPreviewState();
@@ -30,16 +34,24 @@ class TabPreview extends StatefulWidget {
 
 class _TabPreviewState extends State<TabPreview> {
   late final PageSurface? page = widget.tab.loadedPage;
-  late final Future<MemoryReading?> memory = page == null
-      ? Future.value()
-      : widget.read().then<MemoryReading?>((r) => r, onError: (_) => null);
+  late final Future<MemoryReading?> memory = switch ((page, widget.read)) {
+    (_?, final read?) => read().then<MemoryReading?>(
+      (r) => r,
+      onError: (_) => null,
+    ),
+    _ => Future.value(),
+  };
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final small = TextStyle(fontSize: 11, color: colors.onSurfaceVariant);
-    return SizedBox(
-      width: 240,
+    final window = MediaQuery.sizeOf(context);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: 240,
+        maxWidth: widget.shown ? 240 : max(240, window.width / 2),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,7 +67,11 @@ class _TabPreviewState extends State<TabPreview> {
               color: colors.onSurface,
             ),
           ),
-          if (!widget.shown) TabPicture(widget.pictures, widget.tab),
+          if (!widget.shown)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: window.height / 2),
+              child: TabPicture(widget.pictures, widget.tab),
+            ),
           if (widget.tab.unloaded != null)
             Text(
               widget.tab.reloading != null

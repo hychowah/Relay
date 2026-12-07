@@ -267,6 +267,74 @@ void main() {
     expect([for (final tab in tabs) (tab.page as FakePage).previews], [1, 1]);
   });
 
+  testWidgets('the picture shows beside the list, on the side with more room', (
+    tester,
+  ) async {
+    final search = TabSearch(
+      TabSearchRelay().api,
+      pause: const Duration(days: 1),
+    );
+    addTearDown(search.dispose);
+    final tab = browserTab('a', 'Chicken curry', 'https://food.test/a');
+    (tab.page as FakePage).picture = (
+      jpeg: Uint8List.fromList([0]),
+      password: false,
+    );
+    search.follow([tab]);
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    final folder = Directory.systemTemp.createTempSync('tab-pictures');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final pictures = (await tester.runAsync(
+      () => TabPictures.open(f.w, folder),
+    ))!;
+    addTearDown(pictures.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.reset);
+    for (final side in const [Alignment.topLeft, Alignment.topRight]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: side,
+              child: TabSearchField(
+                search,
+                onSelect: (_) {},
+                pictures: pictures,
+                child: const Text('Relay'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Search tabs'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'curry');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      final list = tester.getRect(find.byType(ListView));
+      final picture = tester.getRect(find.byType(TabPicture));
+      final where = '$side: list $list, picture $picture';
+      expect(
+        const Offset(0, 0) & const Size(1200, 800),
+        predicate<Rect>((window) => window.intersect(picture) == picture),
+        reason: 'Inside the window; $where',
+      );
+      final room = side == Alignment.topLeft ? 1200 - list.right : list.left;
+      expect(
+        side == Alignment.topLeft
+            ? picture.left > list.right
+            : picture.right < list.left,
+        isTrue,
+        reason: where,
+      );
+      expect(picture.width, greaterThan(room / 2), reason: where);
+      search.hide();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('the results stay inside the window wherever the field is', (
     tester,
   ) async {

@@ -464,6 +464,39 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     return bytes;
   }
 
+  // Relay: see [WindowsWebViewController.capturePicture]. The clip is in CSS
+  // pixels and the picture counts device pixels, so the scale divides by
+  // their ratio, which the layout metrics give in two units.
+  Future<Uint8List?> capturePicture({
+    required int width,
+    required int quality,
+  }) async {
+    await ready;
+    if (_isDisposed) return null;
+    final metricsJson = await _methodChannel.invokeMethod<String>(
+      'captureLayoutMetrics',
+    );
+    if (metricsJson == null || _isDisposed) return null;
+    final metrics = jsonDecode(metricsJson) as Map<String, Object?>;
+    final css = metrics['cssVisualViewport'] as Map<String, Object?>;
+    final cssWidth = (css['clientWidth'] as num).toDouble();
+    if (cssWidth <= 0) return null;
+    final device = metrics['visualViewport'] as Map<String, Object?>?;
+    final pixels = (device?['clientWidth'] as num?)?.toDouble() ?? cssWidth;
+    final result = await _methodChannel.invokeMethod<String>('capturePicture', {
+      'x': (css['pageX'] as num).toDouble(),
+      'y': (css['pageY'] as num).toDouble(),
+      'width': cssWidth,
+      'height': (css['clientHeight'] as num).toDouble(),
+      'scale': width < pixels ? width / pixels : 1.0,
+      'quality': quality,
+    });
+    if (result == null || _isDisposed) return null;
+    final data =
+        (jsonDecode(result) as Map<String, Object?>)['data'] as String?;
+    return data == null ? null : base64Decode(data);
+  }
+
   Future<Uint8List?> capturePage({
     required bool pdf,
     Map<String, Object?>? options,

@@ -297,10 +297,13 @@ class MainFlutterWindow: NSWindow {
         BrowserIcon.fetch(url, for: view, result: result)
         return
       }
-      // A preview is a small picture of the tab's page (tab_pictures.dart). A
-      // PDF in Relay's viewer gives none, rather than a full-size picture.
+      // A preview is the picture of a tab's page (tab_pictures.dart), at the
+      // width and JPEG quality page_picture.dart gives with the view. A PDF in
+      // Relay's viewer gives none, rather than a picture of the whole PDF.
       if call.method == "snapshot" || call.method == "selection" || call.method == "preview" {
-        guard let registry = flutterViewController, let identifier = call.arguments as? NSNumber,
+        let picture = call.arguments as? [String: Any]
+        guard let registry = flutterViewController,
+              let identifier = call.arguments as? NSNumber ?? picture?["view"] as? NSNumber,
               let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
                 forIdentifier: identifier.int64Value, withPluginRegistry: registry
               ), !view.bounds.isEmpty else {
@@ -336,13 +339,14 @@ class MainFlutterWindow: NSWindow {
           }
           return
         }
+        let width = picture?["width"] as? Int ?? 0
+        let quality = picture?["quality"] as? Int ?? 0
         let config = WKSnapshotConfiguration()
-        config.snapshotWidth = NSNumber(value: Double(min(view.bounds.width, call.method == "preview" ? 240 : 1600)))
-        let preview = call.method == "preview"
+        config.snapshotWidth = NSNumber(value: Double(min(view.bounds.width, picture != nil ? CGFloat(width) : 1600)))
         view.takeSnapshot(with: config) { image, error in
           guard let image,
-                let bytes = preview
-                  ? previewJPEG(image)
+                let bytes = picture != nil
+                  ? previewJPEG(image, width: width, quality: quality)
                   : image.tiffRepresentation.flatMap({
                       NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
                     }) else {
@@ -518,11 +522,12 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
-/// A preview: [image] drawn 240 pixels wide at any screen scale, too coarse to
-/// read the page's text, as a JPEG of a few KB.
-private func previewJPEG(_ image: NSImage) -> Data? {
+/// A preview: [image] as a JPEG [width] pixels wide at any screen scale, or
+/// its own pixel width if narrower, at [quality] (1 to 100).
+private func previewJPEG(_ image: NSImage, width: Int, quality: Int) -> Data? {
   guard image.size.width > 0 else { return nil }
-  let width = 240
+  let width = min(width, image.representations.map(\.pixelsWide).max() ?? Int(image.size.width))
+  guard width > 0 else { return nil }
   let height = max(1, Int((image.size.height * CGFloat(width) / image.size.width).rounded()))
   guard let bitmap = NSBitmapImageRep(
           bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
@@ -536,7 +541,7 @@ private func previewJPEG(_ image: NSImage) -> Data? {
   NSBezierPath(rect: rect).fill()
   image.draw(in: rect)
   NSGraphicsContext.restoreGraphicsState()
-  return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.6])
+  return bitmap.representation(using: .jpeg, properties: [.compressionFactor: Double(quality) / 100])
 }
 
 extension WKWebView {

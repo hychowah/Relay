@@ -157,7 +157,8 @@ class TabSearchBox extends StatefulWidget {
   /// Fits a split pane's title row.
   final bool compact;
 
-  /// Desktop only (macOS). Shows the highlighted tab's picture below the list.
+  /// Desktop only. Shows the highlighted tab's picture beside the list, on
+  /// the side of the window with more room, down to the window's foot.
   final TabPictures? pictures;
   @override
   State<TabSearchBox> createState() => _TabSearchBoxState();
@@ -321,8 +322,13 @@ class _TabSearchBoxState extends State<TabSearchBox> {
         .bottom;
     final below = window.height - keyboard - field.bottom, above = field.top;
     final up = below < 240 && above > below;
-    return Positioned(
-      left: min(field.left, window.width - 8 - width),
+    final left = min(field.left, window.width - 8 - width);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: colors.outline),
+    );
+    final list = Positioned(
+      left: left,
       top: up ? null : field.bottom + 4,
       bottom: up ? window.height - field.top + 4 : null,
       width: width,
@@ -334,62 +340,71 @@ class _TabSearchBoxState extends State<TabSearchBox> {
           child: Material(
             color: colors.surface,
             elevation: 8,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: colors.outline),
-            ),
+            shape: shape,
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(6),
               children: [
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.all(6),
-                    children: [
-                      for (final (index, tab) in results.indexed)
-                        TabResultTile(
-                          tab,
-                          key: index == _highlighted ? _highlightedTile : null,
-                          selected: index == _highlighted,
-                          onTap: () => _pick(tab),
-                        ),
-                      if (results.isEmpty && search.query.isNotEmpty)
-                        const ListTile(
-                          dense: true,
-                          title: Text('No tab matches'),
-                        ),
-                      if (search.note case final note?)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                          child: Text(
-                            note,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      if (widget.footer case final footer?) ...[
-                        if (results.isNotEmpty || search.query.isNotEmpty)
-                          const Divider(height: 9),
-                        footer,
-                      ],
-                    ],
+                for (final (index, tab) in results.indexed)
+                  TabResultTile(
+                    tab,
+                    key: index == _highlighted ? _highlightedTile : null,
+                    selected: index == _highlighted,
+                    onTap: () => _pick(tab),
                   ),
-                ),
-                if ((widget.pictures, results.elementAtOrNull(_highlighted))
-                    case (final pictures?, final tab?))
+                if (results.isEmpty && search.query.isNotEmpty)
+                  const ListTile(dense: true, title: Text('No tab matches')),
+                if (search.note case final note?)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                    child: TabPicture(pictures, tab, key: ValueKey(tab.id)),
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                    child: Text(
+                      note,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                   ),
+                if (widget.footer case final footer?) ...[
+                  if (results.isNotEmpty || search.query.isNotEmpty)
+                    const Divider(height: 9),
+                  footer,
+                ],
               ],
             ),
           ),
         ),
       ),
+    );
+    final room = (right: window.width - left - width - 16, left: left - 16);
+    final onRight = room.right >= room.left;
+    return Stack(
+      children: [
+        list,
+        if ((widget.pictures, results.elementAtOrNull(_highlighted))
+            case (final pictures?, final tab?)
+            when max(room.right, room.left) > 0)
+          Positioned(
+            left: onRight ? left + width + 8 : 8,
+            width: max(room.right, room.left),
+            top: up ? 8 : field.bottom + 4,
+            bottom: up ? window.height - field.top + 4 : 8,
+            child: Align(
+              alignment: onRight ? Alignment.topLeft : Alignment.topRight,
+              child: Material(
+                color: colors.surface,
+                elevation: 8,
+                shape: shape,
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: TabPicture(pictures, tab, key: ValueKey(tab.id)),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
