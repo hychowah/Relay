@@ -175,7 +175,6 @@ Future<void> main() async {
         await prefs.setString('themeMode', mode.name);
       },
       onClose: connection.close,
-      browserHistory: true,
       messenger: messenger,
       tabSearch: tabSearch,
       tabUnloading: tabUnloading,
@@ -203,7 +202,6 @@ class RelayApp extends StatefulWidget {
     this.saveThemeMode,
     this.onClose,
     this.updates,
-    this.browserHistory = false,
     this.messenger,
     this.tabSearch,
     this.tabUnloading,
@@ -224,10 +222,6 @@ class RelayApp extends StatefulWidget {
   final Future<void> Function(ThemeMode)? saveThemeMode;
   final VoidCallback? onClose;
   final AppUpdates? updates;
-
-  /// Browser tabs keep the server's browsing history, and the address bar
-  /// suggests pages from it.
-  final bool browserHistory;
 
   /// Shows notices from outside the widget tree, such as downloads'.
   final GlobalKey<ScaffoldMessengerState>? messenger;
@@ -302,7 +296,6 @@ class _RelayAppState extends State<RelayApp> {
       },
       onClose: widget.onClose,
       updates: widget.updates,
-      browserHistory: widget.browserHistory,
       tabSearch: widget.tabSearch,
       tabUnloading: widget.tabUnloading,
       tabPictures: widget.tabPictures,
@@ -328,7 +321,6 @@ class RelayShell extends StatefulWidget {
     required this.onThemeMode,
     this.onClose,
     this.updates,
-    this.browserHistory = false,
     this.tabSearch,
     this.tabUnloading,
     this.tabPictures,
@@ -348,7 +340,6 @@ class RelayShell extends StatefulWidget {
   final ValueChanged<ThemeMode> onThemeMode;
   final VoidCallback? onClose;
   final AppUpdates? updates;
-  final bool browserHistory;
   final TabSearch? tabSearch;
   final TabUnloading? tabUnloading;
   final TabPictures? tabPictures;
@@ -365,7 +356,6 @@ class _RelayShellState extends State<RelayShell> {
   Workspace get w => widget.workspace;
   late final address = AddressInput(
     w,
-    history: widget.browserHistory,
     tabs: widget.tabSearch,
     onSwitch: _selectTab,
   );
