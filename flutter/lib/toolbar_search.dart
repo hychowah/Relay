@@ -18,7 +18,8 @@ import 'workspace.dart';
 /// one column, the pages visited before in the other, and above both what
 /// Enter does: switch to a tab, or open the text as an address or a search.
 /// Typing an address or picking a visited page opens it through
-/// [Workspace.openTyped]; picking a tab shows it. It opens empty ([open]) or
+/// [Workspace.openTyped], in a new tab while Ctrl (Cmd on the Mac) is held;
+/// picking a tab shows it. It opens empty ([open]) or
 /// with the selected Browser tab's address filled in and selected
 /// ([editAddress]); nothing is listed until the user types. It closes when
 /// its field loses the keyboard and forgets what was typed; closed by Esc,
@@ -177,9 +178,11 @@ class ToolbarSearch extends ChangeNotifier {
   /// text. Alt+1–9 (Option on the Mac) opens that open tab and Alt+Shift+1–9
   /// that visited page, by the keys' place on the keyboard, whatever the
   /// layout; Alt's own presses are kept from the window too, which on Windows
-  /// would otherwise take the next key for its window menu. Esc puts back the
-  /// typed text in place of the fill-in, or else closes the box. While an
-  /// input method composes, every key is its own.
+  /// would otherwise take the next key for its window menu. Ctrl+Enter
+  /// (Cmd+Enter on the Mac) opens the typed text or a page in a new tab; a
+  /// tab still switches. Esc puts back the typed text in place of the
+  /// fill-in, or else closes the box. While an input method composes, every
+  /// key is its own.
   KeyEventResult key(KeyEvent event) {
     final keys = HardwareKeyboard.instance;
     if (keys.isAltPressed != _numbered) {
@@ -189,6 +192,11 @@ class ToolbarSearch extends ChangeNotifier {
     if (!_text.value.composing.isCollapsed) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (event is KeyDownEvent) _escape();
+      return KeyEventResult.handled;
+    }
+    // Handled here, before the field's own Enter opens the selected tab.
+    if (event.logicalKey == LogicalKeyboardKey.enter && newTabHeld()) {
+      if (event is KeyDownEvent) submitted(newTab: true);
       return KeyEventResult.handled;
     }
     if (!listed) return KeyEventResult.ignored;
@@ -231,19 +239,26 @@ class ToolbarSearch extends ChangeNotifier {
     return KeyEventResult.handled;
   }
 
-  /// Enter: opens the highlighted row, or else does what the top row says.
-  void submitted() {
+  /// Enter: opens the highlighted row, or else does what the top row says;
+  /// a page in a new tab with [newTab].
+  void submitted({bool newTab = false}) {
     final at = highlighted;
-    if (at == null) return openTop();
-    at.pages ? openPage(pageRows[at.row]) : switchTo(tabRows[at.row]);
+    if (at == null) return openTop(newTab: newTab);
+    at.pages
+        ? openPage(pageRows[at.row], newTab: newTab)
+        : switchTo(tabRows[at.row]);
   }
 
   /// The top row: switches to [enterTab], or else opens the field's text,
-  /// the filled-in page's own URL while it is filled in.
-  void openTop() {
+  /// the filled-in page's own URL while it is filled in, in a new tab with
+  /// [newTab].
+  void openTop({bool newTab = false}) {
     final tab = enterTab;
     if (tab != null) return switchTo(tab);
-    _openTyped(_text.text == _fill?.text ? _fill!.url : _text.text);
+    _openTyped(
+      _text.text == _fill?.text ? _fill!.url : _text.text,
+      newTab: newTab,
+    );
   }
 
   /// Shows [tab] in place of the selected tab, its page with the keyboard.
@@ -254,13 +269,15 @@ class ToolbarSearch extends ChangeNotifier {
     giveKeyboardOnceShown(tab);
   }
 
-  /// Opens the visited [page] in the selected tab.
-  void openPage(VisitedPage page) => _openTyped(page.url);
+  /// Opens the visited [page] in the selected tab, or with [newTab] in a new
+  /// one.
+  void openPage(VisitedPage page, {bool newTab = false}) =>
+      _openTyped(page.url, newTab: newTab);
 
-  void _openTyped(String text) {
+  void _openTyped(String text, {required bool newTab}) {
     _close();
     unawaited(
-      w.openTyped(text).then((_) {
+      w.openTyped(text, newTab: newTab).then((_) {
         // The user may have opened the box again meanwhile.
         if (_disposed || _open) return;
         if (w.active case final tab?) giveKeyboardOnceShown(tab);
@@ -668,6 +685,15 @@ const _altKeys = [
   LogicalKeyboardKey.altLeft,
   LogicalKeyboardKey.altRight,
 ];
+
+/// Whether Ctrl (Cmd on the Mac) is held, so that Enter or a click on the
+/// list opens the typed text or a page in a new tab.
+bool newTabHeld() {
+  final keys = HardwareKeyboard.instance;
+  return defaultTargetPlatform == TargetPlatform.macOS
+      ? keys.isMetaPressed
+      : keys.isControlPressed;
+}
 
 /// Whether [a] and [b] are the same page, whatever their #fragment.
 bool _samePage(String? a, String b) {
