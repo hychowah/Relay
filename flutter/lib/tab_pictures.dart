@@ -122,20 +122,13 @@ class TabPictures {
     _reconcile();
   }
 
-  // Deletes the files of tabs that are VPN tabs or not open, except saved
-  // tabs still to restore. A restore may stay incomplete for a whole run.
+  // Deletes the files of VPN tabs and of tabs not in the session.
   void _reconcile() {
     if (_disposed) return;
-    final open = {for (final tab in _w.tabs) tab.id};
-    final kept = {
+    final kept = _w.sessionTabIds.difference({
       for (final tab in _w.tabs)
-        if (!tab.vpn) tab.id,
-      for (final saved in _w.pendingSession?['tabs'] as List? ?? const [])
-        if (saved is Map &&
-            saved['id'] is String &&
-            !open.contains(saved['id']))
-          saved['id'] as String,
-    };
+        if (tab.vpn) tab.id,
+    });
     for (final id in _files.difference(kept)) {
       _files.remove(id);
       _file(id).delete().ignore();
