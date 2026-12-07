@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,7 +37,7 @@ const _webRtc = '''String((() => {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('a VPN tab loads only through its proxy, WebRTC included', (
+  testWidgets('a VPN tab and the tabs it opens load only through its proxy', (
     tester,
   ) async {
     expect(Platform.isWindows, isTrue, reason: 'Run on Windows.');
@@ -70,6 +71,19 @@ void main() {
               <img src="http://127.0.0.1:${site.port}/image.png">VPN SITE'''),
           ),
           'http://vpn-site.test/icon.png' => ('200 OK', 'image/png', _png),
+          // A link that covers the page, so a click anywhere opens it.
+          'http://vpn-site.test/opener' => (
+            '200 OK',
+            'text/html',
+            utf8.encode('''<!doctype html><body style="margin:0">
+              <a href="/opened" target="_blank"
+                style="position:fixed;inset:0">New tab</a>'''),
+          ),
+          'http://vpn-site.test/opened' => (
+            '200 OK',
+            'text/html',
+            utf8.encode('<!doctype html><title>Opened</title>OPENED'),
+          ),
           // The backend's refusal of plain http, as with NordVPN down.
           'http://vpn-site.test/refused' => (
             '503 Service Unavailable',
@@ -104,9 +118,20 @@ void main() {
       route: vpn ? BrowserRoute.vpn : BrowserRoute.device,
     );
 
+    // Each new tab a page asks for, with the route BrowserRoute.of gives it.
+    final newTabs = <(String, BrowserRoute)>[];
     final pages = <PageSurface>[];
     Future<PageSurface> open(String id, {required bool vpn}) async {
-      final page = createWebPage(spec(id, vpn: vpn), (_) {});
+      final page = createWebPage(
+        spec(id, vpn: vpn),
+        (_) {},
+        openInNewTab:
+            (_, url, {required vpn, required local, required show, openedBy}) =>
+                newTabs.add((
+                  url,
+                  BrowserRoute.of(Uri.parse(url), vpn: vpn, local: local),
+                )),
+      );
       pages.add(page);
       addTearDown(page.dispose);
       await tester.pumpWidget(
@@ -151,6 +176,21 @@ void main() {
     );
     await until(() => vpn.browser!.icon != null, 'The site icon is missing.');
     expect(direct, isEmpty, reason: 'A VPN page reached a site directly.');
+
+    // A link the VPN page opens in a new tab gets a VPN tab, whose page also
+    // comes through the proxy.
+    await vpn.browser!.navigate('http://vpn-site.test/opener');
+    await tester.tap(find.byType(WebViewWidget), kind: PointerDeviceKind.mouse);
+    await until(() => newTabs.isNotEmpty, 'The new-tab link opened no tab.');
+    expect(newTabs, [('http://vpn-site.test/opened', BrowserRoute.vpn)]);
+    final opened = await open('opened', vpn: true);
+    await opened.browser!.navigate(newTabs.single.$1);
+    expect(
+      (await opened.browser!.read())['text'],
+      contains('OPENED'),
+      reason: 'The new VPN tab did not come through the proxy.',
+    );
+    expect(direct, isEmpty, reason: 'A new VPN tab reached a site directly.');
 
     // WebRTC, whose UDP would leave over Windows' own network, is off in VPN
     // tabs and on in normal ones.
