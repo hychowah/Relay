@@ -262,9 +262,10 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     then check their files in the app's `tab-pictures` folder: not blank,
     about 50 to 150 KB, and none for a login page or VPN tab. An unloaded
     tab's hover card, up to half the window, and the tab search's picture
-    beside the list show the picture after a restart; a tab opened behind and
-    unloaded before it was shown may have none. On Windows, also open a PDF
-    tab and note whether its picture is blank.
+    beside the list show the picture after a restart, with the page on
+    screen dimmed behind it and clear again once it goes; a tab opened behind
+    and unloaded before it was shown may have none. On Windows, also open a
+    PDF tab and note whether its picture is blank.
 23. The address bar's open tabs and Alt keys passed only WSL tests. In a
     build on the Mac and on Windows, check that Option+1 and Alt+1 open a tab
     without typing a character, that Windows lets Alt+Shift+1 through with
