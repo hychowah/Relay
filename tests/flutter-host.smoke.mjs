@@ -6,7 +6,7 @@ import {serve} from '@hono/node-server';
 import {createRoomLayoutApp} from '../examples/room-layout/server.ts';
 import {HttpIntegration} from '../server/integrations/http.ts';
 import {chromium} from 'playwright';
-const origin=process.env.FLUTTER_RELAY_ORIGIN||'http://127.0.0.1:3250';
+const origin=process.env.RELAY_ORIGIN||'http://127.0.0.1:3250';
 const token=randomUUID();
 const browser=await chromium.launch({headless:true});
 const fixture=serve({fetch:createRoomLayoutApp([origin]).fetch,hostname:'127.0.0.1',port:0});

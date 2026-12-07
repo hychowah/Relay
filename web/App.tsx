@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import AgentIsland, { agentActivity } from "./AgentIsland.tsx";
 import ProviderSettings from "./ProviderSettings.tsx";
 import WorkspaceTabs, { type WorkspaceTab } from "./WorkspaceTabs.tsx";
-import NewTab from "./NewTab.tsx";
+import NewTab, { opensInPage } from "./NewTab.tsx";
 import { supportsReasoningEffort } from "../shared/provider.ts";
 import ResponseTurn, {
   conversationTurns,
@@ -281,7 +281,7 @@ export default function App() {
       }
       const app = id.slice(4);
       if (frameRef.current.appId === app || selectedAppId === app) {
-        selectApp(openApps.find(other => other !== app && allowedApps.some(item => item.id === other)) || 'chat');
+        selectApp(openApps.find(other => other !== app && shownApps.some(item => item.id === other)) || 'chat');
       }
       forgetApp(app);
     } catch (e) {setError((e as Error).message);}
@@ -756,10 +756,11 @@ export default function App() {
   const allowedApps = (config?.apps || []).filter(
     (app) => !activeBot || activeBot.appIds.includes(app.id),
   );
+  const shownApps = allowedApps.filter(opensInPage);
   const appId =
     selectedAppId === "chat" ? undefined :
-    allowedApps.find((app) => app.id === selectedAppId)?.id ||
-    allowedApps[0]?.id;
+    shownApps.find((app) => app.id === selectedAppId)?.id ||
+    shownApps[0]?.id;
   const currentViewAppId =
     frameRef.current.appId || frameRef.current.source?.appId || appStateRef.current.appId;
   const viewAllowed =
@@ -913,6 +914,12 @@ export default function App() {
             command.expectedViewToken !== activeViewToken.current
           ) {
             void acknowledge(command, "stale");
+            continue;
+          }
+          // The agent can present the Browser; refuse it before it changes
+          // this page's selected app.
+          if (command.kind === "present" && !opensInPage({ id: command.appId })) {
+            void acknowledge(command, "failed", "Open the Browser from the Relay app.");
             continue;
           }
           const handoff = taskHandoff.current;
@@ -1181,7 +1188,7 @@ export default function App() {
   const running = snapshot?.runs.find((run) => run.status === "running") ||
     (admittedRun?.status === "running" && admittedRun.conversationId === conversationId && !snapshot?.runs.some((run) => run.id === admittedRun.id && run.status !== "running") ? admittedRun : undefined);
   const appPrimary = appsOpen && (!!appId || !!activeNewTab);
-  const appTabs: WorkspaceTab[] = openApps.filter(id => allowedApps.some(app => app.id === id)).map(id => ({
+  const appTabs: WorkspaceTab[] = openApps.filter(id => shownApps.some(app => app.id === id)).map(id => ({
     id: 'app:' + id, title: config?.apps.find(app => app.id === id)?.name || id, kind: 'app',
   }));
   const workspaceTabs: WorkspaceTab[] = tabOrder.flatMap<WorkspaceTab>(id => {
@@ -1479,7 +1486,7 @@ export default function App() {
                   setFrameLoaded(true);
                   if (commandRef.current) void acknowledge(commandRef.current, 'failed', 'App view could not load');
                 }} />)}
-              {activeNewTab ? <NewTab key={activeNewTab} apps={allowedApps} openApps={openApps} onChoose={chooseApp} /> : (report || appView) && viewAllowed ? (
+              {activeNewTab ? <NewTab key={activeNewTab} apps={shownApps} openApps={openApps} onChoose={chooseApp} /> : (report || appView) && viewAllowed ? (
                 !appView && (
                   <div className="readable-report">
                     {report && appViewUnavailable && (

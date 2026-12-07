@@ -1,5 +1,10 @@
 import { useState } from 'react';
 
+/** Whether this page can open the app in a tab. Files has no view, and only the Relay app shows the Browser's pages; the agent can still use both. */
+export function opensInPage(app: {id: string; hasView?: boolean}) {
+  return app.hasView !== false && app.id !== 'browser';
+}
+
 export default function NewTab({apps, openApps, onChoose}: {
   apps: {id: string; name: string; description?: string}[];
   openApps: string[];

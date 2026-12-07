@@ -95,7 +95,7 @@ function startServer(dataDir: string, port: number) {
     cwd: root,
     env: {
       PATH: process.env.PATH, HOME: dataDir, RELAY_DATA_DIR: dataDir, RELAY_PROVIDER: "fixture",
-      RELAY_HOST: "127.0.0.1", PORT: String(port), RELAY_VPN_CHECK: "off",
+      RELAY_HOST: "127.0.0.1", PORT: String(port), RELAY_VPN_CHECK: "off", RELAY_AD_BLOCK: "off",
     },
     stdio: ["ignore", "ignore", "pipe"],
   });

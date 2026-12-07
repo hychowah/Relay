@@ -56,7 +56,7 @@ export function createRoomLayoutApp(parentOrigins: string[]) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 3220);
-  const app = createRoomLayoutApp((process.env.RELAY_ALLOWED_ORIGINS || "http://127.0.0.1:3210,http://localhost:3210").split(","));
+  const app = createRoomLayoutApp((process.env.RELAY_ALLOWED_ORIGINS || "http://127.0.0.1:3250,http://localhost:3250").split(","));
   serve({ fetch: app.fetch, hostname: "127.0.0.1", port });
   console.log(`Room layout: http://127.0.0.1:${port}`);
 }

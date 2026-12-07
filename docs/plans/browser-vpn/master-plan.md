@@ -37,7 +37,7 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 ## Lasting decisions
 
 - **Route in the backend.** `server/browser-proxy.ts` answers HTTP CONNECT
-  on the backend's existing port, attached in `tools/flutter-experiment.ts`
+  on the backend's existing port, attached in `server/index.ts`
   beside the Browser socket. No new port, forward or service. It has
   Relay's own boundary, the tailnet, and no password of its own. It also
   forwards absolute-form plain http requests, which Chromium sends instead

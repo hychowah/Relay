@@ -96,7 +96,7 @@ npm run build
 npm start
 ```
 
-Open `http://127.0.0.1:3210`. Without an API key Relay runs a scripted demo,
+Open `http://127.0.0.1:3250`. Without an API key Relay runs a scripted demo,
 so you can try chat right away.
 
 To try the sample app, start it in one terminal and Relay in another:

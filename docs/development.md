@@ -268,15 +268,19 @@ DevTools call `Page.captureScreenshot` that the full-document capture already
 uses. On a package upgrade, reapply the changes, or drop the copy if the
 package gains them.
 
-### Run the Flutter backend
+### Run the backend
 
-Start it from the repository root:
+One service, `server/index.ts`, serves the Flutter app and the web page from
+the same records. Start it from the repository root:
 
 ```sh
 npm ci --ignore-scripts
 npm rebuild @opencode/cli
-node --import tsx tools/flutter-experiment.ts
+node server/index.ts
 ```
+
+The web page is the built `dist/`; run `npm run build` first to open it, and
+again after a change under `web/`. The Flutter app needs no build of it.
 
 With the backend running, run the HTML bridge check in another terminal. It
 starts its own temporary Room Layout fixture:
@@ -285,12 +289,12 @@ starts its own temporary Room Layout fixture:
 node tests/flutter-host.smoke.mjs
 ```
 
-The backend listens on 3250, with its own `runtime/flutter/` data. Default mode
-is scripted. To use the saved DeepSeek connection, set `RELAY_PROVIDER_DIR` to
-import the existing private provider settings once; subsequent provider changes
-belong to this deployment. Keys remain in WSL and existing provider VPN checks
+The backend listens on 3250 (`PORT`), with its data in `RELAY_DATA_DIR`
+(default `runtime/`). Default mode is scripted; set a model connection in the
+page or the app. Keys remain in WSL and existing provider VPN checks
 apply. No keys go in Dart defines. If the connection uses a key file, also set
-`DEEPSEEK_API_KEY_FILE` on the backend.
+`DEEPSEEK_API_KEY_FILE` on the backend. `RELAY_AD_BLOCK=off` fetches no ad
+blocking lists, for a test or measurement that must not use the network.
 
 `RELAY_APPS_FILE` optionally adds existing HTTP integrations beside the
 built-in Browser and Files apps, using Relay's usual registration format. For
@@ -310,7 +314,7 @@ App library and Bots dialog show them when they open. See
 controls; see [Manage app servers](running.md#manage-app-servers).
 
 For remote devices, forward the port through the private tailnet and set
-`FLUTTER_RELAY_ORIGIN` to its device-reachable origin when starting the
+`RELAY_ORIGIN` to its device-reachable origin when starting the
 backend, as [Open it from another device](running.md#open-it-from-another-device)
 describes. The backend refuses requests that name any other address than that
 origin, `127.0.0.1:3250` and `localhost:3250`. After every backend restart,
@@ -471,8 +475,7 @@ while it is set, also while Relay is in the background.
   a person can scroll. Relay itself presses no button or key and calls no
   submit, but a page's own handlers can; a fill reports a submit seen during
   the fill.
-- Ad blocking: the Flutter backend (`tools/flutter-experiment.ts`, not the
-  web page service) fetches EasyList, EasyPrivacy and uBlock filters from
+- Ad blocking: the backend fetches EasyList, EasyPrivacy and uBlock filters from
   their pinned HTTPS addresses (`server/ad-block.ts`), with the files a
   list pulls in by `!#include` from its own folder, when a copy is missing
   or over four days old, checked hourly; a failed, redirected, oversized
@@ -539,7 +542,7 @@ Set the served release directory once in WSL. Linked worktrees share this Git
 setting.
 
 ```sh
-git config --local relay.flutterReleases /absolute/path/to/served/runtime/flutter/releases
+git config --local relay.flutterReleases /absolute/path/to/relay-data/releases
 ```
 
 Publishing needs an SSH wrapper. Configure it once in WSL:
