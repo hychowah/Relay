@@ -40,9 +40,10 @@ fixed by moving code where the map says. A size failure asks for a look at
 what the file's changes cost; the map's
 [Large files](architecture.md#large-files) says when code moves and when the
 user raises the recorded size. `python3 tools/check_structure.py --report`
-lists the large files and how much each may still grow. After a change shrinks
-a large file, run `python3 tools/check_structure.py --update`: it only lowers
-recorded sizes, and the lower sizes are committed with the change.
+lists the large and the recorded files and how much each may still grow. After
+a change shrinks a large file, run `python3 tools/check_structure.py --update`:
+it only lowers or removes recorded sizes, and the result is committed with the
+change.
 
 ## Lint and format
 

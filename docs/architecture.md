@@ -116,7 +116,8 @@ The service has two entry points: `server/index.ts` serves the web page, and
 ## Large files
 
 The structure check fails a commit that takes a file past 800 lines, or more
-than 50 lines past its size recorded in `tools/structure.json`. The limit is
+than 50 lines past its size recorded in `tools/structure.json`; a size may be
+recorded for a file just under 800, to give it room to cross. The limit is
 a prompt to look at the file, not a verdict on it: a long file whose changes
 each land in one place is fine.
 
@@ -138,6 +139,7 @@ of two things follows, and size alone decides neither:
 
 | File | Recorded | Looked at | What the look found, and what would change it |
 |---|---|---|---|
+| `flutter/lib/main.dart` | 796 | 2026-12-07 | Stays whole. It holds the app's start and the shell, and the 23 changes after `5132b8f` each landed in the shell or the start-up wiring. Recorded just under the limit so that it has room to cross it. One cost: the optional owners are listed three times (`main()`, `RelayApp`, `RelayShell`); let `RelayShell` read them from its `RelayApp` when an owner is next added. A toolbar file of its own would only wrap calls |
 | `flutter/lib/web_page.dart` | 1,474 | 2026-12-07 | Stays whole. The 15 changes after `5132b8f` each landed in one place, most as a few lines in `_load`, where a Browser capability attaches. The highlights code (about 290 lines with its own state) is the one job a move would hide, as `page_highlights.dart`: move it when that code next changes. `hosted_page.dart` is a real boundary without a cost yet. A `mac_browser.dart` is no boundary; it would only open private members |
 | `flutter/lib/workspace.dart` | 1,262 | 2026-12-07 | Stays whole. The 20 changes after `5132b8f` each edited one or two methods, and tab and chat edits did not meet. A `conversation_state.dart` first needs an interface for the agent's view commands and `send`. Dropping a tab's page (drop, clear `unloaded`, clear `error`) is written in five places, in orders that differ on purpose; gather them when a change next has to edit several. Saving and restoring tabs is `workspace_session.dart`, a `part` |
 | `flutter/test/web_page_test.dart` | 840 | not yet | Earlier note, unchecked: the test's fake to `flutter/test/support/` |
