@@ -99,11 +99,11 @@ Current state. Stable 0.0.25 (`43e850a`) was published from `main` on
 history has what each release adds. Of 0.0.24 the user said "all seeems
 working" (2026-12-03) after trying the test build `tab-search`; which of
 Next's Mac checks that trial covered is not recorded, so they stay open. Closing VPN-tab connections when
-NordVPN drops is untested with a real drop. The web page service starts from
-the main checkout at each WSL restart. Each service answers only requests
-that name its own address (`FLUTTER_RELAY_ORIGIN`, `RELAY_ORIGIN`), and the
-host page frames only app pages; curl from WSL and from Windows gave 200 at
-each service's own addresses and 403 for a foreign Host.
+NordVPN drops is untested with a real drop. Since 2026-12-07 one service
+(`relay-app`) serves the app and the web page; the old web page unit is
+disabled. It answers only requests that name its own address
+(`RELAY_ORIGIN`), and the host page frames only app pages; curl from WSL and
+from Windows gave 200 there and 403 for a foreign Host.
 
 The user's own reports. Of 0.0.19's test build they said it all works well,
 without testing unloading, and wrote "confirm file picker is working"
