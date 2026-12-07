@@ -485,6 +485,77 @@ void main() {
   );
 
   testWidgets(
+    'with Ctrl (Cmd on the Mac) held, Enter or a click opens the typed text '
+    'or a visited page in a new Browser tab, shown in front; a tab still '
+    'switches',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final f = Fixture()
+        ..historyPages = [
+          {'url': 'https://news.example/', 'title': 'News'},
+        ];
+      await f.w.start();
+      final first = await f.w.openApp(f.w.apps[0]);
+      wide(tester);
+      final tabs = TabSearch(
+        f.w.api,
+        pause: const Duration(days: 1),
+        picks: TabPicks(await SharedPreferences.getInstance()),
+      );
+      await tester.pumpWidget(
+        RelayApp(workspace: f.w, saveDraft: (_) async {}, tabSearch: tabs),
+      );
+      await tester.pumpAndSettle();
+      final command = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      Future<void> type(String text) async {
+        f.w.select(first);
+        await openToolbarSearch(tester);
+        await tester.enterText(toolbarField, text);
+        await tester.pumpAndSettle();
+      }
+
+      await type('exa');
+      await tester.sendKeyDownEvent(command);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(command);
+      await tester.pumpAndSettle();
+      final typed = f.w.active!;
+      expect(
+        (f.w.tabs.length, typed == first, typed.isBrowser),
+        (2, false, true),
+      );
+      expect((typed.page! as FakePage).navigated, ['exa']);
+      expect((first.page! as FakePage).navigated, isEmpty);
+      expect(toolbarField, findsNothing);
+
+      await type('ne');
+      await tester.sendKeyDownEvent(command);
+      await tester.tap(find.text('News'));
+      await tester.sendKeyUpEvent(command);
+      await tester.pumpAndSettle();
+      final picked = f.w.active!;
+      expect((f.w.tabs.length, picked == first), (3, false));
+      expect((picked.page! as FakePage).navigated, ['https://news.example/']);
+      expect((first.page! as FakePage).navigated, isEmpty);
+
+      (picked.page! as FakePage).title = 'News today';
+      await type('News');
+      await tester.sendKeyDownEvent(command);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(command);
+      await tester.pumpAndSettle();
+      expect((f.w.tabs.length, f.w.active), (3, picked));
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  testWidgets(
     'the picture of the tab Enter or the highlight would show stands beside '
     'the list, on the side with more room',
     (tester) async {
