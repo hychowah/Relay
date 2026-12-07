@@ -114,7 +114,8 @@ is off screen, up to half the window in size (none for a PDF in Relay's
 viewer on the Mac), and on macOS the memory of its web process (whole, when
 tabs share one), of all pages and of Relay itself. An unloaded tab's card
 shows the picture kept of its page and says it is unloaded, or that it is
-loading again, or why loading failed.
+loading again, or why loading failed. While a card shows a picture, the page
+on screen dims behind it, so the two never blend.
 
 On macOS and Windows, Relay keeps a picture of each tab's page on this
 device, so an unloaded tab, or one not yet loaded after a restart, still
@@ -135,7 +136,8 @@ of three letters or more also matches when its letters come in order within
 one word of the title or address ("ghub" finds GitHub), and a word of four
 letters or more when it is a typo away from one ("githbu" finds GitHub). App
 tabs match by title only. On macOS and Windows, a picture of the highlighted
-result's page shows beside the list, across most of the window's free side.
+result's page shows beside the list, across most of the window's free side,
+and the page on screen dims behind it.
 
 A moment after you pause, Relay also matches by meaning (semantic search),
 across English, Japanese and Chinese: "apple" also finds a page about りんご,
