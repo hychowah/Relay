@@ -417,7 +417,9 @@ class Workspace extends ChangeNotifier {
             'kind': 'present',
             'intent': unloaded.view,
           });
-          if (result['status'] != 'applied') {
+          // Stale: something newer, such as the user's own click or key in
+          // the page, came first; the loaded page shows that instead.
+          if (!['applied', 'stale'].contains(result['status'])) {
             throw StateError(
               result['error'] as String? ?? 'View restoration failed.',
             );
@@ -818,13 +820,16 @@ class Workspace extends ChangeNotifier {
   /// unloaded tab goes there once a reload under way has ended, and after a
   /// failed one starts afresh there. The page it lands on counts as typed in
   /// the Browser history. A refused address or a failed load shows in
-  /// [error].
-  Future<void> openTyped(String text) async {
-    recorder.action('browser navigate', {'address': text});
+  /// [error]. With [newTab] it opens in a new Browser tab in any case.
+  Future<void> openTyped(String text, {bool newTab = false}) async {
+    recorder.action('browser navigate', {
+      'address': text,
+      if (newTab) 'newTab': true,
+    });
     try {
       _manual();
       var tab = active;
-      if (tab == null || !tab.isBrowser) {
+      if (newTab || tab == null || !tab.isBrowser) {
         tab = await openApp(apps.firstWhere((app) => app.isBrowser));
       }
       // A loaded tab's page is the one this loads in, even if a network

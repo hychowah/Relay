@@ -11,7 +11,8 @@ import 'toolbar_search.dart';
 /// visited pages, side by side when the list is at least [sideBySide] wide
 /// and tabs above pages otherwise, then why only words match the tabs, if
 /// they do. A column with no rows is left out. While Alt (Option on the Mac)
-/// is held, each row shows the key that opens it.
+/// is held, each row shows the key that opens it. A click with Ctrl (Cmd on
+/// the Mac) held opens the typed text or a page in a new tab.
 class ToolbarSearchList extends StatelessWidget {
   const ToolbarSearchList(this.search, {super.key});
   final ToolbarSearch search;
@@ -51,7 +52,7 @@ class ToolbarSearchList extends StatelessWidget {
               ? null
               : Text(page.url, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: key('⇧${row + 1}'),
-          onTap: () => search.openPage(page),
+          onTap: () => search.openPage(page, newTab: newTabHeld()),
         ),
     ];
     final columns = [
@@ -110,7 +111,7 @@ class ToolbarSearchList extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       trailing: tab == null ? null : const Text('Switch to tab'),
-      onTap: search.openTop,
+      onTap: () => search.openTop(newTab: newTabHeld()),
     );
   }
 
