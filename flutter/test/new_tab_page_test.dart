@@ -5,6 +5,7 @@ import 'package:relay_flutter/new_tab_page.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
+import 'support/toolbar_search.dart';
 
 void main() {
   testWidgets('another device\'s tabs open here once, from the new tab page', (
@@ -63,8 +64,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a Browser tab opened from the new tab page starts in its '
-      'address field', (tester) async {
+  testWidgets('a Browser tab opened from the new tab page starts with the '
+      "keyboard in the toolbar's search", (tester) async {
     final f = Fixture();
     await f.w.start();
     tester.view.physicalSize = const Size(1400, 800);
@@ -80,12 +81,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final address = find.byWidgetPredicate(
-      (w) =>
-          w is TextField &&
-          w.decoration?.hintText == 'Search or enter a web address',
-    );
-    expect(tester.widget<TextField>(address).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<TextField>(toolbarField).focusNode!.hasFocus, isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -1,10 +1,9 @@
-// The tab search's field and list, from the toolbar or a split pane, over
-// the TabSearch model in tab_search.dart, and the tab row and keyboard
-// hand-over the address bar's list shares.
+// A split pane's tab search, over the TabSearch model in tab_search.dart,
+// and what the toolbar's one search box (toolbar_search.dart) shares with
+// it: the tab row, the keyboard hand-over and the list's placement.
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,130 +12,12 @@ import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'workspace.dart';
 
-/// The toolbar's [child], the Relay mark, as a button that opens in place
-/// into a [TabSearchBox] whose pick goes to [onSelect], and Ctrl+Shift+F
-/// (Cmd+Shift+F on the Mac), which opens it from anywhere. A split pane's
-/// search opens in the pane instead.
-class TabSearchField extends StatefulWidget {
-  const TabSearchField(
-    this.search, {
-    super.key,
-    required this.onSelect,
-    required this.child,
-    this.pictures,
-    this.tabs,
-  });
-  final TabSearch search;
-  final ValueChanged<WorkspaceTab> onSelect;
-  final Widget child;
-  final TabPictures? pictures;
-
-  /// The toolbar's tab strip, after the field. On a narrow window the open
-  /// search takes its place: beside the toolbar's buttons both do not fit.
-  final Widget? tabs;
-  @override
-  State<TabSearchField> createState() => _TabSearchFieldState();
-}
-
-class _TabSearchFieldState extends State<TabSearchField> {
-  TabSearch get search => widget.search;
-
-  @override
-  void initState() {
-    super.initState();
-    search.addListener(_changed);
-    HardwareKeyboard.instance.addHandler(_shortcut);
-  }
-
-  void _changed() => setState(() {});
-
-  // Ctrl+Shift+F, or Cmd+Shift+F on the Mac, opens the search. A keyboard
-  // handler, unlike a Shortcuts widget, works wherever Flutter's focus is, or
-  // with none, as when a Browser page has the keyboard and leaves the key
-  // unused.
-  static SingleActivator get _opens {
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    return SingleActivator(
-      LogicalKeyboardKey.keyF,
-      control: !mac,
-      meta: mac,
-      shift: true,
-    );
-  }
-
-  bool _shortcut(KeyEvent event) {
-    if (!_opens.accepts(event, HardwareKeyboard.instance)) return false;
-    // A dialog over the workspace keeps the keyboard.
-    if (ModalRoute.isCurrentOf(context) == false) return false;
-    search.show();
-    return true;
-  }
-
-  @override
-  void dispose() {
-    search.removeListener(_changed);
-    HardwareKeyboard.instance.removeHandler(_shortcut);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final narrow = width < 600;
-    final field = _field(context, narrow ? width * .45 : 240);
-    final tabs = widget.tabs;
-    if (tabs == null) return field;
-    if (_open && narrow) {
-      return Row(children: [Expanded(child: field)]);
-    }
-    return Row(
-      children: [
-        field,
-        const SizedBox(width: 18),
-        Expanded(child: tabs),
-      ],
-    );
-  }
-
-  bool get _open => search.place is InToolbar;
-
-  /// The mark, or the open search's field [width] wide.
-  Widget _field(BuildContext context, double width) {
-    return AnimatedSize(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 150),
-      child: _open
-          ? SizedBox(
-              width: width,
-              child: TabSearchBox(
-                search,
-                hint: 'Search tabs',
-                onPick: widget.onSelect,
-                pictures: widget.pictures,
-              ),
-            )
-          : Tooltip(
-              message: 'Search tabs',
-              child: InkWell(
-                onTap: search.show,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: widget.child,
-                ),
-              ),
-            ),
-    );
-  }
-}
-
-/// The open search's field, with its tabs listed below it: the matches, or
-/// in a split pane's search, before anything is typed, every tab the pane
-/// can show; then [footer]. Arrow keys move through them, Enter or a click
-/// picks one for [onPick], and Esc or a click elsewhere closes the search.
-/// It takes the keyboard when it opens, even from a field that has it, such
-/// as the chat box.
+/// A split pane's open search, a field that fits the pane's title row, with
+/// its tabs listed below it: before anything is typed every tab the pane can
+/// show, then the matches; then [footer]. Arrow keys move through them, Enter
+/// or a click picks one for [onPick], and Esc or a click elsewhere closes the
+/// search. It takes the keyboard when it opens, even from a field that has
+/// it, such as the chat box.
 class TabSearchBox extends StatefulWidget {
   const TabSearchBox(
     this.search, {
@@ -144,7 +25,6 @@ class TabSearchBox extends StatefulWidget {
     required this.hint,
     required this.onPick,
     this.footer,
-    this.compact = false,
     this.pictures,
   });
   final TabSearch search;
@@ -153,9 +33,6 @@ class TabSearchBox extends StatefulWidget {
 
   /// The list's last row, which closes the search itself when it acts.
   final Widget? footer;
-
-  /// Fits a split pane's title row.
-  final bool compact;
 
   /// Desktop only. Shows the highlighted tab's picture beside the list, on
   /// the side of the window with more room, down to the window's foot.
@@ -171,7 +48,7 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   final _results = OverlayPortalController();
   final _highlightedTile = GlobalKey();
   // The search this box was opened for, so that it never closes the one
-  // opened in its place, as the shortcut does over a pane's search.
+  // opened in its place, as the toolbar's does over a pane's search.
   late final _place = search.place;
   int _highlighted = 0;
   // The tab the user moved the highlight to, kept while the query stays.
@@ -213,9 +90,8 @@ class _TabSearchBoxState extends State<TabSearchBox> {
       _wasComposing = false;
       _text.clear();
     }
-    final listed = _mine && (search.query.isNotEmpty || _place is InPane);
-    if (listed != _results.isShowing) {
-      listed ? _results.show() : _results.hide();
+    if (_mine != _results.isShowing) {
+      _mine ? _results.show() : _results.hide();
     }
     if (search.query != _listed) {
       _listed = search.query;
@@ -287,15 +163,15 @@ class _TabSearchBoxState extends State<TabSearchBox> {
         onTapOutside: (_) {
           if (_mine) search.hide();
         },
-        style: widget.compact ? const TextStyle(fontSize: 13) : null,
+        style: const TextStyle(fontSize: 13),
         decoration: InputDecoration(
           hintText: widget.hint,
           isDense: true,
-          prefixIcon: Icon(Icons.search, size: widget.compact ? 16 : 18),
+          prefixIcon: const Icon(Icons.search, size: 16),
           prefixIconConstraints: const BoxConstraints(minWidth: 34),
-          contentPadding: EdgeInsets.symmetric(
+          contentPadding: const EdgeInsets.symmetric(
             horizontal: 10,
-            vertical: widget.compact ? 5 : 9,
+            vertical: 5,
           ),
         ),
       ),
@@ -353,7 +229,8 @@ class _TabSearchBoxState extends State<TabSearchBox> {
 }
 
 /// A search's list, [width] wide or as wide as the window allows, in its
-/// card, hung from its field, which [layout] places: below the field from its
+/// card, hung from its field, which [layout] places, for a pane's search and
+/// the toolbar's: below the field from its
 /// left edge, or above it when the room below is short and more is above, as
 /// for the bottom toolbar on Android; moved left only as far as it must be to
 /// stay inside the window; no taller than the room. Desktop only: [picture]

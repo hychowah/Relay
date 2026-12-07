@@ -26,8 +26,8 @@ connected, answers with sources, and shows the answer on the app's own screen.
   your own devices; VPN tabs and pages with a password field are left out. A
   field in another site's frame, or one added after the page loads, is not
   seen. It learns which site you pick for what you type and lists that site
-  first the next time. A Browser tab's address bar lists the open tabs that
-  match beside the pages visited before.
+  first the next time. The same box takes a web address: it lists the open
+  tabs that match beside the pages visited before.
 - **Number keys for tabs** (Flutter app on the Mac and Windows). Ctrl+1
   (Cmd+1 on the Mac) gives the tab you are on, or the split view on screen,
   the number 1, shown on its tab; from any other tab, Ctrl+1 takes you back

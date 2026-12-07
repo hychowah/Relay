@@ -53,7 +53,7 @@ Uri browserAddress(String text) =>
 /// The web address [text] names, or null when it is a search: a local host
 /// without a scheme gets http, which local servers use, another name https.
 /// Text that does not parse as an address, such as a half-typed one, is a
-/// search, since the address bar asks this on every edit.
+/// search, since the toolbar's search asks this on every edit.
 Uri? namedAddress(String text) {
   final value = text.trim();
   final local = Uri.tryParse('http://$value');

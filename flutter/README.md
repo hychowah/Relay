@@ -32,10 +32,10 @@ the Mac title bar follows macOS. On the Mac and Windows it also holds
 the phone, which hides the status bar and gives its place, up to the camera,
 to the page; the back and home buttons stay.
 
-On Android the toolbar with the tabs sits at the bottom of the screen, and a
-Browser tab's address bar just above it, in reach of a thumb, as in Chrome
-with its address bar at the bottom. Android's back gesture closes chat when
-it is open, then goes back to the Browser page before; with no page before
+On Android the toolbar with the tabs and the search box sits at the bottom of
+the screen, and a Browser tab's bar just above it, in reach of a thumb, as in
+Chrome with its address bar at the bottom. Android's back gesture closes chat
+when it is open, then goes back to the Browser page before; with no page before
 it, it leaves Relay as usual.
 
 ## Tabs
@@ -129,24 +129,27 @@ or saved with your tabs.
 ### Tab search
 
 A click on the Relay mark in the toolbar, or Ctrl+Shift+F (Cmd+Shift+F on the
-Mac), searches this device's open tabs; on a phone its field takes the tab
-strip's place while it is open. Words match as you type: a tab is
+Mac), opens the toolbar's search box, which searches this device's open tabs
+and also takes a web address ([Browser](#browser)); on a phone its field takes
+the tab strip's place while it is open. It never lists the tab you are on, and
+it forgets what you typed when it closes. Words match as you type: a tab is
 listed when every word is in its title, its address or its page's text. A word
 of three letters or more also matches when its letters come in order within
 one word of the title or address ("ghub" finds GitHub), and a word of four
 letters or more when it is a typo away from one ("githbu" finds GitHub). App
 tabs match by title only. On macOS and Windows, a picture of the highlighted
-result's page shows beside the list, across most of the window's free side,
-and the page on screen dims behind it.
+tab's page, or of the tab Enter would show, stands beside the list, across
+most of the window's free side, and the page on screen dims behind it.
 
 A moment after you pause, Relay also matches by meaning (semantic search),
 across English, Japanese and Chinese: "apple" also finds a page about りんご,
 without any of the typed words. A tab whose title is what you typed comes
-first; the other word and meaning matches are ranked together, so a page close
+first. In the toolbar's box the other tabs keep the order words give them, and
+a tab found only by meaning is added below them, so a row keeps its number. A
+split pane's **Show another tab here** searches the open tabs only, for that
+pane, and ranks the other word and meaning matches together, so a page close
 in meaning can come before a weak word match. Arrow keys move through the
-list, Enter or a click shows the tab, and Esc closes the search. A split
-pane's **Show another tab here** opens the same search for that pane, and a
-Browser tab's address bar lists its matches beside the pages visited before.
+list, Enter or a click shows the tab, and Esc closes the search.
 
 To match by meaning, each Browser page's title and text go to the Relay
 service as the page loads, where a model on its computer's GPU reads them;
@@ -179,11 +182,10 @@ from split view** takes the pane out: its neighbour takes the space and its
 tab stays open, and a split left with one pane ends.
 
 Click a pane to select it; the selected pane is the tab the chat's page context
-and the agent's navigation use. Each Browser pane has its own address bar, so
-selecting a pane never resizes a page; a bar narrower than 480 pixels leaves
-out **Go**, the PDF zoom buttons (Enter and a pinch do the same) and the VPN
-button's label. Only the selected pane's address bar takes clicks and the
-keyboard.
+and the agent's navigation use. Each Browser pane has its own bar, with its
+address, so selecting a pane never resizes a page; a bar narrower than 480
+pixels leaves out the PDF zoom buttons (a pinch does the same) and the VPN
+button's label. Only the selected pane's bar takes clicks and the keyboard.
 Drag a divider to resize its two sides, or double-click it to return to half
 and half; split tabs and their dividers are restored with the tabs.
 
@@ -202,13 +204,13 @@ stay. F11 again gives the window back as it was. On Android, **Workspace
 menu → Appearance → Full screen** hides only the phone's status bar.
 
 On the Mac and Windows, **Workspace menu → Appearance → Hide top bar**, or
-Cmd+Shift+B on the Mac (Ctrl+Shift+B on Windows), slides the tab strip,
-toolbar and Browser address bars up out of view, leaving the page the whole
-height. A thin edge stays at the top: move the pointer onto it and the bars
-slide back down, and they slide away again a moment after the pointer leaves
-them. They stay out while you type an address, search tabs or have the menu
-open. The choice is saved per device; turn it off the same way. On Windows
-the key reaches Relay only while a page does not have the keyboard.
+Cmd+Shift+B on the Mac (Ctrl+Shift+B on Windows), slides the tab strip, toolbar
+and Browser bars up out of view, leaving the page the whole height. A thin edge
+stays at the top: move the pointer onto it and the bars slide back down, and
+they slide away again a moment after the pointer leaves them. They stay out
+while the search box or the menu is open. The choice is saved per device; turn
+it off the same way. On Windows the key reaches Relay only while a page does
+not have the keyboard.
 
 ## Browser
 
@@ -230,30 +232,31 @@ NordVPN, so they load only while NordVPN is on. Local tabs have no VPN switch.
 Through the Relay backend, any device on your tailnet can reach that
 computer's localhost pages.
 
-A click that focuses the address bar selects the whole address, as in other
-browsers; a further click places the caret. Once you type in it, the address
-bar lists the open tabs that match, found as the [tab search](#tab-search)
-finds them, and beside them the pages visited before, best first by how often
-and how recently each was visited; an address opened from the address bar
-counts more than a followed link, and pages the agent opens in a Browser tab
-count as visits too. A visited page that an open tab shows is listed only as
-that tab. In a list narrower than 600 pixels the tabs stand above the pages.
-As in Chrome, the best visited page's address fills in after what you type
-when it starts with it, with the filled-in part selected; Backspace or Esc
-removes it, and a paste fills nothing in.
+A Browser tab's bar shows its address as text. A click on it, or Ctrl+L (Cmd+L
+on the Mac), opens the toolbar's search box with the whole address selected, so
+typing replaces it. An address or search typed there opens in the selected
+Browser tab, or from an app's tab in a new Browser tab. Once you type, the box
+lists the open tabs that match, found as the [tab search](#tab-search) finds
+them, and beside them the pages visited before, best first by how often and how
+recently each was visited; an address opened from the box counts more than a
+followed link, and pages the agent opens in a Browser tab count as visits too.
+A visited page that an open tab shows is listed only as that tab. In a list
+narrower than 600 pixels the tabs stand above the pages. As in Chrome, the best
+visited page's address fills in after what you type when it starts with it,
+with the filled-in part selected; Backspace or Esc removes it, and a paste
+fills nothing in.
 
 The list's top row says what Enter does: switch to the open tab that shows the
-filled-in page, or, with nothing filled in, to the tab whose title is or
-starts with what you typed; otherwise open what the field shows. Down moves
-into the list, Up and Down move within a column, Left and Right between the
-tabs and the pages, and Enter or a click opens the highlighted row: a tab
-switches to it, a page opens in this tab. On the desktop, Alt+1–9 (Option on
-the Mac) opens that tab and Alt+Shift+1–9 that page; the numbers show while
-Alt is held. A tab found only by meaning is added below the word matches, so
-a row keeps its number. The history is kept on
-the Relay server, one entry per address, so every device using that server
-shares it. The agent and app integrations never get it. Pages not visited for
-90 days drop out unless **Stored data** says otherwise.
+filled-in page, or, with nothing filled in, to the tab whose title is or starts
+with what you typed; otherwise open what the field shows. Down moves into the
+list, Up and Down move within a column, Left and Right between the tabs and the
+pages, and Enter or a click opens the highlighted row: a tab switches to it, a
+page opens as a typed address does. On the desktop, Alt+1–9 (Option on the Mac)
+opens that tab and Alt+Shift+1–9 that page; the numbers show while Alt is held.
+Esc, Enter or a pick closes the box and gives the keyboard back to the page.
+The history is kept on the Relay server, one entry per address, so every device
+using that server shares it. The agent and app integrations never get it. Pages
+not visited for 90 days drop out unless **Stored data** says otherwise.
 
 ### New tabs and popup windows
 
@@ -331,8 +334,8 @@ page that answers with an error, such as 404, also shows the VPN message.
 
 On macOS and Windows, a video's fullscreen button works in a Browser tab, also
 for a player embedded from another site that allows fullscreen. In split view
-the video fills its own pane, address bar included. A tab shown alone takes the
-whole screen: the tab strip, address bar and chat hide and the window enters
+the video fills its own pane, its bar included. A tab shown alone takes the
+whole screen: the tab strip, its bar and chat hide and the window enters
 macOS fullscreen, or on Windows covers the whole screen, taskbar included.
 Escape, the player's own button, or leaving macOS fullscreen ends it, and so
 does another tab opening, or the player leaving the page. As in a browser, only
@@ -343,7 +346,7 @@ video in a popup window fills only that window.
 
 On macOS only, a PDF opened in a Browser tab shows in the Mac's own PDF viewer
 (as in Preview) in place of WebKit's. **Zoom out**, **Zoom in** and **Fit to
-width** appear beside an address bar at least 480 pixels wide, and a pinch
+width** appear in a Browser bar at least 480 pixels wide, and a pinch
 zooms too. **Highlight** works as on web pages; a PDF's highlight also keeps
 where its lines are drawn, so a PDF that changes under the same address can
 show old highlights in the wrong place. Text selected in the PDF shows in the

@@ -75,11 +75,11 @@ problem or show the screen in question, then press the red record button again.
 Choose **Bug** or **Request** (something new, or a change to something that
 exists) and describe it. The recording holds your actions, the keys you press
 until you press stop, each server request and reply (a repeated poll reply is kept once; Browser history and highlight
-requests are left out, though addresses typed in the address bar are still
-recorded as navigation), error messages, the open tabs and a screenshot of the
-whole window, at most 2,000 pixels on its longest side, with each shown page's
-own snapshot in place (a page that cannot be captured shows as a grey area
-marked "Page not captured"). Pixels are not redacted, so the picture shows
+requests are left out, though addresses typed in the toolbar's search box are
+still recorded as navigation), error messages, the open tabs and a screenshot
+of the whole window, at most 2,000 pixels on its longest side, with each shown
+page's own snapshot in place (a page that cannot be captured shows as a grey
+area marked "Page not captured"). Pixels are not redacted, so the picture shows
 whatever was on screen. Each key is named with the modifier keys held, such as
 Ctrl+Shift+F, so text you type can be read back from the report. Keys typed in
 a field that hides its text, such as the API key's, are left out.
@@ -209,8 +209,8 @@ loop (`runAsync`, or the end of the test). Until then the test keeps every
 `TextField` it built, with its whole subtree, so a test that never settles
 and keeps rebuilding one can grow by gigabytes and restart WSL. It is a test
 effect: in a test that answers the call (a mock handler on
-`SystemChannels.processText`), opening and closing New Tab, chat or the
-address bar 30 times keeps at most the field in use and the last focused one.
+`SystemChannels.processText`), opening and closing New Tab or chat 30 times
+keeps at most the field in use and the last focused one.
 The running app gets the answer from its event loop; it was not measured
 there. The cap stops only the test run; when the suite outgrows it, measure
 the peak again before raising it.
@@ -363,7 +363,7 @@ Queued events never hold the mouse button down, so a PDF press always ends
 at once there; by hand, drag-select and click a highlight in a PDF, click
 elsewhere after dragging the PDF's scroll bar, and highlight on a few real
 sites, one a single-page app; and hold a press on the menu, and on
-**Highlight** beside the address bar, for a second before releasing. Like the
+**Highlight** in the Browser bar, for a second before releasing. Like the
 smoothness suite below, it builds a temporary copy under its own bundle id,
 `app.relay.flutterTest`, and removes the copy and the test app's data
 afterwards. It refuses `workflow_test.dart`,
@@ -505,8 +505,8 @@ while it is set, also while Relay is in the background.
   package's request delegate, and `flutter/assets/page_ad_hiding.js` hides
   elements (`tests/page-ad-hiding.test.ts` checks it in Chromium). The
   sites turned off are kept per device in the app's settings.
-- The address bar's list, its open tabs and its Alt keys, and highlights
-  are not yet checked on Windows.
+- The toolbar's search box, with its open tabs, visited pages, Alt keys and
+  Ctrl+L, and highlights are not yet checked on Windows.
 
 ## Publish the Flutter app
 

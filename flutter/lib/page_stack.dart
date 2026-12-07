@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'address_bar.dart';
 import 'area_capture.dart';
+import 'browser_bar.dart';
 import 'chat_dock.dart';
 import 'conversation_view.dart';
 import 'new_tab_page.dart';
@@ -25,7 +25,7 @@ class PageStack extends StatefulWidget {
   const PageStack(
     this.workspace,
     this.desktop,
-    this.address,
+    this.onAddress,
     this.capture,
     this.layout,
     this.onChoose,
@@ -42,7 +42,10 @@ class PageStack extends StatefulWidget {
 
   /// Split panes and drop zones show only in a wide workspace.
   final bool desktop;
-  final AddressInput address;
+
+  /// Opens the selected Browser tab's address for editing, as a click on it
+  /// in its bar does.
+  final VoidCallback onAddress;
   final AreaCapture capture;
 
   /// A tab dropped on a pane shows the page again, ending chat only.
@@ -362,13 +365,9 @@ class _PageStackState extends State<PageStack> {
             ),
           if (widget.pictures case final pictures?)
             below(tab, key: ValueKey('dim-${tab.id}'), _Dim(pictures.showing)),
-          // The selected tab's bar keeps one key as the selection moves
-          // between panes, so its address field, with the shared controller
-          // and focus, is never built twice. A hidden bar is kept, so its
-          // field can still take the keyboard, which brings the bars out.
           if (tab.isBrowser && !full(tab))
             Positioned.fromRect(
-              key: ValueKey(w.active == tab ? 'address-bar' : 'bar-${tab.id}'),
+              key: ValueKey('bar-${tab.id}'),
               rect: barRow(tab),
               child: SlideOut(
                 height: BrowserBar.height,
@@ -376,7 +375,7 @@ class _PageStackState extends State<PageStack> {
                 // kept out too: these buttons act on the selected tab.
                 child: ExcludeFocus(
                   excluding: w.active != tab,
-                  child: BrowserBar(w, tab, widget.address, atBottom: bottom),
+                  child: BrowserBar(w, tab, onAddress: widget.onAddress),
                 ),
               ),
             ),
@@ -612,7 +611,6 @@ class _PaneSearch extends StatelessWidget {
                 child: TabSearchBox(
                   search,
                   hint: 'Search tabs to show here',
-                  compact: true,
                   pictures: pictures,
                   onPick: (other) => w.showInPane(tab, other),
                   footer: ListTile(

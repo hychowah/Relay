@@ -2,16 +2,17 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/address_bar.dart';
+import 'package:relay_flutter/browser_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/top_bar_hiding.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixture.dart';
+import 'support/toolbar_search.dart';
 
 void main() {
-  testWidgets('Hide top bar slides the toolbar and address bar away, the top '
+  testWidgets('Hide top bar slides the toolbar and Browser bar away, the top '
       'edge brings them back, and Ctrl+Shift+B turns it off', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -33,17 +34,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     double toolbar() => tester.getSize(find.byType(TopBar)).height;
-    final address = find.byWidgetPredicate(
-      (w) =>
-          w is TextField &&
-          w.decoration?.hintText == 'Search or enter a web address',
-    );
-    // How much of the address bar shows.
-    double addressBar() => tester
-        .getSize(find.ancestor(of: address, matching: find.byType(SlideOut)))
+    // How much of the Browser bar shows.
+    double browserBar() => tester
+        .getSize(
+          find.ancestor(
+            of: find.byType(BrowserBar),
+            matching: find.byType(SlideOut),
+          ),
+        )
         .height;
     expect(toolbar(), 48);
-    expect(addressBar(), BrowserBar.height);
+    expect(browserBar(), BrowserBar.height);
 
     await tester.tap(find.byTooltip('Workspace menu'));
     await tester.pumpAndSettle();
@@ -53,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.getBool('hideTopBar'), isTrue);
     expect(toolbar(), TopBar.edge);
-    expect(addressBar(), 0);
+    expect(browserBar(), 0);
 
     // The pointer at the top edge brings both out; leaving them puts them
     // away a moment later.
@@ -63,26 +64,26 @@ void main() {
     await mouse.moveTo(const Offset(700, 1));
     await tester.pumpAndSettle();
     expect(toolbar(), 48);
-    expect(addressBar(), BrowserBar.height);
+    expect(browserBar(), BrowserBar.height);
     await mouse.moveTo(const Offset(700, 400));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(toolbar(), TopBar.edge);
 
-    // The keyboard going to the hidden address field, as for a Browser tab
-    // opened from the new tab page, brings the bars out while it stays.
-    tester.widget<TextField>(address).focusNode!.requestFocus();
-    await tester.pumpAndSettle();
-    expect(addressBar(), BrowserBar.height);
+    // The toolbar's search opening, as for a Browser tab opened from the new
+    // tab page, brings the bars out while it stays open.
+    await pressCommand(tester, LogicalKeyboardKey.keyL);
+    expect(toolbarField, findsOneWidget);
+    expect(browserBar(), BrowserBar.height);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    expect(addressBar(), BrowserBar.height);
-    FocusManager.instance.primaryFocus?.unfocus();
+    expect(browserBar(), BrowserBar.height);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(addressBar(), 0);
+    expect(browserBar(), 0);
 
-    // An address bar that goes away under the pointer, as when an app tab
-    // is chosen, lets the bars go too.
+    // A Browser bar that goes away under the pointer, as when an app tab is
+    // chosen, lets the bars go too.
     await mouse.moveTo(const Offset(700, 1));
     await tester.pumpAndSettle();
     await mouse.moveTo(tester.getCenter(find.byTooltip('Reload')));

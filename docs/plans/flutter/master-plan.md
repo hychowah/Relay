@@ -266,12 +266,15 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     screen dimmed behind it and clear again once it goes; a tab opened behind
     and unloaded before it was shown may have none. On Windows, also open a
     PDF tab and note whether its picture is blank.
-23. The address bar's open tabs and Alt keys passed only WSL tests. In a
-    build on the Mac and on Windows, check that Option+1 and Alt+1 open a tab
-    without typing a character, that Windows lets Alt+Shift+1 through with
-    Zhuyin on and still types the next key after Alt alone, that a tab and
-    its visited page count as one page, and that the first letter typed with
-    many tabs open does not pause.
+23. The toolbar's one search box, in place of the Browser's address field,
+    passed only WSL tests. In a build on the Mac and on Windows, check that a
+    click on a Browser bar's address, and Cmd+L or Ctrl+L also from a page,
+    open the box with the address selected; that Esc and Enter give the page
+    the keyboard; that Option+1 and Alt+1 open a tab without typing a
+    character, that Windows lets Alt+Shift+1 through with Zhuyin on and still
+    types the next key after Alt alone, that a tab and its visited page count
+    as one page, and that the first letter typed with many tabs open does not
+    pause.
 24. Tab search picks passed only WSL tests. In a build on the Mac, pick one
     of several sites that match a word: next time, also after a restart, it
     lists first for that word and its first letters. As picks build up, ask

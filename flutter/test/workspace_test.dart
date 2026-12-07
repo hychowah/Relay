@@ -531,9 +531,8 @@ void main() {
     f.w.pageShown = false;
     expect(await refusal(f.w.active!), contains('expanded conversation'));
   });
-  testWidgets('Reload, Go and an agent view load an unloaded tab first', (
-    tester,
-  ) async {
+  testWidgets('Reload, a typed address and an agent view load an unloaded '
+      'tab first', (tester) async {
     final f = Fixture();
     addTearDown(f.w.dispose);
     addTearDown(() => FakePage.navigateError = null);
