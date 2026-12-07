@@ -284,23 +284,19 @@ closing commit.
 
 - Mac: verify vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
-  find and a typo, and the dialog and full-screen guards of Cmd+Shift+F. The
-  user said "tab-search working" (2026-12-02); these checks stay open.
+  find and a typo, and the dialog and full-screen guards of Cmd+Shift+F.
 - Mac, once the backend with the switch is deployed: **Search tabs by
   meaning** in the workspace menu turns meaning search off (the list's note
   says so) and on again, and the item appears on the menu's first open.
 - Mac: the user has not tried the tab number keys (R24) in a build.
 - Mac: Spotify and YouTube video load after the app restarts or gets a new
-  build (the ad blocker refused them; report of 2026-12-02).
+  build.
 - Mac: the user has not confirmed that bug recordings leave out keys typed in
   password fields.
-- Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next),
-  among them tab limits (item 11), tab search in a split pane and the tab
-  strip's end counters (item 15), loading only the shown tab at start
-  (item 20), and the address bar's open tabs (item 23).
+- Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
 - Mac and Windows: local tabs (R25) await the user's trial after deploy.
-- Windows: public pages in normal tabs can fetch this PC's loopback (seen
-  2026-12-04); refusing that is the user's choice.
+- Windows: public pages in normal tabs can fetch this PC's loopback; refusing
+  that is the user's choice.
 - Windows: VPN tabs (R21) await the user's trial when the user returns to
   Windows ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
 - Android: of the VPN tabs the user said "phone vpn is working" (2026-12-02);
