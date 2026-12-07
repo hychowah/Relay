@@ -322,7 +322,6 @@ closing commit.
    compaction.
 3. Establish the Compose executor boundary before enabling any file-writing,
    terminal or code tool.
-4. Live: deploy the one service and retire the old web page unit.
-5. Android: see the [test build's Next](../flutter/android.md#next).
-6. Have Analysis Web and Backtest Web serve the Relay protocol from their own
+4. Android: see the [test build's Next](../flutter/android.md#next).
+5. Have Analysis Web and Backtest Web serve the Relay protocol from their own
    projects, then retire the adapter project.
