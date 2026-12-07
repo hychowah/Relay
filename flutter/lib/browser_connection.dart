@@ -6,10 +6,13 @@ import 'browser_transcript.dart';
 import 'page_surface.dart';
 import 'relay_api.dart';
 
-const _requests = {'read', 'transcript', 'form', 'fill'};
+const _requests = {'read', 'transcript', 'form', 'fill', 'copyImage'};
+// The largest reply, the same in server/browser.ts: it fits a copied image's
+// 10 MiB file and its 2 MiB PNG, both in base64.
+const _largestReply = 24 * 1024 * 1024;
 
 /// The desktop Browser's link to Relay: only scoped page reads, video
-/// transcript pages and form fills travel this socket.
+/// transcript pages, form fills and image copies travel this socket.
 class BrowserConnection {
   BrowserConnection(
     this.origin,
@@ -22,7 +25,7 @@ class BrowserConnection {
   final String sessionId;
   final Future<BrowserSurface> Function(String tabId) browser;
 
-  /// Form reads and fills reach only a tab on screen.
+  /// Form reads, fills and image copies reach only a tab on screen.
   final Future<BrowserSurface> Function(String tabId) shownBrowser;
   final void Function(bool) changed;
   WebSocket? _socket;
@@ -55,12 +58,15 @@ class BrowserConnection {
               return;
             }
             final tabId = request['tabId'] as String;
-            final tab = ['form', 'fill'].contains(request['type'])
+            final tab = ['form', 'fill', 'copyImage'].contains(request['type'])
                 ? await shownBrowser(tabId)
                 : await browser(tabId);
             final data = switch (request['type']) {
               'read' => await tab.read(),
               'form' => await tab.readForm(),
+              'copyImage' => await tab.copyImage(
+                request['imageId'] as String? ?? '',
+              ),
               'fill' => await tab.fillForm(
                 request['token'] as String? ?? '',
                 request['fields'] as List? ?? [],
@@ -71,11 +77,11 @@ class BrowserConnection {
               ),
             };
             final reply = jsonEncode({'id': request['id'], 'data': data});
-            // Relay's end takes 256 KB a message and closes the socket, and
-            // every request waiting on it, for a larger one.
+            // Relay's end closes the socket, and every request waiting on
+            // it, for a larger one.
             if (socket.readyState == WebSocket.open) {
               socket.add(
-                utf8.encode(reply).length < 250 * 1024
+                utf8.encode(reply).length <= _largestReply
                     ? reply
                     : jsonEncode({
                         'id': request['id'],

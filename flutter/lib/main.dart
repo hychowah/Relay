@@ -177,6 +177,7 @@ Future<void> main() async {
       onClose: connection.close,
       browserHistory: true,
       messenger: messenger,
+      downloads: downloads,
       tabSearch: tabSearch,
       tabUnloading: tabUnloading,
       tabPictures: tabPictures,
@@ -205,6 +206,7 @@ class RelayApp extends StatefulWidget {
     this.updates,
     this.browserHistory = false,
     this.messenger,
+    this.downloads,
     this.tabSearch,
     this.tabUnloading,
     this.tabPictures,
@@ -231,6 +233,10 @@ class RelayApp extends StatefulWidget {
 
   /// Shows notices from outside the widget tree, such as downloads'.
   final GlobalKey<ScaffoldMessengerState>? messenger;
+
+  /// Desktop only. Saves Browser downloads and images copied into the chat;
+  /// without it the chat has no Save.
+  final BrowserDownloads? downloads;
 
   /// The tab search the pages report their reads to; without it the toolbar
   /// has no search.
@@ -612,6 +618,7 @@ class _RelayShellState extends State<RelayShell> {
                 actions,
                 _selectedConversation,
                 _newConversation,
+                downloads: widget.app.downloads,
               ),
             );
           },

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,6 +74,38 @@ void main() {
     downloads.ended(failed!, saved: false);
     await tester.pumpAndSettle();
     expect(find.text("Couldn't download notes.txt"), findsOneWidget);
+  });
+
+  testWidgets('a file from the chat is saved as a download is', (tester) async {
+    // The file is written for real, so the test lets real time pass.
+    Future<void> finish(Future<void> saving) async {
+      var done = false;
+      saving.whenComplete(() => done = true);
+      for (var i = 0; i < 50 && !done; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(done, isTrue);
+      await tester.pumpAndSettle();
+    }
+
+    await showApp(tester);
+    File('${folder.path}/chart.png').writeAsStringSync('old');
+    await finish(
+      downloads.save('chart.png', () async => Uint8List.fromList([7])),
+    );
+    expect(File('${folder.path}/chart (1).png').readAsBytesSync(), [7]);
+    expect(find.text('Saved chart (1).png'), findsOneWidget);
+
+    await finish(downloads.save('gone.png', () => throw StateError('gone')));
+    expect(find.text("Couldn't download gone.png"), findsOneWidget);
+    expect(
+      name(await downloads.start('blob:x', 'gone.png')),
+      'gone.png',
+      reason: 'the failed save let go of its name',
+    );
   });
 
   testWidgets('a private address saves nothing', (tester) async {

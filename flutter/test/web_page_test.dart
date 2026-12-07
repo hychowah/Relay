@@ -761,9 +761,7 @@ void main() {
       await pumpEventQueue();
       final id = RegExp(r'id:"(\d+)"').firstMatch(controller.scripts.last)![1];
       controller.channel.onMessageReceived(
-        JavaScriptMessage(
-          message: 'transcript:${jsonEncode({'id': id, ...reply})}',
-        ),
+        JavaScriptMessage(message: 'reply:${jsonEncode({'id': id, ...reply})}'),
       );
       return result;
     }

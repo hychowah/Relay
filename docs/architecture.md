@@ -14,7 +14,7 @@ adds, moves or removes an area.
 | App bridge | `public/` | `app-bridge.js`, which apps load, and the Flutter host page | nothing |
 | Flutter client | `flutter/lib/` | The main client: tabs, chat, page surfaces, settings | its own files |
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
-| Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, site icon fetches, the window | Flutter |
+| Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
 | Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `StatusBar.kt`, Full screen's hidden status bar ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
@@ -89,6 +89,15 @@ The service has two entry points: `server/index.ts` serves the web page, and
   Tab icons (`flutter/lib/tab_icons.dart`) likewise stay in the app's support
   folder on each device, and go when their tab closes, but unlike pictures an
   icon is kept for a VPN tab and for a page with a password field.
+- Not checked by a rule: the agent copies an image (`browser.copyImage`,
+  `flutter/lib/page_image_copy.dart`) only from the Browser tab shown on
+  screen, on the Mac or Windows, and never from a page with a password field
+  or when that cannot be checked. The bytes come from the page itself, or for
+  another site's image from the tab's cookieless fetch on its route, refused
+  for an address the route does not allow and following no redirect. The file is kept with its tool
+  record on the server (`tool_files`), never in the record's text, and is
+  deleted with its conversation; the model gets a PNG of it, at most 2048 px
+  a side and 2 MB.
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.
@@ -102,13 +111,15 @@ The service has two entry points: `server/index.ts` serves the web page, and
   never gets a local tab, and the agent's presentations never open or move one.
 - Not checked by a rule: the Flutter client talks to the service only over
   HTTP and WebSocket, and apps join only by the protocol. On the Mac every
-  fetch Relay makes for a Browser tab (its PDF, its site icon) uses the tab's
-  route, `WKWebView.tabFetches`, so a VPN tab's fetches never leave its tunnel.
+  fetch Relay makes for a Browser tab (its PDF, its site icon, an image the
+  agent copies) uses the tab's route, `WKWebView.tabFetches`, so a VPN tab's
+  fetches never leave its tunnel.
   A download runs in its tab's own data store, so it should keep the tab's
   route (unverified for VPN tabs). On Windows a VPN tab runs in a WebView2
   browser of its own that sends every load to the proxy
   (`windowsProxiedPage`), so its downloads and PDFs should too (unverified),
-  and its site icon is fetched through the same proxy. On Android, once a
+  and its site icon and copied images are fetched through the same proxy.
+  On Android, once a
   VPN tab has opened, every web view's loads pass through the app's tab
   proxy (`android_vpn.dart`), which sends a load to the backend's proxy only
   when its page answers the proxy login as a VPN tab.
@@ -140,7 +151,7 @@ of two things follows, and size alone decides neither:
 | File | Recorded | Looked at | What the look found, and what would change it |
 |---|---|---|---|
 | `flutter/lib/main.dart` | 796 | 2026-12-07 | Stays whole. It holds the app's start and the shell, and the 23 changes after `5132b8f` each landed in the shell or the start-up wiring. Recorded just under the limit so that it has room to cross it. A toolbar file of its own would only wrap calls |
-| `flutter/lib/web_page.dart` | 1,474 | 2026-12-07 | Stays whole. The 15 changes after `5132b8f` each landed in one place, most as a few lines in `_load`, where a Browser capability attaches. The highlights code (about 290 lines with its own state) is the one job a move would hide, as `page_highlights.dart`: move it when that code next changes. `hosted_page.dart` is a real boundary without a cost yet. A `mac_browser.dart` is no boundary; it would only open private members |
+| `flutter/lib/web_page.dart` | 1,530 | 2026-12-07 | Stays whole. The 15 changes after `5132b8f` each landed in one place, most as a few lines in `_load`, where a Browser capability attaches. The image copy, raised by the user to 1,530, likewise added `copyImage`, `_askPage` (shared with transcripts), the image list in `_readPage` and a redirect switch in `_fetch`, each in one place. The highlights code (about 290 lines with its own state) is the one job a move would hide, as `page_highlights.dart`: move it when that code next changes. `hosted_page.dart` is a real boundary without a cost yet. A `mac_browser.dart` is no boundary; it would only open private members |
 | `flutter/lib/workspace.dart` | 1,262 | 2026-12-07 | Stays whole. The 20 changes after `5132b8f` each edited one or two methods, and tab and chat edits did not meet. A `conversation_state.dart` first needs an interface for the agent's view commands and `send`. Dropping a tab's page (drop, clear `unloaded`, clear `error`) is written in five places, in orders that differ on purpose; gather them when a change next has to edit several. Saving and restoring tabs is `workspace_session.dart`, a `part` |
 | `flutter/test/web_page_test.dart` | 840 | not yet | Earlier note, unchecked: the test's fake to `flutter/test/support/` |
 | `server/store.ts` | 877 | not yet | Earlier note, unchecked: keeps the database and schema; `store-browser.ts`, `store-runs.ts`, `store-memory.ts` |

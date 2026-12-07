@@ -30,6 +30,7 @@ import type {
   HistoryPage,
   ReasoningEffort,
 } from "../shared/types.ts";
+import type { ResultFile } from "./app.ts";
 
 export interface SavedRun extends Run {
   deviceId: string;
@@ -109,6 +110,9 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS tools (
         id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), data TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS tool_files (
+        tool_id TEXT PRIMARY KEY REFERENCES tools(id), name TEXT NOT NULL, mime_type TEXT NOT NULL, bytes BLOB NOT NULL
       );
       CREATE TABLE IF NOT EXISTS commands (
         id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), data TEXT NOT NULL
@@ -264,6 +268,8 @@ export class Store {
   deleteConversation(id: string) {
     this.db.exec("BEGIN");
     try {
+      this.db.prepare(`DELETE FROM tool_files WHERE tool_id IN
+        (SELECT tools.id FROM tools JOIN runs ON runs.id = tools.run_id WHERE runs.conversation_id = ?)`).run(id);
       this.db.prepare("DELETE FROM tools WHERE run_id IN (SELECT id FROM runs WHERE conversation_id = ?)").run(id);
       this.db.prepare("DELETE FROM commands WHERE run_id IN (SELECT id FROM runs WHERE conversation_id = ?)").run(id);
       this.db.prepare("DELETE FROM runs WHERE conversation_id = ?").run(id);
@@ -721,15 +727,30 @@ export class Store {
     return record;
   }
 
-  finishTool(id: string, output: unknown): ToolRecord | undefined {
+  finishTool(id: string, output: unknown, file?: ResultFile): ToolRecord | undefined {
     const row = this.db.prepare("SELECT data FROM tools WHERE id = ?").get(id);
     if (!row) return;
     const record: ToolRecord = JSON.parse(row.data as string);
     if (record.status !== "running") return record;
-    Object.assign(record, { status: "completed", output });
-    this.db.prepare("UPDATE tools SET data = ? WHERE id = ?")
-      .run(JSON.stringify(record), id);
+    Object.assign(record, { status: "completed", output }, file ? { file: { name: file.name, mimeType: file.mimeType } } : {});
+    this.db.exec("BEGIN");
+    try {
+      if (file) this.db.prepare("INSERT INTO tool_files VALUES (?, ?, ?, ?)").run(id, file.name, file.mimeType, file.bytes);
+      this.db.prepare("UPDATE tools SET data = ? WHERE id = ?").run(JSON.stringify(record), id);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
     return record;
+  }
+
+  toolFile(conversationId: string, toolId: string): ResultFile | undefined {
+    const row = this.db.prepare(`SELECT name, mime_type AS mimeType, bytes FROM tool_files
+      JOIN tools ON tools.id = tool_files.tool_id JOIN runs ON runs.id = tools.run_id
+      JOIN conversations ON conversations.id = runs.conversation_id
+      WHERE tool_files.tool_id = ? AND conversations.id = ? AND conversations.trashed_at IS NULL`).get(toolId, conversationId);
+    return row as unknown as ResultFile | undefined;
   }
 
   recordProgress(id: string, progress: OperationProgress) {

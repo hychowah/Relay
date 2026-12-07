@@ -85,6 +85,8 @@ test("24-hour cleanup removes the agent session and dependent records, retries f
     const run = store.startRun(source.id, "Expired history", "device", "tab", undefined, undefined, Uint8Array.of(1));
     const messageId = store.snapshot(source.id)!.messages[0].id;
     const tool = store.startTool(run.id, "app_search", {});
+    const copy = store.startTool(run.id, "app_call", {});
+    store.finishTool(copy.id, {}, { name: "photo.png", mimeType: "image/png", bytes: Uint8Array.of(1) });
     const command = store.createPresentation(run, "fixture", { viewId: "main" });
     store.finishRun(run.id, "completed");
     store.saveCheckpoint(source.id, "Discard checkpoint");
@@ -110,6 +112,7 @@ test("24-hour cleanup removes the agent session and dependent records, retries f
     assert.equal(store.command(command.id), undefined);
     assert.equal(store.checkpoint(source.id), undefined);
     assert.equal(store.capture(source.id, messageId), undefined);
+    assert.equal(store.toolFile(source.id, copy.id), undefined);
     assert.deepEqual(store.forwards(keep.id), []);
     assert.ok(store.snapshot(keep.id));
     const saved = store.memories().find(item => item.id === memory.id)!;

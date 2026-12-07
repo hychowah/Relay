@@ -449,6 +449,14 @@ while it is set, also while Relay is in the background.
 - Highlights are painted without changing the page's own elements.
 - The agent reads a YouTube transcript with `browser.transcript` and a PDF's
   text with `browser.read`.
+- The agent copies an image (desktop only) with `browser.copyImage`, by an id
+  that `browser.read` lists, through `flutter/assets/page_images.js`
+  (`tests/page-images.test.ts` checks it in Chromium). A read lists up to 40
+  loaded images drawn at least 48 px, those in view first. A copy takes the
+  page's cached file; when the page's content security policy blocks that, an
+  image the page may read is drawn to a PNG, and another site's image is
+  fetched by the tab's cookieless fetch. The file is at most 10 MB, and a
+  reply over the socket at most 24 MB.
 - The agent fills forms (desktop only) with `browser.form` and `browser.fill`,
   through `flutter/assets/page_forms.js` (`tests/page-forms.test.ts` checks it
   in Chromium). A read lists the fields it finds a person can see, in the page

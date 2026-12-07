@@ -295,7 +295,8 @@ class MainFlutterWindow: NSWindow {
           result(nil)
           return
         }
-        BrowserFetch.fetch(url, largest: largest, for: view, result: result)
+        let redirects = arguments["redirects"] as? Bool ?? true
+        BrowserFetch.fetch(url, largest: largest, redirects: redirects, for: view, result: result)
         return
       }
       // A preview is the picture of a tab's page (tab_pictures.dart), at the

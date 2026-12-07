@@ -29,13 +29,19 @@ class FakeBrowser with BrowserSurface {
     'filled': fields.length,
   };
   @override
+  Future<Json> copyImage(String id) async => {
+    'name': id,
+    // Past the socket's old 256 KB limit.
+    'file': 'A' * (400 * 1024),
+  };
+  @override
   Future<double?> playbackTime() async => null;
   @override
   Future<void> navigate(String text, {bool restoring = false}) async {}
 }
 
 void main() {
-  test('the Browser socket answers reads, transcripts and fills', () async {
+  test('the Browser socket answers each kind of request', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     final peer = Completer<WebSocket>();
@@ -51,7 +57,7 @@ void main() {
           : throw StateError('The requested browser tab is closed.'),
       (tabId) async => tabId == 'tab'
           ? FakeBrowser()
-          : throw StateError('Open that tab to fill its form.'),
+          : throw StateError('Show that tab on screen first.'),
       (_) {},
     );
     addTearDown(connection.close);
@@ -101,15 +107,24 @@ void main() {
       }))['data'],
       {'token': 'read-1', 'filled': 1},
     );
-    // A tab off screen is read, but its form is neither read nor filled.
+    final copy = await ask({
+      'type': 'copyImage',
+      'id': '7',
+      'tabId': 'tab',
+      'imageId': 'image-1',
+    });
+    expect(copy['data']['name'], 'image-1');
+    expect((copy['data']['file'] as String).length, 400 * 1024);
+    // A tab off screen is read, but its form is neither read nor filled, and
+    // its images are not copied.
     expect(
       (await ask({'type': 'read', 'id': '6', 'tabId': 'hidden'}))['data'],
       {'text': 'Page text'},
     );
-    for (final type in ['form', 'fill']) {
+    for (final type in ['form', 'fill', 'copyImage']) {
       expect(await ask({'type': type, 'id': type, 'tabId': 'hidden'}), {
         'id': type,
-        'error': 'Open that tab to fill its form.',
+        'error': 'Show that tab on screen first.',
       });
     }
     expect(await ask({'type': 'transcript', 'id': '3', 'tabId': 'gone'}), {

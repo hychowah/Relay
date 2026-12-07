@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { createWorkspace, type AgentHarness } from "../server/app.ts";
+import { createWorkspace, type AgentHarness, type RegisteredApp } from "../server/app.ts";
 import { Store } from "../server/store.ts";
 import type { Inspection } from "../server/harness.ts";
 
@@ -31,7 +31,7 @@ async function until(condition: () => boolean) {
   assert.fail("Expected state did not arrive.");
 }
 
-function setup(store: Store, mode: "fixture" | "anthropic" = "fixture") {
+function setup(store: Store, mode: "fixture" | "anthropic" = "fixture", apps: RegisteredApp[] = []) {
   const workspace = createWorkspace(
     store,
     () => [
@@ -41,6 +41,7 @@ function setup(store: Store, mode: "fixture" | "anthropic" = "fixture") {
         description: "Fixture",
         integration: { read: async () => roomReport() },
       },
+      ...apps,
     ],
     { mode, model: "fixture", configured: true },
   );
@@ -116,6 +117,32 @@ test("a screenshot is admitted only with image input and recorded with its quest
       await workspace.close();
       store.close();
     }
+  }
+});
+
+test("a built-in app's result file stays with its tool record and never reaches the model", async () => {
+  const store = new Store(":memory:");
+  const bytes = Uint8Array.of(255, 216, 255, 224, 1, 2);
+  const image = { mimeType: "image/png" as const, base64: "iVBORw0KGgo=" };
+  const { workspace, post } = setup(store, "fixture", [{ id: "browser", name: "Browser", description: "Fixture",
+    integration: { call: async () => ({ data: { name: "photo.jpg" }, image, file: { name: "photo.jpg", mimeType: "image/jpeg", bytes } }) } }]);
+  try {
+    const { id } = await (await post("/api/conversations", {})).json();
+    await post(`/api/conversations/${id}/messages`, { text: "Copy the photo", deviceId: "mac", tabId: "tab" });
+    await delay(10);
+    const answer = await workspace.toolHandler("session-1", "app_call", { appId: "browser", operation: "browser.copyImage", arguments: {} });
+    assert.deepEqual(answer, { data: { name: "photo.jpg" }, image }, "The model gets the PNG, not the file");
+    const tool = store.snapshot(id)!.tools[0];
+    assert.deepEqual(tool.file, { name: "photo.jpg", mimeType: "image/jpeg" });
+    assert.deepEqual(tool.output, { data: { name: "photo.jpg" }, image: { mimeType: "image/png" } });
+    const served = await workspace.app.request(`/api/conversations/${id}/tools/${tool.id}/file`);
+    assert.equal(served.headers.get("Content-Type"), "image/jpeg");
+    assert.equal(served.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.deepEqual(new Uint8Array(await served.arrayBuffer()), bytes);
+    assert.equal((await workspace.app.request(`/api/conversations/other/tools/${tool.id}/file`)).status, 404);
+  } finally {
+    await workspace.close();
+    store.close();
   }
 });
 

@@ -14,7 +14,7 @@ import 'relay_api.dart';
 // track YouTube prefers over its automatic one. The result is posted back
 // through RelayBrowser because WebKit does not return a script's promise.
 const youtubeTranscriptScript = r'''void (async()=>{
- const send=(reply)=>RelayBrowser.postMessage('transcript:'+JSON.stringify({id:REQUEST_ID,...reply}));
+ const send=(reply)=>RelayBrowser.postMessage('reply:'+JSON.stringify({id:REQUEST_ID,...reply}));
  try{
   if(!/(^|\.)youtube\.com$/.test(location.hostname)||location.pathname!=='/watch')
    throw Error('Open a YouTube video page (youtube.com/watch) in this tab to read its transcript.');

@@ -60,16 +60,23 @@ class ConversationRun {
 
 class ToolRecord {
   ToolRecord.fromJson(Json json)
-    : runId = json['runId'],
+    : id = json['id'],
+      runId = json['runId'],
       name = json['name'],
       status = json['status'],
       input = json['input'],
       output = json['output'],
-      progress = (json['progress'] as List?)?.cast<Json>();
+      progress = (json['progress'] as List?)?.cast<Json>(),
+      file = json['file'];
+  final String? id;
   final String runId, name;
   final String? status;
   final Object? input, output;
   final List<Json>? progress;
+
+  /// A file the result left in the conversation, `{name, mimeType}`, at
+  /// [RelayApi.toolFileUrl].
+  final Json? file;
 }
 
 class ViewCommand {

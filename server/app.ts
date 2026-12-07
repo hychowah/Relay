@@ -27,13 +27,22 @@ export interface AppIntegration {
   read?(resourceId: string, revision?: string): Promise<Report>;
   discover?(signal?: AbortSignal): Promise<{ instructions?: string; operations: Operation[] }>;
   // Request cancellation disconnects upstream work without asserting remote completion.
-  call?(operation: string, args: Record<string, unknown>, options: { signal?: AbortSignal; onProgress?: (progress: OperationProgress) => void }): Promise<OperationResult>;
+  call?(operation: string, args: Record<string, unknown>, options: { signal?: AbortSignal; onProgress?: (progress: OperationProgress) => void }): Promise<OperationResult & { file?: ResultFile }>;
   open?(token: string, parentOrigin: string): Promise<AppView>;
   view?(
     report: Report,
     token: string,
     parentOrigin: string,
   ): Promise<AppView>;
+}
+
+/** A file a built-in app's result leaves in the conversation: kept with its
+ * tool record and shown in the chat; never sent to the model or to apps.
+ * HTTP apps cannot return one. */
+export interface ResultFile {
+  name: string;
+  mimeType: string;
+  bytes: Uint8Array;
 }
 
 export interface RegisteredApp {
@@ -386,8 +395,14 @@ export function createWorkspace(
         ...(error instanceof AppRequestError ? { kind: error.kind } : {}),
       };
     }
-    store.finishTool(tool.id, name === "app_call" ? operationToolResult(output).output : output);
-    return output;
+    if (name !== "app_call") {
+      store.finishTool(tool.id, output);
+      return output;
+    }
+    // A built-in app's file stays in the conversation; the model never gets it.
+    const { file, ...result } = output as { file?: ResultFile };
+    store.finishTool(tool.id, operationToolResult(result).output, file);
+    return result;
   }
 
   async function execute(
@@ -647,6 +662,12 @@ export function createWorkspace(
     const png = store.capture(c.req.param("id"), c.req.param("messageId"));
     if (!png) throw new HTTPException(404, { message: "Screenshot not found." });
     return c.body(png, 200, { "Content-Type": "image/png" });
+  });
+
+  app.get("/api/conversations/:id/tools/:toolId/file", (c) => {
+    const file = store.toolFile(c.req.param("id"), c.req.param("toolId"));
+    if (!file) throw new HTTPException(404, { message: "File not found." });
+    return c.body(file.bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": file.mimeType, "X-Content-Type-Options": "nosniff" });
   });
 
   app.delete("/api/conversations/:id", (c) => {

@@ -184,6 +184,8 @@ export interface ToolRecord {
   progress?: OperationProgress[];
   status?: "running" | "completed";
   createdAt: string;
+  /** A file the result left in the conversation, served at the tool's file route. */
+  file?: { name: string; mimeType: string };
 }
 
 interface CommandBase {

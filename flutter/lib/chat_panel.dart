@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'area_capture.dart';
+import 'browser_downloads.dart';
 import 'browser_transcript.dart';
 import 'chat_dock.dart';
 import 'conversation_history.dart';
@@ -172,6 +173,7 @@ class ChatPanel extends StatelessWidget {
     this.onConversationChosen,
     this.onNewConversation, {
     super.key,
+    this.downloads,
   });
   final Workspace workspace;
   final ChatInput input;
@@ -180,6 +182,9 @@ class ChatPanel extends StatelessWidget {
   final ShellActions actions;
   final VoidCallback onConversationChosen;
   final VoidCallback onNewConversation;
+
+  /// Desktop only. Saves images the agent copied into the chat.
+  final BrowserDownloads? downloads;
   Workspace get w => workspace;
 
   @override
@@ -285,6 +290,7 @@ class ChatPanel extends StatelessWidget {
                         workspace: w,
                         controller: input.messages,
                         onSelected: onConversationChosen,
+                        downloads: downloads,
                       ),
                     ),
                   ),

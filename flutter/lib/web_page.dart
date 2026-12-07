@@ -18,6 +18,7 @@ import 'browser_transcript.dart';
 import 'highlight_menu.dart';
 import 'links.dart';
 import 'page_fullscreen.dart';
+import 'page_image_copy.dart';
 import 'page_keyboard.dart';
 import 'page_picture.dart';
 import 'page_surface.dart';
@@ -33,13 +34,16 @@ import 'workspace_style.dart';
 // WebView2 (Windows) shows Relay's own HTML at a data: address where other
 // web views use about:blank; websites cannot open data: in the main frame.
 // `password` marks a page the tab search never shares with Relay; see
-// assets/page_password.js, the [hasPassword] script.
-String _readPage(String hasPassword) =>
+// assets/page_password.js, the [hasPassword] script. On the desktop [images]
+// lists the page's images (assets/page_images.js); a list that fails is left
+// out rather than failing the read.
+String _readPage(String hasPassword, String? images) =>
     '''JSON.stringify({url:location.protocol==='data:'?'about:blank':location.href,title:document.title,
  selection:window.__relaySelection||window.getSelection()?.toString().slice(0,4000)||'',
  text:document.body?.innerText.slice(0,24000)||'',
  links:[...document.querySelectorAll('a[href]')].filter(a=>a.getClientRects().length).slice(0,60).map(a=>({text:a.innerText.slice(0,500),url:a.href.slice(0,2000)})),
- capturedAt:new Date().toISOString(),...(($hasPassword)()?{password:true}:{})})''';
+ capturedAt:new Date().toISOString(),...(($hasPassword)()?{password:true}:{}),
+ ${images == null ? '' : "...(()=>{try{return{images:($images)('list')}}catch(e){return{}}})()"}})''';
 // A drag changes the selection many times, and each report redraws the
 // whole workspace; Relay hears once it settles, as from the PDF viewer.
 // WKWebView clears the selection when a press on Relay takes the page's
@@ -362,8 +366,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   bool _refused = false;
   int _generation = 0;
   String? _comment, _presentationId;
-  int _transcriptRequests = 0;
-  final _transcriptReplies = <String, Completer<Json>>{};
+  // What scripts post later as `reply:` {id, data} or {id, error}, since
+  // WebKit does not return a script's promise: transcripts and image copies.
+  int _pageRequests = 0;
+  final _pageReplies = <String, Completer<Json>>{};
   // Desktop only. The Mac runner lays its PDF viewer over a page that is a
   // PDF. [_pdfOpening] ends once the viewer shows or the page keeps WebKit's
   // own PDF view. [_documents] counts the documents the tab has shown, so a
@@ -394,17 +400,23 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   ({Rect at, String? id})? _menu;
 
   /// This tab's [TabFetch].
-  Future<Uint8List?> _fetch(Uri url, {required int largest}) => Platform.isMacOS
+  Future<Uint8List?> _fetch(
+    Uri url, {
+    required int largest,
+    bool followRedirects = true,
+  }) => Platform.isMacOS
       ? _browserChannel
             .invokeMethod<Uint8List>('fetch', {
               'view': _webViewId,
               'url': '$url',
               'largest': largest,
+              'redirects': followRedirects,
             })
             .catchError((Object _) => null)
       : fetchDirectly(
           url,
           largest: largest,
+          followRedirects: followRedirects,
           proxy: _vpn ? spec.relayOrigin : null,
         );
 
@@ -627,9 +639,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       unawaited(_icon.reported(message.substring('icons:'.length)));
       return;
     }
-    if (message.startsWith('transcript:')) {
-      final reply = jsonDecode(message.substring(11)) as Map;
-      final pending = _transcriptReplies.remove(reply['id']);
+    if (message.startsWith('reply:')) {
+      final reply = jsonDecode(message.substring(6)) as Map;
+      final pending = _pageReplies.remove(reply['id']);
       if (reply['error'] != null) {
         pending?.completeError(StateError('${reply['error']}'));
       } else {
@@ -1086,7 +1098,14 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   Future<Json> _readDocument() async {
     final raw = await controller
-        .runJavaScriptReturningResult(_readPage(await passwordCheck()))
+        .runJavaScriptReturningResult(
+          _readPage(
+            await passwordCheck(),
+            Platform.isMacOS || Platform.isWindows
+                ? await pageImagesScript()
+                : null,
+          ),
+        )
         .timeout(const Duration(seconds: 20));
     dynamic data = raw is String ? jsonDecode(raw) : raw;
     if (data is String) data = jsonDecode(data);
@@ -1111,23 +1130,50 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     return result;
   }
 
+  /// Runs the script [script] makes from a new reply id, and waits up to
+  /// [within] for the `reply:` it posts; [late] says what did not answer.
+  Future<Json> _askPage(
+    String Function(String id) script,
+    Duration within,
+    String late,
+  ) async {
+    final id = '${++_pageRequests}';
+    final reply = _pageReplies[id] = Completer<Json>();
+    try {
+      await controller.runJavaScript(script(id));
+      return await reply.future.timeout(
+        within,
+        onTimeout: () => throw StateError(late),
+      );
+    } finally {
+      _pageReplies.remove(id);
+    }
+  }
+
   // Desktop only. Each call asks YouTube again for the video the tab shows.
   @override
-  Future<Json> loadTranscript() async {
-    final id = '${++_transcriptRequests}';
-    final reply = _transcriptReplies[id] = Completer<Json>();
-    try {
-      await controller.runJavaScript(
-        youtubeTranscriptScript.replaceFirst('REQUEST_ID', jsonEncode(id)),
-      );
-      final data = await reply.future.timeout(
-        const Duration(seconds: 7),
-        onTimeout: () => throw StateError('YouTube did not answer in time.'),
-      );
-      return transcriptFromSegments(data);
-    } finally {
-      _transcriptReplies.remove(id);
+  Future<Json> loadTranscript() async => transcriptFromSegments(
+    await _askPage(
+      (id) =>
+          youtubeTranscriptScript.replaceFirst('REQUEST_ID', jsonEncode(id)),
+      const Duration(seconds: 7),
+      'YouTube did not answer in time.',
+    ),
+  );
+
+  // Desktop only; see page_image_copy.dart.
+  @override
+  Future<Json> copyImage(String id) async {
+    if (!Platform.isMacOS && !Platform.isWindows) {
+      throw StateError('Only the desktop app copies images.');
     }
+    return copyPageImage(
+      id,
+      ask: _askPage,
+      fetch: _fetch,
+      route: _route,
+      hasPassword: () => pageHasPassword(controller),
+    );
   }
 
   static String? _formsScript;
