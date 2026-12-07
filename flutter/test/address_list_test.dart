@@ -1,0 +1,170 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/address_list.dart';
+import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/tab_search.dart';
+
+import 'support/fake_page.dart';
+import 'support/fixture.dart';
+
+void main() {
+  testWidgets(
+    'the address bar lists open tabs beside visited pages, Enter switches to '
+    'a tab whose title starts with the text, and Alt numbers open a row',
+    (tester) async {
+      final f = Fixture()
+        ..historyPages = [
+          {'url': 'https://github.com/', 'title': 'GitHub'},
+          {'url': 'https://gist.github.com/', 'title': 'Gist'},
+          {'url': 'https://docs.github.com/', 'title': 'GitHub Docs'},
+        ];
+      await f.w.start();
+      final hub = await f.w.openApp(f.w.apps[0]);
+      (hub.page! as FakePage)
+        ..title = 'GitHub'
+        ..url = 'https://github.com/';
+      final here = await f.w.openApp(f.w.apps[0]);
+      final page = here.page! as FakePage;
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        RelayApp(
+          workspace: f.w,
+          saveDraft: (_) async {},
+          browserHistory: true,
+          tabSearch: TabSearch(f.w.api, pause: const Duration(days: 1)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Entered at once over the whole address, so nothing fills in.
+      Future<void> type(String text) async {
+        f.w.select(here);
+        await tester.pumpAndSettle();
+        final controller = tester.widget<TextField>(address).controller!;
+        controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: controller.text.length,
+        );
+        await tester.enterText(address, text);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> keys(List<LogicalKeyboardKey> keys) async {
+        for (final key in keys) {
+          await tester.sendKeyEvent(key);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> submit() async {
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+
+      // GitHub's own page is open, so it is listed only as the tab.
+      await type('git');
+      expect(find.text('Switch to tab'), findsOneWidget);
+      expect(find.text('https://github.com/'), findsNothing);
+      expect(find.text('Gist'), findsOneWidget);
+      expect(top('Tabs'), top('History'));
+      await submit();
+      expect(f.w.active, hub);
+      expect((hub.page! as FakePage).keyboardTaken, 1);
+
+      // Down goes to the first tab, Right to the first visited page.
+      await type('git');
+      await keys([LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight]);
+      await submit();
+      expect(
+        (f.w.active, page.navigated.last),
+        (here, 'https://gist.github.com/'),
+      );
+
+      // Alt shows the keys, Alt+Shift+2 opens the second page, Alt+1 the
+      // first tab.
+      await type('git');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('⇧2'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(page.navigated.last, 'https://docs.github.com/');
+      await type('git');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(f.w.active, hub);
+
+      // With a page filled in, Enter opens it, though a tab's title starts
+      // with the typed text.
+      final dodo = await f.w.openApp(f.w.apps[0]);
+      (dodo.page! as FakePage)
+        ..title = 'Dodo'
+        ..url = 'https://dodo.test/';
+      await type('d');
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'do',
+          selection: TextSelection.collapsed(offset: 2),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(address).controller!.text,
+        'docs.github.com',
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AddressList),
+          matching: find.text('Dodo'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Switch to tab'), findsNothing);
+      await submit();
+      expect(
+        (f.w.active, page.navigated.last),
+        (here, 'https://docs.github.com/'),
+      );
+
+      // An address that does not parse, half typed or pasted, is a search.
+      f.historyPages = [
+        {
+          'url': 'https://github.com/owner/repo',
+          'title': 'github.com:owner/repo',
+        },
+      ];
+      await type('github.com:owner/repo');
+      expect(
+        find.descendant(
+          of: find.byType(AddressList),
+          matching: find.byIcon(Icons.search),
+        ),
+        findsOneWidget,
+      );
+
+      // A narrow list puts the tabs above the visited pages.
+      tester.view.physicalSize = const Size(500, 800);
+      await type('git');
+      expect(top('Tabs'), lessThan(top('History')));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+}
+
+/// The selected Browser tab's address field.
+final address = find.byWidgetPredicate(
+  (w) =>
+      w is TextField &&
+      w.decoration?.hintText == 'Search or enter a web address',
+);
