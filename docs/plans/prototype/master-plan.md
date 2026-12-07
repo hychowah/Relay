@@ -52,7 +52,7 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R23 | A click on the Relay mark in the toolbar, Ctrl+Shift+F (Cmd+Shift+F on the Mac), or a split pane's **Show another tab here**, finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). Meaning search is on by default; **Search tabs by meaning** under Tabs in the workspace menu turns it off for every device and frees the engine's memory. VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. The search box replaces the Browser's address field: Ctrl+L or a click on a tab's address fills it in, and it lists matching tabs beside visited pages; Ctrl+Enter or Ctrl+click (Cmd on the Mac) opens the typed text or a page in a new tab; on the desktop Alt+1–9 opens a tab, Alt+Shift+1–9 a page. Sites picked for the typed text, or a longer one, list first; picks stay on the device. |
 | R24 | Ctrl+0–9 (Cmd+0–9 on the Mac) on the desktop clients gives the shown tab (a split on screen is one tab) a number its tab shows, when no open tab holds it; on another tab it shows the tab holding it, as a click on that tab does; on its own tab it frees it. A tab holds one number, a closed tab's number is free, and numbers are kept on the device across restarts. |
 | R25 | Mac and Windows: the user opens the backend computer's localhost pages (`localhost`, `127.0.0.1`, shown as `relay.localhost`) in a local Browser tab by typing, or by a link in chat, an app's tab or a local page. Public pages' links stay refused; the agent may read a local tab but not open or move one. Any tailnet device can reach them. Android later. |
-| R26 | Mac and Windows: the agent copies an image file from the Browser tab on screen into the chat without asking, never from a page with a password field. Android and passing a copy to an app later. |
+| R26 | Mac and Windows: the agent copies image files from the shown Browser tab into the chat unasked, never from pages with password fields. Android and copies to apps later. |
 
 A proposed project groups conversations, memory, outputs and links to
 relevant app resources; one project may use several apps, and one app may
@@ -296,8 +296,7 @@ closing commit.
   password fields.
 - Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
 - Mac and Windows: local tabs (R25) await the user's trial after deploy.
-- Mac and Windows: copying page images (R26) awaits the user's trial after
-  deploy.
+- Mac and Windows: image copies (R26) await the user's trial after deploy.
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
   that is the user's choice.
 - Windows: VPN tabs (R21) await the user's trial when the user returns to
