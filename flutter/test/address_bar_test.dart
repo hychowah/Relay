@@ -545,6 +545,22 @@ void main() {
         (here, 'https://docs.github.com/'),
       );
 
+      // An address that does not parse, half typed or pasted, is a search.
+      f.historyPages = [
+        {
+          'url': 'https://github.com/owner/repo',
+          'title': 'github.com:owner/repo',
+        },
+      ];
+      await type('github.com:owner/repo');
+      expect(
+        find.descendant(
+          of: find.byType(AddressList),
+          matching: find.byIcon(Icons.search),
+        ),
+        findsOneWidget,
+      );
+
       // A narrow list puts the tabs above the visited pages.
       tester.view.physicalSize = const Size(500, 800);
       await type('git');

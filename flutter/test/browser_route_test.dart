@@ -18,6 +18,17 @@ void main() {
     expect(browserAddress('local host').host, 'www.google.com');
   });
 
+  test('text that does not parse as an address is a search', () {
+    for (final text in [
+      'http://[',
+      'github.com:owner/repo',
+      'https://notes.md: fix bug',
+    ]) {
+      expect(namedAddress(text), isNull, reason: text);
+      expect(browserAddress(text).queryParameters['q'], text);
+    }
+  });
+
   test('only the user opens a local tab, on the Mac and Windows', () {
     final url = Uri.parse('http://localhost:9766/');
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
