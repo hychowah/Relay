@@ -29,7 +29,7 @@
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		5E1A7C3B2F9D4A6E8B0C1D22 /* BrowserNewPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A7C3B2F9D4A6E8B0C1D21 /* BrowserNewPages.swift */; };
 		5E1A7C3B2F9D4A6E8B0C1D24 /* BrowserPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A7C3B2F9D4A6E8B0C1D23 /* BrowserPDF.swift */; };
-		5E1A7C3B2F9D4A6E8B0C1D26 /* BrowserIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A7C3B2F9D4A6E8B0C1D25 /* BrowserIcon.swift */; };
+		5E1A7C3B2F9D4A6E8B0C1D26 /* BrowserFetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A7C3B2F9D4A6E8B0C1D25 /* BrowserFetch.swift */; };
 		5E1A7C3B2F9D4A6E8B0C1D28 /* BrowserDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A7C3B2F9D4A6E8B0C1D27 /* BrowserDownloads.swift */; };
 		5E1A7C3B2F9D4A6E8B0C1D2A /* BrowserAdBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A7C3B2F9D4A6E8B0C1D29 /* BrowserAdBlock.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -78,7 +78,7 @@
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		5E1A7C3B2F9D4A6E8B0C1D21 /* BrowserNewPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserNewPages.swift; sourceTree = "<group>"; };
 		5E1A7C3B2F9D4A6E8B0C1D23 /* BrowserPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserPDF.swift; sourceTree = "<group>"; };
-		5E1A7C3B2F9D4A6E8B0C1D25 /* BrowserIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserIcon.swift; sourceTree = "<group>"; };
+		5E1A7C3B2F9D4A6E8B0C1D25 /* BrowserFetch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserFetch.swift; sourceTree = "<group>"; };
 		5E1A7C3B2F9D4A6E8B0C1D27 /* BrowserDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserDownloads.swift; sourceTree = "<group>"; };
 		5E1A7C3B2F9D4A6E8B0C1D29 /* BrowserAdBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserAdBlock.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
@@ -180,7 +180,7 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				5E1A7C3B2F9D4A6E8B0C1D21 /* BrowserNewPages.swift */,
 				5E1A7C3B2F9D4A6E8B0C1D23 /* BrowserPDF.swift */,
-				5E1A7C3B2F9D4A6E8B0C1D25 /* BrowserIcon.swift */,
+				5E1A7C3B2F9D4A6E8B0C1D25 /* BrowserFetch.swift */,
 				5E1A7C3B2F9D4A6E8B0C1D27 /* BrowserDownloads.swift */,
 				5E1A7C3B2F9D4A6E8B0C1D29 /* BrowserAdBlock.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
@@ -372,7 +372,7 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				5E1A7C3B2F9D4A6E8B0C1D22 /* BrowserNewPages.swift in Sources */,
 				5E1A7C3B2F9D4A6E8B0C1D24 /* BrowserPDF.swift in Sources */,
-				5E1A7C3B2F9D4A6E8B0C1D26 /* BrowserIcon.swift in Sources */,
+				5E1A7C3B2F9D4A6E8B0C1D26 /* BrowserFetch.swift in Sources */,
 				5E1A7C3B2F9D4A6E8B0C1D28 /* BrowserDownloads.swift in Sources */,
 				5E1A7C3B2F9D4A6E8B0C1D2A /* BrowserAdBlock.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
