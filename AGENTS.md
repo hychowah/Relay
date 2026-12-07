@@ -63,8 +63,11 @@ history shows what merged, and the live checkout what is deployed.
   build folders, test apps, and the settings and data of any test app.
 - Read [docs/architecture.md](docs/architecture.md) before adding code, and
   put new code where it says.
-- The pre-commit hook runs the structure check. Fix a failure by moving code,
-  never by raising a recorded size; raising one, adding an allow entry or
+- The pre-commit hook runs the structure check. Its size limit asks for a
+  look at what the file's changes cost, not for a split: follow
+  [Large files](docs/architecture.md#large-files). Never move code only to
+  pass the count, and never raise a recorded size yourself: a raise is the
+  user's decision alone, one file at a time. Adding an allow entry or
   changing a rule is the orchestrator's or the user's decision.
 - Keep machine paths, addresses and personal details out of tracked files.
   Local machine notes, when present, are in `~/.config/relay/machine.md`,
