@@ -305,108 +305,128 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   Widget _list(BuildContext context, OverlayChildLayoutInfo layout) {
     final colors = Theme.of(context).colorScheme;
     final results = search.results;
-    final window = layout.overlaySize;
-    final field = MatrixUtils.transformRect(
-      layout.childPaintTransform,
-      Offset.zero & layout.childSize,
+    return hangFromField(
+      context,
+      layout,
+      width: 380,
+      picture: switch ((
+        widget.pictures,
+        results.elementAtOrNull(_highlighted),
+      )) {
+        (final pictures?, final tab?) => TabPicture(
+          pictures,
+          tab,
+          key: ValueKey(tab.id),
+        ),
+        _ => null,
+      },
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(6),
+        children: [
+          for (final (index, tab) in results.indexed)
+            TabResultTile(
+              tab,
+              key: index == _highlighted ? _highlightedTile : null,
+              selected: index == _highlighted,
+              onTap: () => _pick(tab),
+            ),
+          if (results.isEmpty && search.query.isNotEmpty)
+            const ListTile(dense: true, title: Text('No tab matches')),
+          if (search.note case final note?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              child: Text(
+                note,
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+              ),
+            ),
+          if (widget.footer case final footer?) ...[
+            if (results.isNotEmpty || search.query.isNotEmpty)
+              const Divider(height: 9),
+            footer,
+          ],
+        ],
+      ),
     );
-    final width = min(window.width - 16, 380.0);
-    // The list hangs below the field from its left edge, moved left as far
-    // as it must be to stay inside the window, as on a phone. It rises above
-    // a field with too little room below and more above, such as the bottom
-    // toolbar's on Android; a lower split pane's still has room below. The
-    // on-screen keyboard covers the window's foot, so it is no room; it is
-    // read from the view, since the Scaffold hides it from its body.
-    final keyboard = MediaQueryData.fromView(View.of(context))
-        .viewInsets
-        .bottom;
-    final below = window.height - keyboard - field.bottom, above = field.top;
-    final up = below < 240 && above > below;
-    final left = min(field.left, window.width - 8 - width);
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-      side: BorderSide(color: colors.outline),
-    );
-    final list = Positioned(
-      left: left,
-      top: up ? null : field.bottom + 4,
-      bottom: up ? window.height - field.top + 4 : null,
-      width: width,
-      child: TextFieldTapRegion(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: max(160.0, (up ? above : below) - 16),
-          ),
-          child: Material(
-            color: colors.surface,
-            elevation: 8,
-            shape: shape,
-            clipBehavior: Clip.antiAlias,
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(6),
-              children: [
-                for (final (index, tab) in results.indexed)
-                  TabResultTile(
-                    tab,
-                    key: index == _highlighted ? _highlightedTile : null,
-                    selected: index == _highlighted,
-                    onTap: () => _pick(tab),
-                  ),
-                if (results.isEmpty && search.query.isNotEmpty)
-                  const ListTile(dense: true, title: Text('No tab matches')),
-                if (search.note case final note?)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                    child: Text(
-                      note,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                if (widget.footer case final footer?) ...[
-                  if (results.isNotEmpty || search.query.isNotEmpty)
-                    const Divider(height: 9),
-                  footer,
-                ],
-              ],
+  }
+}
+
+/// A search's list, [width] wide or as wide as the window allows, in its
+/// card, hung from its field, which [layout] places: below the field from its
+/// left edge, or above it when the room below is short and more is above, as
+/// for the bottom toolbar on Android; moved left only as far as it must be to
+/// stay inside the window; no taller than the room. Desktop only: [picture]
+/// stands beside the list, in its own card, on the side of the window with
+/// more room.
+Widget hangFromField(
+  BuildContext context,
+  OverlayChildLayoutInfo layout, {
+  required double width,
+  required Widget child,
+  Widget? picture,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  final window = layout.overlaySize;
+  final field = MatrixUtils.transformRect(
+    layout.childPaintTransform,
+    Offset.zero & layout.childSize,
+  );
+  final wide = min(window.width - 16, width);
+  // A lower split pane's field still has room below. The on-screen keyboard
+  // covers the window's foot, so it is no room; it is read from the view,
+  // since the Scaffold hides it from its body.
+  final keyboard = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
+  final below = window.height - keyboard - field.bottom, above = field.top;
+  final up = below < 240 && above > below;
+  final left = min(field.left, window.width - 8 - wide);
+  final shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(12),
+    side: BorderSide(color: colors.outline),
+  );
+  final room = (right: window.width - left - wide - 16, left: left - 16);
+  final onRight = room.right >= room.left;
+  return Stack(
+    children: [
+      Positioned(
+        left: left,
+        top: up ? null : field.bottom + 4,
+        bottom: up ? window.height - field.top + 4 : null,
+        width: wide,
+        child: TextFieldTapRegion(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: max(160.0, (up ? above : below) - 16),
+            ),
+            child: Material(
+              color: colors.surface,
+              elevation: 8,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: child,
             ),
           ),
         ),
       ),
-    );
-    final room = (right: window.width - left - width - 16, left: left - 16);
-    final onRight = room.right >= room.left;
-    return Stack(
-      children: [
-        list,
-        if ((widget.pictures, results.elementAtOrNull(_highlighted))
-            case (final pictures?, final tab?)
-            when max(room.right, room.left) > 0)
-          Positioned(
-            left: onRight ? left + width + 8 : 8,
-            width: max(room.right, room.left),
-            top: up ? 8 : field.bottom + 4,
-            bottom: up ? window.height - field.top + 4 : 8,
-            child: Align(
-              alignment: onRight ? Alignment.topLeft : Alignment.topRight,
-              child: Material(
-                color: colors.surface,
-                elevation: 8,
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: TabPicture(pictures, tab, key: ValueKey(tab.id)),
-                ),
-              ),
+      if (picture != null && max(room.right, room.left) > 0)
+        Positioned(
+          left: onRight ? left + wide + 8 : 8,
+          width: max(room.right, room.left),
+          top: up ? 8 : field.bottom + 4,
+          bottom: up ? window.height - field.top + 4 : 8,
+          child: Align(
+            alignment: onRight ? Alignment.topLeft : Alignment.topRight,
+            child: Material(
+              color: colors.surface,
+              elevation: 8,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: Padding(padding: const EdgeInsets.all(8), child: picture),
             ),
           ),
-      ],
-    );
-  }
+        ),
+    ],
+  );
 }
 
 /// An open tab listed as a search result: its icon, its title and, for a
