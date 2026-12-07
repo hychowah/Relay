@@ -417,7 +417,9 @@ class Workspace extends ChangeNotifier {
             'kind': 'present',
             'intent': unloaded.view,
           });
-          if (result['status'] != 'applied') {
+          // Stale: something newer, such as the user's own click or key in
+          // the page, came first; the loaded page shows that instead.
+          if (!['applied', 'stale'].contains(result['status'])) {
             throw StateError(
               result['error'] as String? ?? 'View restoration failed.',
             );
