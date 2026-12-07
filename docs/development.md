@@ -630,7 +630,8 @@ it with `flutter test integration_test/windows_web_view_test.dart -d windows`
 from a copy of `flutter/` on the Windows drive.
 `integration_test/windows_vpn_test.dart`, run the same way, checks VPN tabs
 against a loopback stand-in for the backend's proxy: pages, a loopback image
-and the site icon reach only the proxy, WebRTC is gone (also in a fresh
+and the site icon reach only the proxy, a clicked new-tab link gets a VPN
+tab whose page also reaches only the proxy, WebRTC is gone (also in a fresh
 frame), a refused plain http page (an empty 503 from the proxy) and a closed
 proxy give the VPN message, and a tab naming another proxy
 loads nothing. It needs no Relay server or NordVPN.

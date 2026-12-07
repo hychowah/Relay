@@ -58,7 +58,8 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   `relay.localhost`. A request for that name without a login gets 407, which
   Mac VPN tabs answer with `vpn`.
 - **Privacy.** The proxy logs no destinations.
-- **New tabs.** A tab that a VPN tab's page opens is a VPN tab (V02).
+- **New tabs.** A tab that a VPN tab's page opens is a VPN tab (V02). On
+  Android, where pages open no tabs, such a link loads in the VPN tab itself.
 - **Mac profile and proxy.** A patched copy of `webview_flutter_wkwebview`
   3.27.2 in `flutter/packages/` gives VPN tabs a named, persistent WebKit
   profile. Swift sets that profile's proxy before the first load, and the
@@ -133,6 +134,11 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   `tab_icon_test`, `web_page_test`, `address_bar_test` and `site_icon_test`.
   A release APK built on WSL in 131 s. Sent to the phone by Taildrop the
   same day, it drew "phone vpn is working" from the user.
+- New tabs (2026-12-07, asked by the user): on Windows `windows_vpn_test.dart`
+  passed with a clicked `target=_blank` link in a VPN page; the new tab
+  was a VPN tab and its page reached only the stand-in proxy. Not re-run
+  on the Mac, which hands over the route in the same Dart code; Android
+  from the code only.
 
 ## Limits
 
@@ -201,7 +207,8 @@ phone's address again; after a restart that loads the VPN tab first, a
 normal tab still shows the phone's address. Also: Room opens while a VPN
 tab is open; a WebRTC leak page in a VPN tab shows no phone address; with
 NordVPN in WSL off the VPN tab shows the VPN message while normal tabs work;
-a VPN tab's sign-in survives a restart and is absent from normal tabs; and
+a VPN tab's sign-in survives a restart and is absent from normal tabs;
+a link in a VPN tab that would open a new tab loads in that VPN tab; and
 video in a normal tab plays smoothly while a VPN tab is open.
 
 Close the plan when Phase W's and Phase A's checks pass.
