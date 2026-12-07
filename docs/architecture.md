@@ -139,6 +139,7 @@ the window has its own module:
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
 | `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar, a split pane or an address bar |
 | `tab_search_box.dart` | `TabSearchField` and `TabSearchBox`: the tab search's field, with the toolbar's tab strip beside it, and its list, from the toolbar or a split pane; the tab row and keyboard hand-over the address bar's list shares |
+| `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
 | `tab_keys.dart` | `TabKeys` (desktop only): the number keys that give a tab a number and show that tab |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and address bars sliding out of view |

@@ -233,6 +233,7 @@ class AddressInput extends ChangeNotifier {
 
   /// Shows [tab] in place of the selected tab, its page with the keyboard.
   void switchTo(WorkspaceTab tab) {
+    tabs?.pick(tab);
     _addressFocus.unfocus();
     onSwitch(tab);
     giveKeyboardOnceShown(tab);

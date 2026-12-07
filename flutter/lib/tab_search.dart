@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'browser_route.dart';
 import 'relay_api.dart';
 import 'split_layout.dart';
+import 'tab_picks.dart';
 import 'workspace.dart';
 
 /// The open tabs that match what the user types in the tab search.
@@ -26,11 +27,13 @@ import 'workspace.dart';
 /// while an input method is still composing. Meaning search can be turned
 /// off for every device ([turnMeaning]); words alone match then.
 ///
-/// A tab whose title is the query comes first, then those whose title starts
-/// with it. The rest are ranked by reciprocal rank fusion: a tab scores
-/// 1/(10 + its rank) by words plus the same by meaning, nothing from a
-/// ranking that has not found it, so a page close in meaning can rank above
-/// weak word matches; the address bar orders them as [InAddressBar] says.
+/// A tab whose website or app the user picked before for this text comes
+/// first, the most picked first ([TabPicks], when the search is given one);
+/// then a tab whose title is the query, then those whose title starts with
+/// it. The rest are ranked by reciprocal rank fusion: a tab scores 1/(10 +
+/// its rank) by words plus the same by meaning, nothing from a ranking that
+/// has not found it, so a page close in meaning can rank above weak word
+/// matches; the address bar orders them as [InAddressBar] says.
 /// Ties keep the strip's order; at most 8 are listed.
 /// Before anything is typed, a pane's search lists every tab it can show.
 ///
@@ -49,8 +52,15 @@ import 'workspace.dart';
 /// Create it before the workspace and hand [pageRead] to its pages; call
 /// [follow] with the open tabs on every shell build.
 class TabSearch extends ChangeNotifier {
-  TabSearch(this._api, {this.pause = const Duration(milliseconds: 50)});
+  TabSearch(
+    this._api, {
+    this.pause = const Duration(milliseconds: 50),
+    this._picks,
+  });
   final RelayApi _api;
+
+  /// Where picks are kept; without it, the search remembers none.
+  final TabPicks? _picks;
 
   /// How long typing pauses before Relay is asked about meaning.
   final Duration pause;
@@ -89,10 +99,10 @@ class TabSearch extends ChangeNotifier {
   /// The best result whose title is the query or starts with it; null when
   /// none.
   WorkspaceTab? get titleMatch {
-    final typed = _query.trim().toLowerCase(), best = _results.firstOrNull;
-    return typed.isNotEmpty && best != null && _tier(best, typed) > 0
-        ? best
-        : null;
+    final typed = _query.trim().toLowerCase();
+    return typed.isEmpty
+        ? null
+        : _results.where((tab) => _tier(tab, typed) > 0).firstOrNull;
   }
 
   /// Why only words match now, such as the meaning model loading; null when
@@ -242,6 +252,13 @@ class TabSearch extends ChangeNotifier {
       !_composing &&
       !(_openAt is InAddressBar && namedAddress(_query) != null);
 
+  /// The user chose [tab] from the results: remembers it for the typed text
+  /// on this device, then closes the search, as [hide] does.
+  void pick(WorkspaceTab tab) {
+    if (_openAt != null) _picks?.add(tab, _query);
+    hide();
+  }
+
   /// Closes the search and forgets the query.
   void hide() {
     if (_openAt == null) return;
@@ -355,7 +372,15 @@ class TabSearch extends ChangeNotifier {
       return at is InPane ? _tabs.where(listed).toList() : const [];
     }
     final found =
-        <({int order, WorkspaceTab tab, double words, double meaning})>[];
+        <
+          ({
+            int order,
+            WorkspaceTab tab,
+            double words,
+            double meaning,
+            int picks,
+          })
+        >[];
     for (final (order, tab) in _tabs.indexed) {
       if (!listed(tab)) continue;
       final page = _shown(tab);
@@ -374,7 +399,13 @@ class TabSearch extends ChangeNotifier {
         score += place;
       }
       if (score > 0 || meaning > 0) {
-        found.add((order: order, tab: tab, words: score, meaning: meaning));
+        found.add((
+          order: order,
+          tab: tab,
+          words: score,
+          meaning: meaning,
+          picks: _picks?.count(tab, typed) ?? 0,
+        ));
       }
     }
     final byWords = _ranks([for (final item in found) item.words]);
@@ -387,15 +418,19 @@ class TabSearch extends ChangeNotifier {
           tier: _tier(item.tab, typed),
           words: item.words,
           meaning: item.meaning,
+          picks: item.picks,
           fused:
               (item.words > 0 ? 1 / (10 + byWords[index]) : 0) +
               (item.meaning > 0 ? 1 / (10 + byMeaning[index]) : 0),
         ),
     ];
     ranked.sort((a, b) {
+      if (at is InAddressBar && (a.words > 0) != (b.words > 0)) {
+        return a.words > 0 ? -1 : 1;
+      }
+      if (a.picks != b.picks) return b.picks - a.picks;
       if (a.tier != b.tier) return b.tier - a.tier;
       if (at is InAddressBar) {
-        if ((a.words > 0) != (b.words > 0)) return a.words > 0 ? -1 : 1;
         final by = a.words > 0
             ? b.words.compareTo(a.words)
             : b.meaning.compareTo(a.meaning);
@@ -444,8 +479,8 @@ final class InPane extends TabSearchPlace {
 
 /// A Browser tab's address bar, which never lists its own [tab]. Its rows are
 /// numbered, so word matches keep the order words give them when meaning
-/// answers, and meaning only adds tabs after them. Text that names a web
-/// address ([namedAddress]) matches by words only.
+/// answers, and meaning only adds tabs after them, even a tab picked before.
+/// Text that names a web address ([namedAddress]) matches by words only.
 final class InAddressBar extends TabSearchPlace {
   InAddressBar(this.tab);
   final WorkspaceTab tab;

@@ -250,7 +250,7 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   }
 
   void _pick(WorkspaceTab tab) {
-    search.hide();
+    search.pick(tab);
     widget.onPick(tab);
     giveKeyboardOnceShown(tab);
   }

@@ -271,5 +271,9 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     Zhuyin on and still types the next key after Alt alone, that a tab and
     its visited page count as one page, and that the first letter typed with
     many tabs open does not pause.
+24. Tab search picks passed only WSL tests. In a build on the Mac, pick one
+    of several sites that match a word: next time, also after a restart, it
+    lists first for that word and its first letters. As picks build up, ask
+    the user whether one- or two-letter searches still list what they expect.
 
 Browser isolation and PDF checks remain open. See the [Windows](windows.md) and [Android](android.md) test builds.
