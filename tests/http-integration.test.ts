@@ -195,7 +195,7 @@ test("a v2 app without saved-evidence capabilities is refused before any search 
       error.status === 400 && /does not publish saved-evidence search/.test(error.message));
     await assert.rejects(adapter.read("seed-ledger"), (error) => error instanceof AppRequestError &&
       error.status === 400 && /does not publish saved evidence/.test(error.message));
-    assert.deepEqual(fixture.requests.map((url) => url.pathname), ["/_relay/manifest"]);
+    assert.deepEqual(fixture.requests.map((url) => url.pathname), ["/_relay/manifest", "/_relay/manifest"]);
   } finally {
     await fixture.close();
   }

@@ -23,6 +23,7 @@ const registration = { id: "rooms", name: "Configured rooms", serverUrl: "https:
 
 async function fixture() {
   const state = {
+    manifest: manifest as Record<string, unknown>,
     operations: { operations: [operation] } as unknown,
     events: '{"type":"progress","message":"Inspecting work zone"}\n{"type":"result","result":{"data":{"count":2}}}\n',
     delayed: false,
@@ -32,7 +33,7 @@ async function fixture() {
   const server = createServer(async (request, response) => {
     const url = new URL(request.url!, "http://fixture");
     const json = (body: unknown) => response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(body));
-    if (url.pathname === "/_relay/manifest") json(manifest);
+    if (url.pathname === "/_relay/manifest") json(state.manifest);
     else if (url.pathname === "/_relay/operations") json(state.operations);
     else if (url.pathname === "/_relay/call") {
       let text = "";
@@ -81,6 +82,21 @@ test("v2 discovers one app, streams real progress and opens a view with no Repor
     assert.equal(url.searchParams.get("token"), "token");
     assert.equal(url.searchParams.get("parentOrigin"), "https://relay.test");
     await assert.rejects(app.adapter.call("unpublished.write", {}), /not published/);
+  } finally { await app.close(); }
+});
+
+test("a redeployed app's new instructions and operations reach discovery without restarting Relay", async () => {
+  const app = await fixture();
+  try {
+    const registered = HttpIntegration.register({ ...registration, serverUrl: app.adapter.server.origin });
+    assert.deepEqual(await registered.integration.discover!(), { instructions: manifest.instructions, operations: [operation] });
+    const draft = { name: "notes.draft", description: "Draft a note edit", inputSchema: { type: "object" } };
+    app.state.manifest = { ...manifest, name: "Room planner", instructions: "Keep every edit in one field." };
+    app.state.operations = { operations: [operation, draft] };
+    assert.deepEqual(await registered.integration.discover!(),
+      { instructions: "Keep every edit in one field.", operations: [operation, draft] });
+    assert.equal(registered.name, "Room planner");
+    assert.equal(registered.instructions, "Keep every edit in one field.");
   } finally { await app.close(); }
 });
 

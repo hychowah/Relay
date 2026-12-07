@@ -100,8 +100,9 @@ export class HttpIntegration {
     }
   }
 
+  // Read on each use, so a redeployed app's instructions, operations and
+  // capabilities apply without a Relay restart. The getters show the last read.
   async manifest(signal?: AbortSignal): Promise<Manifest> {
-    if (this.contract) return this.contract;
     const manifest = await this.get("/_relay/manifest", undefined, signal);
     if (!object(manifest) || ![1, 2].includes(manifest.version as number) ||
       manifest.id !== this.registration.id || typeof manifest.name !== "string" ||
@@ -111,8 +112,7 @@ export class HttpIntegration {
       !object(manifest.view) || manifest.view.path !== "/_relay/view" ||
       (manifest.view.resourceId !== undefined && (typeof manifest.view.resourceId !== "string" || !manifest.view.resourceId.trim())))
       return protocol("The app does not provide the expected Relay v1 or v2 interface.");
-    this.contract = manifest as unknown as Manifest;
-    return this.contract;
+    return this.contract = manifest as unknown as Manifest;
   }
 
   private source<T extends Resource>(source: T): T {
