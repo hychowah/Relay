@@ -25,6 +25,11 @@ its old view until the tab is reopened. Flutter refreshes its app list when the 
 library or Bots dialog opens; open tabs stay. The browser page reads apps when
 it loads.
 
+The service reads an app's manifest each time it uses the app, so a redeployed
+app needs no Relay restart: its new instructions and operations reach the
+agent at its next `app_discover`, and a changed name or description shows in
+the app list after the app's next use.
+
 An app that is down when it is registered is treated as v2 and works when next
 opened or used. A v1-only app, and its Library control, appear once its
 manifest has loaded and the client next reads the app list.
