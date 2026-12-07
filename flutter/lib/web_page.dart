@@ -1005,7 +1005,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   }
 
   // The page's own address comes back before a pending navigate returns,
-  // so the address bar never records the downloaded file's address.
+  // so a typed address never records the downloaded file's address.
   Future<void> _keepPage() async {
     final url = await controller.currentUrl();
     if (_disposed) return;

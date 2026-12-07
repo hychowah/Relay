@@ -33,7 +33,7 @@ import 'workspace.dart';
 /// it. The rest are ranked by reciprocal rank fusion: a tab scores 1/(10 +
 /// its rank) by words plus the same by meaning, nothing from a ranking that
 /// has not found it, so a page close in meaning can rank above weak word
-/// matches; the address bar orders them as [InAddressBar] says.
+/// matches; the toolbar orders them as [InToolbar] says.
 /// Ties keep the strip's order; at most 8 are listed.
 /// Before anything is typed, a pane's search lists every tab it can show.
 ///
@@ -245,12 +245,12 @@ class TabSearch extends ChangeNotifier {
   }
 
   /// Whether the query is asked about by meaning: not while it is empty or an
-  /// input method composes it, nor in the address bar while it names a web
+  /// input method composes it, nor in the toolbar while it names a web
   /// address.
   bool get _asksMeaning =>
       _query.trim().isNotEmpty &&
       !_composing &&
-      !(_openAt is InAddressBar && namedAddress(_query) != null);
+      !(_openAt is InToolbar && namedAddress(_query) != null);
 
   /// The user chose [tab] from the results: remembers it for the typed text
   /// on this device, then closes the search, as [hide] does.
@@ -365,8 +365,8 @@ class TabSearch extends ChangeNotifier {
         tab.appId != null &&
         switch (at) {
           InPane(:final shownInSplit) => !shownInSplit.contains(tab),
-          InAddressBar(tab: final own) => tab != own,
-          _ => true,
+          InToolbar(:final selected) => tab != selected,
+          null => true,
         };
     if (words.isEmpty) {
       return at is InPane ? _tabs.where(listed).toList() : const [];
@@ -425,12 +425,12 @@ class TabSearch extends ChangeNotifier {
         ),
     ];
     ranked.sort((a, b) {
-      if (at is InAddressBar && (a.words > 0) != (b.words > 0)) {
+      if (at is InToolbar && (a.words > 0) != (b.words > 0)) {
         return a.words > 0 ? -1 : 1;
       }
       if (a.picks != b.picks) return b.picks - a.picks;
       if (a.tier != b.tier) return b.tier - a.tier;
-      if (at is InAddressBar) {
+      if (at is InToolbar) {
         final by = a.words > 0
             ? b.words.compareTo(a.words)
             : b.meaning.compareTo(a.meaning);
@@ -450,15 +450,21 @@ sealed class TabSearchPlace {
   const TabSearchPlace();
 }
 
-/// The toolbar's field: word and meaning matches ranked together.
+/// The toolbar's search, which never lists [selected], the tab shown when it
+/// opened. Its rows are numbered, so word matches keep the order words give
+/// them when meaning answers, and meaning only adds tabs after them, even a
+/// tab picked before. Text that names a web address ([namedAddress]) matches
+/// by words only.
 final class InToolbar extends TabSearchPlace {
-  const InToolbar();
+  const InToolbar([this.selected]);
+  final WorkspaceTab? selected;
 
   @override
-  bool operator ==(Object other) => other is InToolbar;
+  bool operator ==(Object other) =>
+      other is InToolbar && other.selected == selected;
 
   @override
-  int get hashCode => (InToolbar).hashCode;
+  int get hashCode => Object.hash(InToolbar, selected);
 }
 
 /// A split pane's search: before anything is typed it lists every tab the
@@ -475,21 +481,6 @@ final class InPane extends TabSearchPlace {
 
   @override
   int get hashCode => pane.hashCode;
-}
-
-/// A Browser tab's address bar, which never lists its own [tab]. Its rows are
-/// numbered, so word matches keep the order words give them when meaning
-/// answers, and meaning only adds tabs after them, even a tab picked before.
-/// Text that names a web address ([namedAddress]) matches by words only.
-final class InAddressBar extends TabSearchPlace {
-  InAddressBar(this.tab);
-  final WorkspaceTab tab;
-
-  @override
-  bool operator ==(Object other) => other is InAddressBar && other.tab == tab;
-
-  @override
-  int get hashCode => tab.hashCode;
 }
 
 /// 2 when [tab]'s title is [typed], 1 when it starts with it, else 0.

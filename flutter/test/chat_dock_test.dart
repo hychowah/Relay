@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:relay_flutter/browser_bar.dart';
 import 'package:relay_flutter/main.dart';
 
 import 'support/fake_page.dart';
@@ -320,15 +321,17 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    final address = find.byWidgetPredicate(
-      (w) =>
-          w is TextField &&
-          w.decoration?.hintText == 'Search or enter a web address',
-      skipOffstage: false,
+    final reload = Focus.of(
+      tester.element(
+        find.descendant(
+          of: find.byType(BrowserBar),
+          matching: find.byIcon(Icons.refresh),
+        ),
+      ),
     );
-    await tester.tap(address);
+    reload.requestFocus();
     await tester.pumpAndSettle();
-    bool focused() => tester.widget<TextField>(address).focusNode!.hasFocus;
+    bool focused() => reload.hasFocus;
     expect(focused(), isTrue);
     await tester.tap(find.byTooltip('Workspace menu'));
     await tester.pumpAndSettle();

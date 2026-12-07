@@ -96,9 +96,9 @@ void main() {
     search.dispose();
   });
 
-  test('the exact title comes first, then words and meaning fused, so a page only meaning found can beat weak word matches', () async {
+  test("in a pane's search the exact title comes first, then words and meaning fused, so a page only meaning found can beat weak word matches", () async {
     final relay = TabSearchRelay()..scores = {'c': .6, 'b': .5};
-    final search = TabSearch(relay.api, pause: Duration.zero)..show();
+    final search = TabSearch(relay.api, pause: Duration.zero);
     final a = browserTab('a', 'Chicken curry', 'https://food.test/a');
     final b = browserTab('b', 'Stir fry', 'https://food.test/b');
     final c = browserTab('c', 'Japanese cooking', 'https://food.test/c');
@@ -106,7 +106,9 @@ void main() {
     final rice = browserTab('rice', 'Rice', 'https://shop.test/');
     final cooker = browserTab('cooker', 'Rice cooker', 'https://shop.test/c');
     final tabs = [a, b, c, d, cooker, rice];
-    search.follow(tabs);
+    search
+      ..show(InPane(d, const []))
+      ..follow(tabs);
     for (final tab in tabs) {
       readTabPage(search, tab, tab == c || tab == d ? 'Nothing here' : 'rice');
     }
@@ -136,7 +138,7 @@ void main() {
     search.dispose();
   });
 
-  test('a site picked before for the text comes first, in the address bar '
+  test('a site picked before for the text comes first, in the toolbar '
       'only among its kind of match, and the title match stays', () async {
     SharedPreferences.setMockInitialValues({});
     final relay = TabSearchRelay()..scores = {'bowl': .7};
@@ -164,7 +166,7 @@ void main() {
     }
 
     search
-      ..show()
+      ..show(InPane(own, const []))
       ..type('ric');
     await _settle();
     expect(resultTitles(search), ['Fried rice', 'Bowl', 'Rice']);
@@ -172,7 +174,7 @@ void main() {
 
     // Bowl matches by meaning only, so it stays after the word matches.
     search
-      ..show(InAddressBar(own))
+      ..show(InToolbar(own))
       ..type('ric');
     await _settle();
     expect(resultTitles(search), ['Fried rice', 'Rice', 'Bowl']);
@@ -180,7 +182,7 @@ void main() {
   });
 
   test(
-    "the address bar's search leaves out its own tab, keeps word matches "
+    "the toolbar's search leaves out the selected tab, keeps word matches "
     'in place as meaning answers, and asks nothing about an address',
     () async {
       final relay = TabSearchRelay()..scores = {'c': .6, 'b': .5};
@@ -195,7 +197,7 @@ void main() {
       for (final tab in tabs) {
         readTabPage(search, tab, tab == c ? 'Nothing here' : 'rice');
       }
-      search.show(InAddressBar(cooker));
+      search.show(InToolbar(cooker));
 
       search.type('rice');
       expect(resultTitles(search), ['Rice', 'Chicken curry', 'Stir fry']);

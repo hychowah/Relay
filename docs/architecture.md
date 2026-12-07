@@ -155,19 +155,20 @@ the window has its own module:
 
 | Module | Region |
 |---|---|
-| `address_bar.dart` | `BrowserBar`, its address field, and `AddressInput`: fill-in, the list's rows and keys, Go |
-| `address_list.dart` | `AddressList`: the address bar's list of open tabs and visited pages, with what Enter does above them |
+| `toolbar_search.dart` | `ToolbarSearch` and `ToolbarSearchField`: the toolbar's one search box for open tabs, visited pages and typed addresses; fill-in, the list's rows and keys |
+| `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs and visited pages, with what Enter does above them |
+| `browser_bar.dart` | `BrowserBar`: a Browser pane's buttons and its address as text, which opens in the toolbar search |
 | `new_tab_page.dart` | `NewTabPage`: app search, other devices' tabs |
 | `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones, the dim behind a tab picture |
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
-| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar, a split pane or an address bar |
-| `tab_search_box.dart` | `TabSearchField` and `TabSearchBox`: the tab search's field, with the toolbar's tab strip beside it, and its list, from the toolbar or a split pane; the tab row and keyboard hand-over the address bar's list shares |
+| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar or a split pane |
+| `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
 | `tab_keys.dart` | `TabKeys` (desktop only): the number keys that give a tab a number and show that tab |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
-| `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and address bars sliding out of view |
+| `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and Browser bars sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
 | `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes a phone's chat, then goes back in the page |
 

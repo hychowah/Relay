@@ -167,21 +167,22 @@ void main() {
     expect(tester.element(browserView.first), same(browserElement));
     expect(f.w.active, second);
     expectNothingOver(second, [room, browser]);
-    // Only the selected pane has an address field; another Browser pane's bar
-    // shows that pane's own address.
+    // Each Browser pane's bar shows that pane's own address.
     (browser.page! as FakePage).url = 'https://example.org/other';
     f.w.changed();
     await tester.pump();
-    final field = find.byWidgetPredicate(
-      (w) =>
-          w is TextField &&
-          w.decoration?.hintText == 'Search or enter a web address',
-    );
-    expect(field, findsOneWidget);
     expect(find.text('https://example.org/other'), findsOneWidget);
-    // Nor does the keyboard reach the dimmed pane's bar, whose buttons would
+    // The keyboard never reaches the dimmed pane's bar, whose buttons would
     // act on the selected tab.
-    await tester.tap(field);
+    Focus.of(
+      tester.element(
+        find.descendant(
+          of: find.byKey(ValueKey('bar-${second.id}')),
+          matching: find.byIcon(Icons.refresh),
+        ),
+      ),
+    ).requestFocus();
+    await tester.pump();
     for (var i = 0; i < 40; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       var dimmed = false;
@@ -320,7 +321,7 @@ void main() {
     expect(page(room).width, closeTo(page(browser).width, 1));
     expect(saved(), .5);
 
-    // A narrow Browser pane's bar fits by leaving out Go and the PDF zoom.
+    // A narrow Browser pane's bar fits by leaving out the PDF zoom.
     (second.page! as FakePage).pdf = true;
     f.w.changed();
     await tester.pumpAndSettle();
@@ -328,7 +329,6 @@ void main() {
     await dragDivider(0, const Offset(2000, 0));
     expect(page(browser).width, lessThan(480));
     expect(find.byTooltip('Zoom in'), findsNothing);
-    expect(find.byTooltip('Go'), findsNothing);
     expect(find.byTooltip('Reload'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
@@ -459,7 +459,7 @@ void main() {
     browser.error = 'The page failed.';
     f.w.changed();
     await tester.pumpAndSettle();
-    final bar = tester.getRect(find.byKey(const ValueKey('address-bar')));
+    final bar = tester.getRect(find.byKey(ValueKey('bar-${browser.id}')));
     expect(
       tester.getRect(find.byKey(ValueKey('error-${browser.id}'))).top,
       bar.bottom,
@@ -493,7 +493,7 @@ void main() {
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
     final page = tester.getRect(find.byKey(ValueKey('page-${browser.id}')));
-    final bar = tester.getRect(find.byKey(const ValueKey('address-bar')));
+    final bar = tester.getRect(find.byKey(ValueKey('bar-${browser.id}')));
     final pane = Rect.fromLTRB(page.left, bar.top, page.right, page.bottom);
     Finder chip(String title) => find.descendant(
       of: find.byType(WorkspaceTabs),
@@ -725,7 +725,7 @@ void main() {
     await tester.pumpAndSettle();
     Rect page(WorkspaceTab tab) =>
         tester.getRect(find.byKey(ValueKey('page-${tab.id}')));
-    final bar = tester.getRect(find.byKey(const ValueKey('address-bar')));
+    final bar = tester.getRect(find.byKey(ValueKey('bar-${browser.id}')));
     expect((bar.left, bar.right), (page(browser).left, page(browser).right));
 
     f.w.recorder.start();
