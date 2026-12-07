@@ -77,6 +77,7 @@ class Workspace extends ChangeNotifier {
     required this.pages,
     this.conversationId,
     this.pendingSession,
+    this.keptIcon,
     this.storeSession,
     required this.saveConversation,
     this.newestTabFirst = false,
@@ -91,6 +92,10 @@ class Workspace extends ChangeNotifier {
   /// The saved session still to restore; null once restored, when the open
   /// tabs are the record.
   Json? pendingSession;
+
+  /// The site icon this device kept for the saved tab with this id, shown
+  /// until the restored tab loads.
+  final Uint8List? Function(String id)? keptIcon;
   final Future<void> Function(Json)? storeSession;
   // Saving waits for the first restore attempt, so a start that is offline or
   // still opening tabs cannot replace the previous run's tabs. After that the

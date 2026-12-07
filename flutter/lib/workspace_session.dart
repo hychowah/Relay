@@ -109,6 +109,7 @@ extension WorkspaceSession on Workspace {
                   ? name
                   : site,
               url: url,
+              icon: id is String ? keptIcon?.call(id) : null,
               source: source,
               view: item['context'] as Json?,
             );

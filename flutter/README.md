@@ -83,7 +83,10 @@ saved report or view; anything else in its view is lost, as after a restart.
 A Browser tab shows the website's own icon once the page has loaded, in the
 strip, in a split pane's title and in the tab search's list; until then,
 and for a site whose icon Relay cannot draw (such as one that has only an SVG
-icon), it shows the globe. An unloaded tab keeps its icon.
+icon), it shows the globe. An unloaded tab keeps its icon, and so does a tab
+not yet loaded after a restart: each tab's icon is kept as a small file on
+this device, deleted when the tab closes, and never sent or saved with your
+tabs.
 
 Tabs share the strip like a browser's: they narrow as more open. Once they
 reach their narrowest, the strip shows the tabs that fit, always with the
