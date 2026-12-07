@@ -57,7 +57,7 @@ class PageStack extends StatefulWidget {
   /// Finds the tab a split pane shows next; without it a pane offers none.
   final TabSearch? search;
 
-  /// Desktop only (macOS). Pictures of tabs for a pane's search.
+  /// Desktop only. Pictures of tabs for a pane's search.
   final TabPictures? pictures;
 
   /// Desktop only. How far Browser tabs' bars are out, from 0 (hidden) to 1,

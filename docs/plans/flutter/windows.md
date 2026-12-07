@@ -113,11 +113,13 @@ user decides otherwise.
 ## Off on Windows
 
 Everything behind `Platform.isMacOS`: the PDF viewer and its highlights,
-popup windows, native selection, page capture, the Safari user
-agent and in-app updates. Browser history and web page highlights are on for
-Windows, from the same server records as the Mac; neither is checked on
-Windows yet. WebView2 offers most of these (`takeScreenshot`, document-start
-scripts, popup events); each is a later step if the trial goes well.
+popup windows, native selection, the chat's page capture, tab memory, the
+Safari user agent and in-app updates. Browser history and web page
+highlights are on for Windows, from the same server records as the Mac;
+neither is checked on Windows yet. Tab pictures and the tab hover card are on
+too, from WebView2 (`windows_page_picture_test.dart`). WebView2 offers most
+of these (`takeScreenshot`, document-start scripts, popup events); each is a
+later step if the trial goes well.
 
 ## Package limits
 

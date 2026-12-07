@@ -125,6 +125,13 @@ private:
  double surface_height_ = 0;
  double surface_scale_ = 0;
  bool suspended_ = false;
+ // Relay: the pictures being taken (capturePicture). A web view draws no
+ // frames while hidden, so a capture would never end; it is kept drawing,
+ // still off screen since the texture stops, until they end. A capture's
+ // reply can come after this bridge is gone (a tab closed meanwhile), so it
+ // checks alive_ first.
+ int pictures_in_flight_ = 0;
+ std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
  std::optional<WindowsRenderingError> initialization_error_;
 
  void RegisterEventHandlers();

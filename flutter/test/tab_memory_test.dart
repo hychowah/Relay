@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +16,16 @@ import 'package:relay_flutter/workspace_tabs.dart';
 
 import 'support/fixture.dart';
 
+/// A PNG of [width] by [height] pixels; run it in runAsync.
+Future<Uint8List> _png(int width, int height) async {
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawColor(const Color(0xFF3366CC), BlendMode.src);
+  final image = await recorder.endRecording().toImage(width, height);
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return png!.buffer.asUint8List();
+}
+
 // A 1-pixel image.
 final _picture = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -24,10 +36,11 @@ class _Page extends PageSurface {
   @override
   final String title;
   int previews = 0;
+  Uint8List picture = _picture;
   @override
   Future<PagePicture?> preview() async {
     previews++;
-    return (jpeg: _picture, password: false);
+    return (jpeg: picture, password: false);
   }
 
   @override
@@ -220,5 +233,77 @@ void main() {
       find.text('Could not load https://example.org again: offline'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a hover card shows a large picture, and no memory where none '
+      'is read', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1600, 1000);
+    addTearDown(tester.view.reset);
+    final hidden = _Page('Hidden')
+      ..picture = (await tester.runAsync(() => _png(1000, 500)))!;
+    final tabs = [
+      WorkspaceTab(appId: 'browser', isBrowser: true)..page = _Page('Shown'),
+      WorkspaceTab(appId: 'browser', isBrowser: true)..page = hidden,
+    ];
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    final folder = Directory.systemTemp.createTempSync('tab-pictures');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final pictures = (await tester.runAsync(
+      () => TabPictures.open(f.w, folder),
+    ))!;
+    addTearDown(pictures.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 48,
+            child: WorkspaceTabs(
+              tabs: tabs,
+              selected: tabs.first,
+              onSelect: (_) {},
+              onClose: (_) {},
+              hoverCard: (tab, onScreen) => TabPreview(
+                tab: tab,
+                shown: onScreen,
+                pictures: pictures,
+                read: null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(1, 400));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('Hidden')));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    // The picture decodes outside the test's clock; a grey box shows till then.
+    final decoded = find.byWidgetPredicate(
+      (w) => w is RawImage && w.image != null,
+    );
+    for (var i = 0; i < 50 && decoded.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    final picture = tester.getRect(decoded);
+    expect(
+      picture.width / picture.height,
+      closeTo(2, 0.02),
+      reason: 'The picture, not the box.',
+    );
+    expect(picture.width, greaterThan(240));
+    expect(picture.width, lessThanOrEqualTo(800), reason: 'Half the window.');
+    expect(
+      (const Offset(0, 0) & const Size(1600, 1000)).intersect(picture),
+      picture,
+      reason: 'Inside the window.',
+    );
+    expect(find.textContaining('Memory'), findsNothing);
   });
 }

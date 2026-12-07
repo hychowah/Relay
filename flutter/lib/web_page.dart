@@ -286,9 +286,8 @@ abstract class _WebPage extends PageSurface {
   }
 
   @override
-  Future<PagePicture?> preview() async => Platform.isMacOS && !_disposed
-      ? pagePicture(controller, _browserChannel)
-      : null;
+  Future<PagePicture?> preview() async =>
+      _disposed ? null : pagePicture(controller, _browserChannel);
 
   @override
   void takeKeyboard() {

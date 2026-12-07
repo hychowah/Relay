@@ -133,6 +133,18 @@ Future<void> watchWindowsNewTabs(
 Future<bool?> windowsPlayingAudio(PlatformWebViewController controller) =>
     (controller as _Controller).inner.isPlayingAudio();
 
+/// Desktop only (Windows). The visible part of [controller]'s page as a JPEG
+/// at most [width] pixels wide, never scaled up, at [quality] (1 to 100);
+/// null when WebView2 gives none.
+Future<Uint8List?> windowsPageJpeg(
+  PlatformWebViewController controller, {
+  required int width,
+  required int quality,
+}) => (controller as _Controller).inner.capturePicture(
+  width: width,
+  quality: quality,
+);
+
 /// Desktop only (Windows). WebView2 shows a page's fullscreen element, such
 /// as a video, filling the web view, as page_fullscreen.js does on the Mac.
 /// [changed] hears each start and end.

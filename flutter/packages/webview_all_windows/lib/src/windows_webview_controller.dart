@@ -393,6 +393,17 @@ class WindowsWebViewController extends PlatformWebViewController
     return _webviewController.browserFlag('isPlayingAudio');
   }
 
+  /// Relay: the visible part of the page as a JPEG at most [width] pixels
+  /// wide, never scaled up, at [quality] (1 to 100); null when WebView2
+  /// gives none.
+  Future<Uint8List?> capturePicture({
+    required int width,
+    required int quality,
+  }) async {
+    await _ensureInitialized();
+    return _webviewController.capturePicture(width: width, quality: quality);
+  }
+
   @override
   Future<void> setOnWindowCloseRequested(VoidCallback? callback) async {
     await _ensureInitialized();
