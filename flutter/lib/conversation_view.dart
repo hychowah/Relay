@@ -4,6 +4,8 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
+import 'browser_downloads.dart';
+import 'chat_images.dart';
 import 'links.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
@@ -118,10 +120,15 @@ class ConversationMessages extends StatelessWidget {
     required this.workspace,
     required this.controller,
     required this.onSelected,
+    this.downloads,
   });
   final Workspace workspace;
   final ScrollController controller;
   final VoidCallback onSelected;
+
+  /// Desktop only. Saves an image the agent copied; without it there is no
+  /// Save.
+  final BrowserDownloads? downloads;
   Future<void> link(
     String href,
     List<Json> sources,
@@ -302,6 +309,23 @@ class ConversationMessages extends StatelessWidget {
                     ],
                   ),
                 ),
+              for (final tool in tools)
+                if ((workspace.conversationId, tool.id, tool.file) case (
+                  final conversation?,
+                  final id?,
+                  final file?,
+                ))
+                  ChatImage(
+                    workspace.api.toolFileUrl(conversation, id),
+                    file['name'] as String,
+                    onSave: switch (downloads) {
+                      final downloads? => () => downloads.save(
+                        file['name'] as String,
+                        () => workspace.api.toolFile(conversation, id),
+                      ),
+                      null => null,
+                    },
+                  ),
               ...turn.messages
                   .where((m) => m.role != 'user')
                   .map((m) => _message(context, m, citations, commands)),
@@ -522,28 +546,15 @@ class ConversationMessages extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           if (m.hasCapture)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 22, bottom: 6),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 220),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: switch ((workspace.conversationId, m.id)) {
-                      (final conversation?, final message?) => Image.network(
-                        workspace.api
-                            .captureUrl(conversation, message)
-                            .toString(),
-                        semanticLabel: 'Attached screenshot',
-                        // Messages sent before screenshots were saved have none.
-                        errorBuilder: (_, _, _) => const _CaptureNote(),
-                      ),
-                      _ => const _CaptureNote(),
-                    },
-                  ),
-                ),
-              ),
+            ChatImage(
+              switch ((workspace.conversationId, m.id)) {
+                (final conversation?, final message?) =>
+                  workspace.api.captureUrl(conversation, message),
+                _ => null,
+              },
+              // Shown also for messages sent before screenshots were saved.
+              'Screenshot attached',
+              fromUser: true,
             ),
           if (user)
             Align(
@@ -685,18 +696,6 @@ class ConversationMessages extends StatelessWidget {
       ),
     );
   }
-}
-
-class _CaptureNote extends StatelessWidget {
-  const _CaptureNote();
-  @override
-  Widget build(BuildContext context) => Text(
-    'Screenshot attached',
-    style: TextStyle(
-      fontSize: 12,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-  );
 }
 
 class SavedReport extends StatelessWidget {

@@ -22,7 +22,12 @@ void main() {
           final line = latin1.decode(data).split('\r\n').first;
           asked.add(line);
           socket.add(
-            line.startsWith('GET')
+            line.contains('/moved')
+                ? latin1.encode(
+                    'HTTP/1.1 302 Found\r\nLocation: http://icons.invalid/a.png'
+                    '\r\nContent-Length: 0\r\nConnection: close\r\n\r\n',
+                  )
+                : line.startsWith('GET')
                 ? [
                     ...latin1.encode(
                       'HTTP/1.1 200 OK\r\nContent-Length: ${_png.length}\r\n'
@@ -51,6 +56,24 @@ void main() {
           'GET http://icons.invalid/a.png HTTP/1.1',
           'CONNECT icons.invalid:443 HTTP/1.1',
         ]);
+
+        asked.clear();
+        final moved = Uri.parse('http://icons.invalid/moved.png');
+        expect(await fetchDirectly(moved, largest: 1024, proxy: via), _png);
+        expect(
+          await fetchDirectly(
+            moved,
+            largest: 1024,
+            proxy: via,
+            followRedirects: false,
+          ),
+          isNull,
+        );
+        expect(asked, [
+          'GET http://icons.invalid/moved.png HTTP/1.1',
+          'GET http://icons.invalid/a.png HTTP/1.1',
+          'GET http://icons.invalid/moved.png HTTP/1.1',
+        ], reason: 'Without redirects the fetch stops at the first answer');
       } finally {
         await proxy.close();
       }

@@ -1,5 +1,6 @@
-// Desktop only. Browser tabs' downloads: where each file goes, and the notice
-// that says so. Each platform's web view only passes its downloads here.
+// Desktop only. Browser tabs' downloads, and images saved from the chat:
+// where each file goes, and the notice that says so. Each platform's web view
+// only passes its downloads here.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -70,7 +71,32 @@ class BrowserDownloads {
     final allowed = scheme == 'blob' || scheme == 'data'
         ? true
         : ['http', 'https'].contains(scheme) && await pageAllowed(url, route);
-    final folder = allowed ? await _folder() : null;
+    if (!allowed) {
+      _notice(_failed(name));
+      return null;
+    }
+    return _begin(name);
+  }
+
+  /// Saves the file [bytes] gives as [name], as a download is saved: under a
+  /// free name, with the same notices.
+  Future<void> save(String name, Future<Uint8List> Function() bytes) async {
+    final path = await _begin(_cleanName(name));
+    if (path == null) return;
+    var saved = false;
+    try {
+      await File(path).writeAsBytes(await bytes(), flush: true);
+      saved = true;
+    } catch (_) {
+      // The notice says it was not saved.
+    }
+    ended(path, saved: saved);
+  }
+
+  /// A new file for [name] in the Downloads folder, held until [ended]; null,
+  /// with the failure notice, when there is no Downloads folder.
+  Future<String?> _begin(String name) async {
+    final folder = await _folder();
     if (folder == null) {
       _notice(_failed(name));
       return null;

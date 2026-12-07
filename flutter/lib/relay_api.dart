@@ -228,6 +228,22 @@ class RelayApi {
     '/api/conversations/${Uri.encodeComponent(conversationId)}'
     '/messages/${Uri.encodeComponent(messageId)}/capture',
   );
+  Uri toolFileUrl(String conversationId, String toolId) => origin.resolve(
+    '/api/conversations/${Uri.encodeComponent(conversationId)}'
+    '/tools/${Uri.encodeComponent(toolId)}/file',
+  );
+
+  /// The file at [toolFileUrl]. Its bytes stay out of the bug recorder.
+  Future<Uint8List> toolFile(String conversationId, String toolId) async {
+    final response = await _client
+        .get(toolFileUrl(conversationId, toolId))
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode >= 400) {
+      throw RelayApiException(response.statusCode, 'File unavailable.');
+    }
+    return response.bodyBytes;
+  }
+
   Future<void> cancelRun(String id) => _request('/api/runs/$id/cancel', {});
   Future<void> acknowledge(String id, Json body) =>
       _request('/api/commands/$id/ack', body);

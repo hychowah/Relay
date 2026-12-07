@@ -898,18 +898,18 @@ class Workspace extends ChangeNotifier {
   }
 
   /// Desktop only. A Browser tab shown on this device now, for reading and
-  /// filling its form: the user must see what the agent fills, so a hidden
-  /// tab is refused, not loaded.
+  /// filling its form or copying its images: the user must see what the
+  /// agent fills or copies, so a hidden tab is refused, not loaded.
   Future<BrowserSurface> shownBrowserTab(String tabId) async {
     if (!pageShown) {
       throw StateError(
-        'The expanded conversation covers the page; show the workspace to fill its form.',
+        'The expanded conversation covers the page; show the workspace first.',
       );
     }
     final shown = splitShown ? shownTabs : [?active];
     final tab = shown.where((tab) => tab.id == tabId).firstOrNull;
     if (tab == null || !tab.isBrowser) {
-      throw StateError('Open that tab to fill its form.');
+      throw StateError('Show that tab on screen first.');
     }
     final browser = tab.page?.browser;
     if (browser == null) {

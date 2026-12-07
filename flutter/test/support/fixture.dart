@@ -123,6 +123,8 @@ class Fixture {
             bugReport = jsonDecode(request.body) as Json;
             return reply({'id': 'report', 'file': 'bug-reports/report.json'});
           }
+          // A file a tool result left; its body names what was asked for.
+          if (path.endsWith('/file')) return http.Response(path, 200);
           final state = {
             'messages': messages,
             'runs': List.of(runs),

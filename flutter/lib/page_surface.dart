@@ -177,6 +177,12 @@ mixin BrowserSurface {
   Future<Json> fillForm(String token, List<Object?> fields) async =>
       throw StateError('This Browser cannot fill forms.');
 
+  /// Desktop only. Copies the page's image [id], from [read]'s list, for the
+  /// chat and the model (page_image_copy.dart): `{name, width, height,
+  /// file, png}`, the two images in base64.
+  Future<Json> copyImage(String id) async =>
+      throw StateError('Only the desktop app copies images.');
+
   /// The site's own icon as a small PNG, for the tab's listings; null while
   /// none has loaded for the site shown.
   Uint8List? get icon => null;

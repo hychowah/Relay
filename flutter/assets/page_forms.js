@@ -24,7 +24,7 @@
     "date", "datetime-local", "month", "week", "time"]);
   const leftToUser = new Set(["password", "file"]);
   const clip = (value, most = 200) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, most);
-  // The socket to Relay takes 256 KB; the reply stays well under it.
+  // The agent reads the whole reply, so it stays short.
   const mostBytes = 200000;
 
   function kind(el) {

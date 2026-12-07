@@ -55,3 +55,57 @@ test("the built-in Browser relays page reads, transcripts and form fills to the 
     server.close();
   }
 });
+
+// A 1×1 PNG, valid to its checksums, and the start of a JPEG file.
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const jpeg = (size: number) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(size)]);
+
+test("a copied image comes back as the model's PNG and the chat's file, typed by its own bytes", async (t) => {
+  const browser = createBrowser();
+  const server = serve({ fetch: () => new Response(null, { status: 404 }), hostname: "127.0.0.1", port: 0 });
+  browser.attach(server);
+  await once(server, "listening");
+  const port = (server.address() as AddressInfo).port;
+  const session = "11111111-2222-3333-4444-555555555555";
+  const copy = (imageId: string) => browser.app.integration.call!("browser.copyImage", { sessionId: session, tabId: "tab", imageId }, {});
+  const client = new WebSocket(`ws://127.0.0.1:${port}/desktop/connect?session=${session}`);
+  await once(client, "open");
+  const answers: Record<string, unknown> = {
+    photo: { name: "photo", width: 4000, height: 3000, file: jpeg(400 * 1024).toString("base64"), png },
+    text: { name: "notes", width: 1, height: 1, file: Buffer.from("hello").toString("base64"), png },
+    broken: { name: "photo", width: 1, height: 1, file: jpeg(10).toString("base64"), png: "iVBORw0KGgo=" },
+  };
+  const asked: Record<string, unknown>[] = [];
+  client.on("message", (raw) => {
+    const request = JSON.parse(raw.toString());
+    asked.push(request);
+    if (request.imageId === "late") return;
+    client.send(JSON.stringify({ id: request.id, data: answers[request.imageId] }));
+  });
+  try {
+    const result = await copy("photo");
+    assert.equal(asked[0].type, "copyImage");
+    assert.equal(asked[0].imageId, "photo");
+    assert.deepEqual(result.data, { name: "photo.jpg", mimeType: "image/jpeg", width: 4000, height: 3000, size: 400 * 1024 + 4 });
+    assert.deepEqual(result.image, { mimeType: "image/png", base64: png });
+    assert.equal(result.file?.mimeType, "image/jpeg");
+    assert.equal(result.file?.name, "photo.jpg");
+    assert.deepEqual(result.file?.bytes, jpeg(400 * 1024), "A reply past the old 256 KB limit arrives whole");
+    await assert.rejects(copy("text"), /not a PNG, JPEG, GIF or WebP/);
+    await assert.rejects(copy("broken"), /invalid PNG/);
+
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let settled = false;
+    const late = copy("late").then(() => "answered", (error: Error) => { settled = true; return error.message; });
+    await once(client, "message");
+    t.mock.timers.tick(8001);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(settled, false, "A copy waits longer than a read");
+    t.mock.timers.tick(22_000);
+    assert.match(await late, /did not answer in time/);
+  } finally {
+    client.close();
+    browser.close();
+    server.close();
+  }
+});
