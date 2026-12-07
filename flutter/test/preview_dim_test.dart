@@ -9,11 +9,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_search.dart';
-import 'package:relay_flutter/tab_search_box.dart';
 import 'package:relay_flutter/workspace.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
+import 'support/toolbar_search.dart';
 
 /// Relay on a desktop window showing Research, with Room layout loaded
 /// behind it and giving a picture.
@@ -62,15 +62,8 @@ void main() {
   ) async {
     final (_, research) = await _open(tester);
     expect(_dimmed(research), isFalse);
-    await tester.tap(find.byTooltip('Search tabs'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(TabSearchBox),
-        matching: find.byType(TextField),
-      ),
-      'room',
-    );
+    await openToolbarSearch(tester);
+    await tester.enterText(toolbarField, 'room');
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
     expect(find.byType(TabPicture), findsOneWidget);
