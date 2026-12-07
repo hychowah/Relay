@@ -30,6 +30,7 @@ import 'app_updates.dart';
 import 'workspace_style.dart';
 import 'workspace_tabs.dart';
 import 'page_surface.dart';
+import 'tab_icons.dart';
 import 'tab_keys.dart';
 import 'tab_memory.dart';
 import 'tab_pictures.dart';
@@ -77,6 +78,7 @@ Future<void> main() async {
       : Platform.operatingSystem;
   final tabSearch = TabSearch(api);
   late final Workspace workspace;
+  late final TabIcons tabIcons;
   workspace = Workspace(
     api: api,
     deviceId: device,
@@ -92,6 +94,8 @@ Future<void> main() async {
     ),
     conversationId: prefs.getString('conversation'),
     pendingSession: session == null ? null : jsonDecode(session) as Json,
+    // Asked only by the restore, which starts after tabIcons opens.
+    keptIcon: (id) => tabIcons.kept(id),
     storeSession: (session) async {
       await prefs.setString('updateSession', jsonEncode(session));
       tabsUpload = tabsUpload
@@ -110,13 +114,10 @@ Future<void> main() async {
       await prefs.setBool('newestTabFirst', value);
     },
   );
+  final support = (await getApplicationSupportDirectory()).path;
+  tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
   final tabPictures = Platform.isMacOS
-      ? await TabPictures.open(
-          workspace,
-          Directory(
-            '${(await getApplicationSupportDirectory()).path}/tab-pictures',
-          ),
-        )
+      ? await TabPictures.open(workspace, Directory('$support/tab-pictures'))
       : null;
   final tabUnloading = TabUnloading(
     workspace,

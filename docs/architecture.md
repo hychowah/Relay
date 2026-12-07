@@ -84,7 +84,9 @@ The service has two entry points: `server/index.ts` serves the web page, and
 - Not checked by a rule: tab pictures (`flutter/lib/tab_pictures.dart`)
   stay in the Mac app's support folder, never in the saved session or on the
   server. None is kept of a VPN tab or a page with a password field, and a
-  tab's picture is deleted when the tab closes.
+  tab's picture is deleted when the tab closes. Tab icons
+  (`flutter/lib/tab_icons.dart`) likewise stay in the app's support folder
+  on each device, and go when their tab closes.
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.

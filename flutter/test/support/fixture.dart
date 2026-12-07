@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show SocketException;
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -27,7 +28,11 @@ const deskReport = {
 };
 
 class Fixture {
-  Fixture({Json? session, bool newestTabFirst = false}) {
+  Fixture({
+    Json? session,
+    Uint8List? Function(String id)? keptIcon,
+    bool newestTabFirst = false,
+  }) {
     w = Workspace(
       api: RelayApi(
         Uri.parse('http://localhost:3250'),
@@ -131,6 +136,7 @@ class Fixture {
       ),
       deviceId: 'device',
       pendingSession: session,
+      keptIcon: keptIcon,
       storeSession: (session) async => stored.add(session),
       pages: (spec, changed) {
         final page = FakePage(spec, changed);

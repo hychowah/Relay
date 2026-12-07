@@ -227,7 +227,9 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     the strip, a pane's title and the tab search's list, the globe for a
     site without one, an unloaded tab keeping its icon, and a VPN tab's lock
     and icon arriving through the VPN, also for a plain-http icon (unverified
-    that URLSession tunnels http through the CONNECT proxy).
+    that URLSession tunnels http through the CONNECT proxy). On the Mac and
+    Windows, quit with several tabs: after a restart, the tabs not yet loaded
+    show their icons (kept in the `tab-icons` support folder; WSL tests only).
 17. Browser downloads passed `browser_downloads_test.dart` on the second Mac
     and `windows_web_view_test.dart` on Windows on 2026-11-28; both mark saved
     files as downloaded (quarantine, Zone.Identifier). Unverified: **Show**, and
