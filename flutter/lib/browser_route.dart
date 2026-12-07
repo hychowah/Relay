@@ -42,23 +42,28 @@ enum BrowserRoute {
 const _localName = 'relay.localhost';
 const _localHosts = {'localhost', '127.0.0.1', _localName};
 
-/// The address [text] means, typed or a link: a local host without a scheme
-/// gets http, which local servers use, another name https, and other text a
-/// search.
-Uri browserAddress(String text) {
+/// The address [text] means, typed or a link: the address it names, or else a
+/// search for it.
+Uri browserAddress(String text) =>
+    namedAddress(text) ??
+    Uri.parse(
+      'https://www.google.com/search?q=${Uri.encodeQueryComponent(text.trim())}',
+    );
+
+/// The web address [text] names, or null when it is a search: a local host
+/// without a scheme gets http, which local servers use, another name https.
+Uri? namedAddress(String text) {
   final value = text.trim();
-  return Uri.parse(
-    value.contains('://')
-        ? value
-        : _localHosts.contains(Uri.tryParse('http://$value')?.host)
-        ? 'http://$value'
-        : RegExp(
-            r'^[\w.-]+\.[a-z]{2,}([/:?#]|$)',
-            caseSensitive: false,
-          ).hasMatch(value)
-        ? 'https://$value'
-        : 'https://www.google.com/search?q=${Uri.encodeQueryComponent(value)}',
-  );
+  return value.contains('://')
+      ? Uri.parse(value)
+      : _localHosts.contains(Uri.tryParse('http://$value')?.host)
+      ? Uri.parse('http://$value')
+      : RegExp(
+          r'^[\w.-]+\.[a-z]{2,}([/:?#]|$)',
+          caseSensitive: false,
+        ).hasMatch(value)
+      ? Uri.parse('https://$value')
+      : null;
 }
 
 /// What [text], typed or a link, opens in a Browser tab on [route]; throws

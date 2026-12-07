@@ -539,8 +539,7 @@ class _PaneButtons extends StatelessWidget {
               onPressed: () => search.open && search.pane == tab
                   ? search.hide()
                   : search.show(
-                      pane: tab,
-                      shownInSplit: w.shownSplit?.layout.tabs ?? const [],
+                      InPane(tab, w.shownSplit?.layout.tabs ?? const []),
                     ),
               icon: const Icon(Icons.swap_horiz),
             ),

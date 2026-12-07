@@ -425,11 +425,7 @@ class _RelayShellState extends State<RelayShell> {
 
   void _holdTopBar() {
     widget.topBar?.hold(address, address.focus.hasFocus);
-    final search = widget.tabSearch;
-    widget.topBar?.hold(
-      TabSearch,
-      search?.open == true && search?.pane == null,
-    );
+    widget.topBar?.hold(TabSearch, widget.tabSearch?.place is InToolbar);
   }
 
   // A dialog over the workspace keeps the keyboard.

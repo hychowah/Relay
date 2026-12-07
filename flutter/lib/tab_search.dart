@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'browser_route.dart';
 import 'relay_api.dart';
 import 'split_layout.dart';
 import 'workspace.dart';
@@ -16,8 +16,8 @@ import 'workspace.dart';
 /// typo away from it ("githbu" finds GitHub). A typo is a letter added, left
 /// out, changed or swapped with its neighbour; words of three letters or
 /// fewer allow none, of up to seven letters one, longer words two. App tabs
-/// match by title only; split tabs and blank tabs never match, nor, in a
-/// split pane's search, the tabs the split already shows.
+/// match by title only; split tabs and blank tabs never match. The search is
+/// open in one place at a time, a [TabSearchPlace], which may leave out more.
 ///
 /// Once typing pauses for [pause], Relay ranks the shared pages by meaning,
 /// in any language (server/tab-search.ts). One such question runs at a time:
@@ -30,7 +30,8 @@ import 'workspace.dart';
 /// with it. The rest are ranked by reciprocal rank fusion: a tab scores
 /// 1/(10 + its rank) by words plus the same by meaning, nothing from a
 /// ranking that has not found it, so a page close in meaning can rank above
-/// weak word matches. Ties keep the strip's order; at most 8 are listed.
+/// weak word matches; the address bar orders them as [InAddressBar] says.
+/// Ties keep the strip's order; at most 8 are listed.
 /// Before anything is typed, a pane's search lists every tab it can show.
 ///
 /// A Browser page is shared with Relay, whose own GPU turns it into vectors
@@ -56,9 +57,7 @@ class TabSearch extends ChangeNotifier {
 
   final _pages = <String, _Page>{};
   List<WorkspaceTab> _tabs = const [];
-  bool _open = false;
-  WorkspaceTab? _pane;
-  Set<WorkspaceTab> _shownInSplit = const {};
+  TabSearchPlace? _openAt;
   String _query = '';
   bool _composing = false;
   List<WorkspaceTab> _results = const [];
@@ -70,16 +69,31 @@ class TabSearch extends ChangeNotifier {
   // Counts the queries typed, so a late answer for an older one is dropped.
   int _typed = 0;
 
-  bool get open => _open;
+  bool get open => _openAt != null;
   String get query => _query;
+
+  /// Where the search is open; null while it is closed.
+  TabSearchPlace? get place => _openAt;
 
   /// The split pane a picked tab is shown in, or null when it is shown alone,
   /// as from the toolbar.
-  WorkspaceTab? get pane => _pane;
+  WorkspaceTab? get pane => switch (_openAt) {
+    InPane(:final pane) => pane,
+    _ => null,
+  };
 
   /// The best matches, at most 8, best first. In a pane's search an empty
   /// query lists every tab the pane can show, in strip order.
   List<WorkspaceTab> get results => _results;
+
+  /// The best result whose title is the query or starts with it; null when
+  /// none.
+  WorkspaceTab? get titleMatch {
+    final typed = _query.trim().toLowerCase(), best = _results.firstOrNull;
+    return typed.isNotEmpty && best != null && _tier(best, typed) > 0
+        ? best
+        : null;
+  }
 
   /// Why only words match now, such as the meaning model loading; null when
   /// meaning search answered.
@@ -168,7 +182,7 @@ class TabSearch extends ChangeNotifier {
       _pages.remove(id);
       unawaited(_api.forgetTabPage(id).catchError((_) {}));
     }
-    if (_open) _results = _rank();
+    if (_openAt != null) _results = _rank();
   }
 
   /// Whether [tab] is a Browser tab restored at start and not yet read, which
@@ -179,18 +193,13 @@ class TabSearch extends ChangeNotifier {
       tab.unloaded != null &&
       !_pages.containsKey(tab.id);
 
-  /// Opens the search, for split [pane] when given, which leaves out the
-  /// tabs [shownInSplit]; a search open elsewhere closes first. Reads again
-  /// each loaded Browser page whose tab has moved on since its last read.
-  void show({
-    WorkspaceTab? pane,
-    Iterable<WorkspaceTab> shownInSplit = const [],
-  }) {
-    if (_open && pane == _pane) return;
+  /// Opens the search at [place]; a search open elsewhere closes first.
+  /// Reads again each loaded Browser page whose tab has moved on since its
+  /// last read.
+  void show([TabSearchPlace place = const InToolbar()]) {
+    if (place == _openAt) return;
     hide();
-    _open = true;
-    _pane = pane;
-    _shownInSplit = {...shownInSplit};
+    _openAt = place;
     _results = _rank();
     notifyListeners();
     for (final tab in _tabs) {
@@ -222,16 +231,21 @@ class TabSearch extends ChangeNotifier {
     _typed++;
     _results = _rank();
     notifyListeners();
-    if (query.trim().isEmpty || composing) return;
-    _pause = Timer(pause, () => unawaited(_ask()));
+    if (_asksMeaning) _pause = Timer(pause, () => unawaited(_ask()));
   }
+
+  /// Whether the query is asked about by meaning: not while it is empty or an
+  /// input method composes it, nor in the address bar while it names a web
+  /// address.
+  bool get _asksMeaning =>
+      _query.trim().isNotEmpty &&
+      !_composing &&
+      !(_openAt is InAddressBar && namedAddress(_query) != null);
 
   /// Closes the search and forgets the query.
   void hide() {
-    if (!_open) return;
-    _open = false;
-    _pane = null;
-    _shownInSplit = const {};
+    if (_openAt == null) return;
+    _openAt = null;
     _pause?.cancel();
     _typed++;
     _query = '';
@@ -246,7 +260,7 @@ class TabSearch extends ChangeNotifier {
   void dispose() {
     _pause?.cancel();
     _typed++;
-    _open = false;
+    _openAt = null;
     super.dispose();
   }
 
@@ -270,9 +284,8 @@ class TabSearch extends ChangeNotifier {
         typed = _typed;
         await _askMeaning(_query, typed);
       } while (typed != _typed &&
-          _open &&
-          _query.trim().isNotEmpty &&
-          !_composing &&
+          open &&
+          _asksMeaning &&
           !(_pause?.isActive ?? false));
     } finally {
       _asking = false;
@@ -324,15 +337,22 @@ class TabSearch extends ChangeNotifier {
   }
 
   List<WorkspaceTab> _rank() {
+    final at = _openAt;
     final typed = _query.trim().toLowerCase();
     final words = typed
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty)
         .toList();
     bool listed(WorkspaceTab tab) =>
-        tab is! SplitTab && tab.appId != null && !_shownInSplit.contains(tab);
+        tab is! SplitTab &&
+        tab.appId != null &&
+        switch (at) {
+          InPane(:final shownInSplit) => !shownInSplit.contains(tab),
+          InAddressBar(tab: final own) => tab != own,
+          _ => true,
+        };
     if (words.isEmpty) {
-      return _pane == null ? const [] : _tabs.where(listed).toList();
+      return at is InPane ? _tabs.where(listed).toList() : const [];
     }
     final found =
         <({int order, WorkspaceTab tab, double words, double meaning})>[];
@@ -364,26 +384,86 @@ class TabSearch extends ChangeNotifier {
         (
           order: item.order,
           tab: item.tab,
-          tier: switch (item.tab.title.trim().toLowerCase()) {
-            final title when title == typed => 2,
-            final title when title.startsWith(typed) => 1,
-            _ => 0,
-          },
+          tier: _tier(item.tab, typed),
+          words: item.words,
+          meaning: item.meaning,
           fused:
               (item.words > 0 ? 1 / (10 + byWords[index]) : 0) +
               (item.meaning > 0 ? 1 / (10 + byMeaning[index]) : 0),
         ),
     ];
-    ranked.sort(
-      (a, b) => a.tier != b.tier
-          ? b.tier - a.tier
-          : a.fused != b.fused
-          ? b.fused.compareTo(a.fused)
-          : a.order - b.order,
-    );
+    ranked.sort((a, b) {
+      if (a.tier != b.tier) return b.tier - a.tier;
+      if (at is InAddressBar) {
+        if ((a.words > 0) != (b.words > 0)) return a.words > 0 ? -1 : 1;
+        final by = a.words > 0
+            ? b.words.compareTo(a.words)
+            : b.meaning.compareTo(a.meaning);
+        if (by != 0) return by;
+      } else if (a.fused != b.fused) {
+        return b.fused.compareTo(a.fused);
+      }
+      return a.order - b.order;
+    });
     return [for (final item in ranked.take(8)) item.tab];
   }
 }
+
+/// Where the one open tab search lists its results. The place sets what is
+/// listed; opening the search in another place closes it in the old one.
+sealed class TabSearchPlace {
+  const TabSearchPlace();
+}
+
+/// The toolbar's field: word and meaning matches ranked together.
+final class InToolbar extends TabSearchPlace {
+  const InToolbar();
+
+  @override
+  bool operator ==(Object other) => other is InToolbar;
+
+  @override
+  int get hashCode => (InToolbar).hashCode;
+}
+
+/// A split pane's search: before anything is typed it lists every tab the
+/// pane can show; it never lists the tabs the split shows. The same place for
+/// the same [pane].
+final class InPane extends TabSearchPlace {
+  InPane(this.pane, Iterable<WorkspaceTab> shownInSplit)
+    : shownInSplit = {...shownInSplit};
+  final WorkspaceTab pane;
+  final Set<WorkspaceTab> shownInSplit;
+
+  @override
+  bool operator ==(Object other) => other is InPane && other.pane == pane;
+
+  @override
+  int get hashCode => pane.hashCode;
+}
+
+/// A Browser tab's address bar, which never lists its own [tab]. Its rows are
+/// numbered, so word matches keep the order words give them when meaning
+/// answers, and meaning only adds tabs after them. Text that names a web
+/// address ([namedAddress]) matches by words only.
+final class InAddressBar extends TabSearchPlace {
+  InAddressBar(this.tab);
+  final WorkspaceTab tab;
+
+  @override
+  bool operator ==(Object other) => other is InAddressBar && other.tab == tab;
+
+  @override
+  int get hashCode => tab.hashCode;
+}
+
+/// 2 when [tab]'s title is [typed], 1 when it starts with it, else 0.
+int _tier(WorkspaceTab tab, String typed) =>
+    switch (tab.title.trim().toLowerCase()) {
+      final title when title == typed => 2,
+      final title when title.startsWith(typed) => 1,
+      _ => 0,
+    };
 
 /// Each score's rank, 1 for the highest; equal scores share a rank.
 List<int> _ranks(List<double> scores) => [
