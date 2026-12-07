@@ -497,7 +497,8 @@ while it is set, also while Relay is in the background.
   package's request delegate, and `flutter/assets/page_ad_hiding.js` hides
   elements (`tests/page-ad-hiding.test.ts` checks it in Chromium). The
   sites turned off are kept per device in the app's settings.
-- Address-bar suggestions and highlights are not yet checked on Windows.
+- The address bar's list, its open tabs and its Alt keys, and highlights
+  are not yet checked on Windows.
 
 ## Publish the Flutter app
 

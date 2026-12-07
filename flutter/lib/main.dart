@@ -362,7 +362,12 @@ class RelayShell extends StatefulWidget {
 class _RelayShellState extends State<RelayShell> {
   ColorScheme get colors => Theme.of(context).colorScheme;
   Workspace get w => widget.workspace;
-  late final address = AddressInput(w, history: widget.browserHistory);
+  late final address = AddressInput(
+    w,
+    history: widget.browserHistory,
+    tabs: widget.tabSearch,
+    onSwitch: _selectTab,
+  );
   late final layout = ChatLayout(
     widget.initialChatOpen,
     widget.initialChatWidth,

@@ -140,7 +140,8 @@ without any of the typed words. A tab whose title is what you typed comes
 first; the other word and meaning matches are ranked together, so a page close
 in meaning can come before a weak word match. Arrow keys move through the
 list, Enter or a click shows the tab, and Esc closes the search. A split
-pane's **Show another tab here** opens the same search for that pane.
+pane's **Show another tab here** opens the same search for that pane, and a
+Browser tab's address bar lists its matches beside the pages visited before.
 
 To match by meaning, each Browser page's title and text go to the Relay
 service as the page loads, where a model on its computer's GPU reads them;
@@ -225,15 +226,26 @@ Through the Relay backend, any device on your tailnet can reach that
 computer's localhost pages.
 
 A click that focuses the address bar selects the whole address, as in other
-browsers; a further click places the caret. The address bar suggests pages
-visited before once you type in it, best first by how often and
-how recently each was visited; an address opened from the address bar counts
-more than a followed link, and pages the agent opens in a Browser tab count as
-visits too. As in Chrome, the best suggestion's address fills in after what you
-type when it starts with it, with the filled-in part selected; Backspace or Esc
-removes it, and a paste fills nothing in. Arrow keys and Enter, or a click,
-open a suggestion. With none highlighted, Enter opens the suggested page while
-its address is filled in, and otherwise what was typed. The history is kept on
+browsers; a further click places the caret. Once you type in it, the address
+bar lists the open tabs that match, found as the [tab search](#tab-search)
+finds them, and beside them the pages visited before, best first by how often
+and how recently each was visited; an address opened from the address bar
+counts more than a followed link, and pages the agent opens in a Browser tab
+count as visits too. A visited page that an open tab shows is listed only as
+that tab. In a list narrower than 600 pixels the tabs stand above the pages.
+As in Chrome, the best visited page's address fills in after what you type
+when it starts with it, with the filled-in part selected; Backspace or Esc
+removes it, and a paste fills nothing in.
+
+The list's top row says what Enter does: switch to the open tab that shows the
+filled-in page, or, with nothing filled in, to the tab whose title is or
+starts with what you typed; otherwise open what the field shows. Down moves
+into the list, Up and Down move within a column, Left and Right between the
+tabs and the pages, and Enter or a click opens the highlighted row: a tab
+switches to it, a page opens in this tab. On the desktop, Alt+1–9 (Option on
+the Mac) opens that tab and Alt+Shift+1–9 that page; the numbers show while
+Alt is held. A tab found only by meaning is added below the word matches, so
+a row keeps its number. The history is kept on
 the Relay server, one entry per address, so every device using that server
 shares it. The agent and app integrations never get it. Pages not visited for
 90 days drop out unless **Stored data** says otherwise.

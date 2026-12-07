@@ -49,7 +49,7 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R20 | Show meaningful app actions while the agent works: search/results, selected evidence and the final focused view with field highlights. Progress reflects actual operations. Keep chat expandable and Stop available; preserve direct manual app use. |
 | R21 | Each Mac, Windows and Android Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
-| R23 | A click on the Relay mark in the toolbar, Ctrl+Shift+F (Cmd+Shift+F on the Mac), or a split pane's **Show another tab here**, finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). Meaning search is on by default; **Search tabs by meaning** under Tabs in the workspace menu turns it off for every device and frees the engine's memory. VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. |
+| R23 | A click on the Relay mark in the toolbar, Ctrl+Shift+F (Cmd+Shift+F on the Mac), or a split pane's **Show another tab here**, finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). Meaning search is on by default; **Search tabs by meaning** under Tabs in the workspace menu turns it off for every device and frees the engine's memory. VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. A Browser tab's address bar lists the matching open tabs beside the pages visited before; on the desktop Alt+1–9 opens a tab and Alt+Shift+1–9 a page. |
 | R24 | Ctrl+0–9 (Cmd+0–9 on the Mac) on the desktop clients gives the shown tab (a split on screen is one tab) a number its tab shows, when no open tab holds it; on another tab it shows the tab holding it, as a click on that tab does; on its own tab it frees it. A tab holds one number, a closed tab's number is free, and numbers are kept on the device across restarts. |
 | R25 | Mac and Windows: the user opens the backend computer's localhost pages (`localhost`, `127.0.0.1`, shown as `relay.localhost`) in a local Browser tab by typing, or by a link in chat, an app's tab or a local page. Public pages' links stay refused; the agent may read a local tab but not open or move one. Any tailnet device can reach them. Android later. |
 
@@ -296,8 +296,8 @@ closing commit.
   password fields.
 - Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next),
   among them tab limits (item 11), tab search in a split pane and the tab
-  strip's end counters (item 15), and loading only the shown tab at start
-  (item 20).
+  strip's end counters (item 15), loading only the shown tab at start
+  (item 20), and the address bar's open tabs (item 23).
 - Mac and Windows: local tabs (R25) await the user's trial after deploy.
 - Windows: public pages in normal tabs can fetch this PC's loopback (seen
   2026-12-04); refusing that is the user's choice.

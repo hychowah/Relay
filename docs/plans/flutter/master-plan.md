@@ -263,5 +263,11 @@ and `video_fullscreen_test.dart` checks video fullscreen.
     unloaded tab's hover card and the tab search's highlighted result show
     the picture after a restart; a tab opened behind and unloaded before it
     was shown may have none.
+23. The address bar's open tabs and Alt keys passed only WSL tests. In a
+    build on the Mac and on Windows, check that Option+1 and Alt+1 open a tab
+    without typing a character, that Windows lets Alt+Shift+1 through with
+    Zhuyin on and still types the next key after Alt alone, that a tab and
+    its visited page count as one page, and that the first letter typed with
+    many tabs open does not pause.
 
 Browser isolation and PDF checks remain open. See the [Windows](windows.md) and [Android](android.md) test builds.
