@@ -39,7 +39,7 @@ header. Replies group activity, Markdown and saved sources by turn.
 
 Flutter 3.50.0 / Dart 3.14.0, pinned dependencies. Bundle identity:
 `app.relay.flutterExperiment`. Building a package does not replace the installed
-app. The backend entry is `tools/flutter-experiment.ts`; it listens on 3250.
+app. The backend entry is `server/index.ts`; it listens on 3250.
 Research is registered at its own server with
 `trustedNative: true` for PDF embedding, and its launcher allows the Flutter
 origin. SDK locations, the Mac build setup, services and addresses are in the

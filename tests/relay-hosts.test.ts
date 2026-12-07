@@ -25,10 +25,8 @@ function status(port: number, host: string, path: string) {
   });
 }
 
-// The real web page service, as started on the host. The Flutter backend
-// (tools/flutter-experiment.ts) wraps its service the same way but listens on
-// a fixed port, so it is not started beside the running one.
-test("the web page service answers only requests that name its own address", async (t) => {
+// The real service, as started on the host.
+test("the service answers the Flutter app's routes, and only requests that name its own address", async (t) => {
   const dataDir = mkdtempSync(join(tmpdir(), "relay-hosts-"));
   const port = await freePort();
   // Explicit environment: no .env, so no provider keys reach the child.
@@ -36,7 +34,8 @@ test("the web page service answers only requests that name its own address", asy
     cwd: new URL("..", import.meta.url),
     env: {
       PATH: process.env.PATH, HOME: dataDir, RELAY_DATA_DIR: dataDir, RELAY_PROVIDER: "fixture",
-      RELAY_HOST: "127.0.0.1", PORT: String(port), RELAY_VPN_CHECK: "off", RELAY_ORIGIN: "http://relay.test:10001",
+      RELAY_HOST: "127.0.0.1", PORT: String(port), RELAY_VPN_CHECK: "off", RELAY_AD_BLOCK: "off",
+      RELAY_ORIGIN: "http://relay.test:10001",
     },
     stdio: ["ignore", "ignore", "pipe"],
   });
@@ -56,6 +55,11 @@ test("the web page service answers only requests that name its own address", asy
 
   for (const host of [`localhost:${port}`, "relay.test:10001"])
     assert.equal(await status(port, host, "/api/config"), 200, host);
+  // One service for both clients: the Flutter app's host page and routes
+  // answer beside the routes the web page uses. The page itself is the
+  // built `dist`, which a test run may not have.
+  for (const path of ["/flutter-host.html", "/api/app-servers"])
+    assert.equal(await status(port, `127.0.0.1:${port}`, path), 200, path);
   // A rebound name and another port, for a route, an encoded spelling of it
   // and a static file.
   for (const host of [`evil.test:${port}`, `127.0.0.1:${port + 1}`])

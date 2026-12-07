@@ -243,7 +243,7 @@ registered by address. See [Connect your own app](running.md#connect-your-own-ap
 
 ## Built-in Files app
 
-The Flutter backend registers `files`, beside Browser, for read-only access to
+The service registers `files`, beside Browser, for read-only access to
 the folders listed in Settings (`GET`, `POST {path}` and `DELETE ?path=` on
 `/api/settings/folders`, saved as `folders.json` in `RELAY_DATA_DIR`; a damaged
 file shares nothing, is logged and is kept aside as
@@ -267,7 +267,7 @@ the bot's allowed apps.
 The service enforces the rules, not the model instructions: a path counts only
 when its real location, after symlinks, is inside a shared folder; names that
 start with a dot below a shared folder are refused; and `RELAY_DATA_DIR`
-(which holds the provider settings), `RELAY_PROVIDER_DIR`, any
+(which holds the provider settings), any
 `*_API_KEY_FILE` and every folder holding a `relay.sqlite` (another Relay's
 records) stay out even inside a shared folder, and are not listed. A refused
 path gets the same answer as a missing one. Nothing is written or run. Shell
