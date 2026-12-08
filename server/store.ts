@@ -88,6 +88,9 @@ export interface Device {
   updatedAt: number;
 }
 
+/** How long a conversation in Trash can be restored; then the purge deletes it for good. */
+const trashWindow = 24 * 60 * 60 * 1000;
+
 export class Store {
   private db: DatabaseSync;
 
@@ -223,15 +226,20 @@ export class Store {
     return this.db.prepare(`SELECT id, title, bot_id AS botId, reasoning_effort AS reasoningEffort,
       created_at AS createdAt, trashed_at AS trashedAt FROM conversations
       WHERE trashed_at > ? ORDER BY trashed_at DESC`)
-      .all(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) as unknown as TrashedConversation[];
+      .all(new Date(Date.now() - trashWindow).toISOString()) as unknown as TrashedConversation[];
   }
 
-  /**
-   * Moves a conversation to Trash, unless a reply is running in it: answers
-   * whether it went. Trashed at [at] earlier than a day ago, it cannot be
-   * restored and goes with the next purge.
-   */
-  trashConversation(id: string, at = new Date()) {
+  /** Moves a conversation to Trash, unless a reply is running in it: answers whether it went. */
+  trashConversation(id: string) {
+    return this.markTrashed(id, new Date());
+  }
+
+  /** Like [trashConversation], but past restoring: the next purge deletes it for good. */
+  discardConversation(id: string) {
+    return this.markTrashed(id, new Date(0));
+  }
+
+  private markTrashed(id: string, at: Date) {
     if (this.activeRun(id)) return false;
     this.db.prepare("UPDATE conversations SET trashed_at = COALESCE(trashed_at, ?) WHERE id = ?")
       .run(at.toISOString(), id);
@@ -240,13 +248,13 @@ export class Store {
 
   restoreConversation(id: string): Conversation | undefined {
     this.db.prepare("UPDATE conversations SET trashed_at = NULL WHERE id = ? AND trashed_at > ?")
-      .run(id, new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+      .run(id, new Date(Date.now() - trashWindow).toISOString());
     return this.conversation(id);
   }
 
   expiredTrash(): Array<{ id: string; sessionId: string }> {
     return this.db.prepare("SELECT id, session_id AS sessionId FROM conversations WHERE trashed_at <= ?")
-      .all(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) as unknown as Array<{ id: string; sessionId: string }>;
+      .all(new Date(Date.now() - trashWindow).toISOString()) as unknown as Array<{ id: string; sessionId: string }>;
   }
 
   bots(): Bot[] {
