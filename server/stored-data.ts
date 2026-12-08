@@ -77,9 +77,12 @@ export function addStoredData(app: Hono, store: Store, categories: StoredCategor
         return c.json({ error: "Choose to keep 1 to 9999 items, or turn the count limit off." }, 400);
       chosen.keep = body.autoCleanKeep as number | null;
     }
-    // Limits that would delete items now are saved only once the user has
-    // seen how many and agreed: nothing is lost to a slip of the hand.
-    const older = past(category.items(), chosen).length;
+    // Limits that would delete more items now than the saved ones are saved
+    // only once the user has seen how many and agreed: nothing is lost to a
+    // slip of the hand, and turning one limit off is never held up by
+    // items the other limit deletes anyway at its next clean.
+    const items = category.items(), going = new Set(past(items, limits(category)).map((item) => item.id));
+    const older = past(items, chosen).filter((item) => !going.has(item.id)).length;
     if (older > 0 && body.deleteOlder !== true) return c.json({ saved: false, older });
     store.setCleanup(category.id, chosen.days, chosen.keep);
     clean();

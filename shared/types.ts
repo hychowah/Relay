@@ -91,6 +91,8 @@ export interface Conversation {
   botId: string | null;
   reasoningEffort?: ReasoningEffort | null;
   createdAt: string;
+  /** Kept from auto-clean and listed first. Only the conversation list gives it. */
+  pinned?: boolean;
 }
 
 export interface BotInput {

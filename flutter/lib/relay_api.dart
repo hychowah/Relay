@@ -220,6 +220,11 @@ class RelayApi {
       _request('/api/conversations/${Uri.encodeComponent(id)}', null, 'DELETE');
   Future<void> restoreConversation(String id) =>
       _request('/api/conversations/${Uri.encodeComponent(id)}/restore', {});
+  Future<void> pinConversation(String id, bool pinned) => _request(
+    '/api/conversations/${Uri.encodeComponent(id)}/pinned',
+    {'pinned': pinned},
+    'PUT',
+  );
 
   Future<String> sendMessage(String id, Json body) async =>
       (await _request<Json>('/api/conversations/$id/messages', body))['id']
@@ -445,21 +450,23 @@ class RelayApi {
     true,
   );
 
-  /// Each kind of data the server keeps, with its size and how long it is
-  /// kept (`autoCleanDays`, null for ever).
+  /// Each kind of data the server keeps, with its size and its auto-clean
+  /// limits: `autoCleanDays`, and on a kind that offers it `autoCleanKeep`
+  /// (the newest items kept); null is no limit.
   Future<List<Json>> storedData() async =>
       (await _request<List>('/api/stored-data')).cast<Json>();
 
-  /// Sets how long a kind is kept. A period that would delete items now is
-  /// not saved without [deleteOlder]: the answer is then how many items, and
-  /// otherwise 0.
+  /// Sets one auto-clean [limit] of a kind, `autoCleanDays` or
+  /// `autoCleanKeep`. A limit that would delete items now is not saved
+  /// without [deleteOlder]: the answer is then how many items, and otherwise 0.
   Future<int> setAutoClean(
     String id,
-    int? days, {
+    String limit,
+    int? value, {
     bool deleteOlder = false,
   }) async {
     final reply = await _request<Json>('/api/stored-data/$id', {
-      'autoCleanDays': days,
+      limit: value,
       if (deleteOlder) 'deleteOlder': true,
     }, 'PUT');
     return reply['saved'] == true ? 0 : reply['older'] as int;

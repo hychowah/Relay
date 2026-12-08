@@ -105,6 +105,9 @@ void main() {
             if (request.method == 'DELETE') {
               trash.add(id);
               result = {'trashed': true};
+            } else if (path.endsWith('/pinned')) {
+              records[id]!['pinned'] = jsonDecode(request.body)['pinned'];
+              result = {};
             } else if (path.endsWith('/restore')) {
               trash.remove(id);
               result = records[id]!;
@@ -146,6 +149,12 @@ void main() {
     expect(saved.last, 'saved');
     await tester.tap(find.byTooltip('Conversation history'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Pin conversation'));
+    await tester.pumpAndSettle();
+    expect(records['saved']!['pinned'], isTrue);
+    await tester.tap(find.byTooltip('Unpin conversation'));
+    await tester.pumpAndSettle();
+    expect(records['saved']!['pinned'], isFalse);
     await tester.tap(find.byTooltip('Move conversation to Trash'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 400));

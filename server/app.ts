@@ -120,7 +120,8 @@ export function createWorkspace(
 
   async function purgeTrash() {
     if (trashCleanup) return trashCleanup;
-    if (stopping || changingProvider) return;
+    // Stored data's clean-up first runs before the agent has started.
+    if (stopping || changingProvider || !harness) return;
     const task = (async () => {
       for (const conversation of store.expiredTrash()) {
         if (stopping) break;
@@ -671,10 +672,8 @@ export function createWorkspace(
   });
 
   app.delete("/api/conversations/:id", (c) => {
-    const id = c.req.param("id");
-    if (store.activeRun(id))
+    if (!store.trashConversation(c.req.param("id")))
       throw new HTTPException(409, { message: "Stop or finish the current reply before moving the conversation to Trash." });
-    store.trashConversation(id);
     return c.json({ trashed: true });
   });
 

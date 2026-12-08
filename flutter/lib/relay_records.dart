@@ -29,9 +29,13 @@ class Conversation {
       botId = json['botId'],
       reasoningEffort = json['reasoningEffort'],
       createdAt = json['createdAt'],
-      trashedAt = json['trashedAt'];
+      trashedAt = json['trashedAt'],
+      pinned = json['pinned'] == true;
   final String id;
   final String? title, botId, reasoningEffort, createdAt, trashedAt;
+
+  /// Kept from auto-clean and listed first.
+  final bool pinned;
 }
 
 class ChatMessage {

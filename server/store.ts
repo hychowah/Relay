@@ -163,6 +163,9 @@ export class Store {
     if (!columns.some((column) => column.name === "trashed_at")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN trashed_at TEXT");
     }
+    if (!columns.some((column) => column.name === "pinned")) {
+      this.db.exec("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0");
+    }
     if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {
       this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
     }
@@ -172,16 +175,42 @@ export class Store {
     this.db.close();
   }
 
+  /** Pinned conversations first, then the newest first. */
   conversations(query = ""): Conversation[] {
     return this.db
       .prepare(
-        `SELECT id, title, bot_id AS botId, reasoning_effort AS reasoningEffort, created_at AS createdAt FROM conversations
-        WHERE trashed_at IS NULL AND (instr(lower(title), ?) > 0 OR EXISTS (
+        `SELECT id, title, bot_id AS botId, reasoning_effort AS reasoningEffort, created_at AS createdAt, pinned
+        FROM conversations WHERE trashed_at IS NULL AND (instr(lower(title), ?) > 0 OR EXISTS (
           SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id
           AND instr(lower(json_extract(messages.data, '$.text')), ?) > 0
-        )) ORDER BY rowid DESC`,
+        )) ORDER BY pinned DESC, rowid DESC`,
       )
-      .all(query.trim().toLowerCase(), query.trim().toLowerCase()) as unknown as Conversation[];
+      .all(query.trim().toLowerCase(), query.trim().toLowerCase())
+      .map((row) => ({ ...row, pinned: row.pinned === 1 })) as unknown as Conversation[];
+  }
+
+  setPinned(id: string, pinned: boolean) {
+    this.db.prepare("UPDATE conversations SET pinned = ? WHERE id = ?").run(Number(pinned), id);
+  }
+
+  /**
+   * Each conversation that auto-clean may delete: not pinned, not in Trash.
+   * Its age counts from its last message, and its size takes in its tool
+   * records, screenshots and copied images.
+   */
+  conversationItems(): StoredItem[] {
+    return this.db.prepare(`SELECT c.id, COALESCE(m.last, c.created_at) AS at,
+      COALESCE(m.bytes, 0) + COALESCE(s.bytes, 0) + COALESCE(t.bytes, 0) AS bytes FROM conversations c
+      LEFT JOIN (SELECT conversation_id, MAX(json_extract(data, '$.createdAt')) AS last,
+        SUM(LENGTH(CAST(data AS BLOB))) AS bytes FROM messages GROUP BY conversation_id) m ON m.conversation_id = c.id
+      LEFT JOIN (SELECT messages.conversation_id, SUM(LENGTH(png)) AS bytes FROM captures
+        JOIN messages ON messages.id = captures.message_id GROUP BY messages.conversation_id) s ON s.conversation_id = c.id
+      LEFT JOIN (SELECT runs.conversation_id,
+        SUM(LENGTH(CAST(tools.data AS BLOB)) + COALESCE(LENGTH(tool_files.bytes), 0)) AS bytes
+        FROM tools JOIN runs ON runs.id = tools.run_id LEFT JOIN tool_files ON tool_files.tool_id = tools.id
+        GROUP BY runs.conversation_id) t ON t.conversation_id = c.id
+      WHERE c.trashed_at IS NULL AND c.pinned = 0`).all()
+      .map((row) => ({ id: row.id as string, at: Date.parse(row.at as string), bytes: row.bytes as number }));
   }
 
   conversation(id: string, includeTrash = false): Conversation | undefined {
@@ -193,12 +222,20 @@ export class Store {
   trash(): TrashedConversation[] {
     return this.db.prepare(`SELECT id, title, bot_id AS botId, reasoning_effort AS reasoningEffort,
       created_at AS createdAt, trashed_at AS trashedAt FROM conversations
-      WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC`).all() as unknown as TrashedConversation[];
+      WHERE trashed_at > ? ORDER BY trashed_at DESC`)
+      .all(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) as unknown as TrashedConversation[];
   }
 
-  trashConversation(id: string) {
+  /**
+   * Moves a conversation to Trash, unless a reply is running in it: answers
+   * whether it went. Trashed at [at] earlier than a day ago, it cannot be
+   * restored and goes with the next purge.
+   */
+  trashConversation(id: string, at = new Date()) {
+    if (this.activeRun(id)) return false;
     this.db.prepare("UPDATE conversations SET trashed_at = COALESCE(trashed_at, ?) WHERE id = ?")
-      .run(new Date().toISOString(), id);
+      .run(at.toISOString(), id);
+    return true;
   }
 
   restoreConversation(id: string): Conversation | undefined {

@@ -100,7 +100,8 @@ test("24-hour cleanup removes the agent session and dependent records, retries f
     t.mock.timers.tick(1);
     assert.equal((await post(`/api/conversations/${source.id}/restore`)).status, 410);
     await workspace.purgeTrash();
-    assert.equal(store.trash().length, 1, "Failed cleanup retains records for retry");
+    assert.deepEqual(store.trash(), [], "Trash lists only what can be restored");
+    assert.equal(store.expiredTrash().length, 1, "Failed cleanup retains records for retry");
     assert.ok(store.run(run.id));
     fail = false;
     await workspace.purgeTrash();
