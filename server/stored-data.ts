@@ -17,7 +17,10 @@ export interface StoredCategory {
   defaultDays: number | null;
   /** Whether the user may also keep only the newest items; off until chosen. */
   countLimit?: boolean;
-  /** Every item, with the time its age counts from and its size. */
+  /**
+   * The items the user's limits and Clear may delete, with the time each one's
+   * age counts from and its size. A category leaves out what must be kept.
+   */
   items(): StoredItem[];
   /** Forgets these items; one it cannot forget now stays for a later clean. */
   forget(ids: string[]): void;

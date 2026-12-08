@@ -15,10 +15,10 @@ export function addConversationPins(app: Hono, store: Store) {
 }
 
 /**
- * Conversations as Stored data. Forgetting one puts it in Trash as already
- * expired, so it cannot be restored, and [purge] then deletes its agent
- * session and records, retrying while the agent is unavailable. One with a
- * running reply stays until a later clean.
+ * Conversations as Stored data. Its items leave out pinned conversations and
+ * those already in Trash. Forgetting one marks it past restoring, and [purge]
+ * then deletes its agent session and records, retrying while the agent is
+ * unavailable. One with a running reply stays until a later clean.
  */
 export const conversationsData = (store: Store, purge: () => void): StoredCategory => ({
   id: "conversations",
@@ -29,7 +29,7 @@ export const conversationsData = (store: Store, purge: () => void): StoredCatego
   countLimit: true,
   items: () => store.conversationItems(),
   forget: (ids) => {
-    for (const id of ids) store.trashConversation(id, new Date(0));
+    for (const id of ids) store.discardConversation(id);
     purge();
   },
 });
