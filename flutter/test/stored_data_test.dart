@@ -23,6 +23,15 @@ void main() {
     // are 100 days old, so a shorter period would delete them.
     final kinds = <Map<String, Object?>>[
       {
+        'id': 'conversations',
+        'name': 'Conversations',
+        'description': 'Chats with the agent.',
+        'items': 5,
+        'bytes': 9000,
+        'autoCleanDays': null,
+        'autoCleanKeep': null,
+      },
+      {
         'id': 'browser-history',
         'name': 'Browsing history',
         'description': 'Pages visited in Browser tabs.',
@@ -58,6 +67,15 @@ void main() {
           return http.Response('', 204);
         }
         final body = jsonDecode(request.body) as Map;
+        if (body.containsKey('autoCleanKeep')) {
+          final keep = body['autoCleanKeep'] as int;
+          if (body['deleteOlder'] != true) {
+            return http.Response('{"saved":false,"older":${5 - keep}}', 200);
+          }
+          kind['items'] = keep;
+          kind['autoCleanKeep'] = keep;
+          return http.Response('{"saved":true,"older":${5 - keep}}', 200);
+        }
         final days = body['autoCleanDays'] as int?;
         if (days != null && days > 3650) {
           return http.Response('{"error":"Choose 1 to 3650 days."}', 400);
@@ -76,6 +94,10 @@ void main() {
         return http.Response('{"saved":true,"older":$older}', 200);
       }),
     );
+    // Tall enough for every kind's row.
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(body: StoredDataDialog(api: api)),
@@ -85,11 +107,27 @@ void main() {
     expect(find.text('128 items · 34 KB'), findsOneWidget);
     expect(find.text('3 items · 420 B'), findsOneWidget);
     expect(find.text('Auto-clean items older than'), findsOneWidget);
-    expect(find.text('Auto-clean is off: kept until you clear it'), findsOne);
+    expect(find.text('Auto-clean by age is off'), findsNWidgets(2));
     expect(find.text('Save'), findsNothing);
 
+    // Only a kind that offers it has a count limit, saved on its own.
+    expect(find.text('Auto-clean by count is off'), findsOneWidget);
+    await tester.tap(find.byType(Switch).at(1));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '2');
+    await tester.tap(find.text('Save'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Delete 3 older items'));
+    await tester.pumpAndSettle();
+    expect(calls, [
+      'PUT /api/stored-data/conversations {"autoCleanKeep":2}',
+      'PUT /api/stored-data/conversations {"autoCleanKeep":2,"deleteOlder":true}',
+    ]);
+    expect(find.text('2 items · 9.0 KB'), findsOneWidget);
+    calls.clear();
+
     // A new number of days is saved with Save or Enter, not as it is typed.
-    await tester.enterText(find.byType(TextField), '120');
+    await tester.enterText(find.byType(TextField).at(1), '120');
     await tester.pumpAndSettle();
     expect(calls, isEmpty);
     await tester.tap(find.text('Save'));
@@ -130,7 +168,7 @@ void main() {
     expect(find.text('0 items · 0 B'), findsOneWidget);
 
     // Turning it off keeps everything, so it is saved at once.
-    await tester.tap(find.byType(Switch).first);
+    await tester.tap(find.byType(Switch).at(2));
     await tester.pumpAndSettle();
     expect(
       calls.last,
@@ -138,12 +176,12 @@ void main() {
     );
 
     // The server's refusal is shown and the saved period comes back.
-    await tester.enterText(find.byType(TextField), '9999');
+    await tester.enterText(find.byType(TextField).last, '9999');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(find.text('Choose 1 to 3650 days.'), findsOneWidget);
     expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
       '30',
     );
 

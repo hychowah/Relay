@@ -253,12 +253,38 @@ class _ConversationHistoryState extends State<ConversationHistory> {
                                               .restoreConversation(item.id),
                                         ),
                                 )
-                              : ConfirmDeleteButton(
-                                  tooltip: 'Move conversation to Trash',
-                                  label: 'Move to Trash',
-                                  onConfirmed: working
-                                      ? null
-                                      : () => remove(item),
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // A pinned conversation is listed first
+                                    // and never auto-cleaned.
+                                    IconButton(
+                                      tooltip: item.pinned
+                                          ? 'Unpin conversation'
+                                          : 'Pin conversation',
+                                      icon: Icon(
+                                        item.pinned
+                                            ? Icons.push_pin
+                                            : Icons.push_pin_outlined,
+                                      ),
+                                      onPressed: working
+                                          ? null
+                                          : () => act(
+                                              () => widget.workspace
+                                                  .pinConversation(
+                                                    item.id,
+                                                    !item.pinned,
+                                                  ),
+                                            ),
+                                    ),
+                                    ConfirmDeleteButton(
+                                      tooltip: 'Move conversation to Trash',
+                                      label: 'Move to Trash',
+                                      onConfirmed: working
+                                          ? null
+                                          : () => remove(item),
+                                    ),
+                                  ],
                                 ),
                         );
                       },

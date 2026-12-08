@@ -4,10 +4,9 @@ Status: active
 ## State and authority
 
 Requirements reflect the user's prototype decisions of 2026-11-15 and client
-choice of 2026-11-18. Phase 01 remains active. The user prioritized Research
-Web and an early Phase 03 slice (normal chat, reusable bots, shared and
-separate bot memory, forwarding); both are implemented, with evidence and
-remaining limits in the [phase record](phases/phase-01/README.md).
+choice of 2026-11-18. Phase 01 remains active. Research Web and an early
+Phase 03 slice (normal chat, reusable bots, bot memory, forwarding) are
+implemented; evidence and limits are in the [phase record](phases/phase-01/README.md).
 
 A saved requirement does not by itself authorize accessing credentials,
 restarting or changing another service, broadening tailnet access or deploying
@@ -53,6 +52,7 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R24 | Ctrl+0–9 (Cmd+0–9 on the Mac) on the desktop clients gives the shown tab (a split on screen is one tab) a number its tab shows, when no open tab holds it; on another tab it shows the tab holding it, as a click on that tab does; on its own tab it frees it. A tab holds one number, a closed tab's number is free, and numbers are kept on the device across restarts. |
 | R25 | Mac and Windows: the user opens the backend computer's localhost pages (`localhost`, `127.0.0.1`, shown as `relay.localhost`) in a local Browser tab by typing, or by a link in chat, an app's tab or a local page. Public pages' links stay refused; the agent may read a local tab but not open or move one. Any tailnet device can reach them. Android later. |
 | R26 | Mac and Windows: the agent copies image files from the shown Browser tab into the chat unasked, never from pages with password fields. Android and copies to apps later. |
+| R27 | Stored data deletes conversations at once, with their screenshots, copied images and agent session, when their last message is older than N days or they fall past the newest N. Both limits start off and confirm before deleting. Pinned conversations are kept, listed first and not counted. |
 
 A proposed project groups conversations, memory, outputs and links to
 relevant app resources; one project may use several apps, and one app may
@@ -86,9 +86,8 @@ background read; present relevant products and highlight the displayed price
 and DoF on the chosen model. Keep qualifications and unknowns visible; a capped
 text search does not prove an exhaustive count. The compact panel reports real
 progress and completion; expanding it recovers the conversation. This Phase 01
-slice (R01, R07–R08, R20) uses native navigation, app-owned field targets and
-published catalog evidence, with no generic query language, currency service
-or cursor playback, and keeps existing bot/memory behavior; its evidence is in the [phase record](phases/phase-01/README.md).
+slice (R01, R07–R08, R20) uses native navigation and app-owned field targets;
+its evidence is in the [phase record](phases/phase-01/README.md).
 Physical phone checks are deferred. After Research Web source changes, verify
 its page separately from model answer quality.
 
@@ -230,11 +229,7 @@ Forwarding grants only messages present when forwarded. Relay enforces scopes;
 the model selects useful notes. Project grouping remains a later part of this
 phase; bots do not replace projects. A vector service, semantic retrieval,
 background consolidation and automatic crash continuation need demonstrated
-demand. Patterns came from [Anthropic](https://www.anthropic.com/research/components-of-agent-memory),
-[Claude Code](https://code.claude.com/docs/en/memory),
-[Letta](https://docs.letta.com/concepts/conversations) and
-[LangGraph](https://docs.langchain.com/oss/python/concepts/memory) memory
-designs, none of them a dependency.
+demand.
 
 Exit evidence: demonstrate remembering, cross-conversation retrieval, correcting,
 and forgetting; test project boundaries and shared preferences; reopen full
@@ -289,21 +284,20 @@ closing commit.
 - Mac, once the backend with the switch is deployed: **Search tabs by
   meaning** in the workspace menu turns meaning search off (the list's note
   says so) and on again, and the item appears on the menu's first open.
-- Mac: the user has not tried the tab number keys (R24) in a build.
+- Mac: try the tab number keys (R24) in a build.
 - Mac: Spotify and YouTube video load after the app restarts or gets a new
   build.
-- Mac: the user has not confirmed that bug recordings leave out keys typed in
-  password fields.
+- Mac: confirm that bug recordings leave out keys typed in password fields.
 - Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
-- Mac and Windows: local tabs (R25) await the user's trial after deploy.
-- Mac and Windows: image copies (R26) await the user's trial after deploy.
+- Mac and Windows: local tabs (R25) and image copies (R26) await the user's
+  trial after deploy.
+- Mac, after deploy: set both conversation limits, confirm a deletion, pin
+  and unpin (R27).
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
   that is the user's choice.
 - Windows: VPN tabs (R21) await the user's trial when the user returns to
   Windows ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
-- Android: of the VPN tabs the user said "phone vpn is working" (2026-12-02);
-  which single checks that covered is unrecorded
-  ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
+- Android: VPN tab checks, in the [Browser VPN plan](../browser-vpn/master-plan.md#next).
 - Coding sessions: the [coding sessions plan](../coding-sessions/master-plan.md)
   hands requests to Claude Code or Codex sessions through a coding app in its
   own project; its Next holds the steps.

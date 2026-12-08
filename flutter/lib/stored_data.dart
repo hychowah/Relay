@@ -20,10 +20,10 @@ String dataSize(int bytes) {
   return '${size < 10 ? size.toStringAsFixed(1) : size.round()} GB';
 }
 
-/// What the Relay server keeps as the user works, such as browsing history
-/// and highlights: each kind with its size, a clear button and an optional
-/// auto-clean of items older than a number of days. The server owns the list,
-/// so a new kind of data appears here without a client change.
+/// What the Relay server keeps as the user works, such as conversations,
+/// browsing history and highlights: each kind with its size, a clear button
+/// and optional auto-clean limits. The server owns the list, so a new kind of
+/// data appears here without a client change.
 class StoredDataDialog extends StatefulWidget {
   const StoredDataDialog({super.key, required this.api});
   final RelayApi api;
@@ -88,7 +88,7 @@ class _StoredDataDialogState extends State<StoredDataDialog> {
           ),
         for (final kind in kinds ?? const <Json>[])
           _StoredKind(
-            // Each load starts the rows afresh with the saved days, also
+            // Each load starts the rows afresh with the saved limits, also
             // after the server refused a change.
             key: ValueKey('${kind['id']} $loads'),
             kind: kind,
@@ -96,10 +96,11 @@ class _StoredDataDialogState extends State<StoredDataDialog> {
               await widget.api.clearStoredData(kind['id'] as String);
               return 0;
             }),
-            onAutoClean: (days, {deleteOlder = false}) => _change(
+            onAutoClean: (limit, value, {deleteOlder = false}) => _change(
               () => widget.api.setAutoClean(
                 kind['id'] as String,
-                days,
+                limit,
+                value,
                 deleteOlder: deleteOlder,
               ),
             ),
@@ -109,7 +110,10 @@ class _StoredDataDialogState extends State<StoredDataDialog> {
   );
 }
 
-class _StoredKind extends StatefulWidget {
+/// One kind of stored data: its size, a clear button, and a line for each
+/// auto-clean limit it offers. Every kind has an age limit; a kind with
+/// `autoCleanKeep` also has a count limit.
+class _StoredKind extends StatelessWidget {
   const _StoredKind({
     super.key,
     required this.kind,
@@ -119,54 +123,15 @@ class _StoredKind extends StatefulWidget {
   final Json kind;
   final VoidCallback onClear;
 
-  /// Saves the period; answers how many items it would delete now when that
-  /// needs [deleteOlder] first.
-  final Future<int> Function(int? days, {bool deleteOlder}) onAutoClean;
-  @override
-  State<_StoredKind> createState() => _StoredKindState();
-}
-
-class _StoredKindState extends State<_StoredKind> {
-  late final int? saved = widget.kind['autoCleanDays'] as int?;
-  late bool on = saved != null;
-  // Nothing is sent while the user types: a period takes effect with Save.
-  late final days = TextEditingController(text: '${saved ?? 30}');
-  // The items a typed period would delete now, shown until the user agrees
-  // or changes the period. A click just after it shows is ignored, so a
-  // double-click on Save does not delete.
-  int? older;
-  Timer? settling;
-
-  @override
-  void dispose() {
-    settling?.cancel();
-    days.dispose();
-    super.dispose();
-  }
-
-  int? get _typed {
-    final typed = int.tryParse(days.text);
-    return typed != null && typed >= 1 ? typed : null;
-  }
-
-  Future<void> _save({bool deleteOlder = false}) async {
-    final typed = _typed;
-    if (typed == null) return;
-    final wouldDelete = await widget.onAutoClean(
-      typed,
-      deleteOlder: deleteOlder,
-    );
-    if (!mounted || wouldDelete == 0) return;
-    settling?.cancel();
-    settling = Timer(const Duration(milliseconds: 400), () {});
-    setState(() => older = wouldDelete);
-  }
+  /// Saves one limit, `autoCleanDays` or `autoCleanKeep`; answers how many
+  /// items it would delete now when that needs [deleteOlder] first.
+  final Future<int> Function(String limit, int? value, {bool deleteOlder})
+  onAutoClean;
 
   @override
   Widget build(BuildContext context) {
-    final kind = widget.kind, colors = Theme.of(context).colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final name = kind['name'] as String, items = kind['items'] as int;
-    final agree = older;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
       decoration: BoxDecoration(
@@ -193,7 +158,7 @@ class _StoredKindState extends State<_StoredKind> {
               ConfirmDeleteButton(
                 tooltip: 'Clear ${name.toLowerCase()}',
                 label: 'Clear',
-                onConfirmed: items == 0 ? null : widget.onClear,
+                onConfirmed: items == 0 ? null : onClear,
               ),
             ],
           ),
@@ -201,71 +166,156 @@ class _StoredKindState extends State<_StoredKind> {
             kind['description'] as String,
             style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
           ),
-          // Wraps on a narrow screen.
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              Switch(
-                value: on,
-                // Turning it off deletes nothing, so it is saved at once;
-                // turning it on only shows the period to save.
-                onChanged: (value) {
-                  setState(() {
-                    on = value;
-                    older = null;
-                  });
-                  if (!value && saved != null) widget.onAutoClean(null);
-                },
-              ),
-              if (!on)
-                const Text('Auto-clean is off: kept until you clear it')
-              else ...[
-                const Text('Auto-clean items older than'),
-                SizedBox(
-                  width: 58,
-                  child: TextField(
-                    controller: days,
-                    textAlign: TextAlign.center,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(4),
-                    ],
-                    decoration: const InputDecoration(isDense: true),
-                    onChanged: (_) => setState(() => older = null),
-                    onSubmitted: (_) => _save(),
-                  ),
-                ),
-                const Text('days'),
-                if (agree != null)
-                  TapRegion(
-                    onTapOutside: (_) => setState(() => older = null),
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: colors.error,
-                        foregroundColor: colors.onError,
-                      ),
-                      onPressed: () {
-                        if (settling?.isActive ?? false) return;
-                        _save(deleteOlder: true);
-                      },
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: Text(
-                        'Delete $agree older ${agree == 1 ? 'item' : 'items'}',
-                      ),
-                    ),
-                  )
-                else if (_typed != saved)
-                  FilledButton.tonal(
-                    onPressed: _typed == null ? null : _save,
-                    child: const Text('Save'),
-                  ),
-              ],
-            ],
+          _AutoCleanLimit(
+            saved: kind['autoCleanDays'] as int?,
+            start: 30,
+            off: 'Auto-clean by age is off',
+            before: 'Auto-clean items older than',
+            after: 'days',
+            onSave: (value, {deleteOlder = false}) =>
+                onAutoClean('autoCleanDays', value, deleteOlder: deleteOlder),
           ),
+          if (kind.containsKey('autoCleanKeep'))
+            _AutoCleanLimit(
+              saved: kind['autoCleanKeep'] as int?,
+              start: 100,
+              off: 'Auto-clean by count is off',
+              before: 'Keep only the newest',
+              after: 'items',
+              onSave: (value, {deleteOlder = false}) =>
+                  onAutoClean('autoCleanKeep', value, deleteOlder: deleteOlder),
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// One auto-clean limit's line: a switch, and when on, a number to save.
+/// Turning it off deletes nothing, so it is saved at once; a number that
+/// would delete items now shows how many and waits for a second click.
+class _AutoCleanLimit extends StatefulWidget {
+  const _AutoCleanLimit({
+    required this.saved,
+    required this.start,
+    required this.off,
+    required this.before,
+    required this.after,
+    required this.onSave,
+  });
+
+  /// The saved number, or null when the limit is off.
+  final int? saved;
+
+  /// The number offered when the user turns the limit on.
+  final int start;
+  final String off, before, after;
+
+  /// Saves the number, or null for off; answers how many items it would
+  /// delete now when that needs [deleteOlder] first.
+  final Future<int> Function(int? value, {bool deleteOlder}) onSave;
+  @override
+  State<_AutoCleanLimit> createState() => _AutoCleanLimitState();
+}
+
+class _AutoCleanLimitState extends State<_AutoCleanLimit> {
+  late bool on = widget.saved != null;
+  // Nothing is sent while the user types: a number takes effect with Save.
+  late final number = TextEditingController(
+    text: '${widget.saved ?? widget.start}',
+  );
+  // The items a typed number would delete now, shown until the user agrees
+  // or changes the number. A click just after it shows is ignored, so a
+  // double-click on Save does not delete.
+  int? older;
+  Timer? settling;
+
+  @override
+  void dispose() {
+    settling?.cancel();
+    number.dispose();
+    super.dispose();
+  }
+
+  int? get _typed {
+    final typed = int.tryParse(number.text);
+    return typed != null && typed >= 1 ? typed : null;
+  }
+
+  Future<void> _save({bool deleteOlder = false}) async {
+    final typed = _typed;
+    if (typed == null) return;
+    final wouldDelete = await widget.onSave(typed, deleteOlder: deleteOlder);
+    if (!mounted || wouldDelete == 0) return;
+    settling?.cancel();
+    settling = Timer(const Duration(milliseconds: 400), () {});
+    setState(() => older = wouldDelete);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final agree = older;
+    // Wraps on a narrow screen.
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      children: [
+        Switch(
+          value: on,
+          onChanged: (value) {
+            setState(() {
+              on = value;
+              older = null;
+            });
+            if (!value && widget.saved != null) widget.onSave(null);
+          },
+        ),
+        if (!on)
+          Text(widget.off)
+        else ...[
+          Text(widget.before),
+          SizedBox(
+            width: 58,
+            child: TextField(
+              controller: number,
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(4),
+              ],
+              decoration: const InputDecoration(isDense: true),
+              onChanged: (_) => setState(() => older = null),
+              onSubmitted: (_) => _save(),
+            ),
+          ),
+          Text(widget.after),
+          if (agree != null)
+            TapRegion(
+              onTapOutside: (_) => setState(() => older = null),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.error,
+                  foregroundColor: colors.onError,
+                ),
+                onPressed: () {
+                  if (settling?.isActive ?? false) return;
+                  _save(deleteOlder: true);
+                },
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: Text(
+                  'Delete $agree older ${agree == 1 ? 'item' : 'items'}',
+                ),
+              ),
+            )
+          else if (_typed != widget.saved)
+            FilledButton.tonal(
+              onPressed: _typed == null ? null : _save,
+              child: const Text('Save'),
+            ),
+        ],
+      ],
     );
   }
 }

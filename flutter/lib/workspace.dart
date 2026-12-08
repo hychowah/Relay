@@ -1110,6 +1110,14 @@ class Workspace extends ChangeNotifier {
     if (conversationId == id) await selectConversation(null);
   }
 
+  Future<void> pinConversation(String id, bool pinned) {
+    recorder.action('pin conversation', {
+      'conversationId': id,
+      'pinned': pinned,
+    });
+    return api.pinConversation(id, pinned);
+  }
+
   Future<void> restoreConversation(String id) {
     recorder.action('restore conversation', {'conversationId': id});
     return api.restoreConversation(id);
