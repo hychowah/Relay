@@ -29,6 +29,10 @@ class MainFlutterWindow: NSWindow {
     if Self.named(responder, "FlutterView"), Self.inPage(firstResponder), pressOnPage != false {
       return false
     }
+    // The page giving up the keyboard keeps its selection, so a question
+    // typed in Relay's field about it is sent with it (bug report of
+    // 2026-12-08).
+    Self.page(of: firstResponder)?.keepSelectionWithoutKeyboard()
     return super.makeFirstResponder(responder)
   }
 
@@ -65,9 +69,12 @@ class MainFlutterWindow: NSWindow {
     responder.map { String(describing: type(of: $0)) == name } ?? false
   }
 
-  private static func inPage(_ responder: NSResponder?) -> Bool {
-    guard let view = responder as? NSView else { return false }
-    return sequence(first: view, next: { $0.superview }).contains { $0 is WKWebView }
+  private static func inPage(_ responder: NSResponder?) -> Bool { page(of: responder) != nil }
+
+  /// The web view [responder] is in, if any.
+  private static func page(of responder: NSResponder?) -> WKWebView? {
+    guard let view = responder as? NSView else { return nil }
+    return sequence(first: view, next: { $0.superview }).first { $0 is WKWebView } as? WKWebView
   }
 
   /// The view a mouse event lands on.
@@ -558,4 +565,21 @@ extension WKWebView {
     fetches.proxyConfigurations = configuration.websiteDataStore.proxyConfigurations
     return fetches
   }
+
+  /// Keeps the page's selection, drawn as inactive, once the page gives up
+  /// the keyboard, as Safari's pages keep theirs while its address bar has
+  /// it. WebKit otherwise clears the selection then. It offers this only as
+  /// private C calls; where this WebKit lacks them, nothing changes.
+  func keepSelectionWithoutKeyboard() {
+    let pageRef = NSSelectorFromString("_pageRefForTransitionToWKWebView")
+    guard let keep = Self.maintainInactiveSelection, responds(to: pageRef),
+          let page = unsafeBitCast(
+            method(for: pageRef), to: (@convention(c) (AnyObject, Selector) -> OpaquePointer?).self
+          )(self, pageRef) else { return }
+    keep(page, true)
+  }
+
+  private static let maintainInactiveSelection = dlsym(
+    UnsafeMutableRawPointer(bitPattern: -2), "WKPageSetMaintainsInactiveSelection"
+  ).map { unsafeBitCast($0, to: (@convention(c) (OpaquePointer, Bool) -> Void).self) }
 }

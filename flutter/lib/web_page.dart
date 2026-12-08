@@ -46,9 +46,8 @@ String _readPage(String hasPassword, String? images) =>
  ${images == null ? '' : "...(()=>{try{return{images:($images)('list')}}catch(e){return{}}})()"}})''';
 // A drag changes the selection many times, and each report redraws the
 // whole workspace; Relay hears once it settles, as from the PDF viewer.
-// WKWebView clears the selection when a press on Relay takes the page's
-// focus; read once settled, the page no longer has focus and the last
-// selection stays, so a held press on Highlight still finds it enabled.
+// A selection that empties while the page lacks focus is kept for the next
+// message; the Mac window keeps WebKit's own (keepSelectionWithoutKeyboard).
 const _observePage =
     '''(()=>{if(window.__relayObserved)return;window.__relayObserved=true;
  let timer,settle;const notify=()=>{clearTimeout(timer);timer=setTimeout(()=>RelayBrowser.postMessage('interaction'),80)};

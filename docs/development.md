@@ -355,11 +355,14 @@ downloads to a temporary folder (internet needed) and closes a tab during one,
 `browser_ad_block_test.dart`, which compiles synthetic content rule lists and
 checks a blocked image, a hidden element, the count and a site turned off,
 `highlight_clicks_test.dart`, `hover_redraw_test.dart`, which checks that
-a redraw of the window leaves a page's hover under the still mouse, or
+a redraw of the window leaves a page's hover under the still mouse,
 `page_keyboard_test.dart`, which checks that a click on a page takes the
 keyboard from a Relay text field and the page's own script cannot, and a tab
-search pick hands it to the page. These
-three use real mouse events (a debug build's runner queues them, and key
+search pick hands it to the page, or `page_selection_test.dart`, which drags
+over text in a Browser tab and in an app's tab (behind Relay's own host page
+and bridge, which the tool copies from `public/`), clicks a Relay text field
+and checks that the page keeps the selection and a message would carry it.
+These four use real mouse events (a debug build's runner queues them, and key
 presses too; a moved event also moves the pointer), so the Mac must be
 awake, unlocked and left alone for about half a minute: with its lid closed,
 or another app in front, the app cannot come forward and no click arrives.
@@ -681,6 +684,10 @@ leave the test window in front.
 Relay's own keys reach Relay while a page has the keyboard, never the page,
 and that a page showing something fullscreen keeps them. It presses real
 keys, so leave the test window in front.
+`integration_test/page_selection_test.dart` checks the same on Windows as on
+the Mac (above). Copy `public/flutter-host.html` and `public/app-bridge.js`
+beside the copy of `flutter/` and add
+`--dart-define=RELAY_PUBLIC=<that copy's public folder>`.
 
 ## Android test build
 
