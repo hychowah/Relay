@@ -122,8 +122,9 @@ test("a highlight follows a page that redraws or changes its content under one a
 
 test("a highlight goes on the text selected before the page lost focus", async (t) => {
   const page = await open(t);
-  // WKWebView clears the selection once a click on Relay's menu takes
-  // focus from the page, possibly while the page still reports focus.
+  // A web view may clear the selection once a click on Relay's menu takes
+  // focus from the page, possibly while the page still reports focus (the
+  // Mac's did until the window kept inactive selections).
   await select(page, "first", "sector", "gear");
   await page.evaluate("getSelection().removeAllRanges()");
   await page.waitForTimeout(50);

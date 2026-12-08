@@ -42,7 +42,11 @@ sed -i '' 's/^PRODUCT_BUNDLE_IDENTIFIER = .*/PRODUCT_BUNDLE_IDENTIFIER = ${bundl
 grep -qx 'PRODUCT_BUNDLE_IDENTIFIER = ${bundleId}' macos/Runner/Configs/AppInfo.xcconfig
 `;
 
-/** Copies the checkout's flutter/ folder to a new Mac folder, runs `use`, then cleans up. */
+/**
+ * Copies the checkout's flutter/ folder, with the app host page and bridge
+ * from public/ that page_selection_test.dart serves, to a new Mac folder,
+ * runs `use`, then cleans up.
+ */
 export async function withMacCopy<T>(root: string, bundleId: string,
   use: (ssh: string, remote: string) => Promise<T>) {
   let ssh: string;
@@ -56,7 +60,8 @@ export async function withMacCopy<T>(root: string, bundleId: string,
   process.once("SIGINT", () => void cleanup().finally(() => process.exit(130)));
   try {
     // This checkout's Flutter source, including uncommitted edits.
-    const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "flutter"],
+    const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "flutter",
+      "public/flutter-host.html", "public/app-bridge.js"],
       { cwd: root, encoding: "utf8" }).split("\0").filter((path) => path && existsSync(join(root, path)));
     const source = execFileSync("tar", ["--null", "-T", "-", "-czf", "-"],
       { cwd: root, input: files.join("\0"), maxBuffer: 512 * 1024 * 1024 });
