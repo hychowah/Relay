@@ -11,10 +11,10 @@ import 'package:relay_flutter/relay_records.dart';
 /// A PNG of [width] × [height] random pixels, which hardly compresses.
 Future<Uint8List> _noise(int width, int height) async {
   final random = Random(7);
-  final pixels = Uint8List.fromList([
-    for (var i = 0; i < width * height * 4; i++)
-      i % 4 == 3 ? 255 : random.nextInt(256),
-  ]);
+  final pixels = Uint8List(width * height * 4);
+  for (var i = 0; i < pixels.length; i++) {
+    pixels[i] = i % 4 == 3 ? 255 : random.nextInt(256);
+  }
   final buffer = await ui.ImmutableBuffer.fromUint8List(pixels);
   final descriptor = ui.ImageDescriptor.raw(
     buffer,
@@ -147,23 +147,35 @@ void main() {
     },
   );
 
-  test('shrinks a large image to the model\'s limit and refuses what it cannot decode', () async {
-    final large = await _noise(3000, 2000);
-    final copied = await copy({
-      'base64': base64Encode(large),
-      'url': 'https://chat.test/big.png',
-    });
-    expect(
-      bytes(copied, 'file'),
-      large,
-      reason: 'The chat keeps the whole file',
-    );
-    final png = bytes(copied, 'png');
-    final (width, height) = _size(png);
-    expect(max(width, height), lessThanOrEqualTo(2048));
-    expect(width / height, closeTo(1.5, 0.01));
-    expect(png.length, lessThanOrEqualTo(2 * 1024 * 1024));
-    expect((copied['width'], copied['height']), (3000, 2000));
+  test('shrinks an image over the model\'s limits and refuses what it cannot decode', () async {
+    // Each input is small in memory but over one limit: a thin strip is past
+    // the side limit, and a block of noise is past the byte limit.
+    for (final (width, height, overBytes) in [
+      (2100, 42, false),
+      (1000, 800, true),
+    ]) {
+      final large = await _noise(width, height);
+      expect(large.length > 2 * 1024 * 1024, overBytes);
+      final copied = await copy({
+        'base64': base64Encode(large),
+        'url': 'https://chat.test/big.png',
+      });
+      expect(
+        bytes(copied, 'file'),
+        large,
+        reason: 'The chat keeps the whole file',
+      );
+      final png = bytes(copied, 'png');
+      final (pngWidth, pngHeight) = _size(png);
+      expect(pngWidth * pngHeight, lessThan(width * height));
+      expect(max(pngWidth, pngHeight), lessThanOrEqualTo(2048));
+      expect(
+        pngWidth / pngHeight,
+        closeTo(width / height, 0.02 * width / height),
+      );
+      expect(png.length, lessThanOrEqualTo(2 * 1024 * 1024));
+      expect((copied['width'], copied['height']), (width, height));
+    }
 
     await expectLater(
       copy({
