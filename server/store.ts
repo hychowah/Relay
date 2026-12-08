@@ -73,9 +73,10 @@ export interface Highlight {
  */
 export const highlightColors = ["yellow", "green", "blue", "pink", "purple"];
 
-/** How much one stored-data category holds. */
-export interface StoredUsage {
-  items: number;
+/** One item of a stored-data category: its key, the time in epoch ms its age counts from, its size. */
+export interface StoredItem {
+  id: string;
+  at: number;
   bytes: number;
 }
 
@@ -144,7 +145,7 @@ export class Store {
         id TEXT PRIMARY KEY, url TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS highlights_url ON highlights(url);
-      CREATE TABLE IF NOT EXISTS stored_data_cleanup (category TEXT PRIMARY KEY, days INTEGER);
+      CREATE TABLE IF NOT EXISTS stored_data_cleanup (category TEXT PRIMARY KEY, days INTEGER, keep INTEGER);
       CREATE TABLE IF NOT EXISTS devices (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, tabs TEXT NOT NULL, updated_at INTEGER NOT NULL
       );
@@ -161,6 +162,9 @@ export class Store {
     }
     if (!columns.some((column) => column.name === "trashed_at")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN trashed_at TEXT");
+    }
+    if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {
+      this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
     }
   }
 
@@ -405,15 +409,11 @@ export class Store {
     }
   }
 
-  forgetBrowserPagesBefore(at: number) {
-    this.db.prepare("DELETE FROM browser_pages WHERE last_visit < ?").run(at);
-  }
-
-  /** What the history holds, or only the pages last visited before [before]. */
-  browserPagesUsage(before = Infinity) {
-    return this.db.prepare(`SELECT COUNT(*) AS items,
-      COALESCE(SUM(LENGTH(CAST(url AS BLOB)) + LENGTH(CAST(title AS BLOB))), 0) AS bytes
-      FROM browser_pages WHERE last_visit < ?`).get(before) as unknown as StoredUsage;
+  /** Each page of the history, aged from its last visit. */
+  browserPageItems(): StoredItem[] {
+    return this.db.prepare(`SELECT url AS id, last_visit AS at,
+      LENGTH(CAST(url AS BLOB)) + LENGTH(CAST(title AS BLOB)) AS bytes FROM browser_pages`)
+      .all() as unknown as StoredItem[];
   }
 
   /** The highlights made at a page address, oldest first. */
@@ -436,17 +436,11 @@ export class Store {
     this.db.prepare("DELETE FROM highlights WHERE id = ?").run(id);
   }
 
-  /** Forgets every highlight, or those made before [before]. */
-  forgetHighlights(before?: number) {
-    if (before === undefined) this.db.exec("DELETE FROM highlights");
-    else this.db.prepare("DELETE FROM highlights WHERE created_at < ?").run(before);
-  }
-
-  /** What the highlights hold, or only those made before [before]. */
-  highlightsUsage(before = Infinity) {
-    return this.db.prepare(`SELECT COUNT(*) AS items,
-      COALESCE(SUM(LENGTH(CAST(url AS BLOB)) + LENGTH(CAST(data AS BLOB))), 0) AS bytes
-      FROM highlights WHERE created_at < ?`).get(before) as unknown as StoredUsage;
+  /** Each highlight, aged from when it was made. */
+  highlightItems(): StoredItem[] {
+    return this.db.prepare(`SELECT id, created_at AS at,
+      LENGTH(CAST(url AS BLOB)) + LENGTH(CAST(data AS BLOB)) AS bytes FROM highlights`)
+      .all() as unknown as StoredItem[];
   }
 
   saveDevice(id: string, name: string, tabs: string, at: number) {
@@ -471,15 +465,15 @@ export class Store {
     return row && this.conversation(row.id as string) ? row.id as string : undefined;
   }
 
-  /** The days a stored-data category is kept: null for ever, undefined when never chosen. */
-  cleanupDays(category: string): number | null | undefined {
-    const row = this.db.prepare("SELECT days FROM stored_data_cleanup WHERE category = ?").get(category);
-    return row ? row.days as number | null : undefined;
+  /** The limits chosen for a stored-data category (null: no limit), or undefined when never chosen. */
+  cleanup(category: string): { days: number | null; keep: number | null } | undefined {
+    return this.db.prepare("SELECT days, keep FROM stored_data_cleanup WHERE category = ?")
+      .get(category) as { days: number | null; keep: number | null } | undefined;
   }
 
-  setCleanupDays(category: string, days: number | null) {
-    this.db.prepare(`INSERT INTO stored_data_cleanup VALUES (?, ?)
-      ON CONFLICT(category) DO UPDATE SET days = excluded.days`).run(category, days);
+  setCleanup(category: string, days: number | null, keep: number | null) {
+    this.db.prepare(`INSERT INTO stored_data_cleanup VALUES (?, ?, ?)
+      ON CONFLICT(category) DO UPDATE SET days = excluded.days, keep = excluded.keep`).run(category, days, keep);
   }
 
   forgottenKeys(conversationId: string): string[] {

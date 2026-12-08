@@ -55,6 +55,6 @@ export const highlightsData = (store: Store): StoredCategory => ({
   name: "Highlights",
   description: "Text you highlighted on web pages and in PDFs.",
   defaultDays: null,
-  usage: (before) => store.highlightsUsage(before),
-  forget: (before) => store.forgetHighlights(before),
+  items: () => store.highlightItems(),
+  forget: (ids) => ids.forEach((id) => store.forgetHighlight(id)),
 });

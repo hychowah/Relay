@@ -108,6 +108,6 @@ export const browserHistoryData = (store: Store): StoredCategory => ({
   name: "Browsing history",
   description: "Pages visited in Browser tabs, for address bar suggestions.",
   defaultDays: 90,
-  usage: (before) => store.browserPagesUsage(before),
-  forget: (before) => before === undefined ? store.forgetBrowserPages() : store.forgetBrowserPagesBefore(before),
+  items: () => store.browserPageItems(),
+  forget: (urls) => store.forgetBrowserPages(urls),
 });
