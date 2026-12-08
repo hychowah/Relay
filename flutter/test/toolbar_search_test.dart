@@ -9,6 +9,7 @@ import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/tab_search_box.dart';
 import 'package:relay_flutter/toolbar_search.dart';
 import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:relay_flutter/workspace.dart';
@@ -485,9 +486,9 @@ void main() {
   );
 
   testWidgets(
-    'with Ctrl (Cmd on the Mac) held, Enter or a click opens the typed text '
-    'or a visited page in a new Browser tab, shown in front; a tab still '
-    'switches',
+    'with Ctrl (Cmd on the Mac) held, Enter or a click opens the typed text, '
+    'a visited page or a Browser tab\'s page in a new Browser tab, shown in '
+    'front; an app\'s tab still switches',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final f = Fixture()
@@ -540,13 +541,40 @@ void main() {
       expect((picked.page! as FakePage).navigated, ['https://news.example/']);
       expect((first.page! as FakePage).navigated, isEmpty);
 
+      Future<void> commandEnter({bool down = false}) async {
+        if (down) await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyDownEvent(command);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyUpEvent(command);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> commandClickTab() async {
+        await tester.sendKeyDownEvent(command);
+        await tester.tap(find.byType(TabResultTile));
+        await tester.sendKeyUpEvent(command);
+        await tester.pumpAndSettle();
+      }
+
+      // The top row, which would switch to the tab, a highlighted tab row,
+      // and a click on the tab row.
       (picked.page! as FakePage).title = 'News today';
-      await type('News');
-      await tester.sendKeyDownEvent(command);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(command);
-      await tester.pumpAndSettle();
-      expect((f.w.tabs.length, f.w.active), (3, picked));
+      for (final (count, open) in <(int, Future<void> Function())>[
+        (4, commandEnter),
+        (5, () => commandEnter(down: true)),
+        (6, commandClickTab),
+      ]) {
+        await type('News');
+        await open();
+        final copy = f.w.active!;
+        expect((f.w.tabs.length, copy == picked), (count, false));
+        expect((copy.page! as FakePage).navigated, [picked.address]);
+      }
+
+      final research = await f.w.openApp(f.w.apps[2]);
+      await type('Research');
+      await commandEnter();
+      expect((f.w.tabs.length, f.w.active), (7, research));
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant({

@@ -12,7 +12,8 @@ import 'toolbar_search.dart';
 /// and tabs above pages otherwise, then why only words match the tabs, if
 /// they do. A column with no rows is left out. While Alt (Option on the Mac)
 /// is held, each row shows the key that opens it. A click with Ctrl (Cmd on
-/// the Mac) held opens the typed text or a page in a new tab.
+/// the Mac) held opens the typed text, a page or a Browser tab's page in a
+/// new tab.
 class ToolbarSearchList extends StatelessWidget {
   const ToolbarSearchList(this.search, {super.key});
   final ToolbarSearch search;
@@ -31,7 +32,7 @@ class ToolbarSearchList extends StatelessWidget {
         TabResultTile(
           tab,
           selected: at == (pages: false, row: row),
-          onTap: () => search.switchTo(tab),
+          onTap: () => search.openTab(tab, newTab: newTabHeld()),
           trailing: key('${row + 1}'),
         ),
     ];

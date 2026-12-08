@@ -18,8 +18,9 @@ import 'workspace.dart';
 /// one column, the pages visited before in the other, and above both what
 /// Enter does: switch to a tab, or open the text as an address or a search.
 /// Typing an address or picking a visited page opens it through
-/// [Workspace.openTyped], in a new tab while Ctrl (Cmd on the Mac) is held;
-/// picking a tab shows it. It opens empty ([open]) or
+/// [Workspace.openTyped]; picking a tab shows it. While Ctrl (Cmd on the
+/// Mac) is held, each opens in a new tab, a tab its page. It opens empty
+/// ([open]) or
 /// with the selected Browser tab's address filled in and selected
 /// ([editAddress]); nothing is listed until the user types. It closes when
 /// its field loses the keyboard and forgets what was typed; closed by Esc,
@@ -179,8 +180,8 @@ class ToolbarSearch extends ChangeNotifier {
   /// that visited page, by the keys' place on the keyboard, whatever the
   /// layout; Alt's own presses are kept from the window too, which on Windows
   /// would otherwise take the next key for its window menu. Ctrl+Enter
-  /// (Cmd+Enter on the Mac) opens the typed text or a page in a new tab; a
-  /// tab still switches. Esc puts back the typed text in place of the
+  /// (Cmd+Enter on the Mac) opens the typed text, a page or a Browser tab's
+  /// page in a new tab. Esc puts back the typed text in place of the
   /// fill-in, or else closes the box. While an input method composes, every
   /// key is its own.
   KeyEventResult key(KeyEvent event) {
@@ -240,25 +241,32 @@ class ToolbarSearch extends ChangeNotifier {
   }
 
   /// Enter: opens the highlighted row, or else does what the top row says;
-  /// a page in a new tab with [newTab].
+  /// in a new tab with [newTab].
   void submitted({bool newTab = false}) {
     final at = highlighted;
     if (at == null) return openTop(newTab: newTab);
     at.pages
         ? openPage(pageRows[at.row], newTab: newTab)
-        : switchTo(tabRows[at.row]);
+        : openTab(tabRows[at.row], newTab: newTab);
   }
 
-  /// The top row: switches to [enterTab], or else opens the field's text,
-  /// the filled-in page's own URL while it is filled in, in a new tab with
-  /// [newTab].
+  /// The top row: opens [enterTab], or else the field's text, the filled-in
+  /// page's own URL while it is filled in; in a new tab with [newTab].
   void openTop({bool newTab = false}) {
     final tab = enterTab;
-    if (tab != null) return switchTo(tab);
+    if (tab != null) return openTab(tab, newTab: newTab);
     _openTyped(
       _text.text == _fill?.text ? _fill!.url : _text.text,
       newTab: newTab,
     );
+  }
+
+  /// Switches to [tab], or with [newTab] opens its page in a new Browser
+  /// tab. A tab with no web page, such as an app's, still switches.
+  void openTab(WorkspaceTab tab, {bool newTab = false}) {
+    final address = tab.isBrowser ? tab.address : null;
+    if (newTab && address != null) return _openTyped(address, newTab: true);
+    switchTo(tab);
   }
 
   /// Shows [tab] in place of the selected tab, its page with the keyboard.
@@ -687,7 +695,7 @@ const _altKeys = [
 ];
 
 /// Whether Ctrl (Cmd on the Mac) is held, so that Enter or a click on the
-/// list opens the typed text or a page in a new tab.
+/// list opens the typed text, a page or a Browser tab's page in a new tab.
 bool newTabHeld() {
   final keys = HardwareKeyboard.instance;
   return defaultTargetPlatform == TargetPlatform.macOS
