@@ -62,14 +62,7 @@ Future<void> main() async {
   // One upload at a time, so the server keeps the latest tabs; a failure only
   // leaves its copy older.
   var tabsUpload = Future<void>.value();
-  final api = RelayApi(
-    Uri.parse(
-      const String.fromEnvironment(
-        'RELAY_URL',
-        defaultValue: 'http://127.0.0.1:3250',
-      ),
-    ),
-  );
+  final api = RelayApi(relayOrigin);
   // Desktop only: highlights, the page trace, downloads and ad blocking.
   final desktop = Platform.isMacOS || Platform.isWindows;
   final messenger = GlobalKey<ScaffoldMessengerState>();

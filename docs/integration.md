@@ -291,8 +291,9 @@ PDF gets 30 seconds). Readable files are plain text by extension and PDFs up to
 20 MB. PDF text comes from `unpdf` in a worker thread, one per search or read,
 ended at the deadline or on Stop, so a large PDF does not stall the service.
 The worker stops a PDF after 5 million characters of text and the result says
-so. Other files are listed by name only. It has no view, so the app picker
-leaves it out (`hasView: false` in `/api/config`). A chat with no bot can use
+so. Other files are listed by name only. It has no app view, so the app picker
+leaves it out (`hasView: false` in `/api/config`); its files open at their
+shared-file address instead. A chat with no bot can use
 every registered app, Files included; a bot can use Files only when it is among
 the bot's allowed apps.
 
@@ -304,6 +305,24 @@ start with a dot below a shared folder are refused; and `RELAY_DATA_DIR`
 records) stay out even inside a shared folder, and are not listed. A refused
 path gets the same answer as a missing one. Nothing is written or run. Shell
 and code tools still need the separate executor boundary.
+
+### Shared-file address
+
+`GET /files` followed by a file's absolute path, each segment
+percent-encoded, shows the user that file under the same rules: PDFs and PNG,
+JPEG, GIF and WebP pictures as they are, every readable text file (HTML and
+scripts included) as `text/plain`, all with `nosniff`, so nothing a browser
+runs is served from Relay's address. A refused or missing path answers 404,
+another kind of file or a folder 415, and a request another site starts
+(`Sec-Fetch-Site: cross-site`) 403, so a page cannot embed or probe the files.
+Each answer is a plain sentence, because it shows in a tab.
+
+A path linked in chat (`[cv.pdf](/home/you/cv.pdf)`) opens there, and an app
+shown in Relay may link a file on the Relay computer as `${parentOrigin}/files`
+followed by its absolute path; on the Mac and Windows Relay opens either in a
+Browser tab beside the one clicked in. This is an address convention, not a
+bridge message, so the bridge and the Room example need nothing for it. An
+app's tab loads only Relay's host page; every other link in it opens beside it.
 
 ## Standard fit
 

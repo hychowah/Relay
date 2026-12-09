@@ -11,6 +11,21 @@ function webUrl(value: string) {
   }
 }
 
+// An absolute path is a file on Relay's computer, at its shared-file address.
+// Each segment is encoded, so no dot segment can lead the link out of /files.
+function sharedFileAddress(href: string) {
+  if (!href.startsWith("/") || href.startsWith("//")) return undefined;
+  let segments: string[];
+  try {
+    segments = href.split(/[?#]/)[0].split("/").filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return undefined;
+  }
+  if (!segments.length || segments.some((part) => part === "." || part === ".."))
+    return undefined;
+  return `/files/${segments.map(encodeURIComponent).join("/")}`;
+}
+
 // Relative app routes are useful citations, but must never navigate Relay itself.
 export function citedSource(href: string, sources: Source[]) {
   const absolute = webUrl(href);
@@ -63,6 +78,13 @@ export default function MessageContent({
           if (href && (webUrl(href) || href.startsWith("mailto:")))
             return (
               <a href={href} target="_blank" rel="noopener noreferrer">
+                {children}
+              </a>
+            );
+          const file = href && sharedFileAddress(href);
+          if (file)
+            return (
+              <a href={file} target="_blank" rel="noopener noreferrer">
                 {children}
               </a>
             );

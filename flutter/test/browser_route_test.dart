@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/relay_api.dart';
 
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -65,5 +66,28 @@ void main() {
       expect(await pageAllowed('http://localhost:1/', route), isFalse);
       expect(await pageAllowed('http://127.0.0.1:1/', route), isFalse);
     }
+  });
+
+  test('a shared file opens from Relay in a device tab, and nothing else '
+      'of Relay does', () async {
+    // The tests' Relay is on the loopback, which is otherwise a local page.
+    final file = sharedFileAddress('/home/you/my cv.pdf');
+    expect('$file', '$relayOrigin/files/home/you/my%20cv.pdf');
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    for (final (vpn, local) in [(false, true), (true, false)]) {
+      expect(
+        BrowserRoute.of(file, vpn: vpn, local: local),
+        BrowserRoute.device,
+      );
+    }
+    expect(await browserUrl('$file', BrowserRoute.device), file);
+    await expectLater(browserUrl('$file', BrowserRoute.vpn), throwsException);
+    await expectLater(
+      browserUrl(
+        '${relayOrigin.resolve('/api/settings/folders')}',
+        BrowserRoute.device,
+      ),
+      throwsException,
+    );
   });
 }
