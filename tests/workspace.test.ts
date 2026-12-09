@@ -131,10 +131,10 @@ test("a built-in app's result file stays with its tool record and never reaches 
     await post(`/api/conversations/${id}/messages`, { text: "Copy the photo", deviceId: "mac", tabId: "tab" });
     await delay(10);
     const answer = await workspace.toolHandler("session-1", "app_call", { appId: "browser", operation: "browser.copyImage", arguments: {} });
-    assert.deepEqual(answer, { data: { name: "photo.jpg" }, image }, "The model gets the PNG, not the file");
     const tool = store.snapshot(id)!.tools[0];
+    assert.deepEqual(answer, { data: { name: "photo.jpg" }, image, relayFile: tool.id }, "The model gets the PNG and the file's id, not the file");
     assert.deepEqual(tool.file, { name: "photo.jpg", mimeType: "image/jpeg" });
-    assert.deepEqual(tool.output, { data: { name: "photo.jpg" }, image: { mimeType: "image/png" } });
+    assert.deepEqual(tool.output, { data: { name: "photo.jpg" }, image: { mimeType: "image/png" }, relayFile: tool.id });
     const served = await workspace.app.request(`/api/conversations/${id}/tools/${tool.id}/file`);
     assert.equal(served.headers.get("Content-Type"), "image/jpeg");
     assert.equal(served.headers.get("X-Content-Type-Options"), "nosniff");

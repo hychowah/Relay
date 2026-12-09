@@ -642,7 +642,8 @@ export class Store {
     context?: ViewContext,
     appContext?: AppContext,
     capture?: Uint8Array,
-  ): SavedRun {
+  ): SavedRun & { messageId: string } {
+    const messageId = randomUUID();
     const run: SavedRun = {
       id: randomUUID(),
       conversationId,
@@ -655,7 +656,6 @@ export class Store {
     };
     this.db.exec("BEGIN");
     try {
-      const messageId = randomUUID();
       this.message(conversationId, {
         id: messageId,
         role: "user",
@@ -674,7 +674,7 @@ export class Store {
       this.db.exec("ROLLBACK");
       throw error;
     }
-    return run;
+    return { ...run, messageId };
   }
 
   capture(conversationId: string, messageId: string): Uint8Array<ArrayBuffer> | undefined {
@@ -766,12 +766,13 @@ export class Store {
     return record;
   }
 
-  finishTool(id: string, output: unknown, file?: ResultFile): ToolRecord | undefined {
+  /** Keeps a result's file; only a shown file appears in the chat. */
+  finishTool(id: string, output: unknown, file?: ResultFile, shown = true): ToolRecord | undefined {
     const row = this.db.prepare("SELECT data FROM tools WHERE id = ?").get(id);
     if (!row) return;
     const record: ToolRecord = JSON.parse(row.data as string);
     if (record.status !== "running") return record;
-    Object.assign(record, { status: "completed", output }, file ? { file: { name: file.name, mimeType: file.mimeType } } : {});
+    Object.assign(record, { status: "completed", output }, file && shown ? { file: { name: file.name, mimeType: file.mimeType } } : {});
     this.db.exec("BEGIN");
     try {
       if (file) this.db.prepare("INSERT INTO tool_files VALUES (?, ?, ?, ?)").run(id, file.name, file.mimeType, file.bytes);

@@ -199,12 +199,13 @@ test("operation images reach the harness and tool records retain only MIME metad
     const image = { mimeType: "image/png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=" };
     app.state.events = JSON.stringify({ type: "result", result: { data: { time: 2 }, image } }) + "\n";
     const result = await workspace.toolHandler("session", "app_call", input);
-    assert.deepEqual(result, { data: { time: 2 }, image });
+    const relayFile = store.snapshot(conversation.id)!.tools[0].id;
+    assert.deepEqual(result, { data: { time: 2 }, image, relayFile });
     const content = operationToolContent(result, false);
     assert.equal(typeof content, "string");
     assert.match(String(content), /cannot view PNG attachments/);
     assert.ok(!String(content).includes(image.base64));
-    assert.deepEqual(store.snapshot(conversation.id)!.tools[0].output, { data: { time: 2 }, image: { mimeType: "image/png" } });
+    assert.deepEqual(store.snapshot(conversation.id)!.tools[0].output, { data: { time: 2 }, image: { mimeType: "image/png" }, relayFile });
     for (const invalid of [{ ...image, mimeType: "text/html" }, { ...image, base64: image.base64.slice(0, 44) }]) {
       app.state.events = JSON.stringify({ type: "result", result: { data: {}, image: invalid } }) + "\n";
       await assert.rejects(app.adapter.call("layout.inspect", {}), (error) =>

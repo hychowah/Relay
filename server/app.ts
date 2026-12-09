@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { operationToolResult } from "./integrations/operation-image.ts";
+import { keptFile, withRelayFiles } from "./relay-files.ts";
 import { HTTPException } from "hono/http-exception";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
@@ -16,7 +17,7 @@ import type {
   Memory,
   Operation, OperationResult, OperationProgress, ViewIntent, SurfaceContext, ReasoningEffort,
 } from "../shared/types.ts";
-import type { Harness } from "./harness.ts";
+import type { Harness, Screenshot } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
 import type { Store, SavedRun } from "./store.ts";
@@ -304,10 +305,11 @@ export function createWorkspace(
       if (!adapter.discover) throw new Error("This app uses Relay v1 tools.");
       return adapter.discover(signal);
     }),
-    app_call: appTool(({ input, adapter, signal, toolId }) => {
+    app_call: appTool(({ run, input, adapter, signal, toolId }) => {
       if (!adapter.call) throw new Error("This app does not publish operations.");
       if (!jsonObject(input.arguments)) throw new Error("arguments must be a JSON object.");
-      return adapter.call(textField(input.operation, "operation"), input.arguments, {
+      const args = withRelayFiles(store, run.conversationId, input.arguments) as Record<string, unknown>;
+      return adapter.call(textField(input.operation, "operation"), args, {
         signal, onProgress: (progress) => store.recordProgress(toolId, progress),
       });
     }),
@@ -400,9 +402,11 @@ export function createWorkspace(
       store.finishTool(tool.id, output);
       return output;
     }
-    // A built-in app's file stays in the conversation; the model never gets it.
-    const { file, ...result } = output as { file?: ResultFile };
-    store.finishTool(tool.id, operationToolResult(result).output, file);
+    // A kept file stays in the conversation; the model gets only its relayFile id.
+    const { file, ...result } = output as OperationResult & { file?: ResultFile; relayFile?: string };
+    const kept = keptFile(result, file);
+    if (kept) result.relayFile = tool.id;
+    store.finishTool(tool.id, operationToolResult(result).output, kept?.file, kept?.shown);
     return result;
   }
 
@@ -412,7 +416,7 @@ export function createWorkspace(
     text: string,
     context?: ViewContext,
     appContext?: AppContext,
-    image?: string,
+    image?: Screenshot,
   ) {
     try {
       const baseline = (await harness.inspect(sessionId)).usage ?? {};
@@ -750,10 +754,10 @@ export function createWorkspace(
       });
     if (!store.snapshot(id)!.messages.length)
       store.renameConversation(id, text.slice(0, 80));
-    const run = store.startRun(id, text, deviceId, tabId, context, appContext,
+    const { messageId, ...run } = store.startRun(id, text, deviceId, tabId, context, appContext,
       image ? Buffer.from(image, "base64") : undefined);
     controllers.set(run.id, new AbortController());
-    const task = execute(run.id, sessionId, text, context, appContext, image);
+    const task = execute(run.id, sessionId, text, context, appContext, image ? { png: image, relayFile: messageId } : undefined);
     tasks.add(task);
     void task.finally(() => { tasks.delete(task); controllers.delete(run.id); });
     return c.json(run, 202);

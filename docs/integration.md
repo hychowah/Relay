@@ -120,6 +120,38 @@ distinct in tool results. Relay waits ten seconds for call response headers and 
 60 seconds between complete events. Apps should report progress at least once every
 60 seconds while work continues.
 
+### Images in arguments
+
+An operation can take an image from the chat. Relay gives each image it holds
+in a conversation an id, `relayFile`, which the agent sees: in the result of
+`browser.copyImage` and of any app call that returned an `image`, and in a
+`<relay_screenshot>` tag beside the user's area screenshot. An app's result
+image is kept for this but, unlike a Browser copy, is not shown in the chat.
+
+Wherever the agent writes `{"relayFile": id}` in `app_call` arguments, Relay
+replaces that object, at any depth, with the image before it calls the app:
+
+```json
+{ "name": "photo.jpg", "mimeType": "image/jpeg", "base64": "/9j/4AAQ..." }
+```
+
+`mimeType` is `image/png`, `image/jpeg`, `image/gif` or `image/webp`, and an
+image is at most 10 MiB. `name` is the copied file's name, `image.png` for an
+app's result image or `screenshot.png` for a screenshot. The id must come from
+the same conversation. An unknown id fails the call with a message telling the
+agent where ids come from, and the app is not called. Tool records keep the
+arguments as the agent wrote them, with the id, not the bytes.
+
+Describe the property as the agent writes it, with what the app receives in
+its description, for example:
+
+```json
+"image": { "type": "object", "description": "An image from the chat, as {\"relayFile\": id}. The app receives {name, mimeType, base64}.",
+  "properties": { "relayFile": { "type": "string" } }, "required": ["relayFile"] }
+```
+
+The app checks the image it receives as it checks any other argument.
+
 ## Native presentation
 
 `GET /_relay/view?token=...&parentOrigin=...` opens home without reading a Report.

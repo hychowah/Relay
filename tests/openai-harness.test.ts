@@ -66,7 +66,7 @@ test("OpenAI's native Responses adapter receives a Relay tool image through the 
     assert.deepEqual(config.providers.openai.env,["OPENAI_API_KEY"]);
     assert.equal(config.providers.openai.settings.transport,"http","The gateway does not accept WebSocket upgrades");
     assert.ok(!JSON.stringify(config).includes("synthetic-openai-key"));
-    await harness.prompt(session,"Get the synthetic frame then answer.",undefined,undefined,"max",png);
+    await harness.prompt(session,"Get the synthetic frame then answer.",undefined,undefined,"max",{png,relayFile:"screenshot-1"});
     let state=await harness.inspect(session);
     for(let n=0;state.status==="running" && n<150;n++) {
       await new Promise(resolve=>setTimeout(resolve,50));
