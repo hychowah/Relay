@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/page_keyboard.dart';
 import 'package:relay_flutter/page_press.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
@@ -41,7 +42,9 @@ void main() {
     expect(Platform.isMacOS, isTrue, reason: 'Run on macOS.');
     binding.shouldPropagateDevicePointerEvents = true;
     addTearDown(() => binding.shouldPropagateDevicePointerEvents = false);
+    // As main.dart starts the Mac window.
     listenForPagePresses();
+    sendRelayKeys();
     final page = createWebPage(
       PageSpec(
         id: 'keyboard-tab',

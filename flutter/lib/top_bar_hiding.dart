@@ -3,10 +3,11 @@
 // is at the window's top edge or on them.
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'relay_keys.dart';
 
 /// Desktop only. Whether the top bars hide, saved per device, and whether
 /// they show at this moment.
@@ -14,19 +15,6 @@ class TopBarHiding extends ChangeNotifier {
   TopBarHiding(this._prefs) : _on = _prefs.getBool(_key) ?? false;
   static const _key = 'hideTopBar';
   final SharedPreferences _prefs;
-
-  /// Ctrl+Shift+B, or Cmd+Shift+B on the Mac, turns hiding on and off.
-  static SingleActivator get shortcut {
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    return SingleActivator(
-      LogicalKeyboardKey.keyB,
-      control: !mac,
-      meta: mac,
-      shift: true,
-      // Held down, the key turns hiding once.
-      includeRepeats: false,
-    );
-  }
 
   /// Whether the bars hide when nothing keeps them.
   bool get on => _on;
@@ -117,9 +105,8 @@ class _TopBarState extends State<TopBar> {
   }
 
   bool _shortcut(KeyEvent event) {
-    if (!TopBarHiding.shortcut.accepts(event, HardwareKeyboard.instance)) {
-      return false;
-    }
+    // Held down, the key turns hiding once.
+    if (!RelayKey.hideTopBar.accepts(event, repeats: false)) return false;
     // A dialog over the workspace keeps the keyboard.
     if (ModalRoute.isCurrentOf(context) == false) return false;
     widget.hiding.toggle();

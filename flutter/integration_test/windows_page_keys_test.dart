@@ -18,10 +18,10 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/relay_keys.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/toolbar_search.dart';
-import 'package:relay_flutter/top_bar_hiding.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/windows_web_view.dart';
 import 'package:relay_flutter/workspace.dart';
@@ -78,7 +78,7 @@ void main() {
         newTabKeys++;
         return true;
       }
-      if (TopBarHiding.shortcut.accepts(event, HardwareKeyboard.instance)) {
+      if (RelayKey.hideTopBar.accepts(event, repeats: false)) {
         topBarKeys++;
         return true;
       }

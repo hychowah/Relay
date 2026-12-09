@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory, Platform;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -14,6 +13,7 @@ import 'area_capture.dart';
 import 'back_swipe.dart';
 import 'chat_dock.dart';
 import 'chat_panel.dart';
+import 'page_keyboard.dart';
 import 'page_press.dart';
 import 'page_stack.dart';
 import 'browser_bar.dart';
@@ -21,6 +21,7 @@ import 'browser_connection.dart';
 import 'browser_ad_block.dart';
 import 'browser_downloads.dart';
 import 'relay_api.dart';
+import 'relay_keys.dart';
 import 'web_page.dart';
 import 'windows_web_view.dart';
 import 'workspace.dart';
@@ -48,7 +49,10 @@ Future<void> main() async {
     final support = await getApplicationSupportDirectory();
     await registerWindowsWebView('${support.path}\\WebView2');
   }
-  if (Platform.isMacOS) listenForPagePresses();
+  if (Platform.isMacOS) {
+    listenForPagePresses();
+    sendRelayKeys();
+  }
   final prefs = await SharedPreferences.getInstance();
   final device = prefs.getString('device') ?? const Uuid().v4();
   await prefs.setString('device', device);
@@ -385,23 +389,12 @@ class _RelayShellState extends State<RelayShell> {
   // A dialog over the workspace keeps the keyboard.
   bool _tabKey(KeyEvent event) {
     if (ModalRoute.isCurrentOf(context) == false) return false;
-    if (_newTabKey.accepts(event, HardwareKeyboard.instance)) {
+    // Opens a new tab, as the New tab button does. Held down, it opens one.
+    if (RelayKey.newTab.accepts(event, repeats: false)) {
       _newTab();
       return true;
     }
     return widget.app.tabKeys?.handle(event, _selectTab) == true;
-  }
-
-  // Ctrl+T, or Cmd+T on the Mac, opens a new tab, as the New tab button
-  // does. Held down, it opens one.
-  static SingleActivator get _newTabKey {
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    return SingleActivator(
-      LogicalKeyboardKey.keyT,
-      control: !mac,
-      meta: mac,
-      includeRepeats: false,
-    );
   }
 
   void _newTab() {

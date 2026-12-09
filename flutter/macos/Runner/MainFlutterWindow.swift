@@ -1,4 +1,3 @@
-import Carbon.HIToolbox
 import Cocoa
 import FlutterMacOS
 import Network
@@ -36,29 +35,24 @@ class MainFlutterWindow: NSWindow {
     return super.makeFirstResponder(responder)
   }
 
-  // Relay's own keys work even while a page has the keyboard: Cmd+Shift+F
-  // opens the toolbar's search box and Cmd+L opens it with the Browser tab's
-  // address (toolbar_search.dart), Cmd+Shift+B turns Hide top bar
-  // (top_bar_hiding.dart), Cmd+T opens a new tab (main.dart), and Cmd with a
-  // top-row digit gives a tab its number or shows that tab (tab_keys.dart).
-  // AppKit would route them to the page first, whose script could keep them.
-  // So they go to Flutter before AppKit routes them, as Flutter's own text
-  // field sends key combinations.
-  // A page filling the screen keeps them.
-  private static let digitKeys: Set<Int> = [
-    kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
-    kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9,
-  ]
+  // Relay's own keys (relay_keys.dart) work even while a page has the
+  // keyboard. AppKit would route them to the page first, whose script could
+  // keep them. So they go to Flutter before AppKit routes them, as Flutter's
+  // own text field sends key combinations. A page filling the screen keeps
+  // them. Flutter sends the list at startup (relayKeys): each key by the
+  // character it types or by its key code, and whether Shift is held with Cmd.
+  private var relayKeys: [(character: String?, keyCode: Int?, shift: Bool)] = []
 
   private func sendShortcutKeysToFlutter() {
     _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       let held = event.modifierFlags.intersection([.command, .control, .option, .shift])
-      let shell = held == [.command, .shift]
-        && ["f", "b"].contains(event.charactersIgnoringModifiers?.lowercased() ?? "")
-      let command = held == .command
-        && (Self.digitKeys.contains(Int(event.keyCode))
-          || ["t", "l"].contains(event.charactersIgnoringModifiers?.lowercased() ?? ""))
-      guard shell || command, let window = self, event.window === window, window.screenPage == nil,
+      let character = event.charactersIgnoringModifiers?.lowercased()
+      guard let window = self, held == .command || held == [.command, .shift],
+            window.relayKeys.contains(where: { key in
+              key.shift == held.contains(.shift)
+                && (key.keyCode.map { $0 == Int(event.keyCode) } ?? (key.character == character))
+            }),
+            event.window === window, window.screenPage == nil,
             let flutter = window.contentViewController as? FlutterViewController else { return event }
       flutter.keyDown(with: event)
       return nil
@@ -117,6 +111,14 @@ class MainFlutterWindow: NSWindow {
       name: "app.relay/ad-block", binaryMessenger: flutterViewController.engine.binaryMessenger
     ))
     browser.setMethodCallHandler { [weak self, weak flutterViewController] call, result in
+      if call.method == "relayKeys" {
+        let keys = call.arguments as? [[String: Any]] ?? []
+        self?.relayKeys = keys.map {
+          ($0["character"] as? String, $0["keyCode"] as? Int, $0["shift"] as? Bool ?? false)
+        }
+        result(nil)
+        return
+      }
       if call.method.hasPrefix("adBlock") {
         adBlock.perform(call, view: { identifier in
           flutterViewController.flatMap {
