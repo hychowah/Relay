@@ -53,6 +53,7 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R25 | Mac and Windows: the user opens the backend computer's localhost pages (`localhost`, `127.0.0.1`, shown as `relay.localhost`) in a local Browser tab by typing, or by a link in chat, an app's tab or a local page. Public pages' links stay refused; the agent may read a local tab but not open or move one. Any tailnet device can reach them. Android later. |
 | R26 | Mac and Windows: the agent copies image files from the shown Browser tab into the chat unasked, never from pages with password fields. It passes images to apps by [relayFile](../../integration.md#images-in-arguments). Android later. |
 | R27 | Stored data deletes conversations at once, with their screenshots, copied images and agent session, when their last message is older than N days or they fall past the newest N. Both limits start off and confirm before deleting. Pinned conversations are kept, listed first and not counted. |
+| R28 | Mac and Windows: a chat or app link to a shared file opens it [beside the opener](../../integration.md#shared-file-address): PDFs and pictures as they are, text as plain text. Android later. |
 
 A proposed project groups conversations, memory, outputs and links to
 relevant app resources; one project may use several apps, and one app may
@@ -170,18 +171,14 @@ References: [Docker WSL](https://docs.docker.com/desktop/features/wsl/),
 
 ## Selected foundation
 
-Flutter owns new client features (R01). Node 24 and SQLite own the service
-and records.
-OpenCode 2.3.0 supplies the model/tool loop and compaction without a fork; the
-[runtime decision](phases/phase-01/decisions/0001-agent-runtime.md) records the
-comparison with DeepSeek Harness. Reopen it only for a demonstrated
-requirement or maintenance problem.
+Flutter owns new client features (R01); Node 24 and SQLite the service and
+records. OpenCode 2.3.0, unforked, supplies the model/tool loop and
+compaction; reopen its [runtime decision](phases/phase-01/decisions/0001-agent-runtime.md)
+only for a demonstrated requirement or maintenance problem.
 
-Existing apps keep their own stacks and expose the app-owned HTTP/view bridge
-of the [integration contract](../../integration.md). Shared client rules live
-in the service; the [client platform decision](phases/phase-01/decisions/0002-client-platform.md)
-records platform evidence and limits, and the
-[Flutter plan](../flutter/master-plan.md) owns client status.
+Apps keep their own stacks behind the [integration contract](../../integration.md).
+Shared client rules live in the service; the [client platform decision](phases/phase-01/decisions/0002-client-platform.md)
+holds platform evidence, the [Flutter plan](../flutter/master-plan.md) client status.
 
 ## Phases and requirement coverage
 
@@ -264,10 +261,9 @@ into chat, and never print it. Confirm permitted spend before a live benchmark;
 none was set. Missing live credentials do not block source work and fixture
 tests but stay an explicit verification gap.
 
-The configured DeepSeek token is authorized for testing. A real Claude reply
-is unverified ([provider record](phases/phase-01/working/provider-connections.md)).
-Docker recreation and second-device Tailscale checks for Relay and Research
-Web remain open prototype exits.
+The configured DeepSeek token is authorized for testing. Docker recreation
+and second-device Tailscale checks for Relay and Research Web remain open
+prototype exits.
 
 After all required exits pass, consolidate operational/contract docs and close
 out the records. The prototype is not complete on source alone while required
@@ -289,8 +285,8 @@ closing commit.
   build.
 - Mac: confirm that bug recordings leave out keys typed in password fields.
 - Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
-- Mac and Windows: local tabs (R25) and image copies (R26) await the user's
-  trial after deploy.
+- Mac and Windows: local tabs (R25), image copies (R26) and shared-file
+  links (R28) await the user's trial after deploy.
 - Mac, after deploy: set both conversation limits, confirm a deletion, pin
   and unpin (R27).
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
@@ -298,9 +294,8 @@ closing commit.
 - Windows: VPN tabs (R21) await the user's trial when the user returns to
   Windows ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
 - Android: VPN tab checks, in the [Browser VPN plan](../browser-vpn/master-plan.md#next).
-- Coding sessions: the [coding sessions plan](../coding-sessions/master-plan.md)
-  hands requests to Claude Code or Codex sessions through a coding app in its
-  own project; its Next holds the steps.
+- Coding sessions, a coding app in its own project: the steps are in its
+  [plan's Next](../coding-sessions/master-plan.md#next).
 - Defer read/write effects to the first write, access scopes and versioned
   migrations to projects, and network policy injection to the Docker executor.
   Revisit acknowledgements if bridge ownership changes, and run lifecycles as

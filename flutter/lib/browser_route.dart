@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'relay_api.dart';
+
 /// How a Browser tab's pages reach websites. A page keeps its route for its
 /// whole life: a tab changes route only by getting a new page (`Workspace`).
 /// Each route has its own address rule ([browserUrl]);
@@ -19,21 +21,38 @@ enum BrowserRoute {
   /// the user opens one ([of]).
   local;
 
-  /// The route of a tab that opens [url]. A local address gets [local] on
-  /// the Mac and Windows when [local] says the user opened it: typed, or a
-  /// link in chat, in an app's tab or in a local page. Anything else gets
-  /// [vpn] or [device], whose rule refuses local addresses, so a public
-  /// page's link to one stays refused.
+  /// The route of a tab that opens [url]. A shared file's address
+  /// ([isSharedFileAddress]) gets [device], which always reaches Relay. A
+  /// local address gets [local] on the Mac and Windows when [local] says the
+  /// user opened it: typed, or a link in chat, in an app's tab or in a local
+  /// page. Anything else gets [vpn] or [device], whose rule refuses local
+  /// addresses, so a public page's link to one stays refused.
   static BrowserRoute of(Uri url, {required bool vpn, required bool local}) =>
-      local &&
-          _localHosts.contains(url.host) &&
-          (defaultTargetPlatform == TargetPlatform.macOS ||
-              defaultTargetPlatform == TargetPlatform.windows)
+      isSharedFileAddress(url)
+      ? BrowserRoute.device
+      : local &&
+            _localHosts.contains(url.host) &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows)
       ? BrowserRoute.local
       : vpn
       ? BrowserRoute.vpn
       : BrowserRoute.device;
 }
+
+/// The address at which Relay shows the user the file at absolute [path] on
+/// the computer that runs it. The Files app's rules decide what opens there:
+/// only files in the shared folders, never as anything a browser runs.
+Uri sharedFileAddress(String path) => relayOrigin.replace(
+  pathSegments: ['files', ...path.split('/').where((part) => part.isNotEmpty)],
+);
+
+/// Whether [url] is a shared file's address ([sharedFileAddress]).
+bool isSharedFileAddress(Uri url) =>
+    url.scheme == relayOrigin.scheme &&
+    url.host == relayOrigin.host &&
+    url.port == relayOrigin.port &&
+    url.path.startsWith('/files/');
 
 /// The name a local tab opens this computer's localhost by; macOS never
 /// sends `localhost` or `127.0.0.1` to a proxy. The Relay backend's proxy
@@ -71,7 +90,8 @@ Uri? namedAddress(String text) {
 
 /// What [text], typed or a link, opens in a Browser tab on [route]; throws
 /// with the reason when the route's rule refuses it. A local tab opens only
-/// local addresses, by [_localName]; the other routes only public websites.
+/// local addresses, by [_localName]; the other routes only public websites,
+/// and a device tab also Relay's shared files, which Relay itself guards.
 ///
 /// Main-frame navigation guard only. webview_flutter has no subresource
 /// interception, so this is not network isolation. A VPN tab's names are
@@ -84,6 +104,7 @@ Future<Uri> browserUrl(String text, BrowserRoute route) async {
       uri.userInfo.isNotEmpty) {
     throw Exception('Use a public HTTP or HTTPS website.');
   }
+  if (route == BrowserRoute.device && isSharedFileAddress(uri)) return uri;
   if (route == BrowserRoute.local) {
     if (!_localHosts.contains(uri.host)) {
       throw Exception('A local tab opens only localhost pages.');

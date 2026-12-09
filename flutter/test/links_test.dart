@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/links.dart';
+import 'package:relay_flutter/relay_api.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -33,5 +34,17 @@ void main() {
       await openLink(Uri.parse(url), 'tab', inRelay).catchError((_) {});
     }
     expect(opened, isEmpty);
+  });
+
+  test('a path in chat opens its shared-file address in a Relay tab', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final file = chatLink('/home/you/my%20cv.pdf')!;
+    expect('$file', '$relayOrigin/files/home/you/my%20cv.pdf');
+    await openLink(file, 'tab', inRelay);
+    expect(opened, [('tab', '$file', false, true, true)]);
+    expect('${chatLink('https://a.example/')}', 'https://a.example/');
+    for (final href in ['//a.example/x', 'notes.md', 'javascript:alert(1)']) {
+      expect(chatLink(href), isNull, reason: href);
+    }
   });
 }

@@ -34,7 +34,9 @@ connected, answers with sources, and shows the answer on the app's own screen.
   the number 1, shown on its tab; from any other tab, Ctrl+1 takes you back
   to it, and on that tab it clears the number.
 - **Your files, read-only** (Flutter app). Share folders on your computer, and the agent
-  can read and search them, but never change them.
+  can read and search them, but never change them. A link to one of those files,
+  in chat or in an app, opens it in a tab: PDFs and pictures as they are, other
+  text as plain text.
 - **A workspace that remembers.** Tabs, split views and the conversation come
   back after a restart, and your other devices can open your tabs.
 
