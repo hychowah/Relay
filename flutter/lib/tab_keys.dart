@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'relay_keys.dart';
 import 'workspace.dart';
 
 /// Desktop only. Number keys for tabs: Cmd+0–9 on the Mac, Ctrl+0–9
@@ -29,18 +30,6 @@ class TabKeys extends ChangeNotifier {
   }
 
   static const _savedKey = 'tabKeys';
-  static const _digits = [
-    PhysicalKeyboardKey.digit0,
-    PhysicalKeyboardKey.digit1,
-    PhysicalKeyboardKey.digit2,
-    PhysicalKeyboardKey.digit3,
-    PhysicalKeyboardKey.digit4,
-    PhysicalKeyboardKey.digit5,
-    PhysicalKeyboardKey.digit6,
-    PhysicalKeyboardKey.digit7,
-    PhysicalKeyboardKey.digit8,
-    PhysicalKeyboardKey.digit9,
-  ];
   final Workspace _w;
   final SharedPreferences _prefs;
   // Each number's tab id. An id no open tab has leaves the number free; it
@@ -56,8 +45,8 @@ class TabKeys extends ChangeNotifier {
   /// the shown tab's number (and notifies), or calls [show] with the tab
   /// that holds the number. A held key's repeats are taken and do nothing.
   bool handle(KeyEvent event, ValueChanged<WorkspaceTab> show) {
-    final number = _digits.indexOf(event.physicalKey);
-    if (number < 0 || event is KeyUpEvent || !_modifierAlone) return false;
+    final number = RelayKey.tabNumber.match(event);
+    if (number == null) return false;
     if (event is KeyRepeatEvent) return true;
     final holder = _w.tabs.where((tab) => tab.id == _ids[number]).firstOrNull;
     final shown = (_w.splitShown ? _w.shownSplit : null) ?? _w.active;
@@ -81,15 +70,5 @@ class TabKeys extends ChangeNotifier {
     );
     notifyListeners();
     return true;
-  }
-
-  // Cmd on the Mac, Ctrl elsewhere, with no other modifier.
-  static bool get _modifierAlone {
-    final keys = HardwareKeyboard.instance;
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    return keys.isMetaPressed == mac &&
-        keys.isControlPressed != mac &&
-        !keys.isShiftPressed &&
-        !keys.isAltPressed;
   }
 }

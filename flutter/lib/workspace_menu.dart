@@ -11,6 +11,7 @@ import 'app_updates.dart';
 import 'bug_reports.dart';
 import 'chat_dock.dart';
 import 'provider_settings.dart';
+import 'relay_keys.dart';
 import 'shared_folders.dart';
 import 'stored_data.dart';
 import 'tab_memory.dart';
@@ -391,7 +392,7 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
               builder: (_, _) => CheckboxMenuButton(
                 value: topBar.on,
                 onChanged: (value) => topBar.turn(value!),
-                shortcut: TopBarHiding.shortcut,
+                shortcut: RelayKey.hideTopBar.activator,
                 child: const Text('Hide top bar'),
               ),
             ),

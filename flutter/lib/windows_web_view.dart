@@ -16,6 +16,7 @@ import 'package:webview_platform_interface/webview_platform_interface.dart'
     as all;
 
 import 'page_surface.dart' show noWebRtcScript;
+import 'relay_keys.dart';
 import 'rule_set.dart' show RequestType;
 
 /// Makes webview_flutter use WebView2 on Windows, keeping its data (website
@@ -291,30 +292,16 @@ _RequestKind? _requestType(Map<String, String> headers) {
 Future<void> exitWindowsFullScreen(PlatformWebViewController controller) =>
     (controller as _Controller).inner.exitFullscreen();
 
-// Relay's own keys, which a page with the keyboard would keep: WebView2 takes
-// a page's keys in its own process, out of Flutter's reach. By Windows
-// virtual-key code pressed with Ctrl, and whether Shift is held: Ctrl+Shift+F
-// opens the toolbar's search box and Ctrl+L opens it with the Browser tab's
-// address (toolbar_search.dart), Ctrl+Shift+B turns Hide top bar
-// (top_bar_hiding.dart), Ctrl+T opens a new tab (main.dart), and Ctrl with a
-// top-row digit gives a tab its number or shows that tab (tab_keys.dart).
-// The Mac window takes the same keys (MainFlutterWindow.swift).
-const _relayKeys = <(int, bool), (PhysicalKeyboardKey, LogicalKeyboardKey)>{
-  (0x46, true): (PhysicalKeyboardKey.keyF, LogicalKeyboardKey.keyF),
-  (0x42, true): (PhysicalKeyboardKey.keyB, LogicalKeyboardKey.keyB),
-  (0x54, false): (PhysicalKeyboardKey.keyT, LogicalKeyboardKey.keyT),
-  (0x4C, false): (PhysicalKeyboardKey.keyL, LogicalKeyboardKey.keyL),
-  (0x30, false): (PhysicalKeyboardKey.digit0, LogicalKeyboardKey.digit0),
-  (0x31, false): (PhysicalKeyboardKey.digit1, LogicalKeyboardKey.digit1),
-  (0x32, false): (PhysicalKeyboardKey.digit2, LogicalKeyboardKey.digit2),
-  (0x33, false): (PhysicalKeyboardKey.digit3, LogicalKeyboardKey.digit3),
-  (0x34, false): (PhysicalKeyboardKey.digit4, LogicalKeyboardKey.digit4),
-  (0x35, false): (PhysicalKeyboardKey.digit5, LogicalKeyboardKey.digit5),
-  (0x36, false): (PhysicalKeyboardKey.digit6, LogicalKeyboardKey.digit6),
-  (0x37, false): (PhysicalKeyboardKey.digit7, LogicalKeyboardKey.digit7),
-  (0x38, false): (PhysicalKeyboardKey.digit8, LogicalKeyboardKey.digit8),
-  (0x39, false): (PhysicalKeyboardKey.digit9, LogicalKeyboardKey.digit9),
+// Relay's own keys ([RelayKey]), which a page with the keyboard would keep:
+// WebView2 takes a page's keys in its own process, out of Flutter's reach. By
+// Windows virtual-key code pressed with Ctrl, and whether Shift is held.
+final _relayKeys = {
+  for (final relayKey in RelayKey.values)
+    for (final key in relayKey.keys) (_virtualKey(key.$2), relayKey.shift): key,
 };
+
+int _virtualKey(LogicalKeyboardKey key) =>
+    kWindowsToLogicalKey.entries.firstWhere((entry) => entry.value == key).key;
 
 /// Hands Relay's keyboard handlers a key a page kept ([_relayKeys]), with
 /// Ctrl and, if [shift], Shift held, as Flutter's own keyboard would: each

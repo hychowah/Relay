@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'relay_keys.dart';
 import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'tab_search_box.dart';
@@ -516,27 +517,15 @@ class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
     }
   }
 
-  static SingleActivator _command(
-    LogicalKeyboardKey key, {
-    bool shift = false,
-  }) {
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    return SingleActivator(key, control: !mac, meta: mac, shift: shift);
-  }
-
   // A keyboard handler, unlike a Shortcuts widget, works wherever Flutter's
   // focus is, or with none, as when a Browser page has the keyboard and
   // leaves the key unused.
   bool _shortcut(KeyEvent event) {
-    final keys = HardwareKeyboard.instance;
-    final empty = _command(LogicalKeyboardKey.keyF, shift: true);
-    final address = _command(LogicalKeyboardKey.keyL);
-    if (!empty.accepts(event, keys) && !address.accepts(event, keys)) {
-      return false;
-    }
+    final empty = RelayKey.search.accepts(event);
+    if (!empty && !RelayKey.address.accepts(event)) return false;
     // A dialog over the workspace keeps the keyboard.
     if (ModalRoute.isCurrentOf(context) == false) return false;
-    empty.accepts(event, keys) ? search.open() : search.editAddress();
+    empty ? search.open() : search.editAddress();
     return true;
   }
 
