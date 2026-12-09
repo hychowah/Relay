@@ -30,7 +30,15 @@ import type {
   HistoryPage,
   ReasoningEffort,
 } from "../shared/types.ts";
-import type { ResultFile } from "./app.ts";
+
+/** A file kept with a tool record: a built-in app's file, shown in the chat,
+ * or an app's result image, kept unseen. Never sent to the model; sent to an
+ * app only by its relayFile id within its own conversation. */
+export interface ResultFile {
+  name: string;
+  mimeType: string;
+  bytes: Uint8Array;
+}
 
 export interface SavedRun extends Run {
   deviceId: string;

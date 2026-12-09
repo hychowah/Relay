@@ -20,7 +20,7 @@ import type {
 import type { Harness, Screenshot } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
-import type { Store, SavedRun } from "./store.ts";
+import type { Store, SavedRun, ResultFile } from "./store.ts";
 import { isProviderMode, reasoningEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
 export interface AppIntegration {
@@ -35,15 +35,6 @@ export interface AppIntegration {
     token: string,
     parentOrigin: string,
   ): Promise<AppView>;
-}
-
-/** A file a built-in app's result leaves in the conversation: kept with its
- * tool record and shown in the chat; never sent to the model or to apps.
- * HTTP apps cannot return one. */
-export interface ResultFile {
-  name: string;
-  mimeType: string;
-  bytes: Uint8Array;
 }
 
 export interface RegisteredApp {

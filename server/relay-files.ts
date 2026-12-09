@@ -1,6 +1,5 @@
 import type { OperationImage, OperationResult } from "../shared/types.ts";
-import type { ResultFile } from "./app.ts";
-import type { Store } from "./store.ts";
+import type { ResultFile, Store } from "./store.ts";
 
 // Images the agent hands to an app by id, from its own conversation: a tool
 // record's kept file (a Browser copy, another app's result image), whose id is
