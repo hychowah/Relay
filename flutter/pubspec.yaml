@@ -2,7 +2,7 @@ name: relay_flutter
 description: "Relay macOS, Windows and Android client experiment."
 publish_to: 'none'
 
-version: 0.0.26+26
+version: 0.0.27+27
 
 environment:
   sdk: ^3.14.0
