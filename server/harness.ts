@@ -33,6 +33,11 @@ export interface Inspection {
   error?: string;
   usage?: Record<string, number>;
 }
+/** A user's area screenshot, with the id the agent passes to an app as {"relayFile": id}. */
+export interface Screenshot {
+  png: string;
+  relayFile: string;
+}
 
 const toolNames = Object.keys(agentTools);
 
@@ -317,7 +322,7 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
     context?: ViewContext,
     appContext?: AppContext,
     reasoningEffort?: ReasoningEffort | null,
-    image?: string,
+    image?: Screenshot,
   ): Promise<void> {
     this.sessionEfforts.set(sessionId, this.effectiveEffort(reasoningEffort));
     this.pending.set(sessionId, "admitting");
@@ -346,8 +351,9 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
                   `<relay_app_context>${JSON.stringify(appContext)}</relay_app_context>`,
                 ]
               : []),
+            ...(image ? [`<relay_screenshot>${JSON.stringify({ relayFile: image.relayFile })}</relay_screenshot>`] : []),
           ].join("\n\n"),
-          ...(image ? {files: [{uri: `data:image/png;base64,${image}`, name: "selection.png"}]} : {}),
+          ...(image ? {files: [{uri: `data:image/png;base64,${image.png}`, name: "selection.png"}]} : {}),
           metadata: {
             originalText: text,
             ...(context ? { context } : {}),

@@ -60,7 +60,7 @@ test("Claude's native Messages adapter receives a Relay tool image without DeepS
     assert.deepEqual(config.providers.anthropic.env,["ANTHROPIC_API_KEY"]);
     assert.ok(!JSON.stringify(config).includes("synthetic-claude-key"));
     assert.match(config.providers.anthropic.settings.baseURL, /^http:\/\/127\.0\.0\.1:/);
-    await harness.prompt(session,"Get the synthetic frame then answer.",undefined,undefined,"max",png);
+    await harness.prompt(session,"Get the synthetic frame then answer.",undefined,undefined,"max",{png,relayFile:"screenshot-1"});
     let state=await harness.inspect(session);
     for(let n=0;state.status==="running" && n<150;n++) {
       await new Promise(resolve=>setTimeout(resolve,50));
@@ -81,6 +81,8 @@ test("Claude's native Messages adapter receives a Relay tool image without DeepS
       "Every model call, including the tool continuation, passed the gateway");
     assert.ok(requests[0].body.messages.some((message: any) => Array.isArray(message.content) &&
       message.content.some((part: any) => part.type === "image" && part.source.media_type === "image/png" && part.source.data === png)));
+    assert.ok(JSON.stringify(requests[0].body.messages).includes('<relay_screenshot>{\\"relayFile\\":\\"screenshot-1\\"}</relay_screenshot>'),
+      "The model learns the screenshot's relayFile id");
     const output = requests[1].body.messages.flatMap((message: any) => message.content)
       .find((part: any) => part.type === "tool_result").content;
     assert.ok(Array.isArray(output));

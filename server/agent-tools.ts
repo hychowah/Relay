@@ -6,7 +6,7 @@ export const agentTools = {
     input: Schema.Struct({ appId: Schema.String }),
   },
   app_call: {
-    description: "Call a published operation using its discovered JSON Schema. Results may include sources, a PNG for vision-capable models, and app-owned presentation intents. Relay records reported progress and supports cooperative cancellation.",
+    description: "Call a published operation using its discovered JSON Schema. Results may include sources, a PNG for vision-capable models, and app-owned presentation intents. Relay records reported progress and supports cooperative cancellation. To give an app an image from this chat where its schema asks for one, write {\"relayFile\": id} with the relayFile id of a browser.copyImage or app result, or of the user's screenshot (<relay_screenshot>); Relay sends the app the image's file in its place.",
     input: Schema.Struct({ appId: Schema.String, operation: Schema.String,
       arguments: Schema.Record(Schema.String, Schema.Unknown) }),
   },

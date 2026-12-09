@@ -97,7 +97,9 @@ client and the web page from the same records.
   for an address the route does not allow and following no redirect. The file is kept with its tool
   record on the server (`tool_files`), never in the record's text, and is
   deleted with its conversation; the model gets a PNG of it, at most 2048 px
-  a side and 2 MB.
+  a side and 2 MB. The agent can send that file, an app's result image or a
+  screenshot to an app the chat may use, by its `relayFile` id in `app_call`
+  arguments, only within its own conversation (`server/relay-files.ts`).
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.
