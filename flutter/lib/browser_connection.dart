@@ -19,8 +19,9 @@ class BrowserConnection {
     this.sessionId,
     this.browser,
     this.shownBrowser,
-    this.changed,
-  );
+    this.changed, {
+    this.pingInterval = const Duration(seconds: 30),
+  });
   final Uri origin;
   final String sessionId;
   final Future<BrowserSurface> Function(String tabId) browser;
@@ -28,6 +29,14 @@ class BrowserConnection {
   /// Form reads, fills and image copies reach only a tab on screen.
   final Future<BrowserSurface> Function(String tabId) shownBrowser;
   final void Function(bool) changed;
+
+  /// How often the link proves it still reaches Relay. A link can die with no
+  /// close reaching this end (the device slept, or a hop to Relay restarted);
+  /// only a ping left unanswered shows it, so the reconnect below runs. The
+  /// answer waits behind a reply being sent, and Relay accepts a reply for up
+  /// to 30 s, so a shorter interval could cut off a large image copy. Relay's
+  /// disconnect error (server/browser.ts) counts two intervals: about a minute.
+  final Duration pingInterval;
   WebSocket? _socket;
   Timer? _retry;
   bool _closed = false;
@@ -45,7 +54,7 @@ class BrowserConnection {
         await socket.close();
         return;
       }
-      _socket = socket;
+      _socket = socket..pingInterval = pingInterval;
       changed(true);
       socket.listen(
         (raw) async {
