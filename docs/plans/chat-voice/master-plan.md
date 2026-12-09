@@ -111,5 +111,3 @@ and the user confirms use 6 on the Mac.
 ## Next
 
 - Phase 1, starting with the probe of what the model receives.
-- Link this plan from the prototype master plan as R29 when that plan has room
-  under its word limit.
