@@ -503,7 +503,7 @@ export function createWorkspace(
         resourceId,
         protocolVersion,
         capabilities,
-        // An app without a view, such as Files, serves only the agent.
+        // An app without a view, such as Files, has no tab of its own to open.
         hasView: Boolean(integration.open || integration.view),
       })),
     }),

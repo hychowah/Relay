@@ -15,7 +15,7 @@ class WorkspaceApp {
   final int? protocolVersion;
   final bool canSearch;
 
-  /// False for an app that serves only the agent, such as Files.
+  /// False for an app with no tab of its own to open, such as Files.
   final bool hasView;
   static const browserId = 'browser';
   bool get isBrowser => id == browserId;

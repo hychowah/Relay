@@ -162,6 +162,45 @@ test("listing, search and reading stay inside shared folders and skip hidden nam
   assert.match(await f.failure("files.read", { path: join(f.shared, "image.png") }), /listed by name only/);
 });
 
+test("a shared file opens at its address as a PDF, a picture or plain text, under the agent's rules", async (t) => {
+  const f = fixture(t);
+  await f.request("POST", "/api/settings/folders", { path: f.shared });
+  writeFileSync(join(f.shared, "page.html"), "<script>alert(1)</script>");
+  writeFileSync(join(f.shared, "tool.js"), "alert(1)");
+  writeFileSync(join(f.shared, "my notes.txt"), "spaced");
+  writeFileSync(join(f.shared, "logo.svg"), "<svg onload=\"alert(1)\"/>");
+  writeFileSync(join(f.shared, "archive.zip"), "PK");
+  const open = (path: string, headers: Record<string, string> = {}) =>
+    f.request("GET", "/files" + path.split("/").map(encodeURIComponent).join("/"), undefined, undefined, headers);
+
+  for (const [name, type] of [["paper.pdf", "application/pdf"], ["image.png", "image/png"], ["notes.md", "text/plain; charset=utf-8"],
+    ["page.html", "text/plain; charset=utf-8"], ["tool.js", "text/plain; charset=utf-8"], ["my notes.txt", "text/plain; charset=utf-8"]]) {
+    const response = await open(join(f.shared, name));
+    assert.equal(response.status, 200, name);
+    assert.equal(response.headers.get("content-type"), type, name);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff", name);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync(join(f.shared, name)), name);
+  }
+  for (const path of [join(f.shared, "logo.svg"), join(f.shared, "archive.zip"), join(f.shared, "data")])
+    assert.equal((await open(path)).status, 415, path);
+
+  // Refused paths answer as missing ones do.
+  for (const path of [join(f.shared, ".env"), join(f.shared, "escape", "secret.txt"), join(f.base, "outside", "secret.txt"),
+    join(f.dataDir, "provider.json"), join(f.shared, "old-relay", "chat.txt"), join(f.shared, "missing.txt")]) {
+    const response = await open(path);
+    assert.deepEqual([response.status, await response.text()], [404, "This file is not in your shared folders."], path);
+  }
+  writeFileSync(join(f.shared, "empty.txt"), "");
+  const empty = await open(join(f.shared, "empty.txt"));
+  assert.deepEqual([empty.status, await empty.text()], [200, ""]);
+  const head = await f.request("HEAD", "/files" + join(f.shared, "paper.pdf"));
+  assert.deepEqual([head.status, head.headers.get("content-length"), await head.text()],
+    [200, String(readFileSync(join(f.shared, "paper.pdf")).length), ""]);
+  // Another site's page cannot embed or probe the user's files.
+  assert.equal((await open(join(f.shared, "image.png"), { "Sec-Fetch-Site": "cross-site" })).status, 403);
+  assert.equal((await open(join(f.shared, "image.png"), { "Sec-Fetch-Site": "same-site" })).status, 200);
+});
+
 test("a long text file reads in pages that join back without breaking characters", async (t) => {
   const f = fixture(t);
   await f.request("POST", "/api/settings/folders", { path: f.shared });

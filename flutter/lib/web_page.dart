@@ -1323,7 +1323,10 @@ abstract class _HostedPage extends _WebPage {
           if (!request.isMainFrame) return NavigationDecision.navigate;
           final target = Uri.tryParse(request.url);
           if (target != null && ['http', 'https'].contains(target.scheme)) {
-            if (target.origin == spec.relayOrigin.origin) {
+            // Only the host page loads here; any other link, a shared file on
+            // Relay's own address too, opens in a tab beside this one.
+            if (target.origin == spec.relayOrigin.origin &&
+                target.path == spec.hostUri.path) {
               return NavigationDecision.navigate;
             }
             unawaited(openLink(target, spec.id, _openInNewTabs));

@@ -67,7 +67,9 @@ test("source citations open known app routes while unsafe or unknown local links
 
 [Route](#/hand/comparison), \`#/hand/comparison\`, [Relative](/#/hand/comparison)
 
-[External](https://example.com/docs) [Unsafe](javascript:alert%281%29) [Local](/settings)
+[External](https://example.com/docs) [Unsafe](javascript:alert%281%29) [Local](./settings) [Host](//example.com/a)
+
+[Notes](/home/you/my%20notes.md) [Up](/../../api/conversations) [Dots](/%2e%2e/api/config) [Root](/../)
 
 <script>alert('unsafe')</script>
 <img src=x onerror=alert(1)>
@@ -75,10 +77,11 @@ test("source citations open known app routes while unsafe or unknown local links
     [source],
   );
   assert.equal($("button.inline-source").length, 4);
-  assert.equal($("a").length, 1);
-  assert.equal($("a").attr("href"), "https://example.com/docs");
+  // An absolute path opens the file at its shared-file address, in a new tab;
+  // a dot segment, which could lead the link out of /files, links nothing.
+  assert.deepEqual($("a").map((_, a) => $(a).attr("href")).get(), ["https://example.com/docs", "/files/home/you/my%20notes.md"]);
   assert.equal($("a").attr("rel"), "noopener noreferrer");
-  assert.equal($("a").attr("target"), "_blank");
+  assert.equal($("a").last().attr("target"), "_blank");
   assert.equal($("script, img, [onerror]").length, 0);
   assert.ok($.text().includes("Unsafe"));
   assert.equal(citedSource("#/hand/comparison", [source]), source);
