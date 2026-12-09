@@ -16,6 +16,9 @@ part 'workspace_session.dart';
 
 const _uuid = Uuid();
 
+/// How long a failed poll's error stays in the banner.
+const pollErrorShown = Duration(seconds: 3);
+
 class WorkspaceTab {
   WorkspaceTab({
     String? id,
@@ -168,6 +171,10 @@ class Workspace extends ChangeNotifier {
   // The poll's own error, kept apart from [error] so that a successful poll
   // never clears an error from something the user did.
   String? pollError;
+  // Runs from the first of a row of failed polls until one succeeds. A failed
+  // poll is most often a short reconnect, as when a phone wakes, so its error
+  // goes by itself after [pollErrorShown] and stays away while polls fail.
+  Timer? _failingPolls;
   void changed() {
     if (_disposed) return;
     final shown = error ?? pollError;
@@ -1136,6 +1143,8 @@ class Workspace extends ChangeNotifier {
     try {
       final text = await api.conversationText(id);
       if (_disposed || revision != _conversationRevision) return;
+      _failingPolls?.cancel();
+      _failingPolls = null;
       // An unchanged conversation is not decoded or drawn again: on the Mac
       // each redraw tells a Browser page that the mouse is lower than it is.
       if (text == _snapshotText && pollError == null) return;
@@ -1173,8 +1182,12 @@ class Workspace extends ChangeNotifier {
         await saveConversation(null);
         // Polling stops here, so nothing would clear a poll error.
         error = e.toString();
-      } else {
+      } else if (_failingPolls == null) {
         pollError = e.toString();
+        _failingPolls = Timer(pollErrorShown, () {
+          pollError = null;
+          changed();
+        });
       }
       changed();
     } finally {
@@ -1280,6 +1293,7 @@ class Workspace extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _poll?.cancel();
+    _failingPolls?.cancel();
     for (final tab in tabs) {
       tab.page?.dispose();
     }

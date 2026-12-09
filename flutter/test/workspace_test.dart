@@ -32,6 +32,33 @@ void main() {
     expect(f.w.pollError, isNull);
   });
 
+  testWidgets(
+    "a failed poll's error goes by itself and stays away while polls fail",
+    (tester) async {
+      final f = Fixture()..current = 'c';
+      await f.w.start();
+      f.failSnapshot = true;
+      await f.w.refresh();
+      expect(f.w.pollError, 'Snapshot failed');
+      await tester.pump(pollErrorShown);
+      expect(f.w.pollError, isNull);
+      // The poll keeps failing each second, and its error stays away.
+      var shown = 0;
+      f.w.addListener(() {
+        if (f.w.pollError != null) shown++;
+      });
+      await tester.pump(const Duration(seconds: 5));
+      expect(shown, 0);
+      // Once a poll gets through, the next failure shows again.
+      f.failSnapshot = false;
+      await tester.pump(const Duration(seconds: 1));
+      f.failSnapshot = true;
+      await tester.pump(const Duration(seconds: 1));
+      expect(f.w.pollError, 'Snapshot failed');
+      f.w.dispose();
+    },
+  );
+
   test(
     'an error from a user action outlasts a failing and a good poll',
     () async {
