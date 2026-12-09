@@ -19,6 +19,14 @@ class RelayApiException implements Exception {
   String toString() => message;
 }
 
+/// The Relay service's address, set when the app is built (`RELAY_URL`).
+final relayOrigin = Uri.parse(
+  const String.fromEnvironment(
+    'RELAY_URL',
+    defaultValue: 'http://127.0.0.1:3250',
+  ),
+);
+
 class RelayApi {
   RelayApi(this.origin, {http.Client? client})
     : _client = client ?? http.Client();

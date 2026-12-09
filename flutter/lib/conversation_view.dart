@@ -142,8 +142,8 @@ class ConversationMessages extends StatelessWidget {
           focus: sourceFocus(source, commands),
         );
       } else {
-        final url = Uri.tryParse(href);
-        if (url != null && ['http', 'https', 'mailto'].contains(url.scheme)) {
+        final url = chatLink(href);
+        if (url != null) {
           final opener = workspace.active?.id ?? '';
           await openLink(url, opener, workspace.openInNewTab);
         }
