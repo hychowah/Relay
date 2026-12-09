@@ -194,14 +194,16 @@ a Mac, leave out the `systemd-run` prefix):
 flutter pub get
 flutter analyze
 dart format --output=none --set-exit-if-changed lib test integration_test test_driver
-systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 \
+systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 \
   -p CPUQuota=200% -p CPUWeight=20 flutter test --concurrency=1
 ```
 
 On WSL, run every `flutter test`, whole suite or one file, under those memory
 and CPU caps; no test run may stall WSL. The run's caps count inside any cap
-on the systemd slice it starts in, so a run also needs 2 GB free there; a run
-that meets a nearly full slice stalls everything in it.
+on the systemd slice it starts in, so a run also needs 3 GB free there; a run
+that meets a nearly full slice stalls everything in it. A healthy whole-suite
+run peaks near 1.8 GB, most of it the compiler's build of the app and not the
+tests, so a lower cap stops healthy runs.
 
 Each new `TextField` asks the engine for its text actions, and under
 the test clock the answer arrives only when the test yields to the real event
