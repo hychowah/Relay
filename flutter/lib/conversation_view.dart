@@ -583,6 +583,13 @@ class ConversationMessages extends StatelessWidget {
             MarkdownBody(
               data: m.text,
               selectable: true,
+              // The package's own menu comes from Flutter's built-in Material
+              // library, which finds no labels under this app's material_ui
+              // and fails to build: a grey screen over the app on Android.
+              contextMenuBuilder: (context, editable) =>
+                  AdaptiveTextSelectionToolbar.editableText(
+                    editableTextState: editable,
+                  ),
               styleSheet: MarkdownStyleSheet(
                 p: TextStyle(
                   fontFamily: '.AppleSystemUIFont',

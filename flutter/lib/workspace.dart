@@ -419,18 +419,7 @@ class Workspace extends ChangeNotifier {
             await tab.page!.browser!.navigate(url, restoring: true);
           }
         } else if (tab.report == null && unloaded.view != null) {
-          final result = await tab.page!.presentOnCurrentView({
-            'id': _uuid.v4(),
-            'kind': 'present',
-            'intent': unloaded.view,
-          });
-          // Stale: something newer, such as the user's own click or key in
-          // the page, came first; the loaded page shows that instead.
-          if (!['applied', 'stale'].contains(result['status'])) {
-            throw StateError(
-              result['error'] as String? ?? 'View restoration failed.',
-            );
-          }
+          await _restoreView(tab, unloaded.view!);
         }
       }
       tab.unloaded = null;
@@ -442,6 +431,32 @@ class Workspace extends ChangeNotifier {
           'Click the tab to try again.';
     }
     changed();
+  }
+
+  /// Shows an app tab's saved [view] on its loaded page. When the app cannot
+  /// show it, as when its own data cannot be reached yet after waking or a
+  /// network change, the page stays on the app's own screen, as a new tab of
+  /// the app opens. An error in the page's place would come back on every
+  /// retry, which meets the same failure, until the tab was closed.
+  Future<void> _restoreView(WorkspaceTab tab, Json view) async {
+    Object failure;
+    try {
+      final result = await tab.page!.presentOnCurrentView({
+        'id': _uuid.v4(),
+        'kind': 'present',
+        'intent': view,
+      });
+      // Stale: something newer, such as the user's own click or key in the
+      // page, came first; the loaded page shows that instead.
+      if (['applied', 'stale'].contains(result['status'])) return;
+      failure = result['error'] ?? 'View restoration failed.';
+    } catch (e) {
+      failure = e;
+    }
+    recorder.add('error', {
+      'tab': tab.title,
+      'message': 'Could not show the saved view: $failure',
+    });
   }
 
   /// Shows [tab] on [side] of [target]'s pane, moving it there when it

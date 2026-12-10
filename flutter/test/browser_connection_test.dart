@@ -133,6 +133,78 @@ void main() {
     });
   });
 
+  test('a link that goes silent without closing is replaced', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final links = <WebSocket>[];
+    final replies = <Object?>[];
+    server.listen((request) async {
+      final link = await WebSocketTransformer.upgrade(request);
+      links.add(link);
+      // A Dart socket answers pings only while read; Relay's always does.
+      link.listen((raw) => replies.add(jsonDecode(raw as String)));
+    });
+    // Stands in for the hops between the app and Relay. Once silenced, a
+    // connection passes nothing either way and is never closed, as when a
+    // device sleeps through a restart at the far end.
+    final pipe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final silencers = <void Function()>[];
+    final sockets = <Socket>[];
+    addTearDown(() async {
+      for (final socket in sockets) {
+        socket.destroy();
+      }
+      await pipe.close();
+    });
+    pipe.listen((app) async {
+      final relay = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      sockets.addAll([app, relay]);
+      var passing = true;
+      silencers.add(() => passing = false);
+      app.listen((data) => passing ? relay.add(data) : null);
+      relay.listen((data) => passing ? app.add(data) : null);
+    });
+    Future<void> waitFor(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(done(), isTrue);
+    }
+
+    final linked = <bool>[];
+    final connection = BrowserConnection(
+      Uri.parse('http://127.0.0.1:${pipe.port}'),
+      'session',
+      (_) async => FakeBrowser(),
+      (_) async => FakeBrowser(),
+      linked.add,
+      pingInterval: const Duration(milliseconds: 100),
+    );
+    addTearDown(connection.close);
+    await connection.connect();
+    await waitFor(() => links.length == 1);
+    // A live link answers its pings and stays.
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(linked, [true]);
+
+    for (final silence in silencers) {
+      silence();
+    }
+    await waitFor(() => links.length == 2);
+    links.last.add(jsonEncode({'type': 'read', 'id': '1', 'tabId': 'tab'}));
+    await waitFor(() => replies.isNotEmpty);
+    expect(replies, [
+      {
+        'id': '1',
+        'data': {'text': 'Page text'},
+      },
+    ]);
+    expect(linked, [true, false, true]);
+  });
+
   test(
     'a fill sends values only to a page that still holds the read\'s token',
     () async {

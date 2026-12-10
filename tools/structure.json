@@ -80,7 +80,7 @@
   ],
   "sizes": {
     "flutter/lib/web_page.dart": 1530,
-    "flutter/lib/workspace.dart": 1262,
+    "flutter/lib/workspace.dart": 1304,
     "flutter/test/web_page_test.dart": 840,
     "server/app.ts": 864,
     "server/store.ts": 929,
