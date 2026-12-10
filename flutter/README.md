@@ -79,6 +79,9 @@ count). Both are off by default and saved per device. Past a limit, Relay
 unloads the tab you used longest ago, a website's or an app's, as above; tabs
 on screen and pages playing sound stay loaded. An app tab loads again at its
 saved report or view; anything else in its view is lost, as after a restart.
+When the app cannot show the saved view, as when its own data cannot be
+reached yet after waking or a network change, the tab shows the app's own
+screen, as a new tab of the app does, instead of an error.
 
 A Browser tab shows the website's own icon once the page has loaded, in the
 strip, in a split pane's title and in the tab search's list; until then,

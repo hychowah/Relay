@@ -90,7 +90,7 @@ export function createBrowser() {
     return new Promise<unknown>((resolve, reject) => {
       const socket = clients.get(sessionId);
       if (!socket || socket.readyState !== WebSocket.OPEN) {
-        reject(new Error("The app's browser is disconnected. Open the Relay app and check its connection."));
+        reject(new Error("The app's browser is disconnected: the Relay app is closed, its device is asleep or offline, or it is reconnecting, which takes about a minute."));
         return;
       }
       const id = randomUUID();
