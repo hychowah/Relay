@@ -10,8 +10,16 @@ Open **Model connection** in the page and add a Claude, DeepSeek or OpenAI key,
 or set a key file as shown in `.env.example`. Without a saved key, Relay also
 uses `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` from its
 environment, so a key exported for other tools counts as configured. By default
-live requests are sent only while the host's NordVPN client is connected; set
-`RELAY_VPN_CHECK=off` to turn that check off.
+live requests, and the agent's web searches, are sent only while the host's
+NordVPN client is connected; set `RELAY_VPN_CHECK=off` to turn that check off.
+
+## Web search
+
+The agent checks facts on the web through the Browser app, so a bot without
+the Browser among its apps cannot search. Searches and page reads go to Exa's
+hosted search server, with no key or account; Exa sees each query and each
+page address. Its free use is limited per network address, which NordVPN
+shares with other users, so a search can fail until the limit resets.
 
 ## Tab search by meaning
 

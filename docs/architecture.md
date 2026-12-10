@@ -7,7 +7,7 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules, tab search by meaning, providers | `shared/` |
+| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, providers | `shared/` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -100,6 +100,11 @@ client and the web page from the same records.
   a side and 2 MB. The agent can send that file, an app's result image or a
   screenshot to an app the chat may use, by its `relayFile` id in `app_call`
   arguments, only within its own conversation (`server/relay-files.ts`).
+- Not checked by a rule: the agent's web searches and page reads
+  (`browser.search`, `browser.readUrl`) leave only through
+  `server/public-web.ts`, to Exa's hosted search server, without a key and
+  after the NordVPN check. Exa fetches the pages, so the service never
+  connects to an address the agent names; Exa sees the queries and addresses.
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.

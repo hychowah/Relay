@@ -11,7 +11,8 @@ connected, answers with sources, and shows the answer on the app's own screen.
 - **One conversation across your apps.** The chat stays open while you switch
   tabs, so one thread can compare what several apps show.
 - **Answers with sources.** The agent cites the app record or page each answer
-  came from, and can open that part of the app for you.
+  came from, and can open that part of the app for you. When a fact may have
+  changed, or it is unsure, it checks the web first.
 - **Any app can join.** An app joins through a [small HTTP protocol](docs/integration.md)
   and keeps its own screens and technology. Relay has no code for any
   particular app.

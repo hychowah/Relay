@@ -109,3 +109,22 @@ test("a copied image comes back as the model's PNG and the chat's file, typed by
     server.close();
   }
 });
+
+test("the Browser searches the web and reads a page by its address on the server, without a client", async () => {
+  const asked: unknown[][] = [];
+  const browser = createBrowser({
+    search: async (...args) => { asked.push(["search", ...args]); return "Title: Result\nURL: https://example.com/r"; },
+    read: async (...args) => { asked.push(["read", ...args]); return "# Page"; },
+  });
+  const call = (operation: string, args: Record<string, unknown>) => browser.app.integration.call!(operation, args, {});
+  try {
+    assert.deepEqual((await call("browser.search", { query: " boiling point " })).data,
+      { results: "Title: Result\nURL: https://example.com/r" });
+    assert.deepEqual((await call("browser.readUrl", { url: "https://example.com/r", offset: 2998 })).data, { text: "# Page" });
+    await assert.rejects(call("browser.search", { query: " " }), /search query/);
+    await assert.rejects(call("browser.readUrl", { url: "file:///etc/passwd" }), /public HTTP or HTTPS/);
+    assert.deepEqual(asked, [["search", "boiling point", undefined], ["read", "https://example.com/r", 2998, undefined]]);
+  } finally {
+    browser.close();
+  }
+});
