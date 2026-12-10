@@ -12,6 +12,9 @@ import 'support/fixture.dart';
 /// Saving the open tabs, restoring them at start (only the shown tab loads),
 /// Reconnect's retry and opening another device's tabs.
 void main() {
+  // The bug recorder listens to the keyboard.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('copying tabs from a split\'s empty pane keeps the split', () async {
     final f = Fixture();
     addTearDown(f.w.dispose);
@@ -72,14 +75,14 @@ void main() {
       expect(f.stored, isEmpty);
       expect(f.w.pendingSession, saved);
       f.offline = false;
-      f.failRoomRestore = true;
+      f.appDown = true;
       await f.w.start();
       expect(f.w.pendingSession, isNull);
       final [browser, room] = f.w.tabs;
       expect(f.w.active, same(room));
       expect(room.page, isNull);
       expect(room.error, startsWith('Could not load Room layout again'));
-      expect(room.error, contains('Unavailable'));
+      expect(room.error, contains('App is down.'));
       expect(browser.page, isNull, reason: 'a tab not shown does not load');
       expect(storedApps(f), ['browser', 'room-layout']);
       expect(
@@ -87,7 +90,7 @@ void main() {
         saved['tabs'][1]['context'],
         reason: 'the view waits to load again',
       );
-      f.failRoomRestore = false;
+      f.appDown = false;
       f.w.select(room);
       await room.reloading;
       expect(room.error, isNull);
@@ -103,6 +106,45 @@ void main() {
       );
       await f.w.start();
       expect(f.w.tabs.length, 2);
+    },
+  );
+  test(
+    'an app tab keeps its page when the app cannot show the saved view',
+    () async {
+      // As when the app's own data cannot be reached yet after waking.
+      final f = Fixture(
+        session: {
+          'active': 0,
+          'tabs': [
+            {
+              'appId': 'room-layout',
+              'context': {
+                'viewId': 'room',
+                'state': {'zone': 'work'},
+              },
+            },
+          ],
+        },
+      )..failRoomRestore = true;
+      addTearDown(f.w.dispose);
+      f.w.recorder.start();
+      addTearDown(f.w.recorder.stop);
+      await f.w.start();
+      final room = f.w.active!;
+      expect(room.error, isNull);
+      expect(
+        room.loadedPage,
+        isNotNull,
+        reason: 'the app shows its own screen, as a new tab of it would',
+      );
+      expect((room.page as FakePage).disposed, isFalse);
+      expect(
+        f.w.recorder.events
+            .where((e) => e['type'] == 'error')
+            .single['message'],
+        'Could not show the saved view: Unavailable',
+        reason: 'a bug report still says why the view did not open',
+      );
     },
   );
   test('a Browser tab saved without its page title shows its site', () async {
@@ -295,11 +337,11 @@ void main() {
         reason: 'every pane of the shown split loads',
       );
 
-      final failed = Fixture(session: saved)..failRoomRestore = true;
+      final failed = Fixture(session: saved)..appDown = true;
       addTearDown(failed.w.dispose);
       await failed.w.start();
       final kept = failed.w.tabs;
-      expect(kept[0].error, contains('Unavailable'));
+      expect(kept[0].error, contains('App is down.'));
       expect((kept[3] as SplitTab).layout.tabs, [
         kept[2],
         kept[0],
