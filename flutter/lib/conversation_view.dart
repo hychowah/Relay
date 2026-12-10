@@ -198,9 +198,7 @@ class ConversationMessages extends StatelessWidget {
               if (snapshot.checkpoint != null)
                 ExpansionTile(
                   title: const Text('Task checkpoint'),
-                  children: [
-                    SelectableText(snapshot.checkpoint!['content'] as String),
-                  ],
+                  children: [Text(snapshot.checkpoint!['content'] as String)],
                 ),
             ],
           );
@@ -279,7 +277,7 @@ class ConversationMessages extends StatelessWidget {
                                 color: colors.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: SelectableText(
+                              child: Text(
                                 const JsonEncoder.withIndent('  ').convert({
                                   'input': tool.input,
                                   'progress': tool.progress,
@@ -416,7 +414,11 @@ class ConversationMessages extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Positioned.fill(child: list),
+        // One selection for the whole chat, rather than a SelectableText per
+        // block: in this reversed list SelectableText moves a drag's start
+        // the wrong way as the list scrolls, and one selection can run across
+        // messages and tool calls.
+        Positioned.fill(child: SelectionArea(child: list)),
         AnimatedBuilder(
           animation: controller,
           builder: (context, _) =>
@@ -569,7 +571,7 @@ class ConversationMessages extends StatelessWidget {
                   color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: SelectableText(
+                child: Text(
                   m.text,
                   style: TextStyle(
                     fontSize: 14,
@@ -582,14 +584,6 @@ class ConversationMessages extends StatelessWidget {
           else
             MarkdownBody(
               data: m.text,
-              selectable: true,
-              // The package's own menu comes from Flutter's built-in Material
-              // library, which finds no labels under this app's material_ui
-              // and fails to build: a grey screen over the app on Android.
-              contextMenuBuilder: (context, editable) =>
-                  AdaptiveTextSelectionToolbar.editableText(
-                    editableTextState: editable,
-                  ),
               styleSheet: MarkdownStyleSheet(
                 p: TextStyle(
                   fontFamily: '.AppleSystemUIFont',
