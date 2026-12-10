@@ -54,6 +54,7 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R26 | Mac and Windows: the agent copies image files from the shown Browser tab into the chat unasked, never from pages with password fields. It passes images to apps by [relayFile](../../integration.md#images-in-arguments). Android later. |
 | R27 | Stored data deletes conversations at once, with their screenshots, copied images and agent session, when their last message is older than N days or they fall past the newest N. Both limits start off and confirm before deleting. Pinned conversations are kept, listed first and not counted. |
 | R28 | Mac and Windows: a chat or app link to a shared file opens it [beside the opener](../../integration.md#shared-file-address): PDFs and pictures as they are, text as plain text. Android later. |
+| R29 | Chat replies sound like a calm colleague by default, and each bot can set its own voice: [chat voice plan](../chat-voice/master-plan.md). |
 
 A proposed project groups conversations, memory, outputs and links to
 relevant app resources; one project may use several apps, and one app may
@@ -258,8 +259,8 @@ and a third-party marketplace are outside the first prototype commitment.
 Provider credentials stay in private service storage outside source control,
 set through an external key file or the UI. Never ask the user to paste a key
 into chat, and never print it. Confirm permitted spend before a live benchmark;
-none was set. Missing live credentials do not block source work and fixture
-tests but stay an explicit verification gap.
+only R29's Claude tone checks are approved. Missing live credentials do not
+block source work and fixture tests but stay an explicit verification gap.
 
 The configured DeepSeek token is authorized for testing. Docker recreation
 and second-device Tailscale checks for Relay and Research Web remain open
@@ -271,24 +272,22 @@ Mac/browser, live-provider or integration checks are missing.
 
 ## Next
 
-Open items only. Delete an item when it closes; its evidence goes in the
-closing commit.
+Open items only.
 
 - Mac: verify vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
   find and a typo, and the dialog and full-screen guards of Cmd+Shift+F.
-- Mac, once the backend with the switch is deployed: **Search tabs by
-  meaning** in the workspace menu turns meaning search off (the list's note
-  says so) and on again, and the item appears on the menu's first open.
+- Mac: **Search tabs by meaning** in the workspace menu turns meaning search
+  off (the list's note says so) and on again, and the item appears on the
+  menu's first open.
 - Mac: try the tab number keys (R24) in a build.
 - Mac: Spotify and YouTube video load after the app restarts or gets a new
   build.
 - Mac: confirm that bug recordings leave out keys typed in password fields.
 - Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
 - Mac and Windows: local tabs (R25), image copies (R26) and shared-file
-  links (R28) await the user's trial after deploy.
-- Mac, after deploy: set both conversation limits, confirm a deletion, pin
-  and unpin (R27).
+  links (R28) await the user's trial.
+- Mac: set both conversation limits, confirm a deletion, pin and unpin (R27).
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
   that is the user's choice.
 - Windows: VPN tabs (R21) await the user's trial when the user returns to
