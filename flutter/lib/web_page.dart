@@ -1423,7 +1423,7 @@ class _AppPage extends _HostedPage {
     if (!_disposed && _ready.isCompleted && recorder != null) {
       final data = {
         'type': 'relay.recording',
-        'recordingId': recorder!.recordingId,
+        'recording': recorder!.recording,
       };
       // A frame may have gone away. Its next ready resends the current state.
       unawaited(

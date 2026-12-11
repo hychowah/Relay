@@ -35,12 +35,13 @@ void main() {
     emit({'type': 'relay.ready'});
     await page.ready;
     emit({'type': 'relay.ready'});
-    final id = recorder.recordingId;
-    expect(controller.scripts.where((s) => s.contains(id!)), hasLength(2));
+    expect(
+      controller.scripts.where((s) => s.contains('"recording":true')),
+      hasLength(2),
+    );
     changes.clear();
     final activity = {
       'type': 'relay.activity',
-      'recordingId': id,
       'name': 'zone.select',
       'phase': 'succeeded',
       'context': {'viewId': 'forged'},
@@ -51,11 +52,16 @@ void main() {
     expect(changes, isEmpty);
     expect(page.context, isNull);
     expect(recorder.events.single['appId'], 'room');
+    emit({...activity, 'extra': 'x' * 1024});
+    expect(recorder.report['refusedPageNotes'], 1);
     recorder.stop();
-    expect(controller.scripts.last, contains('"recordingId":null'));
-    recorder.start();
+    expect(controller.scripts.last, contains('"recording":false'));
     emit(activity);
+    expect(recorder.events, hasLength(1));
+    recorder.start();
     expect(recorder.events, isEmpty);
+    emit(activity);
+    expect(recorder.events.single['name'], 'zone.select');
     recorder.stop();
   });
 
@@ -63,13 +69,12 @@ void main() {
     'app activity accepts only identifiers and shares the page budget',
     (_) async {
       final recorder = BugRecorder()..start();
-      void send(Map<String, dynamic> fields) =>
-          recorder.appActivity('room', 'Room', {
-            'recordingId': recorder.recordingId,
-            'name': 'result.load',
-            'phase': 'started',
-            ...fields,
-          }, 128);
+      void send(Map<String, dynamic> fields) => recorder.appActivity(
+        'room',
+        'Room',
+        {'name': 'result.load', 'phase': 'started', ...fields},
+        128,
+      );
       send({'name': 'hello world'});
       send({'phase': 'unknown'});
       send({
@@ -78,7 +83,9 @@ void main() {
       });
       send({'target': 'x' * 65});
       send({'code': 'unexpected'});
-      expect(recorder.refusedPageNotes, 5);
+      send({'target': null});
+      send({'phase': 'failed', 'code': null});
+      expect(recorder.refusedPageNotes, 7);
       recorder.action('keep');
       recorder.pageNote({
         'kind': 'hover',

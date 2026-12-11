@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:uuid/uuid.dart';
 
 import 'relay_records.dart';
 
@@ -26,11 +25,8 @@ class BugRecorder extends ChangeNotifier {
   DateTime? startedAt, endedAt;
   bool recording = false;
   int dropped = 0;
-  String? _recordingId;
-  String? get recordingId => recording ? _recordingId : null;
 
   void start() {
-    _recordingId = const Uuid().v4();
     events.clear();
     _lastReply.clear();
     dropped = 0;
@@ -112,7 +108,7 @@ class BugRecorder extends ChangeNotifier {
 
   /// App fields are untrusted. Only bounded identifiers reach the timeline.
   void appActivity(String appId, String tab, Json data, int length) {
-    if (!recording || data['recordingId'] != recordingId) return;
+    if (!recording) return;
     final name = data['name'], phase = data['phase'];
     final target = data['target'], code = data['code'];
     bool identifier(dynamic value) =>
@@ -120,8 +116,9 @@ class BugRecorder extends ChangeNotifier {
     if (length > 1024 ||
         !identifier(name) ||
         !const {'started', 'succeeded', 'failed'}.contains(phase) ||
-        (target != null && !identifier(target)) ||
-        (code != null && (phase != 'failed' || !identifier(code)))) {
+        (data.containsKey('target') && !identifier(target)) ||
+        (data.containsKey('code') &&
+            (phase != 'failed' || !identifier(code)))) {
       refusedPageNotes++;
       return;
     }

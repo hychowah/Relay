@@ -216,8 +216,8 @@ The shared helper checks parent window, origin and token. All messages carry
 | `relay.present` | Relay → app | `commandId`, `expectedGeneration`, `intent` |
 | `relay.presented` | App → Relay | `commandId`, `status`, resulting `context`, optional `error` |
 | `relay.cancel` | Relay → app | `commandId` |
-| `relay.recording` | Relay → app | `recordingId` (see Bug recordings) |
-| `relay.activity` | App → Relay | `recordingId`, `name`, `phase`, optional `target` and `code` |
+| `relay.recording` | Relay → app | `recording` (boolean, see Bug recordings) |
+| `relay.activity` | App → Relay | `name`, `phase`, optional `target` and `code` |
 | `relay.theme` | Relay → app | `theme` (see Theme) |
 
 Only completed rendering/animation produces `applied`; other results are `stale`
@@ -265,12 +265,13 @@ as a rejected filter can use `code: 'unsupported-filter'`.
 The helper sends activity only when the Flutter host has enabled recording.
 Optional chaining keeps the same handler usable standalone or with an older
 helper. A custom v2 bridge must check parent window, origin, token and
-version on `relay.recording`, remember its string `recordingId`, and clear it
-on `null` or disposal. Start disabled. Send each `relay.activity` immediately
-with that ID and the usual v2 envelope. Flutter announces the current ID on
-ready and when recording changes. It attributes the event to the hosted app
-and timestamps it on receipt. Activity has no context or generation, needs
-no acknowledgement and shares the recording's page-note limit. This covers
+version on `relay.recording`. Start disabled. While `recording` is true,
+send each `relay.activity` immediately in the usual v2 envelope. Flutter
+sends the current recording state on ready and whenever it changes. During
+recording, Flutter counts notes with invalid fields or a whole message over
+1,024 characters in the saved report's refused page notes. It attributes
+accepted events to the hosted app and timestamps them on receipt. Activity
+shares the recording's page-note limit and needs no acknowledgement. This covers
 instrumented v2 views inside Flutter. Legacy saved views, the React fallback
 and standalone apps do not participate.
 
