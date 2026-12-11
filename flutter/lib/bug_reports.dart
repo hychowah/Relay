@@ -230,6 +230,13 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
         '${event['method']} ${event['path']} → '
             '${event['status'] ?? event['failure'] ?? '?'} (${event['ms']} ms)',
       'error' => '${event['message']}',
+      'page' when event['kind'] == 'app activity' => [
+        event['appId'],
+        event['name'],
+        event['phase'],
+        event['target'],
+        event['code'],
+      ].nonNulls.join(' · '),
       // What a Browser page saw (see assets/page_trace.js).
       'page' => [
         'Page ${event['kind']}',

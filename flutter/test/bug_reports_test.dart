@@ -26,6 +26,15 @@ void main() {
       await f.w.start();
       f.w.recorder.start();
       await f.w.openApp(f.w.apps[1]);
+      f.w.recorder.appActivity('room', 'Room', {
+        'recordingId': f.w.recorder.recordingId,
+        'name': 'zone.select',
+        'phase': 'failed',
+        'code': 'unknown-zone',
+        'appId': 'forged',
+        'token': 'private',
+        'error': 'private input',
+      }, 160);
       await f.w.send('Where is the desk?');
       await f.w.refresh();
       f.w.error = 'Stop failed';
@@ -42,6 +51,18 @@ void main() {
       expect(saved, (id: 'report', file: 'bug-reports/report.json'));
       expect(f.w.recorder.recording, isFalse);
       final report = f.bugReport!;
+      final row = (report['events'] as List).cast<Json>().singleWhere(
+        (e) => e['kind'] == 'app activity',
+      );
+      expect({...row}..remove('at'), {
+        'type': 'page',
+        'kind': 'app activity',
+        'appId': 'room',
+        'tab': 'Room',
+        'name': 'zone.select',
+        'phase': 'failed',
+        'code': 'unknown-zone',
+      });
       expect(report['description'], 'Desk missing');
       expect(report['conversationId'], 'conversation');
       expect(report['screenshot'], base64Encode([1, 2]));
@@ -118,7 +139,7 @@ void main() {
               'id': id,
               'savedAt': '2026-11-19T01:00:00.000Z',
               'description': 'Stop did nothing',
-              'events': 3,
+              'events': 4,
               'screenshot': true,
             },
           ],
@@ -149,6 +170,14 @@ void main() {
                 'type': 'error',
                 'message': 'Run already finished',
               },
+              {
+                'type': 'page',
+                'kind': 'app activity',
+                'appId': 'room',
+                'name': 'zone.select',
+                'phase': 'failed',
+                'code': 'unknown-zone',
+              },
             ],
           },
           _ => null,
@@ -168,7 +197,11 @@ void main() {
     await tester.tap(find.text('Stop did nothing'));
     await tester.pumpAndSettle();
     expect(find.textContaining('bug-reports/$id.json'), findsOneWidget);
-    expect(find.text('Events (3)'), findsOneWidget);
+    expect(find.text('Events (4)'), findsOneWidget);
+    expect(
+      find.text('room · zone.select · failed · unknown-zone'),
+      findsOneWidget,
+    );
     expect(find.text('stop reply'), findsOneWidget);
     expect(
       find.text('POST /api/runs/run/cancel → 409 (12 ms)'),

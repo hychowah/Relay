@@ -283,6 +283,8 @@ Open items only.
 - Mac: Spotify and YouTube video load after the app restarts or gets a new
   build.
 - Mac: bug recordings leave out keys typed in password fields.
+- Flutter: save and reopen a Room recording on a device and verify its
+  [sub-app activity](../../integration.md#bug-recordings) in Reports.
 - Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
 - Mac and Windows: local tabs (R25), image copies (R26) and shared-file
   links (R28) await the user's trial.
@@ -301,9 +303,7 @@ Open items only.
   Revisit acknowledgements if bridge ownership changes, and run lifecycles as
   needed.
 
-1. Verify a sourced two-app question on the user's saved records from the Mac.
-   Both stock adapters run as local services registered with the live backend,
-   and the user opened both apps on the Mac
+1. Verify a sourced two-app question on the user's saved records from the Mac
    ([Phase 02 evidence](phases/phase-02/README.md)).
 2. With the configured real provider, evaluate sourced Research Web answers,
    memory correction and forgetting, retrieval of old details after
