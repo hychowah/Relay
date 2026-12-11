@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { gunzipSync } from "node:zlib";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWorkspace, type AgentHarness, type RegisteredApp } from "../server/app.ts";
 import { Store } from "../server/store.ts";
@@ -117,6 +118,28 @@ test("a screenshot is admitted only with image input and recorded with its quest
       await workspace.close();
       store.close();
     }
+  }
+});
+
+test("a large conversation answer is gzip-encoded only when the client accepts it", async () => {
+  const store = new Store(":memory:");
+  const { workspace, post } = setup(store);
+  try {
+    const { id } = await (await post("/api/conversations", {})).json();
+    await post(`/api/conversations/${id}/messages`, { text: "Long question. ".repeat(500), deviceId: "mac", tabId: "tab" });
+    const path = `/api/conversations/${id}`;
+    const plain = await workspace.app.request(path, { headers: { "Accept-Encoding": "identity" } });
+    assert.equal(plain.headers.get("Content-Encoding"), null);
+    const expected = await plain.text();
+    const zipped = await workspace.app.request(path, { headers: { "Accept-Encoding": "gzip" } });
+    assert.equal(zipped.headers.get("Content-Encoding"), "gzip");
+    assert.equal(zipped.headers.get("Cache-Control"), "no-store");
+    const small = await workspace.app.request("/api/config", { headers: { "Accept-Encoding": "gzip" } });
+    assert.equal(small.headers.get("Content-Encoding"), null, "Small answers are not compressed");
+    assert.equal(gunzipSync(Buffer.from(await zipped.arrayBuffer())).toString(), expected, "The body decodes to the same JSON");
+  } finally {
+    await workspace.close();
+    store.close();
   }
 });
 

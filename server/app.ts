@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { operationToolResult } from "./integrations/operation-image.ts";
 import { keptFile, withRelayFiles } from "./relay-files.ts";
+import { compress } from "hono/compress";
 import { HTTPException } from "hono/http-exception";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
@@ -472,6 +473,10 @@ export function createWorkspace(
     }
   }
 
+  // Only API answers: /files and the app's own files are sent as they are.
+  // compress() skips small answers by Content-Length, which c.json() leaves
+  // out, so the middleware below states it for JSON.
+  app.use("/api/*", compress());
   app.use("/api/*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     if (
@@ -481,6 +486,11 @@ export function createWorkspace(
       throw new HTTPException(415, { message: "Send JSON." });
     }
     await next();
+    if (c.res.headers.get("Content-Type")?.startsWith("application/json") && !c.res.headers.has("Content-Length")) {
+      const body = await c.res.arrayBuffer();
+      c.res = new Response(body, c.res);
+      c.res.headers.set("Content-Length", String(body.byteLength));
+    }
   });
 
   app.onError((error, c) => {
