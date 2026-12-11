@@ -137,7 +137,11 @@ class TabKeys extends ChangeNotifier {
     if (heldMs == -1) {
       _begin(number, null);
     } else if (_press?.number == number && _press?.start == null) {
-      _finish(heldMs < 0 ? null : Duration(milliseconds: heldMs), show);
+      if (heldMs < 0) return cancelPress();
+      // A coarse Windows timestamp can fall short after the ring has filled.
+      final native = Duration(milliseconds: heldMs);
+      final ring = _press!.clock.elapsed;
+      _finish(ring > native ? ring : native, show);
     }
   }
 
