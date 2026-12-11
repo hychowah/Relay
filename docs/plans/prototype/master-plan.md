@@ -262,9 +262,8 @@ never print it. Confirm permitted spend before a live benchmark;
 only R29's Claude tone checks are approved. Missing live credentials do not
 block source work and fixture tests but stay an explicit verification gap.
 
-The configured DeepSeek token is authorized for testing. Docker recreation
-and second-device Tailscale checks for Relay and Research Web remain open
-prototype exits.
+Docker recreation and second-device Tailscale checks for Relay and Research
+Web remain open prototype exits.
 
 After all required exits pass, consolidate operational/contract docs and close
 out the records. The prototype is not complete on source alone while required
@@ -290,6 +289,8 @@ Open items only.
 - Mac: set both conversation limits, confirm a deletion, pin and unpin (R27).
 - Mac, build `link-tab-fixes`: Browser link after sleep, app tab whose view
   fails, chat selection while scrolling.
+- Mac: a bug recording in build `link-tab-fixes` shows a 304 poll, kept once,
+  for an unchanged chat.
 - Android: long-press copy menu on a reply; poll banner hides.
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
   that is the user's choice.

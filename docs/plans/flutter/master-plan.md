@@ -9,7 +9,7 @@ records the Windows fallback, Android goal and scope of future platform trials.
 
 Keep model credentials, provider switching, VPN checks, conversations and tools
 on WSL. Browser websites use the Mac network. Research's agent operations are
-read-only. Bounded DeepSeek checks use the previously authorized connection.
+read-only.
 
 ## Implementation
 
