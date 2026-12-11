@@ -21,11 +21,16 @@ try {
   await page.goto(`${origin}/flutter-host.html#${encodeURIComponent(JSON.stringify(view))}`);
   await page.waitForFunction(()=>window.hostEvents.some(event=>event.type==='relay.ready'));
   const frame=page.frameLocator('iframe');
-  await page.evaluate(()=>window.relayPresent({type:'relay.recording',recordingId:'fixture'}));
+  await page.evaluate(()=>window.relayPresent({type:'relay.recording',recording:true}));
   await frame.getByRole('button',{name:'Work',exact:true}).click();
   await page.waitForFunction(()=>window.hostEvents.some(event=>event.type==='relay.context' && event.context.state.zone==='work'));
   const activity=await page.evaluate(()=>window.hostEvents.find(event=>event.type==='relay.activity'));
-  assert.deepEqual(activity,{version:2,token,type:'relay.activity',recordingId:'fixture',name:'zone.select',phase:'succeeded',target:'work'});
+  assert.deepEqual(activity,{version:2,token,type:'relay.activity',name:'zone.select',phase:'succeeded',target:'work'});
+  // A custom bridge can send a malformed note. Flutter counts refusals using the whole message.
+  const oversized={version:2,token,type:'relay.activity',name:'zone.select',phase:'failed',code:'bad target',extra:'x'.repeat(1024)};
+  await frame.locator('body').evaluate((_,{origin,note})=>parent.postMessage(note,origin),{origin,note:oversized});
+  const forwarded=await page.waitForFunction(()=>window.hostEvents.find(event=>event.type==='relay.activity' && event.code==='bad target'));
+  assert.deepEqual(await forwarded.jsonValue(),oversized);
   const generation=await page.evaluate(()=>window.hostEvents.filter(event=>event.type==='relay.context').at(-1).context.generation);
   await page.evaluate(({generation})=>window.relayPresent({type:'relay.present',commandId:'flutter-present',expectedGeneration:generation,intent:{viewId:'room',state:{zone:'work'},targetIds:['desk'],explanation:'Compare this 140 × 70 cm desk with the browser page.'}}),{generation});
   await page.waitForFunction(()=>window.hostEvents.some(event=>event.commandId==='flutter-present' && event.status==='applied'));

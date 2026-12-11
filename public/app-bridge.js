@@ -5,10 +5,6 @@
     return context;
   }
 
-  function activityId(value) {
-    return typeof value === 'string' && /^[a-z][a-z0-9._-]{0,63}$/.test(value);
-  }
-
   window.RelayApp = {
     connect({ token, parentOrigin, getContext, present, getExplanationTarget }) {
       if (typeof token !== 'string' || !token || new URL(parentOrigin).origin !== parentOrigin || typeof present !== 'function' || typeof getContext !== 'function') throw new Error('Invalid Relay bridge configuration.');
@@ -28,7 +24,7 @@
       }
       let pending;
       let disposed = false;
-      let recordingId = null;
+      let recording = false;
       let note, removeNote = () => {};
       function explain(text, target, related) {
         if (!target?.isConnected || !target.getBoundingClientRect) throw new Error('The explanation target is unavailable.');
@@ -116,7 +112,7 @@
         }
       }
       const send = (type, fields) => {
-        if (!disposed) window.parent.postMessage({ version: 2, type, token, ...fields }, parentOrigin);
+        if (!disposed) window.parent.postMessage({ ...fields, version: 2, type, token }, parentOrigin);
       };
       function invalidate() {
         removeNote();
@@ -138,7 +134,7 @@
         const data = event.data;
         if (disposed || event.source !== window.parent || event.origin !== parentOrigin || data?.version !== 2 || data.token !== token) return;
         if (data.type === 'relay.recording') {
-          recordingId = typeof data.recordingId === 'string' ? data.recordingId : null;
+          recording = data.recording === true;
           return;
         }
         if (data.type === 'relay.cancel') {
@@ -198,12 +194,7 @@
       return {
         // Report a semantic outcome using constants from the app, never page contents.
         recordActivity(name, outcome) {
-          if (!recordingId || disposed) return;
-          const {phase, target, code} = outcome || {};
-          if (!activityId(name) || !['started', 'succeeded', 'failed'].includes(phase) ||
-              (target !== undefined && !activityId(target)) ||
-              (code !== undefined && (phase !== 'failed' || !activityId(code)))) return;
-          send('relay.activity', {recordingId, name, phase, target, code});
+          if (recording) send('relay.activity', {...outcome, name});
         },
         // Call for manual state changes, never from the present callback. Generation belongs to the bridge.
         updateContext(next) {

@@ -27,7 +27,6 @@ void main() {
       f.w.recorder.start();
       await f.w.openApp(f.w.apps[1]);
       f.w.recorder.appActivity('room', 'Room', {
-        'recordingId': f.w.recorder.recordingId,
         'name': 'zone.select',
         'phase': 'failed',
         'code': 'unknown-zone',

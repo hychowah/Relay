@@ -57,32 +57,31 @@ test("app activity follows the authenticated recording independently of presenta
   const app = await setup(async () => render.promise);
   const pending = app.request();
   const note = () => app.bridge.recordActivity("zone.select", { phase: "succeeded", target: "work" });
-  await app.message({ type: "relay.recording", recordingId: "other" }, { origin: "https://other.test" });
+  await app.message({ type: "relay.recording", recording: true }, { origin: "https://other.test" });
   note();
   assert.equal(app.sent.length, 1);
-  await app.message({ type: "relay.recording", recordingId: "first" });
+  await app.message({ type: "relay.recording", recording: true });
   note();
-  app.bridge.recordActivity("user input", { phase: "succeeded" });
-  app.bridge.recordActivity("zone.select", { phase: "failed", code: "Raw exception text" });
-  app.bridge.recordActivity("zone.select", { phase: "started", target: "x".repeat(65) });
-  app.bridge.recordActivity("zone.select", { phase: "started", code: "unknown-zone" });
   const event = app.sent.at(-1)!;
   assert.equal(event.type, "relay.activity");
-  assert.equal(event.recordingId, "first");
   assert.equal(event.name, "zone.select");
   assert.equal(event.phase, "succeeded");
   assert.equal(event.target, "work");
   assert.equal(event.context, undefined);
-  await app.message({ type: "relay.recording", recordingId: null });
+  // Flutter receives a malformed note so it can count it in the report.
+  app.bridge.recordActivity("zone.select", {phase: "typo", type: "relay.context"});
+  assert.equal(app.sent.at(-1)!.type, "relay.activity");
+  assert.equal(app.sent.at(-1)!.phase, "typo");
+  await app.message({ type: "relay.recording", recording: false });
   note();
   render.resolve({ viewId: "room" });
   await pending;
   assert.equal(app.sent.at(-1)!.status, "applied");
   assert.equal(app.sent.at(-1)!.context.generation, 1);
-  await app.message({ type: "relay.recording", recordingId: "second" });
+  await app.message({ type: "relay.recording", recording: true });
   app.bridge.dispose();
   note();
-  assert.equal(app.sent.filter(event => event.type === "relay.activity").length, 1);
+  assert.equal(app.sent.filter(event => event.type === "relay.activity").length, 2);
 });
 
 test("applied acknowledgement waits for app rendering and advances the bridge generation", async () => {
