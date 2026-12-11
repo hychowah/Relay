@@ -108,6 +108,10 @@ and 2,000 events in all, a few minutes with the mouse moving over a page; the
 report counts the events it let go. A **stop pressed** action marks the end of
 the reproduction.
 
+Registered v2 apps can add named actions and outcomes to the same timeline
+through the [bug recording protocol](integration.md#bug-recordings). These
+share the 1,000-note allowance with Browser pages.
+
 A saved report also lists, for each Browser tab whose ad blocker refused loads
 on its current page, the first 100 refused addresses without their query or
 fragment. Pages often break while they load, before recording starts, so the

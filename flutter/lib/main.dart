@@ -85,6 +85,7 @@ Future<void> main() async {
       changed,
       history: api,
       records: desktop ? api : null,
+      appRecorder: api.recorder,
       downloads: downloads,
       adBlock: adBlock,
       onRead: tabSearch.pageRead,

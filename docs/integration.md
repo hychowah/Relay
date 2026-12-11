@@ -216,6 +216,8 @@ The shared helper checks parent window, origin and token. All messages carry
 | `relay.present` | Relay → app | `commandId`, `expectedGeneration`, `intent` |
 | `relay.presented` | App → Relay | `commandId`, `status`, resulting `context`, optional `error` |
 | `relay.cancel` | Relay → app | `commandId` |
+| `relay.recording` | Relay → app | `recording` (boolean, see Bug recordings) |
+| `relay.activity` | App → Relay | `name`, `phase`, optional `target` and `code` |
 | `relay.theme` | Relay → app | `theme` (see Theme) |
 
 Only completed rendering/animation produces `applied`; other results are `stale`
@@ -232,6 +234,54 @@ check passes, the Flutter client presents with the open page's own generation,
 so a request sent without context can still present in the app already open.
 Commands remain pending until acknowledged; a server result is not proof of a
 visible change. A disconnected browser does not block the agent indefinitely.
+
+### Bug recordings
+
+In each v2 app, instrument the handler that knows what happened. Record
+meaningful actions such as switching a filter, submitting a job or rendering
+a result. For a synchronous action, report its outcome after applying it.
+For a slow operation, report its start too, so a hang has a visible last step.
+Report a failure where the app handles it, preserving its normal error behavior.
+
+```js
+bridge?.recordActivity?.('results.load', {phase: 'started'});
+try {
+  await loadAndRenderResults();
+  bridge?.recordActivity?.('results.load', {phase: 'succeeded'});
+} catch (error) {
+  bridge?.recordActivity?.('results.load', {phase: 'failed', code: 'load-failed'});
+  throw error;
+}
+```
+
+Choose `name`, optional `target` (a control or feature), and optional `code`
+(a reason for a failure) from constants defined in your app. Use 1–64 ASCII
+characters, starting with a lowercase letter, followed by lowercase letters,
+digits, dots, underscores or hyphens. The three phases above are the complete
+set. Keep user input, resource identifiers, URLs, payloads, credentials,
+exception messages and stacks out of these fields. A controlled failure such
+as a rejected filter can use `code: 'unsupported-filter'`.
+
+The helper sends activity only when the Flutter host has enabled recording.
+Optional chaining keeps the same handler usable standalone or with an older
+helper. A custom v2 bridge must check parent window, origin, token and
+version on `relay.recording`. Start disabled. While `recording` is true,
+send each `relay.activity` immediately in the usual v2 envelope. Flutter
+sends the current recording state on ready and whenever it changes. During
+recording, Flutter counts notes with invalid fields or a whole message over
+1,024 characters in the saved report's refused page notes. It attributes
+accepted events to the hosted app and timestamps them on receipt. Activity
+shares the recording's page-note limit and needs no acknowledgement. This covers
+instrumented v2 views inside Flutter. Legacy saved views, the React fallback
+and standalone apps do not participate.
+
+**Check your integration.** In a synthetic fixture, start a Relay recording,
+perform one successful action and trigger one known failure. Stop, save and
+open the report under **Reports**. Check the app ID, action, outcome and
+failure code in order, with only the expected identifiers in the expanded
+rows. Repeat an action between recordings and confirm it is absent from the
+next report. The [Room example](../examples/room-layout/index.html) shows a
+zone selection and a rejected presentation target.
 
 ### Theme
 

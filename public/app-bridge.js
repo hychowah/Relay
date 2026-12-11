@@ -24,6 +24,7 @@
       }
       let pending;
       let disposed = false;
+      let recording = false;
       let note, removeNote = () => {};
       function explain(text, target, related) {
         if (!target?.isConnected || !target.getBoundingClientRect) throw new Error('The explanation target is unavailable.');
@@ -111,7 +112,7 @@
         }
       }
       const send = (type, fields) => {
-        if (!disposed) window.parent.postMessage({ version: 2, type, token, ...fields }, parentOrigin);
+        if (!disposed) window.parent.postMessage({ ...fields, version: 2, type, token }, parentOrigin);
       };
       function invalidate() {
         removeNote();
@@ -132,6 +133,10 @@
       async function receive(event) {
         const data = event.data;
         if (disposed || event.source !== window.parent || event.origin !== parentOrigin || data?.version !== 2 || data.token !== token) return;
+        if (data.type === 'relay.recording') {
+          recording = data.recording === true;
+          return;
+        }
         if (data.type === 'relay.cancel') {
           if (pending?.id === data.commandId) manualInteraction();
           return;
@@ -187,6 +192,10 @@
       window.addEventListener('keydown', manualInteraction, true);
       send('relay.ready', { context });
       return {
+        // Report a semantic outcome using constants from the app, never page contents.
+        recordActivity(name, outcome) {
+          if (recording) send('relay.activity', {...outcome, name});
+        },
         // Call for manual state changes, never from the present callback. Generation belongs to the bridge.
         updateContext(next) {
           if (disposed) return;

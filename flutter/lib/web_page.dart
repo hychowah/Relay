@@ -162,6 +162,7 @@ PageSurface createWebPage(
   void Function(bool) changed, {
   RelayApi? history,
   RelayApi? records,
+  BugRecorder? appRecorder,
   BrowserDownloads? downloads,
   BrowserAdBlock? adBlock,
   PageRead? onRead,
@@ -180,7 +181,7 @@ PageSurface createWebPage(
       openInNewTab,
     );
   }
-  return _AppPage(spec, changed, openInNewTab);
+  return _AppPage(spec, changed, openInNewTab, appRecorder);
 }
 
 abstract class _WebPage extends PageSurface {
@@ -1310,7 +1311,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 }
 
 abstract class _HostedPage extends _WebPage {
-  _HostedPage(super.spec, super.changed, this._openInNewTabs);
+  _HostedPage(super.spec, super.changed, this._openInNewTabs, [this.recorder]);
+  final BugRecorder? recorder;
   final OpenInNewTab? _openInNewTabs;
   Completer<Json>? _presentation;
   String? _presentationId;
@@ -1343,6 +1345,15 @@ abstract class _HostedPage extends _WebPage {
         if (_disposed) return;
         final data = jsonDecode(message.message) as Json;
         if (data['token'] != spec.id || !_acceptsVersion(data)) return;
+        if (data['type'] == 'relay.activity') {
+          recorder?.appActivity(
+            spec.appId,
+            spec.name,
+            data,
+            message.message.length,
+          );
+          return;
+        }
         final result = [
           'relay.presented',
           'relay.navigation',
@@ -1403,9 +1414,32 @@ abstract class _HostedPage extends _WebPage {
 }
 
 class _AppPage extends _HostedPage {
-  _AppPage(super.spec, super.changed, super._openInNewTabs) {
+  _AppPage(super.spec, super.changed, super._openInNewTabs, super.recorder) {
+    recorder?.addListener(_sendRecording);
     _initialize();
   }
+
+  void _sendRecording() {
+    if (!_disposed && _ready.isCompleted && recorder != null) {
+      final data = {
+        'type': 'relay.recording',
+        'recording': recorder!.recording,
+      };
+      // A frame may have gone away. Its next ready resends the current state.
+      unawaited(
+        controller
+            .runJavaScript('window.relayPresent(${jsonEncode(data)})')
+            .catchError((Object _) {}),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    recorder?.removeListener(_sendRecording);
+    super.dispose();
+  }
+
   String? _theme, _sentTheme;
 
   @override
@@ -1425,6 +1459,7 @@ class _AppPage extends _HostedPage {
   void _readied() {
     _sentTheme = null;
     _sendTheme();
+    _sendRecording();
   }
 
   void _sendTheme() {
