@@ -246,10 +246,28 @@ void main() {
       // The first paint can land after the entire hold has elapsed.
       await tester.pump(TabKeys.holdDuration);
       expect(find.text('Release to unbind'), findsOneWidget);
-      page(600);
+      // Windows can report just under 600 ms after the ring has filled.
+      page(599);
       await tester.pump();
       expect(keys.numberOf(tab), isNull);
       expect(ring, findsNothing);
+
+      page(-1);
+      page(40);
+      expect(keys.numberOf(tab), 4);
+      expect(keys.locked(4), isFalse);
+      page(-1);
+      await tester.pump(const Duration(milliseconds: 605));
+      expect(find.text('Release to lock'), findsOneWidget);
+      page(599);
+      await tester.pump();
+      expect(keys.numberOf(tab), 4);
+      expect(keys.locked(4), isTrue);
+
+      // Native down and up can reach Flutter in the same frame.
+      page(-1);
+      page(600);
+      expect(keys.numberOf(tab), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
