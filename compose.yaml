@@ -7,8 +7,6 @@ services:
     environment:
       RELAY_PROVIDER: ${RELAY_PROVIDER:-fixture}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEEPSEEK_API_KEY_FILE: ${DEEPSEEK_API_KEY_FILE:-}
       RELAY_APPS_FILE: ${RELAY_APPS_FILE:+/run/relay-apps.json}
     volumes:
       - relay-data:/data

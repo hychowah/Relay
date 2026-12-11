@@ -3,7 +3,7 @@ import { Resolver } from "node:dns/promises";
 import { pipeline } from "node:stream";
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import type { serve } from "@hono/node-server";
-import { requireNordVPN } from "./provider-network.ts";
+import { requireNordVPN } from "./nordvpn.ts";
 
 // The Browser's rule (privateAddress in flutter/lib/browser_address.dart). BlockList
 // judges an IPv4-mapped IPv6 address by the IPv4 ranges.

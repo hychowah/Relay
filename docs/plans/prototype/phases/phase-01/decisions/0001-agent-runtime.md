@@ -41,6 +41,6 @@ tool results remain in Relay's database regardless of later harness compaction.
 Disable instruction/skill discovery and all built-in tools. Keep a final tool
 allowlist hook because built-in registration order alone is insufficient.
 Trusted harness/plugin code receives a local gateway token; real provider keys
-remain in Relay. This is not an execution sandbox. Shell/file/generated-code tools remain absent until a separate executor
+stay in key-gate. This is not an execution sandbox. Shell/file/generated-code tools remain absent until a separate executor
 is implemented. Pin upgrades and repeat the focused runtime test when changing
 OpenCode versions.

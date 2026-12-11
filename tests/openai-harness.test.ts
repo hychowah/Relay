@@ -1,12 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
-import type { AddressInfo } from "node:net";
-import { liveProviders } from "../shared/provider.ts";
+import { createKeyGate } from "../server/key-gate.ts";
 import { startProviderGateway } from "../server/provider-gateway.ts";
 import { Harness } from "../server/harness.ts";
+import { startKeyGate } from "./fixtures/key-gate.ts";
 
 test("OpenAI's native Responses adapter receives a Relay tool image through the gateway", {timeout:30_000}, async () => {
   await mkdir(resolve("tmp"),{recursive:true});
@@ -14,7 +13,7 @@ test("OpenAI's native Responses adapter receives a Relay tool image through the 
   const png = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nO3NMQ0AAAgDsPn/cILEqeAgadK/meypCAQCgUAgEAgEgi9BAZhHBEy8PGiYAAAAAElFTkSuQmCC";
   const requests: any[]=[];
   const calls: string[]=[];
-  const server=createServer(async (req,res) => {
+  const keyGate=await startKeyGate(async (req,res) => {
     let raw="";
     for await (const chunk of req) raw+=chunk;
     const body=JSON.parse(raw);
@@ -38,15 +37,11 @@ test("OpenAI's native Responses adapter receives a Relay tool image through the 
       usage:{input_tokens:20,output_tokens:12,total_tokens:32}}});
     res.end();
   });
-  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
   let harness: Harness | undefined;
   let gateway: Awaited<ReturnType<typeof startProviderGateway>> | undefined;
-  const previousPath = process.env.PATH;
-  const statusFile = join(dir, "vpn-status");
-  const checksFile = join(dir, "vpn-checks");
-  await writeFile(statusFile, "Status: Connected\n");
-  await writeFile(join(dir, "nordvpn"), `#!/bin/sh\nprintf 'checked\\n' >> '${checksFile}'\n/bin/cat '${statusFile}'\n`, {mode:0o700});
-  process.env.PATH = dir + ":" + previousPath;
+  const link=createKeyGate(keyGate.dataDir,keyGate.url);
+  let sent=0;
+  const counted={...link,send:(...args: Parameters<typeof link.send>)=>{sent++;return link.send(...args);}};
   try {
     harness=await Harness.start({dataDir:dir,mode:"fixture",model:"deepseek-flash",
       toolHandler:async ()=>assert.fail("Normal fixture chat must not call tools")});
@@ -56,16 +51,19 @@ test("OpenAI's native Responses adapter receives a Relay tool image through the 
       await new Promise(resolve=>setTimeout(resolve,50));
     assert.equal((await harness.inspect(session)).status,"idle");
     await harness.close();
-    gateway = await startProviderGateway({
-      ...liveProviders.openai, baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
-    }, "synthetic-openai-key");
+    gateway = await startProviderGateway("openai", counted);
     harness=await Harness.start({dataDir:dir,mode:"openai",model:"gpt-6.2-sol", gateway: {url:gateway.url, token:gateway.token},
       toolHandler:async (_session,name)=>{calls.push(name);return {data:{label:"Synthetic frame"},image:{mimeType:"image/png",base64:png}};}});
     const config=JSON.parse(await readFile(join(dir,"opencode/config/opencode.json"),"utf8"));
     assert.equal(config.providers.openai.package,"@opencode/ai/providers/openai");
     assert.deepEqual(config.providers.openai.env,["OPENAI_API_KEY"]);
     assert.equal(config.providers.openai.settings.transport,"http","The gateway does not accept WebSocket upgrades");
-    assert.ok(!JSON.stringify(config).includes("synthetic-openai-key"));
+    const passes=await Promise.all(["anthropic","deepseek","openai"].map(p=>readFile(join(keyGate.dataDir,"key-gate",p),"utf8")));
+    const environment=await readFile(`/proc/${harness["child"]!.pid}/environ`,"utf8");
+    for (const pass of passes) {
+      assert.ok(!JSON.stringify(config).includes(pass.trim()),"opencode.json holds no pass");
+      assert.ok(!environment.includes(pass.trim()),"The agent's environment holds no pass");
+    }
     await harness.prompt(session,"Get the synthetic frame then answer.",undefined,undefined,"max",{png,relayFile:"screenshot-1"});
     let state=await harness.inspect(session);
     for(let n=0;state.status==="running" && n<150;n++) {
@@ -78,22 +76,22 @@ test("OpenAI's native Responses adapter receives a Relay tool image through the 
     assert.equal(requests.length,2);
     for(const request of requests) {
       assert.equal(new URL(request.path,"http://fixture").pathname,"/v1/responses");
-      assert.equal(request.key,"Bearer synthetic-openai-key");
+      assert.equal(request.key,"Bearer fake-openai-key");
       assert.equal(request.body.model,"gpt-6.2-sol");
       assert.equal(request.body.reasoning?.effort,undefined,"Relay offers no OpenAI effort, so a requested Max is not sent");
       // Reasoning counts against the cap; OpenAI advises reserving at least 25,000 tokens.
       assert.ok(request.body.max_output_tokens === undefined || request.body.max_output_tokens >= 25_000);
     }
     assert.ok(JSON.stringify(state.messages).includes("OpenAI tool round trip completed."));
-    assert.equal((await readFile(checksFile, "utf8")).trim().split("\n").length, 2,
-      "Every model call, including the tool continuation, passed the gateway");
+    assert.equal(sent,2,"Every model call, including the tool continuation, went through key-gate");
     assert.ok(requests[0].body.input.some((item: any) => Array.isArray(item.content) &&
       item.content.some((part: any) => part.type === "input_image" && String(part.image_url).endsWith(png))));
     const output = requests[1].body.input.find((item: any) => item.type === "function_call_output").output;
     assert.ok(Array.isArray(output));
     assert.ok(output.some((part: any) => part.type === "input_image" && String(part.image_url).endsWith(png)));
     assert.ok(output.some((part: any) => part.type === "input_text" && part.text.includes("Synthetic frame") && !part.text.includes(png)));
-    await writeFile(statusFile, "Status: Disconnected\n");
+    keyGate.setNordVPN(false);
+    sent=0;
     await harness.prompt(session, "One more question.");
     for(let n=0;n<150;n++) {
       state = await harness.inspect(session);
@@ -101,14 +99,13 @@ test("OpenAI's native Responses adapter receives a Relay tool image through the 
       await new Promise(resolve=>setTimeout(resolve,50));
     }
     assert.equal(state.status, "error");
-    assert.match(state.error || "", /NordVPN is not connected/);
-    assert.equal(requests.length, 2, "No upstream call is sent after disconnect");
+    assert.match(state.error || "", /NordVPN is not connected, so key-gate refused the request/);
+    assert.equal(sent, 1, "The adapter does not retry key-gate's refusal");
+    assert.equal(requests.length, 2, "Nothing reaches the provider while NordVPN is down");
   } finally {
     await harness?.close();
-    process.env.PATH = previousPath;
     await gateway?.close();
-    server.closeAllConnections();
-    await new Promise<void>(resolve=>server.close(()=>resolve()));
+    await keyGate.close();
     await rm(dir,{recursive:true,force:true});
   }
 });

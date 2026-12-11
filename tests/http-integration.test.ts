@@ -219,7 +219,6 @@ test("a fourth unrelated native app works through registration and generic works
   const workspace = createWorkspace(store, () => apps, {
     mode: "fixture",
     model: "scripted",
-    configured: true,
   });
   try {
     const config = await (await workspace.app.request("/api/config")).json();
@@ -273,7 +272,7 @@ test("v2 home views and saved v1 evidence use their respective browser bridges",
   const store = new Store(":memory:");
   const adapter = new HttpIntegration({ id: "garden", name: "Garden ledger", serverUrl: fixture.origin, browserUrl: "https://garden.test" });
   const workspace = createWorkspace(store, () => [{ id: "garden", name: "Garden", description: "Seeds", protocolVersion: 2, capabilities: { search: true }, integration: adapter }], {
-    mode: "fixture", model: "scripted", configured: true,
+    mode: "fixture", model: "scripted",
   });
   try {
     const home = await workspace.app.request("/api/apps/garden/view?token=home&parentOrigin=https://relay.test");

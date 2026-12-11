@@ -43,7 +43,7 @@ function setup(store: Store, mode: "fixture" | "anthropic" = "fixture", apps: Re
       },
       ...apps,
     ],
-    { mode, model: "fixture", configured: true },
+    { mode, model: "fixture" },
   );
   let state: Inspection = {
     messages: [],
@@ -515,7 +515,7 @@ test("in-flight app reads expose a single running operation and interrupted reco
   const workspace = createWorkspace(store, () => [{
     id: "rooms", name: "Rooms", description: "Fixture", resourceId: fixtureResourceId,
     integration: { search: async () => [], read: async () => { await gate; return report; } },
-  }], { mode: "fixture", model: "fixture", configured: true });
+  }], { mode: "fixture", model: "fixture" });
   const conversation = store.createConversation("Read", "session-1");
   const run = store.startRun(conversation.id, "Read", "phone", "tab-b");
   const reading = workspace.toolHandler("session-1", "app_read", {

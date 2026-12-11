@@ -9,21 +9,23 @@ import { tabSearchEngine } from "./tab-search-engine.ts";
 import { addDevices } from "./devices.ts";
 import { addStoredData } from "./stored-data.ts";
 import { addConversationPins, conversationsData } from "./conversation-retention.ts";
+import { createKeyGate } from "./key-gate.ts";
 import { startProviderGateway } from "./provider-gateway.ts";
-import { liveProviders } from "../shared/provider.ts";
 import { Harness } from "./harness.ts";
 import { listProviderModels } from "./provider-models.ts";
 import { ProviderSettingsStore } from "./provider-settings.ts";
-import type { ProviderUpdate } from "../shared/types.ts";
+import type { ProviderMode, ProviderSettings, ProviderUpdate } from "../shared/types.ts";
 
 export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[]) {
   const settings = new ProviderSettingsStore(dataDir);
-  let configuration = settings.configuration();
-  const { mode, model, apiKey } = configuration;
-  if (mode !== "fixture" && !apiKey)
-    throw new Error(
-      "Configure the selected provider API key before starting live mode.",
-    );
+  const keyGate = createKeyGate(dataDir);
+  let configuration = settings.status();
+  const { mode, model } = configuration;
+  // The selected provider's saved settings, and for a live mode whether key-gate holds its key.
+  const providerStatus = async (mode?: ProviderMode): Promise<ProviderSettings> => {
+    const saved = settings.status(mode);
+    return saved.mode === "fixture" ? {...saved, hasKey: false} : {...saved, ...await keyGate.status(saved.mode)};
+  };
 
   const store = new Store(resolve(dataDir, "relay.sqlite"));
   store.recover();
@@ -33,13 +35,13 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
     {
       mode,
       model: mode === "fixture" ? "Scripted local fixture" : model,
-      configured: mode === "fixture" || Boolean(apiKey),
     },
     {
-      get: (mode) => settings.status(mode), update: changeProvider,
-      models: (input, signal) => listProviderModels(settings.configuration(settings.prepare({
-        ...input, model: settings.status(input.mode).model,
-      })), signal),
+      get: providerStatus, update: changeProvider,
+      models: async (input, signal) => {
+        settings.prepare({...input, model: settings.status(input.mode).model});
+        return listProviderModels(input.mode, keyGate, signal);
+      },
     },
   );
   addBugReports(workspace.app, resolve(dataDir, "bug-reports"), store);
@@ -61,8 +63,8 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   const cleanTimer = setInterval(cleanStoredData, 60 * 60_000);
   cleanTimer.unref();
 
-  async function startAgent({ mode, model, reasoningEffort, apiKey }: ProviderUpdate) {
-    const gateway = mode === "fixture" ? undefined : await startProviderGateway(liveProviders[mode], apiKey!);
+  async function startAgent({ mode, model, reasoningEffort }: ProviderUpdate) {
+    const gateway = mode === "fixture" ? undefined : await startProviderGateway(mode, keyGate);
     try {
       const harness = await Harness.start({
         dataDir: resolve(dataDir, "harness"),
@@ -93,11 +95,10 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
 
   async function changeProvider(input: ProviderUpdate) {
     const next = settings.prepare(input);
-    const nextConfiguration = settings.configuration(next);
     const previous = configuration;
     await agent.close();
     try {
-      const replacement = await startAgent(nextConfiguration);
+      const replacement = await startAgent(next);
       try {
         settings.save(next);
       } catch (error) {
@@ -105,7 +106,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
         throw error;
       }
       agent = replacement;
-      configuration = nextConfiguration;
+      configuration = next;
     } catch {
       try {
         agent = await startAgent(previous);
@@ -120,7 +121,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
       );
     }
     workspace.setHarness(agent.harness);
-    return settings.status();
+    return providerStatus();
   }
 
   return {

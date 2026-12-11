@@ -11,7 +11,7 @@ const day = 24 * 60 * 60 * 1000;
 function setup() {
   const store = new Store(":memory:");
   const deleted: string[] = [];
-  const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture", configured: true });
+  const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
   workspace.setHarness({
     async createSession() { return "unused"; }, async deleteSession(id) { deleted.push(id); },
     async prompt() {}, async inspect() { return { status: "idle", messages: [] }; }, async interrupt() {},

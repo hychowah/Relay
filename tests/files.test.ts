@@ -60,11 +60,11 @@ function fixture(t: TestContext) {
   // The service's own data directory, inside the shared folder.
   const dataDir = join(shared, "relay-data");
   write(join(dataDir, "provider.json"), "{\"zebra\":true}\n");
-  const files = createFiles(dataDir, {});
+  const files = createFiles(dataDir);
   // The real workspace, whose own checks (such as JSON-only POST) run first.
   const store = new Store(":memory:");
   const notes = { id: "notes", name: "Notes", description: "Synthetic app", integration: {} };
-  const workspace = createWorkspace(store, () => [files.app, notes], { mode: "fixture", model: "fixture", configured: true });
+  const workspace = createWorkspace(store, () => [files.app, notes], { mode: "fixture", model: "fixture" });
   let sessions = 0;
   const harness: AgentHarness = {
     async createSession() { return `session-${++sessions}`; },
@@ -97,7 +97,7 @@ test("shared folders are added as existing absolute folders, kept on disk, remov
   symlinkSync(f.shared, join(f.base, "shared-link"));
   assert.equal((await f.request("POST", "/api/settings/folders", { path: join(f.base, "shared-link") })).status, 200);
   assert.deepEqual(await (await f.request("GET", "/api/settings/folders")).json(), { folders: [f.shared] });
-  assert.deepEqual(await createFiles(f.dataDir, {}).app.integration.call!("files.list", {}, {}), { data: { folders: [f.shared] } });
+  assert.deepEqual(await createFiles(f.dataDir).app.integration.call!("files.list", {}, {}), { data: { folders: [f.shared] } });
   const removed = await f.request("DELETE", `/api/settings/folders?path=${encodeURIComponent(f.shared)}`);
   assert.deepEqual(await removed.json(), { folders: [] });
   // Another site's page reaches Relay's real address with its own Origin; a
@@ -112,7 +112,7 @@ test("shared folders are added as existing absolute folders, kept on disk, remov
 test("a damaged folders file shares nothing and is kept aside", async (t) => {
   const f = fixture(t);
   writeFileSync(join(f.dataDir, "folders.json"), "{");
-  assert.deepEqual((await createFiles(f.dataDir, {}).app.integration.call!("files.list", {}, {})).data,
+  assert.deepEqual((await createFiles(f.dataDir).app.integration.call!("files.list", {}, {})).data,
     { folders: [], note: "No folders are shared. The user can add them in Workspace menu → Shared folders." });
   const aside = readdirSync(f.dataDir).filter((name) => name.startsWith("folders.json.damaged-"));
   assert.equal(aside.length, 1);

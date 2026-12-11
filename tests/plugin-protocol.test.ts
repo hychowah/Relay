@@ -58,7 +58,7 @@ async function until(check: () => boolean) {
   while (!check() && Date.now() < end) await delay(5);
   assert.ok(check(), "expected state before deadline");
 }
-const provider = { mode: "fixture" as const, model: "scripted", configured: true };
+const provider = { mode: "fixture" as const, model: "scripted" };
 const post = (workspace: ReturnType<typeof createWorkspace>, path: string, body: unknown) =>
   workspace.app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 function harness(workspace: ReturnType<typeof createWorkspace>) {

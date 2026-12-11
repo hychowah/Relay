@@ -22,7 +22,6 @@ export default function ProviderSettings({running, onClose, onSaved}: {
   const dialog = useRef<HTMLDialogElement>(null);
   const modelRequest = useRef<AbortController | undefined>(undefined);
   const [settings, setSettings] = useState<ProviderStatus>();
-  const [apiKey, setApiKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -47,16 +46,14 @@ export default function ProviderSettings({running, onClose, onSaved}: {
     setModelsError("");
   }
 
-  async function loadModels(current: ProviderStatus, key: string) {
+  async function loadModels(current: ProviderStatus) {
     modelRequest.current?.abort();
     const controller = new AbortController();
     modelRequest.current = controller;
     setLoadingModels(true);
     setModelsError("");
     try {
-      const result = await providerRequest<{models: ProviderModel[]}>("/models", {
-        mode: current.mode, ...(key.trim() ? {apiKey: key.trim()} : {}),
-      }, controller.signal);
+      const result = await providerRequest<{models: ProviderModel[]}>("/models", {mode: current.mode}, controller.signal);
       if (controller.signal.aborted) return;
       setModels(result.models);
       setSettings(previous => {
@@ -78,14 +75,13 @@ export default function ProviderSettings({running, onClose, onSaved}: {
       setModels([{id: defaultModels.fixture, name: "Scripted demo"}]);
       setSettings(previous => previous ? {...previous, model: defaultModels.fixture} : previous);
     }
-    else if (settings.hasKey) void loadModels(settings, "");
+    else if (settings.hasKey) void loadModels(settings);
     else setSettings(previous => previous ? {...previous, model: ""} : previous);
     return () => modelRequest.current?.abort();
   }, [settings?.mode, settings?.hasKey]);
 
   function close() {
     modelRequest.current?.abort();
-    setApiKey("");
     dialog.current?.close();
     onClose();
   }
@@ -97,9 +93,7 @@ export default function ProviderSettings({running, onClose, onSaved}: {
       await providerRequest("", {
         mode: settings.mode, model: settings.model.trim(),
         reasoningEffort: settings.reasoningEffort ?? "default",
-        ...(apiKey.trim() ? {apiKey: apiKey.trim()} : {}),
       });
-      setApiKey("");
       await onSaved(); close();
     } catch (error) { setError((error as Error).message); }
     finally { setSaving(false); }
@@ -120,7 +114,7 @@ export default function ProviderSettings({running, onClose, onSaved}: {
             Provider
             <select aria-label="Provider" value={settings.mode} disabled={saving || loading}
               onChange={async event => {
-                resetModels(); setLoading(true); setApiKey(""); setError("");
+                resetModels(); setLoading(true); setError("");
                 try { setSettings(await providerRequest(`?mode=${event.target.value}`)); }
                 catch (error) { setError((error as Error).message); }
                 finally { setLoading(false); }
@@ -130,12 +124,7 @@ export default function ProviderSettings({running, onClose, onSaved}: {
               ))}
             </select>
           </label>
-          {settings.mode !== "fixture" && <label className="settings-field">
-            <span>{providerNames[settings.mode]} API key <small>{settings.hasKey ? "Key configured" : "No key configured"}</small></span>
-            <input type="password" value={apiKey} onChange={event => {setApiKey(event.target.value); resetModels();}}
-              placeholder={settings.hasKey ? "Leave blank to keep the current key" : `Enter your ${providerNames[settings.mode]} API key`}
-              autoComplete="new-password" spellCheck={false} disabled={saving || loading}/>
-          </label>}
+          {settings.mode !== "fixture" && settings.keyStatus && <p className="settings-note" role="status">{settings.keyStatus}</p>}
           <label className="settings-field">
             Model
             <select aria-label="Model" value={settings.model} required disabled={saving || loading || loadingModels || !models?.length}
@@ -148,13 +137,12 @@ export default function ProviderSettings({running, onClose, onSaved}: {
             </select>
           </label>
           {settings.mode !== "fixture" && <>
-            <button type="button" onClick={() => void loadModels(settings, apiKey)}
-              disabled={saving || loading || loadingModels || (!settings.hasKey && !apiKey.trim())}>
+            <button type="button" onClick={() => void loadModels(settings)}
+              disabled={saving || loading || loadingModels || !settings.hasKey}>
               {loadingModels ? "Loading models…" : models ? "Refresh models" : "Load models"}
             </button>
             {modelsError && <p className="settings-error" role="alert">{modelsError}</p>}
             {models?.length === 0 && <p className="settings-note">No models are available for this key.</p>}
-            {!settings.hasKey && !apiKey.trim() && <p className="settings-note">Enter your key, then load the models available to it.</p>}
           </>}
           {supportsReasoningEffort(settings.mode, settings.model) && <>
             <label className="settings-field">
@@ -168,7 +156,6 @@ export default function ProviderSettings({running, onClose, onSaved}: {
             </label>
             <p className="settings-note">Higher effort can take longer and use more tokens. Applies to your next reply, including existing conversations.</p>
           </>}
-          <p className="settings-note">Loading models checks your key without changing the active connection. Your key is saved only when you choose Save connection.</p>
           {running && <p className="settings-note">Finish or stop the active reply before changing the connection.</p>}
           <div className="settings-actions">
             <button type="button" onClick={close}>Cancel</button>

@@ -27,7 +27,7 @@ function setup(t: TestContext) {
     },
   });
   const apps = [app("notes"), app("research")];
-  const workspace = createWorkspace(store, () => apps, { mode: "fixture", model: "fixture", configured: true });
+  const workspace = createWorkspace(store, () => apps, { mode: "fixture", model: "fixture" });
   const states = new Map<string, Inspection>();
   const prompts: Array<{ sessionId: string; text: string; context?: ViewContext; appContext?: AppContext }> = [];
   const harness: AgentHarness = {
