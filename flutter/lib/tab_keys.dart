@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'relay_api.dart';
@@ -31,13 +31,14 @@ class TabKeys extends ChangeNotifier {
     _lifecycle = AppLifecycleListener(onInactive: cancelPress);
   }
 
+  static const holdDuration = Duration(milliseconds: 600);
   static const _savedKey = 'tabShortcuts';
   final Workspace _w;
   final SharedPreferences _prefs;
   final _bindings = <int, Json>{};
   late final AppLifecycleListener _lifecycle;
   String? _saved;
-  ({int number, Duration start, String? shown})? _press;
+  ({int number, Duration? start, String? shown, Stopwatch clock})? _press;
 
   WorkspaceTab? get _shown =>
       (_w.splitShown ? _w.shownSplit : null) ?? _w.active;
@@ -49,6 +50,7 @@ class TabKeys extends ChangeNotifier {
 
   /// Keep the last destination even after the tab (or split) disappears.
   void _remember() {
+    if (_press != null && _press!.shown != _shown?.id) cancelPress();
     // Registered apps have one tab. When a numbered blank becomes an
     // already bound app, keep the blank’s shortcut available to reopen it.
     for (final binding in _bindings.values) {
@@ -83,14 +85,68 @@ class TabKeys extends ChangeNotifier {
     unawaited(_prefs.setString(_savedKey, saved));
   }
 
-  void cancelPress() => _press = null;
+  /// Feedback is shown only for a hold that can actually lock or unbind.
+  ({int number, bool unbind, Stopwatch clock})? get holdFeedback {
+    final press = _press;
+    if (press == null || press.shown != _shown?.id) return null;
+    final shown = _shown;
+    final current = shown == null ? null : numberOf(shown);
+    if (_bindings[press.number]?['destination'] == null &&
+        (shown == null || (current != null && locked(current)))) {
+      return null;
+    }
+    return (
+      number: press.number,
+      unbind: locked(press.number),
+      clock: press.clock,
+    );
+  }
+
+  void _begin(int number, Duration? start) {
+    _press = (
+      number: number,
+      start: start,
+      shown: _shown?.id,
+      clock: WidgetsBinding.instance.samplingClock.stopwatch()..start(),
+    );
+    notifyListeners();
+  }
+
+  void cancelPress() {
+    if (_press == null) return;
+    _press = null;
+    notifyListeners();
+  }
+
+  void _finish(Duration? elapsed, ValueChanged<WorkspaceTab> show) {
+    final press = _press!;
+    cancelPress();
+    if (elapsed != null && press.shown == _shown?.id) {
+      _activate(press.number, elapsed >= holdDuration, show);
+    }
+  }
+
+  /// WebView2 has already matched Ctrl and checked that its page is not
+  /// fullscreen. It sends -1 on down, elapsed milliseconds on up, or -2 if
+  /// it lost the press.
+  void handlePageNumber(
+    int number,
+    int heldMs,
+    ValueChanged<WorkspaceTab> show,
+  ) {
+    if (heldMs == -1) {
+      _begin(number, null);
+    } else if (_press?.number == number && _press?.start == null) {
+      _finish(heldMs < 0 ? null : Duration(milliseconds: heldMs), show);
+    }
+  }
 
   /// Finish on release of either half of the chord. A physical press
   /// performs exactly one action regardless of the system key-repeat rate.
   bool handle(KeyEvent event, ValueChanged<WorkspaceTab> show) {
     final pending = _press;
-    if (pending != null) {
-      final digit = RelayKey.tabNumber.keys[pending.number].$1;
+    if (pending?.start case final start?) {
+      final digit = RelayKey.tabNumber.keys[pending!.number].$1;
       final modifierUp =
           event is KeyUpEvent &&
           (event.logicalKey == LogicalKeyboardKey.metaLeft ||
@@ -98,15 +154,7 @@ class TabKeys extends ChangeNotifier {
               event.logicalKey == LogicalKeyboardKey.controlLeft ||
               event.logicalKey == LogicalKeyboardKey.controlRight);
       if (event is KeyUpEvent && (event.physicalKey == digit || modifierUp)) {
-        cancelPress();
-        if (!event.synthesized && _shown?.id == pending.shown) {
-          _activate(
-            pending.number,
-            event.timeStamp - pending.start >=
-                const Duration(milliseconds: 600),
-            show,
-          );
-        }
+        _finish(event.synthesized ? null : event.timeStamp - start, show);
         return event.physicalKey == digit;
       }
       if (event is KeyDownEvent) cancelPress();
@@ -114,7 +162,7 @@ class TabKeys extends ChangeNotifier {
     final number = RelayKey.tabNumber.match(event);
     if (number == null) return false;
     if (event is KeyDownEvent && !event.synthesized) {
-      _press = (number: number, start: event.timeStamp, shown: _shown?.id);
+      _begin(number, event.timeStamp);
     }
     return true;
   }
@@ -155,5 +203,101 @@ class TabKeys extends ChangeNotifier {
     _lifecycle.dispose();
     _w.removeListener(_remember);
     super.dispose();
+  }
+}
+
+/// A hold stays pending until release, even when the ring has filled.
+class ShortcutHoldRing extends StatefulWidget {
+  const ShortcutHoldRing({
+    super.key,
+    required this.number,
+    required this.unbind,
+    required this.clock,
+  });
+  final int number;
+  final bool unbind;
+  final Stopwatch clock;
+
+  @override
+  State<ShortcutHoldRing> createState() => _ShortcutHoldRingState();
+}
+
+class _ShortcutHoldRingState extends State<ShortcutHoldRing>
+    with SingleTickerProviderStateMixin {
+  late final progress =
+      AnimationController(
+        vsync: this,
+        duration: TabKeys.holdDuration,
+        // This measures a physical gesture, including with reduced motion on.
+        animationBehavior: AnimationBehavior.preserve,
+      )..forward(
+        from:
+            (widget.clock.elapsedMicroseconds /
+                    TabKeys.holdDuration.inMicroseconds)
+                .clamp(0.0, 1.0),
+      );
+
+  @override
+  void dispose() {
+    progress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: progress,
+        builder: (context, _) {
+          // Quick taps should not flash a hold indicator.
+          if (progress.value < .15) return const SizedBox.shrink();
+          final action = widget.unbind ? 'unbind' : 'lock';
+          final label = progress.value >= 1
+              ? 'Release to $action'
+              : 'Hold to $action';
+          return Semantics(
+            label: '$label shortcut ${widget.number}',
+            excludeSemantics: true,
+            child: Material(
+              elevation: 4,
+              color: colors.surface,
+              shape: StadiumBorder(side: BorderSide(color: colors.outline)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox.square(
+                      dimension: 30,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Positioned.fill(
+                            child: CircularProgressIndicator(
+                              value: progress.value,
+                              strokeWidth: 2.5,
+                              strokeCap: StrokeCap.round,
+                              backgroundColor: colors.outlineVariant,
+                              color: colors.primary,
+                            ),
+                          ),
+                          Text(
+                            '${widget.number}',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(label, style: Theme.of(context).textTheme.labelLarge),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 }

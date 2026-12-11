@@ -34,7 +34,8 @@ connected, answers with sources, and shows the answer on the app's own screen.
   (Cmd+1 on the Mac) gives the tab you are on, or the split view on screen,
   the number 1, shown on its tab; from any other tab, Ctrl+1 takes you back
   to it. A tap on its own tab clears an unlocked number. Hold the shortcut
-  for 0.6 seconds and release to lock it, then hold again to unbind it.
+  until the ring around its number fills (0.6 seconds), then release to lock
+  it. Hold and release again to unbind it.
   After you close a numbered tab, its shortcut reopens the app, website or
   split. A website reopens at its last address with its saved VPN setting.
 - **Your files, read-only** (Flutter app). Share folders on your computer, and the agent

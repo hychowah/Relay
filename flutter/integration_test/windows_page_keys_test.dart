@@ -67,6 +67,10 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final keys = TabKeys(w, await SharedPreferences.getInstance());
     addTearDown(keys.dispose);
+    final numbers = windowsPageNumbers.listen((event) {
+      keys.handlePageNumber(event.$1, event.$2, (_) {});
+    });
+    addTearDown(numbers.cancel);
     // The shell's Ctrl+T and Ctrl+Shift+B handlers; here they only count.
     var newTabKeys = 0, topBarKeys = 0;
     bool handle(KeyEvent event) {
@@ -177,7 +181,12 @@ void main() {
     // their handlers. The page gets none of them.
     await press([_ctrl, _one]);
     expect(keys.numberOf(tab), 1, reason: await state());
-    await _press([_ctrl, _one], hold: true);
+    final holding = _press([_ctrl, _one], hold: true);
+    await until(
+      () => keys.holdFeedback?.number == 1,
+      'no feedback while holding Ctrl+1',
+    );
+    await holding;
     await settle();
     expect(keys.locked(1), isTrue);
     await press([_ctrl, _one]);

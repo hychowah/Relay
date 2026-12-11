@@ -265,7 +265,7 @@ channel, and shows a link's menu with only "Open link in new tab". And
 `WindowsWebViewController.setHostKeyHandler` keeps the keys it lists from
 the page and hands them over instead: `windows/src/webview` (marked `Relay:`)
 answers WebView2's `AcceleratorKeyPressed` and sends a `hostKeyPressed`
-event on press and the chord’s duration on release, so number shortcuts
+event on press, release (with duration) or cancellation, so number shortcuts
 work while a page has focus. `windows_web_view.dart` passes them to Relay’s
 keyboard handlers. And
 `WindowsWebViewController.isPlayingAudio` answers from WebView2's

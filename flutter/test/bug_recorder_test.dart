@@ -121,15 +121,19 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      recorder.pageNumber(1);
       hidden.requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      recorder.pageNumber(2);
       hidden.unfocus();
       await tester.pump();
       // Keys typed to describe the bug are not noted, unless it goes on.
       recorder.stopPressed();
+      recorder.pageNumber(3);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
       recorder.resume();
+      recorder.pageNumber(4);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
       recorder.stop();
       await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
@@ -139,7 +143,7 @@ void main() {
           for (final event in recorder.events)
             if (event['type'] == 'key') event['key'],
         ],
-        ['Ctrl+Shift+F', 'Space', 'C'],
+        ['Ctrl+Shift+F', 'Space', 'Ctrl+1', 'Ctrl+4', 'C'],
       );
     },
   );

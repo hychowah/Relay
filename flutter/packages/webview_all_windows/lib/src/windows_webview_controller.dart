@@ -371,7 +371,7 @@ class WindowsWebViewController extends PlatformWebViewController
   /// Relay: keeps each of [keys] from the page that has the keyboard and
   /// hands it to [handler] instead. A key is a Windows virtual-key code
   /// pressed with Ctrl, and whether Shift is held with it. The handler gets
-  /// -1 on press and the duration in milliseconds on release. Repeats of a held
+  /// -1 on press, -2 on cancellation, and the duration in milliseconds on release. Repeats of a held
   /// key go nowhere. Alt or the Windows key held, or a page showing something
   /// fullscreen, leave every key to the page.
   Future<void> setHostKeyHandler(

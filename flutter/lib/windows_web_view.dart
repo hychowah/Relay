@@ -300,6 +300,11 @@ final _relayKeys = {
     for (final key in relayKey.keys) (_virtualKey(key.$2), relayKey.shift): key,
 };
 
+// WebView2 owns the keyboard while a page is focused. Forward both edges
+// of a number chord so the shell can draw the hold before its release.
+final _pageNumbers = StreamController<(int, int)>.broadcast(sync: true);
+Stream<(int, int)> get windowsPageNumbers => _pageNumbers.stream;
+
 int _virtualKey(LogicalKeyboardKey key) =>
     kWindowsToLogicalKey.entries.firstWhere((entry) => entry.value == key).key;
 
@@ -310,7 +315,6 @@ int _virtualKey(LogicalKeyboardKey key) =>
 void _replay(
   (PhysicalKeyboardKey, LogicalKeyboardKey) key, {
   required bool shift,
-  required Duration duration,
 }) {
   final keyboard = HardwareKeyboard.instance;
   final pressed = [
@@ -332,7 +336,7 @@ void _replay(
       KeyUpEvent(
         physicalKey: physicalKey,
         logicalKey: logicalKey,
-        timeStamp: duration,
+        timeStamp: Duration.zero,
       ),
     );
   }
@@ -374,13 +378,11 @@ class _Controller extends PlatformWebViewController {
     // A web view that fails to start reports it through the page's own calls.
     inner.setHostKeyHandler(_relayKeys.keys, (key, shift, heldMs) {
       if (_relayKeys[(key, shift)] case final relayKey?) {
-        // Number shortcuts need the whole chord. Other commands fire on down.
-        if (RelayKey.tabNumber.keys.contains(relayKey) == (heldMs >= 0)) {
-          _replay(
-            relayKey,
-            shift: shift,
-            duration: Duration(milliseconds: heldMs < 0 ? 0 : heldMs),
-          );
+        final number = RelayKey.tabNumber.keys.indexOf(relayKey);
+        if (number >= 0) {
+          _pageNumbers.add((number, heldMs));
+        } else if (heldMs == -1) {
+          _replay(relayKey, shift: shift);
         }
       }
     }).ignore();
