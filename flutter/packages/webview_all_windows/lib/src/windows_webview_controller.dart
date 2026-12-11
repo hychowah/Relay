@@ -366,16 +366,17 @@ class WindowsWebViewController extends PlatformWebViewController
     await _webviewController.setNewTabsEnabled(handler != null);
   }
 
-  void Function(int key, bool shift)? _onHostKey;
+  void Function(int key, bool shift, int heldMs)? _onHostKey;
 
   /// Relay: keeps each of [keys] from the page that has the keyboard and
   /// hands it to [handler] instead. A key is a Windows virtual-key code
-  /// pressed with Ctrl, and whether Shift is held with it. Repeats of a held
+  /// pressed with Ctrl, and whether Shift is held with it. The handler gets
+  /// -1 on press and the duration in milliseconds on release. Repeats of a held
   /// key go nowhere. Alt or the Windows key held, or a page showing something
   /// fullscreen, leave every key to the page.
   Future<void> setHostKeyHandler(
     Iterable<(int, bool)> keys,
-    void Function(int key, bool shift)? handler,
+    void Function(int key, bool shift, int heldMs)? handler,
   ) async {
     await _ensureInitialized();
     _onHostKey = handler;
@@ -990,7 +991,11 @@ class WindowsWebViewController extends PlatformWebViewController
       _webviewController.hostKeys.stream.listen((args) {
         final owner = weakThis.target;
         if (owner == null || owner._isDisposed) return;
-        owner._onHostKey?.call(args['key']! as int, args['shift'] == true);
+        owner._onHostKey?.call(
+          args['key']! as int,
+          args['shift'] == true,
+          args['heldMs']! as int,
+        );
       }),
       _webviewController.windowCloseRequests.stream.listen((_) {
         final owner = weakThis.target;

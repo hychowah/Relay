@@ -381,7 +381,10 @@ class _RelayShellState extends State<RelayShell> {
 
   // A dialog over the workspace keeps the keyboard.
   bool _tabKey(KeyEvent event) {
-    if (ModalRoute.isCurrentOf(context) == false) return false;
+    if (ModalRoute.isCurrentOf(context) == false) {
+      widget.app.tabKeys?.cancelPress();
+      return false;
+    }
     // Opens a new tab, as the New tab button does. Held down, it opens one.
     if (RelayKey.newTab.accepts(event, repeats: false)) {
       _newTab();
@@ -637,6 +640,7 @@ class _RelayShellState extends State<RelayShell> {
         onLeaveSplit: w.leaveSplit,
         memory: memory,
         number: widget.app.tabKeys?.numberOf,
+        locked: widget.app.tabKeys?.locked,
         hoverCard: switch (widget.app.tabPictures) {
           final pictures? => (tab, shown) => TabPreview(
             tab: tab,

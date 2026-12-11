@@ -159,7 +159,7 @@ void main() {
     }
 
     Future<void> press(List<(int, int)> chord) async {
-      _press(chord);
+      await _press(chord);
       await settle();
     }
 
@@ -177,6 +177,14 @@ void main() {
     // their handlers. The page gets none of them.
     await press([_ctrl, _one]);
     expect(keys.numberOf(tab), 1, reason: await state());
+    await _press([_ctrl, _one], hold: true);
+    await settle();
+    expect(keys.locked(1), isTrue);
+    await press([_ctrl, _one]);
+    expect(keys.numberOf(tab), 1);
+    await _press([_ctrl, _one], hold: true);
+    await settle();
+    expect(keys.numberOf(tab), isNull);
     await press([_ctrl, _t]);
     expect(newTabKeys, 1, reason: await state());
     await press([_ctrl, _shift, _b]);
@@ -232,7 +240,7 @@ const _l = (0x4C, 0x26);
 /// Presses [chord] through Windows itself, each key down in order and up in
 /// reverse, so it reaches the focused page and the window as a person's
 /// keys would.
-void _press(List<(int, int)> chord) {
+Future<void> _press(List<(int, int)> chord, {bool hold = false}) async {
   final foreground = _user32.lookupFunction<IntPtr Function(), int Function()>(
     'GetForegroundWindow',
   );
@@ -259,6 +267,7 @@ void _press(List<(int, int)> chord) {
   for (final (key, scan) in chord) {
     press(key, scan, 0, 0);
   }
+  if (hold) await Future<void>.delayed(const Duration(milliseconds: 800));
   for (final (key, scan) in chord.reversed) {
     press(key, scan, keyUp, 0);
   }

@@ -25,6 +25,7 @@ class WorkspaceTabs extends StatefulWidget {
     this.onLeaveSplit,
     this.memory,
     this.number,
+    this.locked,
     this.hoverCard,
   });
   final List<WorkspaceTab> tabs;
@@ -52,6 +53,8 @@ class WorkspaceTabs extends StatefulWidget {
 
   /// Desktop only: the number key each tab holds.
   final int? Function(WorkspaceTab tab)? number;
+
+  final bool Function(int number)? locked;
 
   /// Desktop only: the card shown while the pointer rests on an app's or a
   /// website's tab; [shown] says whether its page is on screen.
@@ -652,7 +655,8 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
                               ),
                             // Shown even where the strip is narrow, so the
                             // numbers taken can be seen.
-                            if (widget.number?.call(tab) case final number?)
+                            if (widget.number?.call(tab)
+                                case final number?) ...[
                               Padding(
                                 padding: const EdgeInsets.only(left: 4),
                                 child: Text(
@@ -665,6 +669,14 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
                                   ),
                                 ),
                               ),
+                              if (widget.locked?.call(number) == true)
+                                Icon(
+                                  Icons.lock,
+                                  size: 10,
+                                  color: colors.primary,
+                                  semanticLabel: 'Locked shortcut',
+                                ),
+                            ],
                             if (inSplit)
                               Padding(
                                 padding: const EdgeInsets.only(left: 4),

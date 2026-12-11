@@ -235,6 +235,25 @@ void main() {
     expect(keys.numberOf(tab), 1, reason: '$routed');
     expect(await box(), 'true');
 
+    Future<void> holdNumber() async {
+      for (final phase in ['down', 'up']) {
+        await channel.invokeMethod('keys', {
+          'text': '1',
+          'command': true,
+          'phase': phase,
+        });
+        await settle(phase == 'down' ? 800 : 100);
+      }
+    }
+
+    await holdNumber();
+    expect(keys.locked(1), isTrue);
+    await type('1', command: true);
+    expect(keys.numberOf(tab), 1);
+    await holdNumber();
+    expect(keys.numberOf(tab), isNull);
+    expect(await box(), 'true');
+
     // Cmd+T reaches Relay from the box as well, each time it is pressed.
     expect(await pageHasKeyboard(), isTrue, reason: '$routed');
     await type('t', command: true);

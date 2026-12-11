@@ -44,16 +44,35 @@ class MainFlutterWindow: NSWindow {
   private var relayKeys: [(character: String?, keyCode: Int?, shift: Bool)] = []
 
   private func sendShortcutKeysToFlutter() {
-    _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+    var captured = Set<UInt16>()
+    _ = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+      guard let window = self, event.window === window,
+            let flutter = window.contentViewController as? FlutterViewController else { return event }
+      if event.type == .flagsChanged {
+        if !captured.isEmpty, Self.inPage(window.firstResponder) { flutter.flagsChanged(with: event) }
+        return event
+      }
+      if event.type == .keyUp {
+        guard captured.remove(event.keyCode) != nil else { return event }
+        // Flutter already monitors Cmd releases in its own view and text fields.
+        if Self.named(window.firstResponder, "FlutterView") ||
+           Self.named(window.firstResponder, "FlutterTextInputPlugin") {
+          return event
+        }
+        flutter.keyUp(with: event)
+        return nil
+      }
+      // A fresh down supersedes a release lost when the window lost focus.
+      if !event.isARepeat { captured.remove(event.keyCode) }
       let held = event.modifierFlags.intersection([.command, .control, .option, .shift])
       let character = event.charactersIgnoringModifiers?.lowercased()
-      guard let window = self, held == .command || held == [.command, .shift],
+      guard held == .command || held == [.command, .shift],
             window.relayKeys.contains(where: { key in
               key.shift == held.contains(.shift)
                 && (key.keyCode.map { $0 == Int(event.keyCode) } ?? (key.character == character))
             }),
-            event.window === window, window.screenPage == nil,
-            let flutter = window.contentViewController as? FlutterViewController else { return event }
+            window.screenPage == nil else { return event }
+      captured.insert(event.keyCode)
       flutter.keyDown(with: event)
       return nil
     }
@@ -270,7 +289,9 @@ class MainFlutterWindow: NSWindow {
           for character in text {
             // As AppKit gives them: Shift makes a capital.
             let typed = held.contains(.shift) ? character.uppercased() : String(character)
+            let phase = arguments["phase"] as? String
             for kind in [NSEvent.EventType.keyDown, .keyUp] {
+              if phase == "down" && kind == .keyUp || phase == "up" && kind == .keyDown { continue }
               if let code = codes[character], let event = NSEvent.keyEvent(
                 with: kind, location: .zero, modifierFlags: held,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,

@@ -310,6 +310,7 @@ int _virtualKey(LogicalKeyboardKey key) =>
 void _replay(
   (PhysicalKeyboardKey, LogicalKeyboardKey) key, {
   required bool shift,
+  required Duration duration,
 }) {
   final keyboard = HardwareKeyboard.instance;
   final pressed = [
@@ -331,7 +332,7 @@ void _replay(
       KeyUpEvent(
         physicalKey: physicalKey,
         logicalKey: logicalKey,
-        timeStamp: Duration.zero,
+        timeStamp: duration,
       ),
     );
   }
@@ -371,9 +372,16 @@ class _Controller extends PlatformWebViewController {
       ),
       super.implementation() {
     // A web view that fails to start reports it through the page's own calls.
-    inner.setHostKeyHandler(_relayKeys.keys, (key, shift) {
+    inner.setHostKeyHandler(_relayKeys.keys, (key, shift, heldMs) {
       if (_relayKeys[(key, shift)] case final relayKey?) {
-        _replay(relayKey, shift: shift);
+        // Number shortcuts need the whole chord. Other commands fire on down.
+        if (RelayKey.tabNumber.keys.contains(relayKey) == (heldMs >= 0)) {
+          _replay(
+            relayKey,
+            shift: shift,
+            duration: Duration(milliseconds: heldMs < 0 ? 0 : heldMs),
+          );
+        }
       }
     }).ignore();
   }

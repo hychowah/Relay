@@ -33,7 +33,10 @@ connected, answers with sources, and shows the answer on the app's own screen.
 - **Number keys for tabs** (Flutter app on the Mac and Windows). Ctrl+1
   (Cmd+1 on the Mac) gives the tab you are on, or the split view on screen,
   the number 1, shown on its tab; from any other tab, Ctrl+1 takes you back
-  to it, and on that tab it clears the number.
+  to it. A tap on its own tab clears an unlocked number. Hold the shortcut
+  for 0.6 seconds and release to lock it, then hold again to unbind it.
+  After you close a numbered tab, its shortcut reopens the app, website or
+  split. A website reopens at its last address with its saved VPN setting.
 - **Your files, read-only** (Flutter app). Share folders on your computer, and the agent
   can read and search them, but never change them. A link to one of those files,
   in chat or in an app, opens it in a tab: PDFs and pictures as they are, other
