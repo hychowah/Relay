@@ -343,7 +343,7 @@ published app with this value as `RELAY_URL`. A build without it talks to
 
 On a configured Mac, run the native WebView check with
 `flutter test integration_test/workflow_test.dart -d macos`. Add
-`--dart-define=LIVE_AGENT=true` to exercise the configured DeepSeek backend
+`--dart-define=LIVE_AGENT=true` to exercise the backend's selected provider
 too; this sends one real request and verifies browser reading and Research
 presentation. A fixture deployment that explicitly registers Room uses that
 example by default. The native check also exercises conversation creation,
