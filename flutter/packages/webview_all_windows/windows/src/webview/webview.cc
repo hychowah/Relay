@@ -795,6 +795,7 @@ void Webview::RegisterEventHandlers() {
   webview_controller_->add_LostFocus(
       Callback<ICoreWebView2FocusChangedEventHandler>(
           [this](ICoreWebView2Controller *sender, IUnknown *args) -> HRESULT {
+            host_press_.reset();
             has_focus_ = false;
             if (focus_changed_callback_) {
               focus_changed_callback_(false);
@@ -832,8 +833,19 @@ void Webview::RegisterEventHandlers() {
             COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
             BOOL fullscreen = FALSE;
             if (!host_key_callback_ || FAILED(args->get_KeyEventKind(&kind)) ||
-                kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN ||
-                FAILED(args->get_VirtualKey(&key)) ||
+                FAILED(args->get_VirtualKey(&key))) {
+              return S_OK;
+            }
+            const DWORD now = static_cast<DWORD>(GetMessageTime());
+            if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP && host_press_ &&
+                (key == host_press_->key || key == VK_CONTROL ||
+                 key == VK_LCONTROL || key == VK_RCONTROL)) {
+              const auto press = *host_press_;
+              host_press_.reset();
+              host_key_callback_(press.key, press.shift, now - press.started);
+              return key == press.key ? args->put_Handled(TRUE) : S_OK;
+            }
+            if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN ||
                 FAILED(args->get_PhysicalKeyStatus(&status)) ||
                 GetKeyState(VK_CONTROL) >= 0 || GetKeyState(VK_MENU) < 0 ||
                 GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ||
@@ -847,7 +859,9 @@ void Webview::RegisterEventHandlers() {
               return S_OK;
             }
             if (!status.WasKeyDown) {
-              host_key_callback_(key, GetKeyState(VK_SHIFT) < 0);
+              const bool shift = GetKeyState(VK_SHIFT) < 0;
+              host_press_ = HostPress{key, shift, now};
+              host_key_callback_(key, shift, -1);
             }
             return args->put_Handled(TRUE);
           })

@@ -629,13 +629,13 @@ void WebviewBridge::RegisterEventHandlers() {
     }));
   });
   // Relay: see Webview::OnHostKeyPressed.
-  webview_->OnHostKeyPressed([this](uint32_t key, bool shift) {
+  webview_->OnHostKeyPressed([this](uint32_t key, bool shift, int64_t held_ms) {
     EmitEvent(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue(kEventType),
          flutter::EncodableValue("hostKeyPressed")},
         {flutter::EncodableValue(kEventValue),
          flutter::EncodableValue(flutter::EncodableMap{
-             {"key", static_cast<int32_t>(key)}, {"shift", shift}})},
+             {"key", static_cast<int32_t>(key)}, {"shift", shift}, {"heldMs", held_ms}})},
     }));
   });
   webview_->OnWindowCloseRequested([this]() {

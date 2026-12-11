@@ -329,9 +329,9 @@ public:
   bool SetNewTabsEnabled(bool enabled);
   // Relay: a host key, a virtual key pressed with Ctrl and listed with
   // whether Shift is held, never reaches the page that has the keyboard: it
-  // goes to the callback, and its repeats go nowhere. Alt or the Windows key
+  // goes to the callback on press (-1) and release (milliseconds held). Alt or the Windows key
   // held, or a page showing something fullscreen, leave every key to the page.
-  using HostKeyCallback = std::function<void(uint32_t, bool)>;
+  using HostKeyCallback = std::function<void(uint32_t, bool, int64_t)>;
   void OnHostKeyPressed(HostKeyCallback callback) {
     host_key_callback_ = std::move(callback);
   }
@@ -557,6 +557,8 @@ private:
   NewTabCallback new_tab_callback_;
   std::vector<std::pair<uint32_t, bool>> host_keys_;
   HostKeyCallback host_key_callback_;
+  struct HostPress { uint32_t key; bool shift; DWORD started; };
+  std::optional<HostPress> host_press_;
   std::function<void()> window_close_callback_;
   struct PendingCapture {
     CaptureCallback completion;

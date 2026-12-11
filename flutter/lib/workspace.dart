@@ -59,7 +59,9 @@ class WorkspaceTab {
   Uint8List? get icon => unloaded?.icon ?? page?.browser?.icon;
 
   /// Where the tab is: the address an unloaded tab keeps, else its page's.
-  String? get address => unloaded?.url ?? page?.url;
+  String? get address => _switchingAddress ?? unloaded?.url ?? page?.url;
+  // The replacement page may still show its start page during a route switch.
+  String? _switchingAddress;
 
   /// The tab's own page, once loaded. While an unloaded tab loads again, or
   /// after a failed network switch left it a start page, the page it holds is
@@ -917,10 +919,18 @@ class Workspace extends ChangeNotifier {
   ]) async {
     await tab.reloading;
     final url = text ?? tab.address;
+    tab._switchingAddress = url;
     tab.dropPage();
     tab.route = route;
-    if (await _loadPage(tab) && url != null && url != 'about:blank') {
-      await tab.page!.browser!.navigate(url);
+    try {
+      if (await _loadPage(tab) &&
+          tabs.contains(tab) &&
+          url != null &&
+          url != 'about:blank') {
+        await tab.page!.browser!.navigate(url);
+      }
+    } finally {
+      tab._switchingAddress = null;
     }
     tab.unloaded = null;
     tab.error = null;

@@ -46,13 +46,91 @@ extension WorkspaceSession on Workspace {
     Map<int, WorkspaceTab>? placed,
   ]) async {
     final restored = placed ?? _restoredTabs;
+    final complete = _placeTabs(saved, restored, keepIds: placed == null);
+    final selected = restored[saved['active']] ?? tabs.lastOrNull;
+    if (active == null && selected != null && tabs.contains(selected)) {
+      select(selected);
+    }
+    changed();
+    await Future.wait([for (final tab in shownTabs) ?tab.reloading]);
+    return complete;
+  }
+
+  /// Desktop only. The destinations needed to reopen one numbered tab.
+  /// Pane ids let a split reuse the tabs that stayed open when it closed.
+  Json shortcutDestination(WorkspaceTab tab) {
+    final group = [if (tab is SplitTab) ...tab.layout.tabs, tab];
+    return {
+      'tabs': [
+        for (final member in group)
+          if (member is SplitTab)
+            member.toJson(group.indexOf)
+          else
+            _shortcutPage(member),
+      ],
+    };
+  }
+
+  Json _shortcutPage(WorkspaceTab member) => {
+    'id': member.id,
+    'appId': member.appId,
+    if (member.isBrowser) 'url': member.address,
+    if (member.vpn) 'vpn': true,
+    if (member.route == BrowserRoute.local) 'local': true,
+    'source': ?(member.unloaded?.source ?? member.report?['source']),
+  };
+
+  /// A closed split keeps its layout while its still-open panes can move to
+  /// another address or route before they too close.
+  void rememberShortcutPanes(Json destination) {
+    final items = (destination['tabs'] as List).cast<Json>();
+    for (var i = 0; i < items.length - 1; i++) {
+      final pane = tabs.where((tab) => tab.id == items[i]['id']).firstOrNull;
+      if (pane != null) items[i] = _shortcutPage(pane);
+    }
+  }
+
+  /// Desktop only. Places the saved tab and its missing panes synchronously.
+  /// Selecting the returned tab starts the normal reload on its saved route.
+  WorkspaceTab? reopenShortcut(Json destination) {
+    final items = (destination['tabs'] as List).cast<Json>();
+    final placed = <int, WorkspaceTab>{};
+    for (final (index, item) in items.indexed) {
+      final open = tabs.where((tab) => tab.id == item['id']).firstOrNull;
+      if (open != null) {
+        placed[index] = open;
+      } else if (item['appId'] case final String appId
+          when !apps.any((app) => app.id == appId)) {
+        error = 'Could not reopen tab: App $appId is unavailable.';
+        changed();
+        return null;
+      }
+    }
+    _placeTabs(destination, placed, keepIds: true);
+    return placed[items.length - 1];
+  }
+
+  bool _placeTabs(
+    Json saved,
+    Map<int, WorkspaceTab> restored, {
+    required bool keepIds,
+  }) {
     final items = (saved['tabs'] as List).cast<Json>();
     var complete = true;
     final splits = <(int, SplitTab, Json)>[];
     for (var index = 0; index < items.length; index++) {
       // A reconnect retries only unfinished tabs, preserving later user changes.
       if (restored.containsKey(index)) continue;
-      final item = items[index], id = placed == null ? item['id'] : null;
+      final item = items[index], id = keepIds ? item['id'] : null;
+      // A shortcut may already have reopened this device’s tab while its
+      // startup session was waiting for an app to become available.
+      if (id != null) {
+        final open = tabs.where((tab) => tab.id == id).firstOrNull;
+        if (open != null) {
+          restored[index] = open;
+          continue;
+        }
+      }
       if (item['split'] != null) {
         // Its panes are found once every tab is added.
         final split = SplitTab(id: id);
@@ -137,12 +215,6 @@ extension WorkspaceSession on Workspace {
         restored.remove(index);
       }
     }
-    final selected = restored[saved['active']] ?? tabs.lastOrNull;
-    if (active == null && selected != null && tabs.contains(selected)) {
-      select(selected);
-    }
-    changed();
-    await Future.wait([for (final tab in shownTabs) ?tab.reloading]);
     return complete;
   }
 
