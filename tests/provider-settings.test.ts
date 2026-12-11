@@ -7,19 +7,19 @@ import { setTimeout as delay } from "node:timers/promises";
 import { ProviderSettingsStore } from "../server/provider-settings.ts";
 import { Store } from "../server/store.ts";
 import { createWorkspace } from "../server/app.ts";
-import type { ProviderUpdate } from "../shared/types.ts";
+import type { ProviderMode, ProviderSettings, ProviderUpdate } from "../shared/types.ts";
+import { createKeyGate } from "../server/key-gate.ts";
+import { startKeyGate } from "./fixtures/key-gate.ts";
 
-test("thinking effort retains provider defaults, validates model support, and survives reload without replacing the key", async () => {
+test("thinking effort retains provider defaults, validates model support, and survives reload", async () => {
   const dir = await mkdtemp(join(tmpdir(), "relay-provider-effort-"));
   try {
-    let settings = new ProviderSettingsStore(dir, { DEEPSEEK_API_KEY: "synthetic-key" });
+    let settings = new ProviderSettingsStore(dir, {});
     assert.equal(settings.status().reasoningEffort, undefined);
     for (const reasoningEffort of ["none", "low", "high", "max", "default"] as const) {
       settings.save(settings.prepare({ mode: "deepseek", model: "deepseek-flash", reasoningEffort }));
-      settings = new ProviderSettingsStore(dir, { DEEPSEEK_API_KEY: "synthetic-key" });
+      settings = new ProviderSettingsStore(dir, {});
       assert.equal(settings.status().reasoningEffort, reasoningEffort);
-      assert.equal(settings.configuration().reasoningEffort, reasoningEffort);
-      assert.equal(settings.configuration().apiKey, "synthetic-key");
       const unchanged = settings.prepare({ mode: "deepseek", model: "deepseek-v4-pro" });
       assert.equal(unchanged.reasoningEffort, reasoningEffort);
     }
@@ -35,104 +35,57 @@ test("thinking effort retains provider defaults, validates model support, and su
   }
 });
 
-test("provider settings persist privately, override environment defaults, and retain or replace saved keys", async () => {
+test("provider settings persist privately and override environment defaults, and never need a key", async () => {
   const dir = await mkdtemp(join(tmpdir(), "relay-provider-"));
   try {
     let settings = new ProviderSettingsStore(dir, {
       RELAY_PROVIDER: "fixture",
       DEEPSEEK_MODEL: "initial-model",
     });
-    assert.deepEqual(settings.status(), {
-      mode: "fixture",
-      model: "initial-model",
-      hasKey: false,
-    });
-    assert.throws(
-      () => settings.prepare({ mode: "deepseek", model: "deepseek-flash" }),
-      /Enter a DeepSeek API key/,
-    );
-    settings.save(
-      settings.prepare({
-        mode: "deepseek",
-        model: " selected-model ",
-        apiKey: " synthetic-first-key ",
-      }),
-    );
+    assert.deepEqual(settings.status(), { mode: "fixture", model: "initial-model" });
+    settings.save(settings.prepare({ mode: "deepseek", model: " selected-model " }));
     assert.equal((await stat(join(dir, "provider.json"))).mode & 0o777, 0o600);
     settings = new ProviderSettingsStore(dir, {
       RELAY_PROVIDER: "fixture",
       DEEPSEEK_MODEL: "ignored-env-model",
     });
-    assert.deepEqual(settings.status(), {
-      mode: "deepseek",
-      model: "selected-model",
-      hasKey: true,
-    });
-    settings.save(
-      settings.prepare({ mode: "deepseek", model: "new-model", apiKey: "  " }),
-    );
-    assert.equal(settings.configuration().apiKey, "synthetic-first-key");
-    settings.save(
-      settings.prepare({
-        mode: "deepseek",
-        model: "new-model",
-        apiKey: "synthetic-replacement-key",
-      }),
-    );
-    settings = new ProviderSettingsStore(dir, {});
-    assert.equal(settings.configuration().apiKey, "synthetic-replacement-key");
-    assert.deepEqual(settings.status(), {
-      mode: "deepseek",
-      model: "new-model",
-      hasKey: true,
-    });
-    assert.ok(!JSON.stringify(settings.status()).includes("synthetic-"));
+    assert.deepEqual(settings.status(), { mode: "deepseek", model: "selected-model" });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("blank-key saves reuse an external key file without copying its key into provider settings", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "relay-provider-file-"));
+test("a provider.json saved before key-gate loses its keys on load and is rewritten privately", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "relay-provider-legacy-"));
   try {
-    const external = join(dir, "synthetic-external-key.txt");
-    await writeFile(external, "synthetic-external-key\n", { mode: 0o600 });
-    const env = { RELAY_PROVIDER: "fixture", DEEPSEEK_API_KEY_FILE: external };
-    const fixtureOnly = new ProviderSettingsStore(join(dir, "fixture-only"), {
-      RELAY_PROVIDER: "fixture",
-      DEEPSEEK_API_KEY_FILE: join(dir, "missing-key-file"),
-    });
-    assert.equal(fixtureOnly.configuration().mode, "fixture");
-    assert.equal(
-      fixtureOnly.configuration().apiKey,
-      undefined,
-      "Fixture startup does not read or receive a configured external key file",
-    );
-    let settings = new ProviderSettingsStore(dir, env);
-    const next = settings.prepare({
-      mode: "deepseek",
-      model: "deepseek-flash",
-      apiKey: "",
-    });
-    assert.equal(settings.configuration(next).apiKey, "synthetic-external-key");
-    settings.save(next);
-    assert.deepEqual(
-      JSON.parse(await readFile(join(dir, "provider.json"), "utf8")),
-      { mode: "deepseek", connections: {deepseek: {model: "deepseek-flash"}} },
-    );
-    assert.equal(await readFile(external, "utf8"), "synthetic-external-key\n");
-    settings = new ProviderSettingsStore(dir, env);
-    assert.equal(settings.configuration().apiKey, "synthetic-external-key");
-    assert.equal(settings.status().hasKey, true);
+    await writeFile(join(dir, "provider.json"), JSON.stringify({mode: "anthropic", connections: {
+      deepseek: {model: "deepseek-flash", apiKey: "synthetic-deepseek", reasoningEffort: "high"},
+      anthropic: {model: "claude-sonnet-5-5", apiKey: "synthetic-claude"},
+    }}), {mode: 0o644});
+    const settings = new ProviderSettingsStore(dir, {});
+    assert.deepEqual(JSON.parse(await readFile(join(dir, "provider.json"), "utf8")), {mode: "anthropic", connections: {
+      deepseek: {model: "deepseek-flash", reasoningEffort: "high"},
+      anthropic: {model: "claude-sonnet-5-5"},
+    }});
+    assert.equal((await stat(join(dir, "provider.json"))).mode & 0o777, 0o600);
+    assert.deepEqual(settings.status(), {mode: "anthropic", model: "claude-sonnet-5-5"});
+    assert.deepEqual(settings.status("deepseek"), {mode: "deepseek", model: "deepseek-flash", reasoningEffort: "high"});
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("provider HTTP settings redact keys and enforce origin, active-work and apply gates, releasing the gate on failure", async () => {
+test("provider HTTP settings show key-gate's status without a pass, refuse typed keys, and enforce origin, active-work and apply gates", async () => {
   const dir = await mkdtemp(join(tmpdir(), "relay-provider-api-"));
   const store = new Store(":memory:");
   const settings = new ProviderSettingsStore(dir, {});
+  const keyGate = await startKeyGate(() => assert.fail("Settings reach no provider"));
+  const link = createKeyGate(keyGate.dataDir, keyGate.url);
+  // As runtime.ts wires it.
+  const status = async (mode?: ProviderMode): Promise<ProviderSettings> => {
+    const saved = settings.status(mode);
+    return saved.mode === "fixture" ? {...saved, hasKey: false} : {...saved, ...await link.status(saved.mode)};
+  };
   let updateStarted = false;
   let applyGate: Promise<void> | undefined;
   let failApply: (error: Error) => void = () => {};
@@ -140,16 +93,16 @@ test("provider HTTP settings redact keys and enforce origin, active-work and app
   const workspace = createWorkspace(
     store,
     () => [],
-    { mode: "fixture", model: "fixture", configured: true },
+    { mode: "fixture", model: "fixture" },
     {
-      get: (mode) => settings.status(mode),
+      get: status,
       models: async () => [],
       update: async (input) => {
         const next = settings.prepare(input);
         updateStarted = true;
         if (applyGate !== undefined) await applyGate;
         settings.save(next);
-        return settings.status();
+        return status();
       },
     },
   );
@@ -174,55 +127,45 @@ test("provider HTTP settings redact keys and enforce origin, active-work and app
       headers: { "Content-Type": "application/json", Origin: origin },
       body: JSON.stringify(body),
     });
-  const change: ProviderUpdate = {
-    mode: "deepseek",
-    model: "model-a",
-    apiKey: "synthetic-http-key-a",
-  };
+  const change: ProviderUpdate = { mode: "deepseek", model: "model-a" };
+  const passes = await Promise.all(["anthropic", "deepseek", "openai"].map(mode => readFile(join(keyGate.dataDir, "key-gate", mode), "utf8")));
   try {
     for (const reasoningEffort of ["medium", "xhigh"]) {
       const response = await post("/api/settings/provider", { ...change, reasoningEffort });
       assert.equal(response.status, 400);
     }
-    assert.equal(
-      (
-        await post("/api/settings/provider", {
-          mode: "deepseek",
-          model: "model-a",
-        })
-      ).status,
-      400,
-    );
+    const typed = await post("/api/settings/provider", { ...change, apiKey: "synthetic-typed-key" });
+    assert.equal(typed.status, 400);
+    const refusal = await typed.text();
+    assert.match(refusal, /Relay no longer takes API keys: key-gate keeps them\. Set one with sudo key-gate set-key deepseek, then clear the key field\./);
+    assert.ok(!refusal.includes("synthetic-typed-key"));
     assert.equal(
       (await post("/api/settings/provider", change, "https://unrelated.test"))
         .status,
       403,
     );
     assert.equal(updateStarted, false);
-    for (const apiKey of ["synthetic-http-key-a", "synthetic-http-key-b"]) {
-      const response = await post("/api/settings/provider", {
-        ...change,
-        apiKey,
-      });
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), {
-        mode: "deepseek",
-        model: "model-a",
-        hasKey: true,
-      });
-      for (const path of ["/api/settings/provider", "/api/config"]) {
-        const publicText = await (await workspace.app.request(path)).text();
-        assert.ok(!publicText.includes(apiKey));
-        assert.ok(!publicText.includes("apiKey"));
-      }
+    const response = await post("/api/settings/provider", change);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      mode: "deepseek",
+      model: "model-a",
+      hasKey: true,
+      keyStatus: "key-gate holds the DeepSeek key",
+    });
+    assert.ok(!(await readFile(join(dir, "provider.json"), "utf8")).includes("synthetic-typed-key"));
+    for (const path of ["/api/settings/provider", "/api/settings/provider?mode=openai", "/api/config"]) {
+      const publicText = await (await workspace.app.request(path)).text();
+      for (const pass of passes) assert.ok(!publicText.includes(pass.trim()), "No pass appears in public output");
+      assert.ok(!publicText.includes("apiKey"));
     }
-    assert.equal(settings.configuration().apiKey, "synthetic-http-key-b");
+    assert.deepEqual(await (await workspace.app.request("/api/settings/provider?mode=fixture")).json(),
+      { mode: "fixture", model: "deepseek-flash", hasKey: false }, "The fixture has no key status");
     for (const reasoningEffort of ["none", "low", "high", "max", "default"]) {
       const response = await post("/api/settings/provider", { mode: "deepseek", model: "deepseek-flash", reasoningEffort });
       assert.equal(response.status, 200);
       assert.equal((await response.json()).reasoningEffort, reasoningEffort);
       assert.equal((await (await workspace.app.request("/api/settings/provider")).json()).reasoningEffort, reasoningEffort);
-      assert.equal(settings.configuration().apiKey, "synthetic-http-key-b");
     }
     // Restore the initial selection before exercising restart failure recovery.
     await post("/api/settings/provider", change);
@@ -248,11 +191,7 @@ test("provider HTTP settings redact keys and enforce origin, active-work and app
     assert.equal((await post("/api/settings/provider", change)).status, 409);
     failApply(new Error("Synthetic restart failed"));
     assert.equal((await applying).status, 502);
-    assert.deepEqual(settings.status(), {
-      mode: "deepseek",
-      model: "model-a",
-      hasKey: true,
-    });
+    assert.deepEqual(settings.status(), { mode: "deepseek", model: "model-a" });
     applyGate = undefined;
     assert.equal(
       (
@@ -272,45 +211,27 @@ test("provider HTTP settings redact keys and enforce origin, active-work and app
   } finally {
     await workspace.close();
     store.close();
+    await keyGate.close();
     await rm(dir, { recursive: true, force: true });
   }
 });
 
 
-test("Claude and DeepSeek preserve separate keys/models across switching", async () => {
+test("Claude and DeepSeek keep separate models and thinking effort across switching", async () => {
   const dir = await mkdtemp(join(tmpdir(), "relay-provider-switch-"));
   try {
-    await writeFile(join(dir, "provider.json"), JSON.stringify({mode:"deepseek", connections:{deepseek:{model:"deepseek-flash", apiKey:"synthetic-deepseek", reasoningEffort:"high"}}}));
     let settings = new ProviderSettingsStore(dir, {});
-    assert.equal(settings.status("anthropic").hasKey, false);
-    assert.throws(() => settings.prepare({mode:"anthropic", model:"claude-sonnet-5-5"}), /Claude API key/);
-    settings.save(settings.prepare({mode:"anthropic", model:"claude-sonnet-5-5", apiKey:"synthetic-claude"}));
-    assert.equal(settings.configuration().apiKey, "synthetic-claude");
+    settings.save(settings.prepare({mode:"deepseek", model:"deepseek-flash", reasoningEffort:"high"}));
+    settings.save(settings.prepare({mode:"anthropic", model:"claude-sonnet-5-5"}));
     assert.equal(settings.status().reasoningEffort, undefined);
     settings = new ProviderSettingsStore(dir, {});
     settings.save(settings.prepare({mode:"deepseek", model:settings.status("deepseek").model}));
-    assert.equal(settings.configuration().apiKey, "synthetic-deepseek");
-    assert.equal(settings.status().reasoningEffort, "high");
+    assert.deepEqual(settings.status(), {mode:"deepseek", model:"deepseek-flash", reasoningEffort:"high"});
     settings.save(settings.prepare({mode:"fixture", model:"deepseek-flash"}));
-    assert.equal(settings.configuration().apiKey, undefined);
-    settings.save(settings.prepare({mode:"anthropic", model:"claude-sonnet-5-5", apiKey:""}));
-    assert.equal(settings.configuration().apiKey, "synthetic-claude");
-    assert.ok(!JSON.stringify(settings.status()).includes("synthetic-"));
+    assert.deepEqual(settings.status("anthropic"), {mode:"anthropic", model:"claude-sonnet-5-5"});
     assert.equal((await stat(join(dir,"provider.json"))).mode & 0o777, 0o600);
     assert.throws(() => settings.prepare({mode:"anthropic", model:"claude-sonnet-5-5", reasoningEffort:"high"}), /supported for/);
     assert.throws(() => settings.prepare({mode:"anthropic", model:"deepseek-flash", reasoningEffort:"high"}), /supported for/,
       "A model name alone cannot enable another provider's options");
   } finally { await rm(dir, {recursive:true, force:true}); }
-});
-
-test("Claude reads only its own external key and does not copy it into settings", async () => {
-  const dir=await mkdtemp(join(tmpdir(), "relay-claude-env-"));
-  try {
-    const keyFile=join(dir,"claude-key");
-    await writeFile(keyFile,"synthetic-claude-file");
-    const settings=new ProviderSettingsStore(dir,{ANTHROPIC_API_KEY_FILE:keyFile,DEEPSEEK_API_KEY:"synthetic-deepseek-env"});
-    settings.save(settings.prepare({mode:"anthropic",model:"claude-sonnet-5-5"}));
-    assert.equal(settings.configuration().apiKey,"synthetic-claude-file");
-    assert.ok(!(await readFile(join(dir,"provider.json"),"utf8")).includes("synthetic-"));
-  } finally { await rm(dir,{recursive:true,force:true}); }
 });

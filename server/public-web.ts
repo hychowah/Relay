@@ -1,4 +1,4 @@
-import { requireNordVPN } from "./provider-network.ts";
+import { requireNordVPN } from "./nordvpn.ts";
 
 const exa = "https://mcp.exa.ai/mcp";
 

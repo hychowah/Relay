@@ -7,7 +7,7 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, providers | `shared/` |
+| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, providers through key-gate (`key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`) | `shared/` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -100,6 +100,12 @@ client and the web page from the same records.
   a side and 2 MB. The agent can send that file, an app's result image or a
   screenshot to an app the chat may use, by its `relayFile` id in `app_call`
   arguments, only within its own conversation (`server/relay-files.ts`).
+- Not checked by a rule: provider requests, the agent's model calls
+  (`server/provider-gateway.ts`) and the model lists
+  (`server/provider-models.ts`), leave only through `server/key-gate.ts`, to
+  key-gate on this computer, which adds the key and checks NordVPN. Relay
+  holds no provider key; its key-gate passes stay in the data folder and never
+  reach the agent, a page or a log.
 - Not checked by a rule: the agent's web searches and page reads
   (`browser.search`, `browser.readUrl`) leave only through
   `server/public-web.ts`, to Exa's hosted search server, without a key and

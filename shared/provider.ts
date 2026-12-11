@@ -1,11 +1,13 @@
-// Public provider metadata. Credentials are resolved only by the service.
+// Public provider metadata. key-gate holds the providers' keys and origins;
+// `basePath` is the API path an adapter sends under, and `auth` is where the
+// provider takes its key, so where Relay puts its key-gate pass.
 export const liveProviders = {
   deepseek: {
     name: "DeepSeek", defaultModel: "deepseek-flash",
     effortModels: ["deepseek-flash", "deepseek-v4-pro"],
     limit: { context: 1048576, output: 8192 },
     envPrefix: "DEEPSEEK", package: "@opencode/ai/providers/deepseek",
-    baseURL: "https://api.deepseek.com/v1",
+    basePath: "/v1",
     auth: { header: "authorization", prefix: "Bearer " },
     models: { headers: undefined, paginated: false },
   },
@@ -14,7 +16,7 @@ export const liveProviders = {
     effortModels: [] as string[],
     limit: { context: 200000, output: 8192 },
     envPrefix: "ANTHROPIC", package: "@opencode/ai/providers/anthropic",
-    baseURL: "https://api.anthropic.com/v1",
+    basePath: "/v1",
     auth: { header: "x-api-key", prefix: "" },
     models: { headers: { "anthropic-version": "2023-06-01" }, paginated: true },
   },
@@ -23,7 +25,7 @@ export const liveProviders = {
     effortModels: [] as string[],
     limit: { context: 200000, output: 8192 },
     envPrefix: "OPENAI", package: "@opencode/ai/providers/openai",
-    baseURL: "https://api.openai.com/v1",
+    basePath: "/v1",
     auth: { header: "authorization", prefix: "Bearer " },
     models: { headers: undefined, paginated: false },
   },

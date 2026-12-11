@@ -70,7 +70,7 @@ async function textStart(path: string, bytes: number) {
   } finally { await file.close(); }
 }
 
-export function createFiles(dataDir: string, env: NodeJS.ProcessEnv = process.env) {
+export function createFiles(dataDir: string) {
   const file = join(dataDir, "folders.json");
   let folders: string[] = [];
   try {
@@ -84,11 +84,9 @@ export function createFiles(dataDir: string, env: NodeJS.ProcessEnv = process.en
     try { renameSync(file, join(dataDir, aside)); } catch { kept = false; }
     console.warn(`The shared folders file is damaged${kept ? `; it was kept as ${aside}` : ""}. No folders are shared until they are added again in Settings.`);
   }
-  // The service's records and key files. Provider settings are saved in the
-  // data directory.
-  const guarded = [dataDir,
-    ...Object.entries(env).filter(([name]) => name.endsWith("_API_KEY_FILE")).map(([, value]) => value)]
-    .filter((path): path is string => Boolean(path)).map((path) => realOrSelf(resolve(path)));
+  // The service's records. Provider settings and key-gate passes are saved in
+  // the data directory.
+  const guarded = [realOrSelf(resolve(dataDir))];
   // The last PDF read, so paging through it does not extract it again.
   let pdfCache: { key: string; document: Awaited<ReturnType<typeof pdfText>> } | undefined;
 

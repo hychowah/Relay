@@ -232,25 +232,26 @@ export interface WorkspaceConfig {
   provider: {
     mode: ProviderMode;
     model: string;
-    configured: boolean;
     supportsReasoningEffort?: boolean;
   };
   apps: Array<{ id: string; name: string; description: string; resourceId?: string; protocolVersion?: 2; capabilities?: Record<string, boolean>; hasView?: boolean }>;
 }
 
 export interface ProviderModel { id: string; name: string; supportsReasoningEffort?: boolean; }
-export interface ProviderModelRequest { mode: ProviderMode; apiKey?: string; }
+export interface ProviderModelRequest { mode: ProviderMode; }
 
+// hasKey: key-gate holds the provider's key, as its status answer says;
+// keyStatus is that answer as a sentence, for live modes only.
 export interface ProviderSettings {
   mode: ProviderMode;
   model: string;
-  hasKey: boolean;
   reasoningEffort?: ReasoningEffort;
+  hasKey: boolean;
+  keyStatus?: string;
 }
 
 export interface ProviderUpdate {
   mode: ProviderMode;
   model: string;
-  apiKey?: string;
   reasoningEffort?: ReasoningEffort;
 }

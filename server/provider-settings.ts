@@ -1,13 +1,15 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HTTPException } from "hono/http-exception";
-import type { ProviderMode, ProviderSettings, ProviderUpdate } from "../shared/types.ts";
+import type { ProviderMode, ProviderUpdate } from "../shared/types.ts";
 import { defaultModels, isProviderMode, liveProviders, providerNames, reasoningEfforts, supportsReasoningEffort } from "../shared/provider.ts";
 
 const alternatives = new Intl.ListFormat("en-GB", { type: "disjunction" });
 
 type Connection = Omit<ProviderUpdate, "mode">;
 
+// Mode, model and thinking effort per provider, in provider.json. It holds no
+// keys: key-gate keeps them (server/key-gate.ts).
 export class ProviderSettingsStore {
   private file: string;
   private mode: ProviderMode;
@@ -26,6 +28,12 @@ export class ProviderSettingsStore {
       const saved = JSON.parse(readFileSync(this.file, "utf8"));
       this.mode = saved.mode;
       this.connections = saved.connections ?? {};
+      // Files saved before key-gate hold provider keys: drop them at once.
+      const legacy = Object.values(this.connections) as Array<Connection & {apiKey?: unknown}>;
+      if (legacy.some(connection => connection && "apiKey" in connection)) {
+        for (const connection of legacy) delete connection?.apiKey;
+        this.write(this.mode, this.connections);
+      }
       chmodSync(this.file, 0o600);
     }
   }
@@ -38,26 +46,19 @@ export class ProviderSettingsStore {
     return this.connections[mode] ?? { model: this.defaultModel(mode) };
   }
 
-  private keyEnvironment(mode: ProviderMode) {
-    if (mode === "fixture") return {};
-    const prefix = liveProviders[mode].envPrefix;
-    return { key: this.env[prefix + "_API_KEY"]?.trim(), file: this.env[prefix + "_API_KEY_FILE"] };
+  private write(mode: ProviderMode, connections: Partial<Record<ProviderMode, Connection>>) {
+    const temporary = this.file + ".tmp";
+    writeFileSync(temporary, JSON.stringify({mode, connections}) + "\n", {mode: 0o600});
+    chmodSync(temporary, 0o600);
+    renameSync(temporary, this.file);
   }
 
-  configuration(settings: ProviderUpdate = {mode: this.mode, ...this.connection(this.mode)}): ProviderUpdate {
-    const { key, file } = this.keyEnvironment(settings.mode);
-    const apiKey = settings.mode === "fixture" ? undefined : settings.apiKey ||
-      this.connections[settings.mode]?.apiKey || (file ? readFileSync(file, "utf8").trim() : key);
-    return { ...settings, apiKey };
-  }
-
-  status(mode: ProviderMode = this.mode): ProviderSettings {
+  /** The saved settings of [mode], by default the selected provider. */
+  status(mode: ProviderMode = this.mode): ProviderUpdate {
     const connection = this.connection(mode);
-    const { key, file } = this.keyEnvironment(mode);
     return {
       mode, model: connection.model,
       ...(connection.reasoningEffort ? {reasoningEffort: connection.reasoningEffort} : {}),
-      hasKey: mode !== "fixture" && Boolean(connection.apiKey || key || (file && existsSync(file))),
     };
   }
 
@@ -66,10 +67,12 @@ export class ProviderSettingsStore {
       throw new HTTPException(400, {message: `Choose ${alternatives.format([
         ...Object.values(liveProviders).map(provider => provider.name).sort(), "scripted demo",
       ])}.`});
+    // Relay 0.0.27 clients still send a typed key. Remove this check once no
+    // such client is in use.
+    if ((input as {apiKey?: unknown}).apiKey !== undefined)
+      throw new HTTPException(400, {message: `Relay no longer takes API keys: key-gate keeps them. Set one with sudo key-gate set-key ${input.mode}, then clear the key field.`});
     if (typeof input.model !== "string" || !input.model.trim())
       throw new HTTPException(400, {message: "Enter a model name."});
-    if (input.apiKey !== undefined && typeof input.apiKey !== "string")
-      throw new HTTPException(400, {message: "Enter an API key as text."});
     if (input.reasoningEffort !== undefined && !reasoningEfforts.includes(input.reasoningEffort))
       throw new HTTPException(400, {message: "Choose a supported thinking effort."});
     const effortSupported = supportsReasoningEffort(input.mode, input.model);
@@ -79,23 +82,16 @@ export class ProviderSettingsStore {
     }
     const previous = this.connections[input.mode] ?? (input.mode === "fixture" ? this.connection(this.mode) : undefined);
     const reasoningEffort = input.reasoningEffort ?? (effortSupported ? previous?.reasoningEffort : undefined);
-    const next: ProviderUpdate = {
+    return {
       mode: input.mode, model: input.model.trim(),
-      ...(input.mode !== "fixture" ? {apiKey: input.apiKey?.trim() || this.connections[input.mode]?.apiKey} : {}),
       ...(reasoningEffort ? {reasoningEffort} : {}),
     };
-    if (next.mode !== "fixture" && !this.configuration(next).apiKey)
-      throw new HTTPException(400, {message: `Enter a ${providerNames[next.mode]} API key before enabling ${providerNames[next.mode]}.`});
-    return next;
   }
 
   save(settings: ProviderUpdate) {
     const {mode, ...connection} = settings;
     const connections = {...this.connections, [mode]: connection};
-    const temporary = this.file + ".tmp";
-    writeFileSync(temporary, JSON.stringify({mode, connections}) + "\n", {mode: 0o600});
-    chmodSync(temporary, 0o600);
-    renameSync(temporary, this.file);
+    this.write(mode, connections);
     this.connections = connections;
     this.mode = mode;
   }

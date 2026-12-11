@@ -52,7 +52,7 @@ connected, answers with sources, and shows the answer on the app's own screen.
 ┌──────────────────┐  chat   ┌──────────────────┐  operations  ┌───────────┐
 │ Flutter app or   │────────▶│ Relay service    │─────────────▶│ Your apps │
 │ web page         │◀────────│ agent, records,  │◀─────────────│           │
-│ (tabs + chat)    │         │ model keys       │              │           │
+│ (tabs + chat)    │         │ model calls      │              │           │
 └──────────────────┘         └──────────────────┘              └───────────┘
          ▲                                                           │
          └──────────── app screens, shown in a web view ─────────────┘
@@ -80,8 +80,10 @@ use it. [Running Relay](docs/running.md#open-it-from-another-device) shows how.
 
 ## Design choices
 
-- **Keys and records stay on your machine.** Conversations, memory and
-  provider keys live only in the Relay service, never in the clients or apps.
+- **Keys and records stay on your machine.** Conversations and memory live
+  only in the Relay service, never in the clients or apps. Provider keys stay
+  in key-gate, a separate service on the same computer that sends model
+  requests only while NordVPN is connected; Relay holds only its passes.
 - **The user takes the last step.** The agent fills in a form but never
   submits it; you check it and press Submit yourself.
 - **Apps are kept apart.** Each app runs on its own origin, in a sandboxed
@@ -103,8 +105,8 @@ npm run build
 npm start
 ```
 
-Open `http://127.0.0.1:3250`. Without an API key Relay runs a scripted demo,
-so you can try chat right away.
+Open `http://127.0.0.1:3250`. Relay starts with a scripted demo, so you can
+try chat right away without a model connection.
 
 To try the sample app, start it in one terminal and Relay in another:
 
@@ -115,8 +117,8 @@ RELAY_APPS_FILE=examples/room-layout/apps.json npm start
 
 Choose **+ → Room layout** and send a message.
 
-[Running Relay](docs/running.md) covers model keys, connecting your own app,
-other devices, backups and starting your app servers from Relay.
+[Running Relay](docs/running.md) covers model connections, connecting your own
+app, other devices, backups and starting your app servers from Relay.
 
 ## Where it's heading
 

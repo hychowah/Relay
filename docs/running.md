@@ -1,17 +1,30 @@
 # Running Relay
 
-How to configure a running Relay: model keys, other devices, backups and the
-app servers screen. To build, test or publish Relay, see the
+How to configure a running Relay: model connections, other devices, backups
+and the app servers screen. To build, test or publish Relay, see the
 [development guide](development.md).
 
 ## Use a real model
 
-Open **Model connection** in the page and add a Claude, DeepSeek or OpenAI key,
-or set a key file as shown in `.env.example`. Without a saved key, Relay also
-uses `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` from its
-environment, so a key exported for other tools counts as configured. By default
-live requests, and the agent's web searches, are sent only while the host's
-NordVPN client is connected; set `RELAY_VPN_CHECK=off` to turn that check off.
+Relay holds no provider keys. key-gate, a separate service on the same
+computer, keeps them and sends Relay's model requests only while NordVPN is
+connected. Install key-gate as its README says, store each provider's key in
+it, and give Relay one key-gate pass per provider in its data folder. With
+`RELAY_DATA_DIR` set in your shell to Relay's data folder, for DeepSeek:
+
+```sh
+sudo key-gate set-key deepseek
+umask 077; mkdir -p "$RELAY_DATA_DIR/key-gate"
+sudo key-gate add relay-deepseek deepseek > "$RELAY_DATA_DIR/key-gate/deepseek"
+```
+
+Do the same for `anthropic` and `openai`. Relay reads a pass each time it
+uses it, so a new pass works without a restart. Then open **Model connection**
+in the page: under the chosen provider it says whether key-gate holds that
+provider's key, or why it cannot tell.
+`RELAY_VPN_CHECK=off` turns off only Relay's own NordVPN check, which covers
+the agent's web searches and the Browser; key-gate checks NordVPN for every
+model request.
 
 ## Web search
 
@@ -129,7 +142,8 @@ although the service answers inside WSL. WSL 3.0.4 and later fix it
 ## Keep your data
 
 Records are stored in `RELAY_DATA_DIR` (default `runtime/`). To back up, stop
-Relay and copy that whole folder; restore it to the same path.
+Relay and copy that whole folder; restore it to the same path. The folder also
+holds Relay's key-gate passes, in `key-gate/`, so keep the copy private.
 
 ## Manage app servers
 

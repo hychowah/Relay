@@ -50,7 +50,7 @@ function setup(t: TestContext, entries?: unknown) {
   const systemd = fakeSystemd();
   const store = new Store(":memory:");
   t.after(() => store.close());
-  const { app } = createWorkspace(store, () => [], { mode: "fixture", model: "fixture", configured: true });
+  const { app } = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
   addAppServers(app, entries === undefined ? undefined : file, { run: systemd.run, settleMs: 0 });
   // Like every client request, a POST sends JSON.
   const request = async (path: string, method = "GET", body: unknown = method === "GET" ? undefined : {}) => {

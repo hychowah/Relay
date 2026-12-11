@@ -42,7 +42,7 @@ async function setup() {
     call: async () => ({ data: { name: "photo.jpg" }, image: { mimeType: "image/png", base64: png },
       file: { name: "photo.jpg", mimeType: "image/jpeg", bytes: jpeg } }) } };
   const workspace = createWorkspace(store, () => [browser, { id: "notes", name: "Notes", description: "Stub", protocolVersion: 2, integration: app.integration }],
-    { mode: "anthropic", model: "fixture", configured: true });
+    { mode: "anthropic", model: "fixture" });
   const prompts: (Screenshot | undefined)[] = [];
   workspace.setHarness({ deleteSession: async () => {}, createSession: async () => "session",
     prompt: async (_session, _text, _context, _appContext, _effort, image) => { prompts.push(image); },

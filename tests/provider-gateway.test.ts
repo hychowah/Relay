@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type RequestListener } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createKeyGate } from "../server/key-gate.ts";
 import { startProviderGateway } from "../server/provider-gateway.ts";
-import { ProviderNetworkError } from "../server/provider-network.ts";
+import { startKeyGate } from "./fixtures/key-gate.ts";
 
 async function listen(handler: RequestListener) {
   const server=createServer(handler);
@@ -13,52 +16,83 @@ async function listen(handler: RequestListener) {
   })};
 }
 
-test("gateway checks each request before attaching keys, including repeated requests after disconnect", async () => {
-  for (const auth of [{header:"authorization",prefix:"Bearer "},{header:"x-api-key",prefix:""}]) {
-    let connected=true, checks=0;
-    const received: Array<{key:unknown;body:string;path:string|undefined}>=[];
-    const upstream=await listen(async (req,res)=>{
+test("gateway checks the agent's token and path, and key-gate gets a buffered body with Content-Length", async () => {
+  for (const mode of ["anthropic","openai"] as const) {
+    const auth=mode==="anthropic"?{header:"x-api-key",prefix:""}:{header:"authorization",prefix:"Bearer "};
+    const received: Array<{key:unknown;length:unknown;chunked:unknown;body:string;path:string|undefined}>=[];
+    const keyGate=await startKeyGate(async (req,res)=>{
       let body="";for await(const chunk of req) body+=chunk;
-      received.push({key:req.headers[auth.header],body,path:req.url});
+      received.push({key:req.headers[auth.header],length:req.headers["content-length"],chunked:req.headers["transfer-encoding"],body,path:req.url});
       assert.equal(req.headers.cookie,undefined);
       res.writeHead(200,{"Content-Type":"text/event-stream"}).end("data: synthetic reply\n\n");
     });
-    const gateway=await startProviderGateway({baseURL:upstream.url+"/v1",auth},"synthetic-real-key",async()=>{
-      checks++;
-      if(!connected) throw new ProviderNetworkError("NordVPN is not connected in WSL. No API request was sent.");
-    });
-    const send=(token=gateway.token)=>fetch(gateway.url+"/messages?beta=true",{
-      method:"POST",headers:{[auth.header]:auth.prefix+token,"content-type":"application/json",cookie:"must-not-forward"},body:'{"message":"synthetic"}',
-    });
+    const gateway=await startProviderGateway(mode,createKeyGate(keyGate.dataDir,keyGate.url));
+    const send=(path="/messages?beta=true",token=gateway.token,method="POST")=>fetch(gateway.url+path,{
+      method,headers:{[auth.header]:auth.prefix+token,"content-type":"application/json",cookie:"must-not-forward"},
+      ...(method==="POST"?{body:new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('{"message":"synthetic"}'));c.close();}}),duplex:"half"}:{}),
+    } as RequestInit);
     try {
-      const unauthorized=await send("wrong-token");
-      assert.equal(unauthorized.status,403);assert.equal(checks,0);
+      assert.equal((await send(undefined,"wrong-token")).status,403);
+      assert.equal((await send(undefined,undefined,"GET")).status,400);
+      assert.equal((await send("/../../key-gate/status")).status,400,"Only paths under the base path go through");
+      const raw=await new Promise<string>((resolve,reject)=>{
+        const socket=connect(Number(new URL(gateway.url).port),"127.0.0.1",()=>
+          socket.end(`POST // HTTP/1.1\r\nHost: x\r\n${auth.header}: ${auth.prefix}${gateway.token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`));
+        let answer="";socket.on("data",chunk=>{answer+=chunk;}).on("end",()=>resolve(answer)).on("error",reject);
+      });
+      assert.match(raw,/^HTTP\/1\.1 400/,"A target URL cannot parse gets 400, not a crash");
       const response=await send();
-      assert.equal(response.status,200);assert.match(await response.text(),/synthetic reply/);
-      assert.deepEqual(received,[{key:auth.prefix+"synthetic-real-key",body:'{"message":"synthetic"}',path:"/v1/messages?beta=true"}]);
-      connected=false;
-      for(let n=0;n<2;n++) {
-        const blocked=await send();
-        assert.equal(blocked.status,403);
-        const body=await blocked.text();
-        assert.match(body,/NordVPN is not connected/);assert.ok(!body.includes("synthetic-real-key"));
-      }
-      assert.equal(received.length,1);assert.equal(checks,3);
-    } finally {await gateway.close();await upstream.close();}
+      assert.equal(response.status,200);
+      assert.equal(response.headers.get("content-type"),"text/event-stream");
+      assert.match(await response.text(),/synthetic reply/);
+      assert.deepEqual(received,[{key:auth.prefix+`fake-${mode}-key`,length:"23",chunked:undefined,
+        body:'{"message":"synthetic"}',path:"/v1/messages?beta=true"}]);
+    } finally {await gateway.close();await keyGate.close();}
   }
 });
 
-test("gateway streams without buffering, cancels upstream work, and never follows redirects", async () => {
+test("gateway gives key-gate's refusals the adapters' error shape and passes the provider's own errors unchanged", async () => {
+  let reply: "provider-error"|"drop"="provider-error";
+  let upstream=0;
+  const keyGate=await startKeyGate((req,res)=>{
+    upstream++;
+    if (reply==="drop") {req.socket.destroy();return;}
+    res.writeHead(429,{"Content-Type":"application/json"}).end('{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}');
+  });
+  const gateway=await startProviderGateway("anthropic",createKeyGate(keyGate.dataDir,keyGate.url));
+  const send=()=>fetch(gateway.url+"/messages",{method:"POST",headers:{"x-api-key":gateway.token},body:"{}"});
+  const error=async (response: Response)=>({status:response.status,body:await response.json()});
+  try {
+    assert.deepEqual(await error(await send()),{status:429,body:{type:"error",error:{type:"rate_limit_error",message:"slow down"}}});
+    reply="drop";
+    assert.deepEqual(await error(await send()),{status:502,body:{type:"error",error:{type:"api_error",
+      message:"key-gate could not reach 127.0.0.1 (connection failed)."}}},"key-gate's 502 keeps its status, so the adapter may retry");
+    keyGate.setNordVPN(false);
+    upstream=0;
+    assert.deepEqual(await error(await send()),{status:403,body:{type:"error",error:{type:"permission_error",
+      message:"NordVPN is not connected, so key-gate refused the request. Connect NordVPN and try again. No API request was sent."}}});
+    await writeFile(join(keyGate.dataDir,"key-gate","anthropic"),"a-cancelled-pass\n");
+    assert.deepEqual(await error(await send()),{status:401,body:{type:"error",error:{type:"api_error",
+      message:"key-gate does not know this pass: it is wrong or was cancelled. No API request was sent."}}});
+    await rm(join(keyGate.dataDir,"key-gate","anthropic"));
+    const missing=await error(await send());
+    assert.equal(missing.status,403);
+    assert.match(missing.body.error.message,/^Relay has no key-gate pass for Claude\. .*No API request was sent\.$/);
+    assert.equal(upstream,0);
+  } finally {await gateway.close();await keyGate.close();}
+});
+
+test("gateway streams without buffering the answer, cancels upstream work, and never follows redirects", async () => {
   let redirected=0, cancelled!:()=>void;
   const upstreamCancelled=new Promise<void>(resolve=>{cancelled=resolve;});
   const other=await listen((_req,res)=>{redirected++;res.end("unexpected");});
-  const upstream=await listen((req,res)=>{
+  const keyGate=await startKeyGate((req,res)=>{
     if(req.url==="/v1/redirect") {res.writeHead(307,{Location:other.url+"/stolen"}).end();return;}
     res.writeHead(200,{"Content-Type":"text/event-stream"});
     res.write("data: first event\n\n");
     res.on("close",cancelled);
   });
-  const gateway=await startProviderGateway({baseURL:upstream.url+"/v1",auth:{header:"authorization",prefix:"Bearer "}},"synthetic-key",async()=>{});
+  const gateway=await startProviderGateway("deepseek",createKeyGate(keyGate.dataDir,keyGate.url));
   const headers={authorization:"Bearer "+gateway.token};
   try {
     const abort=new AbortController();
@@ -68,6 +102,8 @@ test("gateway streams without buffering, cancels upstream work, and never follow
     abort.abort();
     await Promise.race([upstreamCancelled,new Promise((_,reject)=>setTimeout(()=>reject(Error("Upstream was not cancelled")),2000).unref())]);
     const redirect=await fetch(gateway.url+"/redirect",{method:"POST",headers,body:"{}"});
-    assert.equal(redirect.status,502);assert.equal(redirected,0);
-  } finally {await gateway.close();await upstream.close();await other.close();}
+    assert.equal(redirect.status,403);
+    assert.equal((await redirect.json()).error.message,"Relay got no usable answer from key-gate.");
+    assert.equal(redirected,0);
+  } finally {await gateway.close();await keyGate.close();await other.close();}
 });

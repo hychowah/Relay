@@ -82,7 +82,7 @@ page's own snapshot in place (a page that cannot be captured shows as a grey
 area marked "Page not captured"). Pixels are not redacted, so the picture shows
 whatever was on screen. Each key is named with the modifier keys held, such as
 Ctrl+Shift+F, so text you type can be read back from the report. Keys typed in
-a field that hides its text, such as the API key's, are left out.
+a field that hides its text, such as a password, are left out.
 
 On the desktop the recording also holds a trace of each loaded Browser tab,
 which Relay cannot otherwise see inside: the link or item under the mouse each
@@ -299,9 +299,9 @@ node tests/flutter-host.smoke.mjs
 
 The backend listens on 3250 (`PORT`), with its data in `RELAY_DATA_DIR`
 (default `runtime/`). Default mode is scripted; set a model connection in the
-page or the app. Keys remain in WSL and existing provider VPN checks
-apply. No keys go in Dart defines. If the connection uses a key file, also set
-`DEEPSEEK_API_KEY_FILE` on the backend. `RELAY_AD_BLOCK=off` fetches no ad
+page or the app; provider keys stay in key-gate, which checks NordVPN
+([Use a real model](running.md#use-a-real-model)). No keys or passes go in Dart
+defines. `RELAY_AD_BLOCK=off` fetches no ad
 blocking lists, for a test or measurement that must not use the network.
 
 `RELAY_APPS_FILE` optionally adds existing HTTP integrations beside the

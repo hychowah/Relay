@@ -93,8 +93,7 @@ On 2026-11-16:
 
 ## Limits
 
-The initial checks used fixtures. Subsequent live provider evidence is in the
-[provider record](working/provider-connections.md); real Claude answers, memory
+The initial checks used fixtures. Real Claude answers, memory
 selection/correction/forgetting and realistic long-history recall remain
 unverified. Thinking options have transport and UI evidence, not a live comparison
 of their results. Manual memory edits

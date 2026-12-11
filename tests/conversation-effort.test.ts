@@ -16,7 +16,7 @@ test("conversation effort migrates old records, persists per chat, and reaches t
   old.prepare("INSERT INTO conversations VALUES (?, ?, ?, ?)").run("old", "old-session", "Existing chat", "2026-11-16");
   old.close();
   let store = new Store(path);
-  const provider = { mode: "deepseek" as const, model: "deepseek-flash", configured: true };
+  const provider = { mode: "deepseek" as const, model: "deepseek-flash" };
   const workspace = createWorkspace(store, () => [], provider);
   let workspaceClosed = false;
   let received: ReasoningEffort | null | undefined;

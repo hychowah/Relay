@@ -54,7 +54,7 @@ export type AgentHarness = Pick<
 >;
 
 export interface ProviderControls {
-  get(mode?: ProviderMode): ProviderSettings;
+  get(mode?: ProviderMode): Promise<ProviderSettings>;
   models(input: ProviderModelRequest, signal?: AbortSignal): Promise<ProviderModel[]>;
   update(input: ProviderUpdate): Promise<ProviderSettings>;
 }
@@ -557,7 +557,7 @@ export function createWorkspace(
     return c.json({ forgotten: true });
   });
 
-  app.get("/api/settings/provider", (c) => {
+  app.get("/api/settings/provider", async (c) => {
     if (!providerControls)
       throw new HTTPException(503, {
         message: "Provider settings are unavailable.",
@@ -565,7 +565,7 @@ export function createWorkspace(
     const mode = c.req.query("mode");
     if (mode && !isProviderMode(mode))
       throw new HTTPException(400, {message: "Choose a supported provider."});
-    return c.json(providerControls.get(mode as ProviderMode | undefined));
+    return c.json(await providerControls.get(mode as ProviderMode | undefined));
   });
   app.post("/api/settings/provider/models", async (c) => {
     if (!providerControls) throw new HTTPException(503, {message: "Provider settings are unavailable."});
@@ -573,8 +573,8 @@ export function createWorkspace(
     if (origin && origin !== new URL(c.req.url).origin)
       throw new HTTPException(403, {message: "Open settings from Relay to load models."});
     const input = await c.req.json<ProviderModelRequest>();
-    if (!input || !isProviderMode(input.mode) || (input.apiKey !== undefined && typeof input.apiKey !== "string"))
-      throw new HTTPException(400, {message: "Choose a provider and enter its API key as text."});
+    if (!input || !isProviderMode(input.mode))
+      throw new HTTPException(400, {message: "Choose a supported provider."});
     c.header("Cache-Control", "no-store");
     const models = await providerControls.models(input, c.req.raw.signal);
     return c.json({models: models.map(model => ({...model,
@@ -607,7 +607,6 @@ export function createWorkspace(
           settings.mode === "fixture"
             ? "Scripted local fixture"
             : settings.model,
-        configured: settings.mode === "fixture" || settings.hasKey,
       });
       return c.json(settings);
     } finally {
