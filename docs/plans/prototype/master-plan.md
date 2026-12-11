@@ -274,14 +274,16 @@ Mac/browser, live-provider or integration checks are missing.
 
 Open items only.
 
+- Deploy `main` only once key-gate holds the keys and Relay's passes
+  ([running](../../running.md#use-a-real-model)): the backend's first start
+  deletes saved keys.
 - Mac: verify vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
   find and a typo, and the dialog and full-screen guards of Cmd+Shift+F.
 - Mac: **Search tabs by meaning** turns meaning search off and on, and shows
   on the workspace menu's first open.
 - Mac: try the tab number keys (R24).
-- Mac: Spotify and YouTube video load after the app restarts or gets a new
-  build.
+- Mac: Spotify and YouTube video load after a restart or a new build.
 - Mac: bug recordings leave out keys typed in password fields.
 - Flutter: save and reopen a Room recording on a device and verify its
   [sub-app activity](../../integration.md#bug-recordings) in Reports.
@@ -294,9 +296,8 @@ Open items only.
 - Android: long-press copy menu on a reply; poll banner hides.
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
   that is the user's choice.
-- Windows: VPN tabs (R21) await the user's trial
-  ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
-- Android: VPN tab checks, in the [Browser VPN plan](../browser-vpn/master-plan.md#next).
+- Windows and Android: VPN tab checks (R21), in the
+  [Browser VPN plan](../browser-vpn/master-plan.md#next).
 - Coding sessions: see its [plan's Next](../coding-sessions/master-plan.md#next).
 - Defer read/write effects to the first write, access scopes and versioned
   migrations to projects, and network policy injection to the Docker executor.
