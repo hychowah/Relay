@@ -141,7 +141,8 @@ a temporary database with synthetic conversations, memories and a
 2,000-message conversation. It then measures server startup, the median time
 and response size of the main HTTP reads (including the conversation list,
 its search, and `GET /api/conversations/:id`, which the Flutter client polls
-every second), the median message round trip with the scripted provider,
+every second and the server answers 304 while it is unchanged; the measure sends no
+`If-None-Match`), the median message round trip with the scripted provider,
 server peak memory, and the web build's JS and CSS sizes. The round trip moves
 in roughly 400 ms steps because the server polls the agent harness, so it
 shows only large slowdowns. Add `-- --skip-build` to leave out the web build.
