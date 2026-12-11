@@ -525,6 +525,21 @@ class RelayApi {
   );
   List<String> _folders(Json reply) => (reply['folders'] as List).cast();
 
+  /// The sites the apps open in VPN tabs, for every device; each change
+  /// answers the whole list.
+  Future<List<String>> vpnSites() async =>
+      _sites(await _request<Json>('/api/settings/vpn-sites'));
+  Future<List<String>> addVpnSite(String text) async =>
+      _sites(await _request<Json>('/api/settings/vpn-sites', {'site': text}));
+  Future<List<String>> removeVpnSite(String site) async => _sites(
+    await _request<Json>(
+      '/api/settings/vpn-sites?${Uri(queryParameters: {'site': site}).query}',
+      null,
+      'DELETE',
+    ),
+  );
+  List<String> _sites(Json reply) => (reply['sites'] as List).cast();
+
   Future<void> checkIdleBeforeRestart(
     String deviceId,
     String windowId, {

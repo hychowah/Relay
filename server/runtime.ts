@@ -7,6 +7,7 @@ import { addHighlights, highlightsData } from "./highlights.ts";
 import { addTabSearch } from "./tab-search.ts";
 import { tabSearchEngine } from "./tab-search-engine.ts";
 import { addDevices } from "./devices.ts";
+import { addVpnSites } from "./vpn-sites.ts";
 import { addStoredData } from "./stored-data.ts";
 import { addConversationPins, conversationsData } from "./conversation-retention.ts";
 import { createKeyGate } from "./key-gate.ts";
@@ -50,6 +51,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   addTabSearch(workspace.app, tabSearch);
   addHighlights(workspace.app, store);
   addDevices(workspace.app, store);
+  addVpnSites(workspace.app, dataDir);
   addConversationPins(workspace.app, store);
   const stored = addStoredData(workspace.app, store, [
     conversationsData(store, () => void workspace.purgeTrash()), browserHistoryData(store), highlightsData(store),

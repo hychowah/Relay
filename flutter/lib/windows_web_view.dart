@@ -168,6 +168,15 @@ Future<void> watchWindowsFullScreen(
 void checkWindowsPagesAfterStart(PlatformWebViewController controller) =>
     (controller as _Controller)._afterStart = true;
 
+/// Desktop only (Windows). Stops each page load of [controller] that
+/// [stops] names before its request leaves, as a refused page load
+/// ([filterWindowsRequests]) is: the tab keeps its page. Every Browser page
+/// has that filter, which its ad blocker attaches.
+void stopWindowsPageLoads(
+  PlatformWebViewController controller,
+  bool Function(Uri page) stops,
+) => (controller as _Controller)._stopsPage = stops;
+
 /// Desktop only (Windows). Refuses each http(s) request of [controller]'s
 /// pages that [refuses] names, given what it loads, when WebView2 tells, and
 /// the address of the page it is for, and each page load (a main-frame
@@ -193,7 +202,8 @@ Future<void> filterWindowsRequests(
       onRequest: (request) {
         final page = Uri.tryParse(windows._pageUrl);
         if (request.isForMainFrame == true) {
-          if (!refusesPage(request.uri)) {
+          if (!(windows._stopsPage?.call(request.uri) ?? false) &&
+              !refusesPage(request.uri)) {
             return const all.WebViewRequestDecision.allow();
           }
           windows._pageRefusedAt = DateTime.now();
@@ -398,6 +408,7 @@ class _Controller extends PlatformWebViewController {
   // first event on, and who hears it change ([filterWindowsRequests]).
   String _pageUrl = '';
   void Function(Uri page)? _newPage;
+  bool Function(Uri page)? _stopsPage;
   // The last address the app's check allowed, and how many times a refused
   // page or another site has replaced the page.
   String _checkedUrl = '';

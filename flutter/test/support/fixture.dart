@@ -6,7 +6,9 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/vpn_sites.dart';
 import 'package:relay_flutter/workspace.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_page.dart';
 
@@ -32,114 +34,119 @@ class Fixture {
     Json? session,
     Uint8List? Function(String id)? keptIcon,
     bool newestTabFirst = false,
+    SharedPreferences? vpnPrefs,
   }) {
-    w = Workspace(
-      api: RelayApi(
-        Uri.parse('http://localhost:3250'),
-        client: MockClient((request) async {
-          final path = request.url.path;
-          if (path == '/api/config') {
-            if (offline) return http.Response('Offline', 503);
-            return reply({'apps': configApps});
-          }
-          if (path == '/api/bots') return reply([]);
-          if (path.endsWith('/report')) {
-            return reply({'source': deskReport, 'sections': []});
-          }
-          if (path == '/api/app-servers') return reply([]);
-          // The workspace menu's dialogs, each with nothing saved yet.
-          if (path == '/api/memories') return reply(memories);
-          if (path == '/api/stored-data') return reply([]);
-          if (path == '/api/settings/folders') return reply({'folders': []});
-          if (path == '/api/settings/provider') {
-            return reply({
-              'mode': 'deepseek',
-              'hasKey': false,
-              'keyStatus': 'key-gate holds no DeepSeek key',
-            });
-          }
-          if (path.endsWith('/search')) return reply([]);
-          if (path == '/api/bug-reports' && request.method == 'GET') {
-            return reply([]);
-          }
-          if (path.contains('/view')) await holdView?.future;
-          if (path.contains('/view') && appDown) {
-            return http.Response(jsonEncode({'error': 'App is down.'}), 502);
-          }
-          if (path.contains('/view')) {
-            return reply({
-              'url': 'http://localhost:3252/_relay/view?token=x',
-              'origin': 'http://localhost:3252',
-              'native': true,
-            });
-          }
-          if (path.endsWith('/ack')) {
-            acks.add(jsonDecode(request.body) as Json);
-            return reply({});
-          }
-          if (path.endsWith('/messages')) {
-            if (failSend) return http.Response('Send failed', 500);
-            sentTo = path;
-            sent = jsonDecode(request.body) as Json;
-            return reply({'id': 'run'});
-          }
-          if (path == '/api/conversations') {
-            return reply({'id': 'conversation'});
-          }
-          if (path.startsWith('/api/browser-history')) {
-            if (request.method != 'GET') {
-              history.add('${request.method} $path ${request.body}'.trim());
-              return http.Response('', 204);
-            }
-            final q = request.url.queryParameters['q']!;
-            history.add('suggest $q');
-            await holdHistory[q]?.future;
-            final pages = historyPages;
-            if (pages == null) return http.Response('Not found', 404);
-            return reply([
-              for (final page in pages)
-                if ('${page['url']} ${page['title']}'.toLowerCase().contains(
-                  q.toLowerCase(),
-                ))
-                  page,
-            ]);
-          }
-          if (path == '/api/current-conversation') {
-            if (request.method == 'GET') {
-              // The answer is the value when asked, however late it comes.
-              final value = current;
-              await holdCurrent?.future;
-              return reply({'id': value});
-            }
-            current = (jsonDecode(request.body) as Json)['id'] as String;
+    final api = RelayApi(
+      Uri.parse('http://localhost:3250'),
+      client: MockClient((request) async {
+        final path = request.url.path;
+        if (path == '/api/config') {
+          if (offline) return http.Response('Offline', 503);
+          return reply({'apps': configApps});
+        }
+        if (path == '/api/bots') return reply([]);
+        if (path.endsWith('/report')) {
+          return reply({'source': deskReport, 'sections': []});
+        }
+        if (path == '/api/app-servers') return reply([]);
+        // The workspace menu's dialogs, each with nothing saved yet.
+        if (path == '/api/memories') return reply(memories);
+        if (path == '/api/stored-data') return reply([]);
+        if (path == '/api/settings/folders') return reply({'folders': []});
+        if (path == '/api/settings/vpn-sites') {
+          return reply({'sites': vpnSites});
+        }
+        if (path == '/api/settings/provider') {
+          return reply({
+            'mode': 'deepseek',
+            'hasKey': false,
+            'keyStatus': 'key-gate holds no DeepSeek key',
+          });
+        }
+        if (path.endsWith('/search')) return reply([]);
+        if (path == '/api/bug-reports' && request.method == 'GET') {
+          return reply([]);
+        }
+        if (path.contains('/view')) await holdView?.future;
+        if (path.contains('/view') && appDown) {
+          return http.Response(jsonEncode({'error': 'App is down.'}), 502);
+        }
+        if (path.contains('/view')) {
+          return reply({
+            'url': 'http://localhost:3252/_relay/view?token=x',
+            'origin': 'http://localhost:3252',
+            'native': true,
+          });
+        }
+        if (path.endsWith('/ack')) {
+          acks.add(jsonDecode(request.body) as Json);
+          return reply({});
+        }
+        if (path.endsWith('/messages')) {
+          if (failSend) return http.Response('Send failed', 500);
+          sentTo = path;
+          sent = jsonDecode(request.body) as Json;
+          return reply({'id': 'run'});
+        }
+        if (path == '/api/conversations') {
+          return reply({'id': 'conversation'});
+        }
+        if (path.startsWith('/api/browser-history')) {
+          if (request.method != 'GET') {
+            history.add('${request.method} $path ${request.body}'.trim());
             return http.Response('', 204);
           }
-          if (path == '/api/devices') return reply(devices);
-          if (path.endsWith('/forward')) return reply({'id': 'forwarded'});
-          if (path == '/api/desktop/busy') {
-            if (desktopUnreachable) {
-              throw const SocketException('Connection refused');
-            }
-            return reply({'busy': desktopBusy});
+          final q = request.url.queryParameters['q']!;
+          history.add('suggest $q');
+          await holdHistory[q]?.future;
+          final pages = historyPages;
+          if (pages == null) return http.Response('Not found', 404);
+          return reply([
+            for (final page in pages)
+              if ('${page['url']} ${page['title']}'.toLowerCase().contains(
+                q.toLowerCase(),
+              ))
+                page,
+          ]);
+        }
+        if (path == '/api/current-conversation') {
+          if (request.method == 'GET') {
+            // The answer is the value when asked, however late it comes.
+            final value = current;
+            await holdCurrent?.future;
+            return reply({'id': value});
           }
-          if (path == '/api/bug-reports') {
-            if (offline) return http.Response('Offline', 503);
-            bugReport = jsonDecode(request.body) as Json;
-            return reply({'id': 'report', 'file': 'bug-reports/report.json'});
+          current = (jsonDecode(request.body) as Json)['id'] as String;
+          return http.Response('', 204);
+        }
+        if (path == '/api/devices') return reply(devices);
+        if (path.endsWith('/forward')) return reply({'id': 'forwarded'});
+        if (path == '/api/desktop/busy') {
+          if (desktopUnreachable) {
+            throw const SocketException('Connection refused');
           }
-          // A file a tool result left; its body names what was asked for.
-          if (path.endsWith('/file')) return http.Response(path, 200);
-          final state = {
-            'messages': messages,
-            'runs': List.of(runs),
-            'tools': [],
-            'commands': commands,
-          };
-          if (failSnapshot) return http.Response('Snapshot failed', 500);
-          await holdSnapshot?.future;
-          return reply(state);
-        }),
-      ),
+          return reply({'busy': desktopBusy});
+        }
+        if (path == '/api/bug-reports') {
+          if (offline) return http.Response('Offline', 503);
+          bugReport = jsonDecode(request.body) as Json;
+          return reply({'id': 'report', 'file': 'bug-reports/report.json'});
+        }
+        // A file a tool result left; its body names what was asked for.
+        if (path.endsWith('/file')) return http.Response(path, 200);
+        final state = {
+          'messages': messages,
+          'runs': List.of(runs),
+          'tools': [],
+          'commands': commands,
+        };
+        if (failSnapshot) return http.Response('Snapshot failed', 500);
+        await holdSnapshot?.future;
+        return reply(state);
+      }),
+    );
+    w = Workspace(
+      api: api,
       deviceId: 'device',
       pendingSession: session,
       keptIcon: keptIcon,
@@ -156,8 +163,11 @@ class Fixture {
       saveConversation: (_) async {},
       newestTabFirst: newestTabFirst,
       saveNewestTabFirst: (value) async => savedNewestFirst.add(value),
+      vpnSites: vpnPrefs == null ? null : VpnSites(api, vpnPrefs),
     );
   }
+  // The server's VPN sites.
+  List<String> vpnSites = [];
   final savedNewestFirst = <bool>[];
   // The server's conversation last opened on any device, and each device's
   // saved tabs as the server lists them.

@@ -7,7 +7,7 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, providers through key-gate (`key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`) | `shared/` |
+| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, providers through key-gate (`key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |

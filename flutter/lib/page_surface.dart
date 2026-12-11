@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'browser_route.dart';
 import 'relay_api.dart';
+import 'vpn_sites.dart';
 
 /// Whether this device opens VPN tabs ([BrowserRoute.vpn]): the Mac, Windows
 /// and Android apps; elsewhere a VPN tab loads as a normal one.
@@ -32,6 +33,7 @@ class PageSpec {
     this.appView,
     this.report,
     this.route = BrowserRoute.device,
+    this.vpnGate,
   });
   final String id, appId, name, sessionId;
   final Uri relayOrigin;
@@ -41,6 +43,10 @@ class PageSpec {
   /// How a Browser tab's pages reach websites.
   final BrowserRoute route;
   bool get vpn => route == BrowserRoute.vpn;
+
+  /// Set for a normal Browser tab only: what its page asks before each
+  /// main-frame load it starts itself.
+  final VpnSiteGate? vpnGate;
   bool get browser => appId == WorkspaceApp.browserId;
   Uri get hostUri => relayOrigin
       .resolve('/flutter-host.html')
@@ -59,7 +65,8 @@ class PageSpec {
 typedef PageRead = void Function(String tabId, bool vpn, Json read);
 
 /// Desktop only. Opens [url], which the page of tab [openerId] asked to open
-/// in a new tab, as a new Browser tab on the opener's network ([vpn]); [show]
+/// in a new tab, as a new Browser tab on the opener's network ([vpn]), or on
+/// VPN for a listed VPN site (`VpnSites`); [show]
 /// selects it, else it loads behind the shown tab. [local] says the user
 /// opened it from chat, an app's tab or a local page, so a local address
 /// gets a local tab (`BrowserRoute.of`). The new tab applies its route's

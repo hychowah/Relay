@@ -18,6 +18,7 @@ import 'tab_memory.dart';
 import 'tab_search.dart';
 import 'tab_unloading.dart';
 import 'top_bar_hiding.dart';
+import 'vpn_sites.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
 import 'workspace_dialogs.dart';
@@ -41,6 +42,7 @@ enum WorkspaceAction {
   reconnect,
   chat,
   tabLimits,
+  vpnSites,
 }
 
 /// Runs each [WorkspaceAction] for the workspace menu and the shell's other
@@ -176,6 +178,11 @@ class ShellActions {
           await showDialog<void>(
             context: _context,
             builder: (_) => SharedFoldersDialog(api: w.api),
+          );
+        case WorkspaceAction.vpnSites:
+          await showDialog<void>(
+            context: _context,
+            builder: (_) => VpnSitesDialog(sites: w.vpnSites!),
           );
         case WorkspaceAction.provider:
           await showDialog<void>(
@@ -342,6 +349,13 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
         'Shared folders',
         Icons.folder_outlined,
       ),
+      if (widget.actions.workspace.vpnSites != null)
+        actionItem(
+          widget.actions,
+          WorkspaceAction.vpnSites,
+          'VPN sites',
+          Icons.vpn_lock_outlined,
+        ),
       const Padding(
         padding: EdgeInsets.symmetric(vertical: 5),
         child: Divider(),

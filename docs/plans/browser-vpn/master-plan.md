@@ -21,6 +21,11 @@ desktop rather than one switch for the whole app (phase A). It is built and
 its proxy is unit-tested on WSL; of a phone run the user said "phone vpn is
 working" (Next).
 
+On 2026-12-12 the user asked for sites that always use the VPN (V09): a
+list in the workspace menu, the same on every device; typed addresses,
+new tabs and links that reach a listed site switch the tab to VPN before the
+request leaves, and a VPN tab stays on VPN.
+
 | ID | Behaviour delivered |
 | --- | --- |
 | V01 | Each Browser tab on the Mac, Windows and Android has a VPN switch, off for new tabs. App tabs always use the device's own network. |
@@ -31,6 +36,7 @@ working" (Next).
 | V06 | VPN tabs reach only public internet addresses. |
 | V07 | The web page shows no switch; the Mac, Windows and Android apps do. |
 | V08 | When NordVPN drops, the backend closes all open VPN connections within about 2 seconds and refuses new ones until it is back. |
+| V09 | **VPN sites** in the workspace menu (Mac, Windows, Android) lists websites, each with its subdomains, one list for every device. A typed or picked address, or a new tab, on a listed site opens on the VPN; a normal tab's link, redirect or Back (not on Android) that enters a listed site from another site switches the tab to VPN before the request leaves. Nothing switches a VPN tab off. |
 
 V01, V03 and V04 were defaults chosen while planning; the user kept them.
 
@@ -58,8 +64,24 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   `relay.localhost`. A request for that name without a login gets 407, which
   Mac VPN tabs answer with `vpn`.
 - **Privacy.** The proxy logs no destinations.
-- **New tabs.** A tab that a VPN tab's page opens is a VPN tab (V02). On
+- **New tabs.** A tab that a VPN tab's page opens is a VPN tab (V02), as
+  is one opened on a listed VPN site (V09). On
   Android, where pages open no tabs, such a link loads in the VPN tab itself.
+- **VPN sites.** The backend keeps the list in the data folder
+  (`server/vpn-sites.ts`, `vpn-sites.json`) and puts each site in its one
+  form when it is added; devices keep their last copy
+  (`flutter/lib/vpn_sites.dart`). The list only adds to the `vpn` input of
+  `BrowserRoute.of` for typed addresses and new tabs, so shared-file and
+  local addresses keep their routes. Loads a normal page starts itself pass
+  its `VpnSiteGate` first: in the navigation check on the Mac and Android,
+  and in the request filter on Windows, where the navigation check runs only
+  after a page starts. The gate stops a load that enters a listed site from
+  anywhere else, so a tab the user switched off on a listed site stays off
+  within it. Loads Relay starts itself (a restore, the VPN switch, the
+  agent's presentations) keep the tab's route. Rejected: sending only listed
+  hosts through the proxy from normal tabs, which would keep their sign-ins
+  in the normal profile and their other sites' requests on the device's
+  network.
 - **Mac profile and proxy.** A patched copy of `webview_flutter_wkwebview`
   3.27.2 in `flutter/packages/` gives VPN tabs a named, persistent WebKit
   profile. Swift sets that profile's proxy before the first load, and the
@@ -188,8 +210,22 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   refuses shows a blank page, not the VPN message. A request with no page
   behind it, such as a service worker's first, cannot answer the login and
   fails. WebView's Safe Browsing lookups do not go through the proxy.
+- VPN sites: a switch at a link starts a new web view without the back
+  history, and a form posted into a listed site is sent again as a plain
+  load, without its data. Mac popup windows a page opens at a size keep
+  their tab's route. On Windows, a load the package cannot pass to Dart is
+  not caught and loads on Windows' own network. On Android, Back and Forward
+  never reach the navigation check, so they keep the tab's network.
+  The list reaches a device at start, when the app returns to the front and
+  when the dialog opens.
 
 ## Next
+
+VPN sites (V09) is built and unit-tested on WSL. Still open: on Windows,
+whether the request filter sees each redirect step and Back before the
+request leaves, with a link and a 302 to a listed stand-in site in
+`windows_vpn_test.dart`; the same in one Mac run of `browser_vpn_test.dart`;
+and the user's trial on the phone.
 
 Phase W is deployed and built (`c179326`, 2026-11-29). Through the live
 proxy, curl from WSL and from Windows left by WSL's NordVPN address over
@@ -211,4 +247,4 @@ a VPN tab's sign-in survives a restart and is absent from normal tabs;
 a link in a VPN tab that would open a new tab loads in that VPN tab; and
 video in a normal tab plays smoothly while a VPN tab is open.
 
-Close the plan when Phase W's and Phase A's checks pass.
+Close the plan when the checks of Phase W, Phase A and V09 pass.

@@ -7,8 +7,10 @@ import 'package:http/testing.dart';
 import 'package:relay_flutter/provider_settings.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/shared_folders.dart';
+import 'package:relay_flutter/vpn_sites.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:relay_flutter/workspace_dialogs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets(
@@ -254,6 +256,63 @@ void main() {
     expect(
       requests.last,
       'DELETE http://localhost/api/settings/folders?path=%2Fhome%2Fme%2Fnotes',
+    );
+  });
+  testWidgets('VPN sites are listed, added and removed on the server', (
+    tester,
+  ) async {
+    final listed = ['example.org'];
+    final requests = <String>[];
+    final api = RelayApi(
+      Uri.parse('http://localhost'),
+      client: MockClient((request) async {
+        requests.add('${request.method} ${request.url}');
+        if (request.method == 'POST') {
+          final site = (jsonDecode(request.body) as Json)['site'] as String;
+          if (!site.contains('.')) {
+            return http.Response(
+              jsonEncode({'error': "Enter a website's name."}),
+              400,
+            );
+          }
+          listed.add(site);
+        }
+        if (request.method == 'DELETE') {
+          listed.remove(request.url.queryParameters['site']);
+        }
+        return http.Response(jsonEncode({'sites': listed}), 200);
+      }),
+    );
+    addTearDown(api.close);
+    SharedPreferences.setMockInitialValues({});
+    final sites = VpnSites(api, await SharedPreferences.getInstance());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: VpnSitesDialog(sites: sites)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('example.org'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'news');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text("Enter a website's name."), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'example.net');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('example.net'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Stop using VPN for this site').first);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('example.org'), findsNothing);
+    expect(
+      requests.last,
+      'DELETE http://localhost/api/settings/vpn-sites?site=example.org',
     );
   });
   testWidgets('memory editor keeps scope and saves an edited entry', (

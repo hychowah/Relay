@@ -41,6 +41,7 @@ import 'tab_search.dart';
 import 'tab_unloading.dart';
 import 'toolbar_search.dart';
 import 'top_bar_hiding.dart';
+import 'vpn_sites.dart';
 import 'window_capture.dart';
 
 Future<void> main() async {
@@ -75,6 +76,7 @@ Future<void> main() async {
       ? 'Windows PC'
       : Platform.operatingSystem;
   final tabSearch = TabSearch(api, picks: TabPicks(prefs));
+  final vpnSites = vpnTabsOpen ? (VpnSites(api, prefs)..refresh()) : null;
   late final Workspace workspace;
   late final TabIcons tabIcons;
   workspace = Workspace(
@@ -112,6 +114,7 @@ Future<void> main() async {
     saveNewestTabFirst: (value) async {
       await prefs.setBool('newestTabFirst', value);
     },
+    vpnSites: vpnSites,
   );
   final support = (await getApplicationSupportDirectory()).path;
   tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
@@ -362,6 +365,7 @@ class _RelayShellState extends State<RelayShell> {
       onResume: () {
         unawaited(w.openCurrentConversation());
         unawaited(widget.app.updates?.check());
+        unawaited(w.vpnSites?.refresh());
       },
     );
     chat.addListener(_redraw);

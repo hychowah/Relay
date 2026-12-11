@@ -9,6 +9,7 @@ import 'page_surface.dart';
 import 'relay_api.dart';
 import 'split_layout.dart';
 import 'unloaded_page.dart';
+import 'vpn_sites.dart';
 
 export 'unloaded_page.dart';
 
@@ -87,6 +88,7 @@ class Workspace extends ChangeNotifier {
     required this.saveConversation,
     this.newestTabFirst = false,
     this.saveNewestTabFirst,
+    this.vpnSites,
   }) {
     api.recorder = recorder;
   }
@@ -115,6 +117,10 @@ class Workspace extends ChangeNotifier {
   final String deviceId;
   final PageFactory pages;
   final Future<void> Function(String?) saveConversation;
+
+  /// Null where this device opens no VPN tabs.
+  final VpnSites? vpnSites;
+  bool _vpnSite(Uri url) => vpnSites?.covers(url) ?? false;
 
   /// A tab the user or agent opens moves to the left end of the strip.
   bool newestTabFirst;
@@ -680,6 +686,7 @@ class Workspace extends ChangeNotifier {
   }) async {
     final address = Uri.tryParse(url);
     if (address == null || !['http', 'https'].contains(address.scheme)) return;
+    vpn = vpn || _vpnSite(address);
     recorder.action('open in new tab', {
       'show': show,
       'url': url,
@@ -804,6 +811,9 @@ class Workspace extends ChangeNotifier {
         appView: view,
         report: report,
         route: tab.route,
+        vpnGate: tab.isBrowser && tab.route == BrowserRoute.device
+            ? vpnSites?.gate((url) => _toVpn(tab, url))
+            : null,
       ),
       (manualChange) => _pageChanged(tab, manualChange),
     );
@@ -859,9 +869,10 @@ class Workspace extends ChangeNotifier {
       // A loaded tab's page is the one this loads in, even if a network
       // switch replaces it meanwhile; an unloaded tab gets its page here.
       final loaded = tab.loadedPage;
+      final address = browserAddress(text);
       final route = BrowserRoute.of(
-        browserAddress(text),
-        vpn: tab.vpn,
+        address,
+        vpn: tab.vpn || _vpnSite(address),
         local: true,
       );
       if (route != tab.route) {
@@ -909,6 +920,20 @@ class Workspace extends ChangeNotifier {
   }
 
   bool _switchingVpn = false;
+
+  /// Moves normal Browser [tab] to VPN at [url], a listed VPN site its page
+  /// was about to load.
+  Future<void> _toVpn(WorkspaceTab tab, String url) async {
+    if (!tabs.contains(tab) || tab.route != BrowserRoute.device) return;
+    recorder.action('browser vpn site', {'url': url});
+    try {
+      await _reroute(tab, BrowserRoute.vpn, url);
+      error = null;
+    } catch (e) {
+      error = e.toString();
+    }
+    changed();
+  }
 
   /// Gives Browser [tab] a new page on [route] at [text], else at its own
   /// address; its back history is not kept.

@@ -492,11 +492,23 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       });
     } else if (Platform.isWindows) {
       checkWindowsPagesAfterStart(controller.platform);
+      if (spec.vpnGate case final gate?) {
+        stopWindowsPageLoads(
+          controller.platform,
+          (page) => gate.leaves('$page'),
+        );
+      }
       await _fullScreen.attach();
     }
     await controller.setNavigationDelegate(
       NavigationDelegate(
         onNavigationRequest: (request) async {
+          // Windows asks in its request filter instead (stopWindowsPageLoads).
+          if (request.isMainFrame &&
+              !Platform.isWindows &&
+              spec.vpnGate?.leaves(request.url) == true) {
+            return NavigationDecision.prevent;
+          }
           if (!request.isMainFrame || await pageAllowed(request.url, _route)) {
             return !request.isMainFrame ||
                     await blocking?.navigating(request.url) != false
@@ -1236,6 +1248,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   Future<void> navigate(String text, {bool restoring = false}) async {
     if (_vpn && !_routed) throw _vpnFailed('the tab could not be set up.');
     final target = await browserUrl(text, _route);
+    spec.vpnGate?.loading('$target');
     _restoring = restoring;
     _navigation = Completer<void>();
     await controller.loadRequest(target);

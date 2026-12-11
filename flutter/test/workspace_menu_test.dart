@@ -18,7 +18,9 @@ import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/shared_folders.dart';
 import 'package:relay_flutter/stored_data.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/vpn_sites.dart';
 import 'package:relay_flutter/workspace_dialogs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
@@ -201,7 +203,8 @@ void main() {
   testWidgets('each workspace menu item opens its dialog, recorded by name', (
     tester,
   ) async {
-    final f = Fixture();
+    SharedPreferences.setMockInitialValues({});
+    final f = Fixture(vpnPrefs: await SharedPreferences.getInstance());
     await f.w.start();
     final updates = AppUpdates(
       origin: Uri.parse('http://localhost'),
@@ -234,6 +237,7 @@ void main() {
     await opens('Memory', find.byType(MemoryDialog));
     await opens('App servers', find.byType(AppServersDialog));
     await opens('Shared folders', find.byType(SharedFoldersDialog));
+    await opens('VPN sites', find.byType(VpnSitesDialog));
     await opens('Provider and model', find.byType(ProviderSettings));
     await opens('Stored data', find.byType(StoredDataDialog));
     await opens('Updates', find.byType(UpdateDialog));
@@ -257,6 +261,7 @@ void main() {
         'memory',
         'servers',
         'folders',
+        'vpnSites',
         'provider',
         'stored',
         'updates',
