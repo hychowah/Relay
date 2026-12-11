@@ -190,6 +190,70 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets(
+    'the shortcut ring fills before release for locking and unbinding',
+    (tester) async {
+      final f = Fixture();
+      await f.w.loadConfig();
+      final tab = await f.w.openApp(f.w.apps.first);
+      SharedPreferences.setMockInitialValues({});
+      final keys = TabKeys(f.w, await SharedPreferences.getInstance());
+      await tester.pumpWidget(
+        RelayApp(workspace: f.w, saveDraft: (_) async {}, tabKeys: keys),
+      );
+      await tester.pumpAndSettle();
+      final ring = find.descendant(
+        of: find.byType(ShortcutHoldRing),
+        matching: find.byType(CircularProgressIndicator),
+      );
+      double? value() => tester.widget<CircularProgressIndicator>(ring).value;
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.digit4);
+      await tester.pump();
+      expect(ring, findsNothing);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(value(), closeTo(.5, .02));
+      expect(find.text('Hold to lock'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(value(), 1);
+      expect(find.text('Release to lock'), findsOneWidget);
+      expect(keys.numberOf(tab), isNull);
+      HardwareKeyboard.instance.handleKeyEvent(
+        const KeyUpEvent(
+          physicalKey: PhysicalKeyboardKey.digit4,
+          logicalKey: LogicalKeyboardKey.digit4,
+          timeStamp: Duration(milliseconds: 600),
+        ),
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(keys.locked(4), isTrue);
+      expect(ring, findsNothing);
+
+      // A Windows page reports down before it knows how long the hold will be.
+      void page(int heldMs) => keys.handlePageNumber(4, heldMs, (_) {});
+      page(-1);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(value(), closeTo(250 / 600, .02));
+      expect(find.text('Hold to unbind'), findsOneWidget);
+      page(-2);
+      await tester.pump();
+      expect(ring, findsNothing);
+      expect(keys.locked(4), isTrue);
+
+      page(-1);
+      // The first paint can land after the entire hold has elapsed.
+      await tester.pump(TabKeys.holdDuration);
+      expect(find.text('Release to unbind'), findsOneWidget);
+      page(600);
+      await tester.pump();
+      expect(keys.numberOf(tab), isNull);
+      expect(ring, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('a click that moves a few pixels still selects the tab', (
     tester,
   ) async {

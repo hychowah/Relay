@@ -24,6 +24,7 @@ class BugRecorder extends ChangeNotifier {
   final _lastReply = <String, String>{};
   DateTime? startedAt, endedAt;
   bool recording = false;
+  bool _recordKeys = false;
   int dropped = 0;
 
   void start() {
@@ -47,6 +48,7 @@ class BugRecorder extends ChangeNotifier {
 
   void _record(bool on) {
     recording = on;
+    _recordKeys = on;
     HardwareKeyboard.instance.removeHandler(_key);
     if (on) HardwareKeyboard.instance.addHandler(_key);
     notifyListeners();
@@ -57,6 +59,7 @@ class BugRecorder extends ChangeNotifier {
   /// [resume] notes them again.
   void stopPressed() {
     action('stop pressed');
+    _recordKeys = false;
     HardwareKeyboard.instance.removeHandler(_key);
   }
 
@@ -79,21 +82,30 @@ class BugRecorder extends ChangeNotifier {
     if (event is! KeyDownEvent || _modifiers.contains(event.logicalKey)) {
       return false;
     }
-    final field = FocusManager.instance.primaryFocus?.context
-        ?.findAncestorWidgetOfExactType<EditableText>();
-    if (field?.obscureText ?? false) return false;
     final keys = HardwareKeyboard.instance;
     final label = event.logicalKey.keyLabel;
-    add('key', {
-      'key': [
+    _noteKey(
+      [
         if (keys.isControlPressed) 'Ctrl',
         if (keys.isAltPressed) 'Alt',
         if (keys.isMetaPressed) 'Cmd',
         if (keys.isShiftPressed) 'Shift',
         label == ' ' ? 'Space' : label,
       ].join('+'),
-    });
+    );
     return false;
+  }
+
+  /// A Windows web view handles its number chords outside Flutter's keyboard.
+  void pageNumber(int number) {
+    if (_recordKeys) _noteKey('Ctrl+$number');
+  }
+
+  void _noteKey(String name) {
+    final field = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>();
+    if (field?.obscureText ?? false) return;
+    add('key', {'key': name});
   }
 
   Json get report => {

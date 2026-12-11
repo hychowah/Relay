@@ -795,7 +795,7 @@ void Webview::RegisterEventHandlers() {
   webview_controller_->add_LostFocus(
       Callback<ICoreWebView2FocusChangedEventHandler>(
           [this](ICoreWebView2Controller *sender, IUnknown *args) -> HRESULT {
-            host_press_.reset();
+            CancelHostPress();
             has_focus_ = false;
             if (focus_changed_callback_) {
               focus_changed_callback_(false);
@@ -846,8 +846,11 @@ void Webview::RegisterEventHandlers() {
               return key == press.key ? args->put_Handled(TRUE) : S_OK;
             }
             if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN ||
-                FAILED(args->get_PhysicalKeyStatus(&status)) ||
-                GetKeyState(VK_CONTROL) >= 0 || GetKeyState(VK_MENU) < 0 ||
+                FAILED(args->get_PhysicalKeyStatus(&status))) {
+              return S_OK;
+            }
+            if (!status.WasKeyDown) CancelHostPress();
+            if (GetKeyState(VK_CONTROL) >= 0 || GetKeyState(VK_MENU) < 0 ||
                 GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ||
                 std::find(host_keys_.begin(), host_keys_.end(),
                           std::make_pair(static_cast<uint32_t>(key),

@@ -372,20 +372,33 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.updates?.addListener(_changed);
     widget.app.tabKeys?.addListener(_redraw);
     HardwareKeyboard.instance.addHandler(_tabKey);
+    if (widget.app.tabKeys case final TabKeys keys when Platform.isWindows) {
+      _pageNumbers = windowsPageNumbers.listen((event) {
+        if (event.$2 == -1) w.recorder.pageNumber(event.$1);
+        if (_tabKeysAvailable) {
+          keys.handlePageNumber(event.$1, event.$2, _selectTab);
+        }
+      });
+    }
     widget.app.topBar?.addListener(_redraw);
     widget.app.fullScreen?.addListener(_redraw);
     // Hidden bars come out while the toolbar's search is open.
     search.addListener(_holdTopBar);
   }
 
+  StreamSubscription<(int, int)>? _pageNumbers;
+
+  bool get _tabKeysAvailable {
+    if (ModalRoute.isCurrentOf(context) != false) return true;
+    widget.app.tabKeys?.cancelPress();
+    return false;
+  }
+
   void _holdTopBar() => widget.app.topBar?.hold(search, search.isOpen);
 
   // A dialog over the workspace keeps the keyboard.
   bool _tabKey(KeyEvent event) {
-    if (ModalRoute.isCurrentOf(context) == false) {
-      widget.app.tabKeys?.cancelPress();
-      return false;
-    }
+    if (!_tabKeysAvailable) return false;
     // Opens a new tab, as the New tab button does. Held down, it opens one.
     if (RelayKey.newTab.accepts(event, repeats: false)) {
       _newTab();
@@ -435,6 +448,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.tabSearch?.dispose();
     widget.app.tabUnloading?.dispose();
     widget.app.tabPictures?.dispose();
+    _pageNumbers?.cancel();
     HardwareKeyboard.instance.removeHandler(_tabKey);
     widget.app.tabKeys?.dispose();
     widget.app.topBar?.dispose();
@@ -513,15 +527,35 @@ class _RelayShellState extends State<RelayShell> {
         // camera's cutout too.
         body: SafeArea(
           top: widget.app.fullScreen?.on != true,
-          child: TweenAnimationBuilder(
-            tween: Tween<double>(
-              end: widget.app.topBar?.shown == false ? 0 : 1,
-            ),
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
-            curve: Curves.easeInOut,
-            builder: (context, barShown, _) => _shell(screen, barShown),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              TweenAnimationBuilder(
+                tween: Tween<double>(
+                  end: widget.app.topBar?.shown == false ? 0 : 1,
+                ),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                curve: Curves.easeInOut,
+                builder: (context, barShown, _) => _shell(screen, barShown),
+              ),
+              if (widget.app.tabKeys?.holdFeedback case final hold?
+                  when !screen && ModalRoute.isCurrentOf(context) != false)
+                Positioned(
+                  bottom: 24,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: ShortcutHoldRing(
+                      key: ObjectKey(hold.clock),
+                      clock: hold.clock,
+                      number: hold.number,
+                      unbind: hold.unbind,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

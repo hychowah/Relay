@@ -7,8 +7,9 @@ import 'package:flutter/widgets.dart';
 /// Shift when [shift], and no other modifier. They work even while a Browser
 /// page has the keyboard: the Mac window (MainFlutterWindow.swift, sent this
 /// list by `sendRelayKeys`) and the Windows web view (windows_web_view.dart)
-/// take them from the page before its script could keep them and hand them
-/// to Flutter's keyboard, except while a page fills the screen. Each key's
+/// take them from the page before its script could keep them. Windows sends
+/// number chords directly to TabKeys so a hold can show its progress. A page
+/// filling the screen keeps its keys. Each key's
 /// handler refuses it under a dialog, which keeps the keyboard.
 ///
 /// A new key is one value here and its handler.

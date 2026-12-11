@@ -68,8 +68,9 @@ user decides otherwise.
   Ctrl+0–9 reach Relay while a page has the keyboard, as on the Mac (bug
   report of 2026-12-06). WebView2 asks the host about every key pressed with
   Ctrl before the page gets it (`AcceleratorKeyPressed`); Relay's copy of the
-  package keeps these keys from the page, and `windows_web_view.dart` hands
-  them to Relay's keyboard handlers as Flutter's own keys. A page showing
+  package keeps these keys from the page. `windows_web_view.dart` sends
+  number presses, releases and cancellations to `TabKeys` and replays the
+  other shortcuts through Flutter’s keyboard. A page showing
   something fullscreen keeps them, even in a split pane, where the Mac takes
   them.
 - **Ad blocking** decides each Browser request in Dart through the
