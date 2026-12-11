@@ -56,10 +56,16 @@
     document.querySelector('#selection').textContent = selection || `${zone === 'all' ? 'Whole room' : zone === 'work' ? 'Work zone' : 'Rest zone'} · ${furniture.filter(item => zone === 'all' || item.dataset.zone === zone).length} pieces`;
   }
   for (const button of document.querySelectorAll('button[data-zone]')) button.onclick = () => {
-    selection = undefined; render(button.dataset.zone); bridge?.updateContext(context());
+    selection = undefined; render(button.dataset.zone);
+    bridge?.recordActivity?.('zone.select', {phase: 'succeeded', target: zone});
+    bridge?.updateContext(context());
   };
   for (const item of furniture) {
-    const select = () => { selection = item.getAttribute('aria-label'); render(zone, [item.id]); bridge?.updateContext(context()); };
+    const select = () => {
+      selection = item.getAttribute('aria-label'); render(zone, [item.id]);
+      bridge?.recordActivity?.('furniture.select', {phase: 'succeeded', target: item.id});
+      bridge?.updateContext(context());
+    };
     item.onclick = select;
     item.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); } };
   }
@@ -74,7 +80,10 @@
         getExplanationTarget: intent => intent.targetIds?.length ? furniture.find(item => item.id === intent.targetIds[0]) : document.querySelector('svg'),
         async present(intent, {signal}) {
           const nextZone = intent.state?.zone ?? 'all', targets = intent.targetIds || [];
-          if (intent.viewId !== 'room' || !['all', 'work', 'rest'].includes(nextZone) || targets.some(id => !furniture.some(item => item.id === id))) throw new Error('Unknown room, zone or furniture target.');
+          if (intent.viewId !== 'room' || !['all', 'work', 'rest'].includes(nextZone) || targets.some(id => !furniture.some(item => item.id === id))) {
+            bridge?.recordActivity?.('room.present', {phase: 'failed', code: 'unknown-target'});
+            throw new Error('Unknown room, zone or furniture target.');
+          }
           signal.throwIfAborted();
           selection = undefined;
           render(nextZone, targets);
