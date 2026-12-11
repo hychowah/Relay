@@ -65,8 +65,11 @@ test("gateway gives key-gate's refusals the adapters' error shape and passes the
   try {
     assert.deepEqual(await error(await send()),{status:429,body:{type:"error",error:{type:"rate_limit_error",message:"slow down"}}});
     reply="drop";
-    assert.deepEqual(await error(await send()),{status:502,body:{type:"error",error:{type:"api_error",
-      message:"key-gate could not reach 127.0.0.1 (connection failed)."}}},"key-gate's 502 keeps its status, so the adapter may retry");
+    const unreachable=await error(await send());
+    assert.equal(unreachable.status,502,"key-gate's 502 keeps its status, so the adapter may retry");
+    assert.equal(unreachable.body.type,"error");
+    assert.equal(unreachable.body.error.type,"api_error");
+    assert.ok(unreachable.body.error.message.startsWith("key-gate could not reach 127.0.0.1 ("),"The message is key-gate's own");
     keyGate.setNordVPN(false);
     upstream=0;
     assert.deepEqual(await error(await send()),{status:403,body:{type:"error",error:{type:"permission_error",

@@ -10,7 +10,6 @@ services:
       RELAY_APPS_FILE: ${RELAY_APPS_FILE:+/run/relay-apps.json}
     volumes:
       - relay-data:/data
-      - ./secrets:/run/secrets:ro
       - type: bind
         source: ${RELAY_APPS_FILE:-./apps.example.json}
         target: /run/relay-apps.json

@@ -51,7 +51,7 @@ export async function startKeyGate(upstream: RequestListener, {keys = providers}
       ...(bearer !== undefined ? [{header: "authorization", value: bearer}] : []),
     ];
     if (places.length > 1)
-      return refuse(response, 400, `key-gate could not read this request (credentials in more than one service's place). ${notSent}`, true);
+      return refuse(response, 400, `key-gate could not read this request (credentials in more than one place). ${notSent}`, true);
     const service = places[0] && passes.get(places[0].value);
     if (!service || liveProviders[service].auth.header !== places[0].header)
       return refuse(response, 401, `key-gate does not know this pass: it is wrong or was cancelled. ${notSent}`, false);
