@@ -52,7 +52,11 @@ class Fixture {
           if (path == '/api/stored-data') return reply([]);
           if (path == '/api/settings/folders') return reply({'folders': []});
           if (path == '/api/settings/provider') {
-            return reply({'mode': 'deepseek', 'hasKey': false});
+            return reply({
+              'mode': 'deepseek',
+              'hasKey': false,
+              'keyStatus': 'key-gate holds no DeepSeek key',
+            });
           }
           if (path.endsWith('/search')) return reply([]);
           if (path == '/api/bug-reports' && request.method == 'GET') {

@@ -25,7 +25,6 @@ class ProviderSettings extends StatefulWidget {
 }
 
 class _ProviderSettingsState extends State<ProviderSettings> {
-  final keyInput = TextEditingController();
   Json? settings;
   List<Json> models = [];
   bool loading = true, saving = false;
@@ -38,20 +37,12 @@ class _ProviderSettingsState extends State<ProviderSettings> {
     load();
   }
 
-  @override
-  void dispose() {
-    keyInput.clear();
-    keyInput.dispose();
-    super.dispose();
-  }
-
   Future<void> load([String? mode]) async {
     final current = ++request;
     setState(() {
       loading = true;
       error = null;
       models = [];
-      keyInput.clear();
     });
     try {
       final next = await api.providerSettings(mode);
@@ -74,10 +65,7 @@ class _ProviderSettingsState extends State<ProviderSettings> {
       error = null;
     });
     try {
-      final result = await api.providerModels({
-        'mode': settings!['mode'],
-        if (keyInput.text.trim().isNotEmpty) 'apiKey': keyInput.text.trim(),
-      });
+      final result = await api.providerModels({'mode': settings!['mode']});
       if (!mounted || current != request) return;
       setState(() {
         models = result;
@@ -111,9 +99,7 @@ class _ProviderSettingsState extends State<ProviderSettings> {
         'reasoningEffort': effort
             ? settings!['reasoningEffort'] ?? 'default'
             : 'default',
-        if (keyInput.text.trim().isNotEmpty) 'apiKey': keyInput.text.trim(),
       });
-      keyInput.clear();
       await widget.workspace.loadConfig();
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -146,23 +132,11 @@ class _ProviderSettingsState extends State<ProviderSettings> {
                     .toList(),
                 onChanged: saving || loading ? null : (value) => load(value),
               ),
-              if (settings!['mode'] != 'fixture')
-                TextField(
-                  controller: keyInput,
-                  obscureText: true,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    labelText: settings!['hasKey'] == true
-                        ? 'Replace API key (optional)'
-                        : 'API key',
-                    helperText: 'Stored only by the WSL service.',
-                  ),
-                  onChanged: (_) => setState(() {
-                    request++;
-                    loading = false;
-                    models = [];
-                  }),
+              if (settings!['mode'] != 'fixture' &&
+                  settings!['keyStatus'] is String)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(settings!['keyStatus'] as String),
                 ),
               Align(
                 alignment: Alignment.centerLeft,

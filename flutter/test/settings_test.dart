@@ -12,7 +12,7 @@ import 'package:relay_flutter/workspace_dialogs.dart';
 
 void main() {
   testWidgets(
-    'provider picker discovers models and saves effort without exposing the saved key',
+    'provider picker discovers models and saves effort and shows the key status',
     (tester) async {
       Json? saved;
       final w = Workspace(
@@ -47,6 +47,7 @@ void main() {
                 'mode': 'deepseek',
                 'model': 'deepseek-flash',
                 'hasKey': true,
+                'keyStatus': 'key-gate holds the DeepSeek key',
                 'reasoningEffort': 'low',
               };
             }
@@ -65,7 +66,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('DeepSeek Flash'), findsOneWidget);
-      expect(find.text('Replace API key (optional)'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('key-gate holds the DeepSeek key'), findsOneWidget);
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(saved, {
