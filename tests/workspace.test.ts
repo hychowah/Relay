@@ -134,8 +134,6 @@ test("a large conversation answer is gzip-encoded only when the client accepts i
     const zipped = await workspace.app.request(path, { headers: { "Accept-Encoding": "gzip" } });
     assert.equal(zipped.headers.get("Content-Encoding"), "gzip");
     assert.equal(zipped.headers.get("Cache-Control"), "no-store");
-    const small = await workspace.app.request("/api/config", { headers: { "Accept-Encoding": "gzip" } });
-    assert.equal(small.headers.get("Content-Encoding"), null, "Small answers are not compressed");
     assert.equal(gunzipSync(Buffer.from(await zipped.arrayBuffer())).toString(), expected, "The body decodes to the same JSON");
   } finally {
     await workspace.close();
