@@ -274,9 +274,6 @@ Mac/browser, live-provider or integration checks are missing.
 
 Open items only.
 
-- Deploy `main` only once key-gate holds the keys and Relay's passes
-  ([running](../../running.md#use-a-real-model)): the backend's first start
-  deletes saved keys.
 - Mac: verify vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
   find and a typo, and the dialog and full-screen guards of Cmd+Shift+F.
