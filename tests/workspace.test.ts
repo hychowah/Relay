@@ -141,6 +141,36 @@ test("a large conversation answer is gzip-encoded only when the client accepts i
   }
 });
 
+test("an unchanged conversation answers 304 to its ETag, gzipped or not", async () => {
+  const store = new Store(":memory:");
+  const { workspace, post } = setup(store);
+  try {
+    const { id } = await (await post("/api/conversations", {})).json();
+    await post(`/api/conversations/${id}/messages`, { text: "Long question. ".repeat(500), deviceId: "mac", tabId: "tab" });
+    const path = `/api/conversations/${id}`;
+    const get = (headers: Record<string, string>) => workspace.app.request(path, { headers });
+    const first = await get({ "Accept-Encoding": "gzip" });
+    const etag = first.headers.get("ETag")!;
+    assert.ok(etag);
+    const body = gunzipSync(Buffer.from(await first.arrayBuffer())).toString();
+    for (const encoding of ["gzip", "identity"]) {
+      const same = await get({ "Accept-Encoding": encoding, "If-None-Match": etag });
+      assert.equal(same.status, 304);
+      assert.equal(await same.text(), "");
+      assert.equal(same.headers.get("Content-Encoding"), null);
+    }
+    store.renameConversation(id, "Renamed");
+    const changed = await get({ "Accept-Encoding": "gzip", "If-None-Match": etag });
+    assert.equal(changed.status, 200);
+    assert.equal(changed.headers.get("Content-Encoding"), "gzip");
+    assert.notEqual(changed.headers.get("ETag"), etag);
+    assert.notEqual(gunzipSync(Buffer.from(await changed.arrayBuffer())).toString(), body);
+  } finally {
+    await workspace.close();
+    store.close();
+  }
+});
+
 test("a built-in app's result file stays with its tool record and never reaches the model", async () => {
   const store = new Store(":memory:");
   const bytes = Uint8Array.of(255, 216, 255, 224, 1, 2);

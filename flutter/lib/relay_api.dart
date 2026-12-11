@@ -43,12 +43,15 @@ class RelayApi {
     return (text == null ? null : jsonDecode(text)) as T;
   }
 
-  /// The reply's text, or null for a reply with no content.
+  /// The reply's text, or null for a reply with no content. [headers] are
+  /// added to the request and [seen] gets the reply before errors are raised.
   Future<String?> _text(
     String path, [
     Json? body,
     String? method,
     bool private = false,
+    Map<String, String>? headers,
+    void Function(http.Response)? seen,
   ]) async {
     final recorder = private ? null : this.recorder;
     final url = origin.resolve(path);
@@ -56,6 +59,7 @@ class RelayApi {
       method ?? (body == null ? 'GET' : 'POST'),
       url,
     );
+    if (headers != null) request.headers.addAll(headers);
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
@@ -88,6 +92,7 @@ class RelayApi {
       reply: response.body,
       elapsed: watch.elapsed,
     );
+    seen?.call(response);
     if (response.statusCode >= 400) {
       var message = response.body;
       try {
@@ -199,8 +204,30 @@ class RelayApi {
 
   /// The conversation's record as the reply's text, which stays the same
   /// while the conversation does (see [ConversationSnapshot.fromJson]).
-  Future<String> conversationText(String id) async =>
-      (await _text('/api/conversations/$id'))!;
+  ///
+  /// The server answers 304 when the text is the one last returned for [id],
+  /// so only that one conversation's last answer is kept.
+  Future<String> conversationText(String id) async {
+    final kept = _kept?.id == id ? _kept : null;
+    var unchanged = false;
+    final text = await _text(
+      '/api/conversations/$id',
+      null,
+      null,
+      false,
+      kept == null ? null : {'If-None-Match': kept.etag},
+      (response) {
+        unchanged = response.statusCode == 304;
+        final etag = response.headers['etag'];
+        if (response.statusCode == 200 && etag != null) {
+          _kept = (id: id, etag: etag, text: response.body);
+        }
+      },
+    );
+    return unchanged ? kept!.text : text!;
+  }
+
+  ({String id, String etag, String text})? _kept;
 
   Future<List<Conversation>> conversations({
     required String query,

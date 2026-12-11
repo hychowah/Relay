@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { operationToolResult } from "./integrations/operation-image.ts";
 import { keptFile, withRelayFiles } from "./relay-files.ts";
 import { compress } from "hono/compress";
+import { etag } from "hono/etag";
 import { HTTPException } from "hono/http-exception";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
@@ -649,7 +650,8 @@ export function createWorkspace(
     return c.json(target, 201);
   });
 
-  app.get("/api/conversations/:id", (c) => {
+  // An unchanged conversation answers 304: the client polls it every second.
+  app.get("/api/conversations/:id", etag(), (c) => {
     const snapshot = store.snapshot(c.req.param("id"));
     if (!snapshot)
       throw new HTTPException(404, { message: "Conversation not found." });
