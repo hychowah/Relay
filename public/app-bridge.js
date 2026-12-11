@@ -5,6 +5,10 @@
     return context;
   }
 
+  function activityId(value) {
+    return typeof value === 'string' && /^[a-z][a-z0-9._-]{0,63}$/.test(value);
+  }
+
   window.RelayApp = {
     connect({ token, parentOrigin, getContext, present, getExplanationTarget }) {
       if (typeof token !== 'string' || !token || new URL(parentOrigin).origin !== parentOrigin || typeof present !== 'function' || typeof getContext !== 'function') throw new Error('Invalid Relay bridge configuration.');
@@ -24,6 +28,7 @@
       }
       let pending;
       let disposed = false;
+      let recordingId = null;
       let note, removeNote = () => {};
       function explain(text, target, related) {
         if (!target?.isConnected || !target.getBoundingClientRect) throw new Error('The explanation target is unavailable.');
@@ -132,6 +137,10 @@
       async function receive(event) {
         const data = event.data;
         if (disposed || event.source !== window.parent || event.origin !== parentOrigin || data?.version !== 2 || data.token !== token) return;
+        if (data.type === 'relay.recording') {
+          recordingId = typeof data.recordingId === 'string' ? data.recordingId : null;
+          return;
+        }
         if (data.type === 'relay.cancel') {
           if (pending?.id === data.commandId) manualInteraction();
           return;
@@ -187,6 +196,15 @@
       window.addEventListener('keydown', manualInteraction, true);
       send('relay.ready', { context });
       return {
+        // Report a semantic outcome using constants from the app, never page contents.
+        recordActivity(name, outcome) {
+          if (!recordingId || disposed) return;
+          const {phase, target, code} = outcome || {};
+          if (!activityId(name) || !['started', 'succeeded', 'failed'].includes(phase) ||
+              (target !== undefined && !activityId(target)) ||
+              (code !== undefined && (phase !== 'failed' || !activityId(code)))) return;
+          send('relay.activity', {recordingId, name, phase, target, code});
+        },
         // Call for manual state changes, never from the present callback. Generation belongs to the bridge.
         updateContext(next) {
           if (disposed) return;

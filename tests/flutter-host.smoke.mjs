@@ -21,9 +21,12 @@ try {
   await page.goto(`${origin}/flutter-host.html#${encodeURIComponent(JSON.stringify(view))}`);
   await page.waitForFunction(()=>window.hostEvents.some(event=>event.type==='relay.ready'));
   const frame=page.frameLocator('iframe');
+  await page.evaluate(()=>window.relayPresent({type:'relay.recording',recordingId:'fixture'}));
   await frame.getByRole('button',{name:'Work',exact:true}).click();
   await page.waitForFunction(()=>window.hostEvents.some(event=>event.type==='relay.context' && event.context.state.zone==='work'));
-  const generation=await page.evaluate(()=>window.hostEvents.at(-1).context.generation);
+  const activity=await page.evaluate(()=>window.hostEvents.find(event=>event.type==='relay.activity'));
+  assert.deepEqual(activity,{version:2,token,type:'relay.activity',recordingId:'fixture',name:'zone.select',phase:'succeeded',target:'work'});
+  const generation=await page.evaluate(()=>window.hostEvents.filter(event=>event.type==='relay.context').at(-1).context.generation);
   await page.evaluate(({generation})=>window.relayPresent({type:'relay.present',commandId:'flutter-present',expectedGeneration:generation,intent:{viewId:'room',state:{zone:'work'},targetIds:['desk'],explanation:'Compare this 140 × 70 cm desk with the browser page.'}}),{generation});
   await page.waitForFunction(()=>window.hostEvents.some(event=>event.commandId==='flutter-present' && event.status==='applied'));
   assert.equal(await frame.locator('#desk').getAttribute('class'),'furniture highlight');
@@ -34,6 +37,14 @@ try {
   await frame.getByRole('button',{name:'Rest',exact:true}).click();
   await page.evaluate(({generation})=>window.relayPresent({type:'relay.present',commandId:'stale-present',expectedGeneration:generation,intent:{viewId:'room',targetIds:['desk']}}),{generation});
   await page.waitForFunction(()=>window.hostEvents.some(event=>event.commandId==='stale-present' && event.status==='stale'));
+  await page.evaluate(()=>{
+    const expectedGeneration=window.hostEvents.filter(event=>event.type==='relay.context').at(-1).context.generation;
+    window.relayPresent({type:'relay.present',commandId:'invalid-target',expectedGeneration,intent:{viewId:'room',targetIds:['missing']}});
+  });
+  await page.waitForFunction(()=>window.hostEvents.some(event=>event.commandId==='invalid-target' && event.status==='failed'));
+  const failure=await page.evaluate(()=>window.hostEvents.filter(event=>event.type==='relay.activity').at(-1));
+  assert.equal(failure.code,'unknown-target');
+  assert.equal(failure.phase,'failed');
   await mkdir('tmp/flutter',{recursive:true});await page.screenshot({path:'tmp/flutter/app-host.png'});
   console.log('PASS: Flutter app host forwards real v2 context, highlights/explanations, rejects wrong source and stale generations.');
 }finally{fixture.close();await browser.close();}

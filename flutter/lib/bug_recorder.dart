@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:uuid/uuid.dart';
 
 import 'relay_records.dart';
 
@@ -17,7 +18,7 @@ class BugRecorder extends ChangeNotifier {
   static const maxPageNotes = 1000;
   int _pageNotes = 0;
 
-  /// Notes that are not ones the page trace sends, counted apart from the
+  /// Invalid Browser trace and app activity notes, counted apart from the
   /// events let go in [dropped].
   int refusedPageNotes = 0;
   final events = <Json>[];
@@ -25,8 +26,11 @@ class BugRecorder extends ChangeNotifier {
   DateTime? startedAt, endedAt;
   bool recording = false;
   int dropped = 0;
+  String? _recordingId;
+  String? get recordingId => recording ? _recordingId : null;
 
   void start() {
+    _recordingId = const Uuid().v4();
     events.clear();
     _lastReply.clear();
     dropped = 0;
@@ -104,11 +108,38 @@ class BugRecorder extends ChangeNotifier {
     'events': List.of(events),
   };
 
-  /// Adds a note that a web page sent about itself a moment after it
-  /// happened, at [atMs] on the page's clock. Any script in the page can
-  /// send these, so the time is kept within the recording's last two
-  /// seconds, which also keeps each insert near the end of the list.
-  void pageNote(Json details, int atMs) {
+  static final _activityId = RegExp(r'^[a-z][a-z0-9._-]{0,63}$');
+
+  /// App fields are untrusted. Only bounded identifiers reach the timeline.
+  void appActivity(String appId, String tab, Json data, int length) {
+    if (!recording || data['recordingId'] != recordingId) return;
+    final name = data['name'], phase = data['phase'];
+    final target = data['target'], code = data['code'];
+    bool identifier(dynamic value) =>
+        value is String && _activityId.hasMatch(value);
+    if (length > 1024 ||
+        !identifier(name) ||
+        !const {'started', 'succeeded', 'failed'}.contains(phase) ||
+        (target != null && !identifier(target)) ||
+        (code != null && (phase != 'failed' || !identifier(code)))) {
+      refusedPageNotes++;
+      return;
+    }
+    pageNote({
+      'kind': 'app activity',
+      'appId': appId,
+      'tab': tab,
+      'name': name,
+      'phase': phase,
+      'target': ?target,
+      'code': ?code,
+    });
+  }
+
+  /// Adds a note at receipt time. A Browser trace supplies [atMs] on the
+  /// page's clock. Any script in the page can send one, so its time is kept
+  /// within the recording's last two seconds.
+  void pageNote(Json details, [int? atMs]) {
     if (!recording) return;
     if (_pageNotes >= maxPageNotes) {
       events.removeAt(events.indexWhere((event) => event['type'] == 'page'));
@@ -116,6 +147,10 @@ class BugRecorder extends ChangeNotifier {
       dropped++;
     }
     _pageNotes++;
+    if (atMs == null) {
+      add('page', details);
+      return;
+    }
     final now = DateTime.now().microsecondsSinceEpoch;
     final earliest = max(startedAt!.microsecondsSinceEpoch, now - 2000000);
     add(

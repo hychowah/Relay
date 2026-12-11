@@ -20,6 +20,15 @@
   const version = view.protocolVersion || 2;
   window.addEventListener('message', event => {
     if (event.source !== frame.contentWindow || event.origin !== view.origin || event.data?.token !== token || (version === 2 && event.data?.version !== 2)) return;
+    if (event.data.type === 'relay.activity') {
+      if (version !== 2) return;
+      const {recordingId, name, phase, target, code} = event.data;
+      // Only bounded strings cross the native channel; Flutter checks their meaning.
+      const fields = [recordingId, name, phase, target, code];
+      if (fields.some(value => value !== undefined && (typeof value !== 'string' || value.length > 64))) return;
+      window.RelayHost.postMessage(JSON.stringify({version, token, type: 'relay.activity', recordingId, name, phase, target, code}));
+      return;
+    }
     if (['relay.ready', 'relay.context', 'relay.presented', 'relay.navigation'].includes(event.data.type))
       window.RelayHost.postMessage(JSON.stringify(event.data));
   });
