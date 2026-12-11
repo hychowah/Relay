@@ -277,24 +277,25 @@ Open items only.
 - Mac: verify vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
   find and a typo, and the dialog and full-screen guards of Cmd+Shift+F.
-- Mac: **Search tabs by meaning** in the workspace menu turns meaning search
-  off (the list's note says so) and on again, and the item appears on the
-  menu's first open.
-- Mac: try the tab number keys (R24) in a build.
+- Mac: **Search tabs by meaning** turns meaning search off and on, and shows
+  on the workspace menu's first open.
+- Mac: try the tab number keys (R24).
 - Mac: Spotify and YouTube video load after the app restarts or gets a new
   build.
-- Mac: confirm that bug recordings leave out keys typed in password fields.
+- Mac: bug recordings leave out keys typed in password fields.
 - Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
 - Mac and Windows: local tabs (R25), image copies (R26) and shared-file
   links (R28) await the user's trial.
 - Mac: set both conversation limits, confirm a deletion, pin and unpin (R27).
+- Mac, build `link-tab-fixes`: Browser link after sleep, app tab whose view
+  fails, chat selection while scrolling.
+- Android: long-press copy menu on a reply; poll banner hides.
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
   that is the user's choice.
-- Windows: VPN tabs (R21) await the user's trial when the user returns to
-  Windows ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
+- Windows: VPN tabs (R21) await the user's trial
+  ([Browser VPN plan](../browser-vpn/master-plan.md#next)).
 - Android: VPN tab checks, in the [Browser VPN plan](../browser-vpn/master-plan.md#next).
-- Coding sessions, a coding app in its own project: the steps are in its
-  [plan's Next](../coding-sessions/master-plan.md#next).
+- Coding sessions: see its [plan's Next](../coding-sessions/master-plan.md#next).
 - Defer read/write effects to the first write, access scopes and versioned
   migrations to projects, and network policy injection to the Docker executor.
   Revisit acknowledgements if bridge ownership changes, and run lifecycles as
@@ -305,8 +306,8 @@ Open items only.
    and the user opened both apps on the Mac
    ([Phase 02 evidence](phases/phase-02/README.md)).
 2. With the configured real provider, evaluate sourced Research Web answers,
-   memory correction and forgetting, and retrieval of old details after
-   compaction.
+   memory correction and forgetting, retrieval of old details after
+   compaction, and web search when unsure.
 3. Establish the Compose executor boundary before enabling any file-writing,
    terminal or code tool.
 4. Android: see the [test build's Next](../flutter/android.md#next).
