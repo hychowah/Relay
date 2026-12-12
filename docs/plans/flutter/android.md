@@ -45,6 +45,16 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   stays. The window hides the bar itself (`StatusBar.kt`): Android ignores
   Flutter's `SystemChrome` modes in an app that targets SDK 36. The page then
   takes the bar's place, under the camera's cutout too.
+- **Sign-in popups over the page** (2026-12-12, after the user's bug report
+  that signing in to a site with Google stuck on a blank page). The WebView
+  plugin loaded every window a page opens in the page's own tab, so Google's
+  last page had no opener to hand the sign-in to. A sized window, as sign-in
+  pages open, now shows over the app as a popup joined to its page, as on
+  the Mac (`BrowserPopups.kt`): a bar names its site and has Close, and the
+  page's `window.close()` or back closes it. It takes its tab's route, and
+  the Browser's address rule closes it on a refused page; the page has
+  begun loading by then, since stopping the load could cut the popup from its
+  opener. Other new windows still load in the tab.
 - **Back goes back** (the user's choice on 2026-12-05, after the back
   gesture left the app from any page). Back first closes an open chat
   sheet, then goes back in the shown Browser page; with nothing to go back
@@ -81,7 +91,7 @@ Found by reading the code; none is tested on a phone.
   raise it, so this takes a tap followed at once by a tab switch.
 - **Touch.** Tab dragging, the split view and menus were built for a mouse.
   In a split pane at its narrowest, a Browser tab's bar clips its last
-  button. Sign-in popups and the on-screen keyboard over chat are unchecked.
+  button. The on-screen keyboard over chat is unchecked.
 
 ## Evidence
 
@@ -145,4 +155,10 @@ together are unchecked on a phone.
    suggestion fills in after the typed text with the phone's keyboard:
    the fill-in waits until the keyboard is composing no word. Only widget
    tests check this.
-7. Then decide with the user which gaps to close first.
+7. With the next APK, sign in to a site with Google's popup (the bug report
+   used hk.jobsdb.com): the popup should open over the page, close itself
+   and leave the site signed in. Check a VPN tab's popup too. Only
+   `flutter analyze` and the build have checked this. Unverified: that
+   Android's WebView reports Google's sized window as a dialog window, which
+   the popup needs.
+8. Then decide with the user which gaps to close first.

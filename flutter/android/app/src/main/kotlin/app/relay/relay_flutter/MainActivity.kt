@@ -14,30 +14,32 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val vpnTabs = VpnTabs(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.relay/browser")
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "chooseFiles" -> {
-                        if (pending != null) return@setMethodCallHandler result.success(emptyList<String>())
-                        pending = result
-                        chooseFiles(
-                            call.argument<List<String>>("types") ?: emptyList(),
-                            call.argument<Boolean>("multiple") ?: false,
-                        )
-                    }
-                    "hideStatusBar" -> {
-                        statusBar.hide(call.argument<Boolean>("hidden")!!)
-                        result.success(null)
-                    }
-                    "tabProxy" -> vpnTabs.tabProxy(call.argument<Int>("port")!!, result)
-                    "vpnPage" -> vpnTabs.vpnPage(
-                        call.argument<Number>("view")!!.toLong(),
-                        call.argument<String>("script")!!,
-                        result,
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.relay/browser")
+        val popups = BrowserPopups(this, flutterEngine, channel, vpnTabs)
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "chooseFiles" -> {
+                    if (pending != null) return@setMethodCallHandler result.success(emptyList<String>())
+                    pending = result
+                    chooseFiles(
+                        call.argument<List<String>>("types") ?: emptyList(),
+                        call.argument<Boolean>("multiple") ?: false,
                     )
-                    else -> result.notImplemented()
                 }
+                "hideStatusBar" -> {
+                    statusBar.hide(call.argument<Boolean>("hidden")!!)
+                    result.success(null)
+                }
+                "tabProxy" -> vpnTabs.tabProxy(call.argument<Int>("port")!!, result)
+                "popups" -> popups.install(call.argument<Number>("view")!!.toLong(), result)
+                "vpnPage" -> vpnTabs.vpnPage(
+                    call.argument<Number>("view")!!.toLong(),
+                    call.argument<String>("script")!!,
+                    result,
+                )
+                else -> result.notImplemented()
             }
+        }
     }
 
     override fun onPostResume() {

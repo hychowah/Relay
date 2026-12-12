@@ -37,6 +37,16 @@ void main() {
     expect(await ask('https://vpn-only.invalid/', vpn: true), isTrue);
     expect(await ask('http://10.1.2.3/', vpn: true), isFalse);
     expect(await ask('https://example.com./', vpn: true), isTrue);
+    // Android names the VPN tabs' WebView profile `vpn`.
+    expect(
+      await browserChannelCall(
+        const MethodCall('allowPopupPage', {
+          'url': 'https://vpn-only.invalid/',
+          'profile': 'vpn',
+        }),
+      ),
+      isTrue,
+    );
     // Other spellings of an IPv4 address are refused; browsers read them as
     // addresses, which only plain dotted decimal shows to the rule.
     for (final host in [

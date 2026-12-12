@@ -70,10 +70,11 @@ Future<void> routeWebView(
 }
 
 /// The route of a page in the WebKit [profile] the Mac window names for a
-/// popup or a download; null is the default profile.
+/// popup or a download, or in the WebView profile Android names for a popup
+/// (`vpn`, see VpnTabs.kt); null is the default profile.
 BrowserRoute routeOfProfile(String? profile) =>
     switch (profile?.toLowerCase()) {
-      _vpnProfile => BrowserRoute.vpn,
+      _vpnProfile || 'vpn' => BrowserRoute.vpn,
       _localProfile => BrowserRoute.local,
       _ => BrowserRoute.device,
     };

@@ -9,6 +9,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:uuid/uuid.dart';
 
 import 'android_file_chooser.dart';
+import 'android_popups.dart';
 import 'android_vpn.dart';
 import 'browser_ad_block.dart';
 import 'browser_route.dart';
@@ -87,11 +88,11 @@ final _pdfPages = <int, _BrowserPage>{};
 /// The Browser pages by web view, for the pages they open (desktop only).
 final _macPages = <int, _BrowserPage>{};
 
-/// Answers the Mac runner's calls on the browser channel (desktop only):
-/// a Browser popup window asks before each main-frame load, a page asks to
-/// open a link in a new tab (`openInNewTab` {view, url, show}), the window
-/// says when the user left macOS fullscreen, and the PDF viewer reports the
-/// text selected in it and where to show the highlight menu.
+/// Answers the Mac runner's calls on the browser channel: a Browser popup
+/// window asks before each main-frame load, a page asks to open a link in a
+/// new tab (`openInNewTab` {view, url, show}), the window says when the user
+/// left macOS fullscreen, and the PDF viewer reports the text selected in it
+/// and where to show the highlight menu. Android's popups ask as the Mac's do.
 Future<Object?> browserChannelCall(MethodCall call) async {
   if (call.method == 'openInNewTab') {
     final event = call.arguments as Map;
@@ -606,12 +607,16 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       () => changed(false),
       refused: _keepPage,
     );
-    // The pages this page opens: see BrowserNewPages and watchWindowsNewTabs.
+    // The pages this page opens: see BrowserNewPages, watchWindowsNewTabs
+    // and BrowserPopups.kt.
     if (Platform.isMacOS) {
       _macPages[_webViewId] = this;
       await _browserChannel.invokeMethod<int>('newPages', _webViewId);
     } else if (Platform.isWindows) {
       await watchWindowsNewTabs(controller.platform, _openInNewTab);
+    } else if (Platform.isAndroid) {
+      _browserChannel.setMethodCallHandler(browserChannelCall);
+      await openPopupsOnAndroid(controller);
     }
     // Public pages can only invalidate context; they cannot issue app commands.
     await controller.addJavaScriptChannel(
