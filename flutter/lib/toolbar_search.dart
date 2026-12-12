@@ -8,7 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'address_switching.dart';
+import 'browser_route.dart';
 import 'relay_keys.dart';
+import 'split_layout.dart';
 import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'tab_search_box.dart';
@@ -23,16 +26,26 @@ import 'workspace.dart';
 /// Mac) is held, each opens in a new tab, a tab its page. It opens empty
 /// ([open]) or
 /// with the selected Browser tab's address filled in and selected
-/// ([editAddress]); nothing is listed until the user types. It closes when
+/// ([editAddress]); the experiment lists all open pages before typing. It closes when
 /// its field loses the keyboard and forgets what was typed; closed by Esc,
 /// Enter or a pick, it hands the keyboard to the selected tab's page.
 /// Without [tabs] it lists visited pages only.
 class ToolbarSearch extends ChangeNotifier {
-  ToolbarSearch(this.workspace, {required this.onSwitch, this.tabs}) {
+  ToolbarSearch(
+    this.workspace, {
+    required this.onSwitch,
+    this.tabs,
+    this.experiment,
+    this.showPage,
+  }) {
     _focus.addListener(_focusChanged);
     tabs?.addListener(notifyListeners);
   }
   final Workspace workspace;
+  final AddressSwitching? experiment;
+  final VoidCallback? showPage;
+  bool get addressMode => experiment?.on == true;
+  bool get showingOpenPages => addressMode && _query.isEmpty;
 
   /// Finds the open tabs the list offers.
   final TabSearch? tabs;
@@ -78,12 +91,12 @@ class ToolbarSearch extends ChangeNotifier {
   FocusNode get focus => _focus;
 
   /// Whether the list shows: while the field has the keyboard and something
-  /// is typed.
-  bool get listed => _focus.hasFocus && _query.isNotEmpty;
+  /// is typed or the experiment lists open pages.
+  bool get listed => _focus.hasFocus && (_query.isNotEmpty || addressMode);
 
-  /// The open tabs that match what was typed, best first, never the tab
-  /// selected when the box opened.
+  /// The open pages before typing in the experiment, otherwise ranked matches.
   List<WorkspaceTab> get tabRows {
+    if (showingOpenPages) return List.of(w.tabs);
     final tabs = this.tabs, query = _query;
     return tabs != null &&
             query.isNotEmpty &&
@@ -100,7 +113,10 @@ class ToolbarSearch extends ChangeNotifier {
     final open = tabRows;
     return [
       for (final page in _visited)
-        if (!open.any((tab) => _samePage(tab.address, page.url))) page,
+        if (addressMode
+            ? !open.contains(experiment!.matching(w, Uri.parse(page.url)))
+            : !open.any((tab) => _samePage(tab.address, page.url)))
+          page,
     ];
   }
 
@@ -109,6 +125,11 @@ class ToolbarSearch extends ChangeNotifier {
   /// best whose title is or starts with what was typed. Null when Enter opens
   /// the field's text.
   WorkspaceTab? get enterTab {
+    if (addressMode) {
+      final url = namedAddress(_destination);
+      if (url != null) return experiment!.matching(w, url);
+      if (showingOpenPages) return null;
+    }
     final rows = tabRows;
     if (!listed || rows.isEmpty) return null;
     if (_text.text == _fill?.text) {
@@ -254,19 +275,22 @@ class ToolbarSearch extends ChangeNotifier {
   /// The top row: opens [enterTab], or else the field's text, the filled-in
   /// page's own URL while it is filled in; in a new tab with [newTab].
   void openTop({bool newTab = false}) {
+    if (addressMode && _text.text.trim().isEmpty) return _close();
     final tab = enterTab;
     if (tab != null) return openTab(tab, newTab: newTab);
-    _openTyped(
-      _text.text == _fill?.text ? _fill!.url : _text.text,
-      newTab: newTab,
-    );
+    _openTyped(_destination, newTab: newTab);
   }
+
+  String get _destination =>
+      _text.text == _fill?.text ? _fill!.url : _text.text;
 
   /// Switches to [tab], or with [newTab] opens its page in a new Browser
   /// tab. A tab with no web page, such as an app's, still switches.
   void openTab(WorkspaceTab tab, {bool newTab = false}) {
     final address = tab.isBrowser ? tab.address : null;
-    if (newTab && address != null) return _openTyped(address, newTab: true);
+    if (newTab && address != null) {
+      return _openTyped(address, newTab: true, from: tab);
+    }
     switchTo(tab);
   }
 
@@ -283,14 +307,43 @@ class ToolbarSearch extends ChangeNotifier {
   void openPage(VisitedPage page, {bool newTab = false}) =>
       _openTyped(page.url, newTab: newTab);
 
-  void _openTyped(String text, {required bool newTab}) {
+  /// Opens a second pane from the list before typing.
+  void openBeside(WorkspaceTab tab) {
+    final target = w.active;
+    if (target == null) return;
+    _close();
+    showPage?.call();
+    w.dropInSplit(tab, target, SplitSide.right);
+  }
+
+  void _openTyped(String text, {required bool newTab, WorkspaceTab? from}) {
+    final url = browserAddress(text);
+    if (addressMode && !newTab) {
+      final existing = experiment!.matching(w, url);
+      if (existing != null) return switchTo(existing);
+    }
+    final route = addressMode ? w.typedRoute(url, from ?? w.active) : null;
+    final current = w.active;
+    final browser = current?.loadedPage?.browser;
+    final fresh =
+        current?.address == 'about:blank' &&
+        browser != null &&
+        !browser.canGoBack &&
+        !browser.canGoForward;
+    if (addressMode) showPage?.call();
     _close();
     unawaited(
-      w.openTyped(text, newTab: newTab).then((_) {
-        // The user may have opened the box again meanwhile.
-        if (_disposed || _open) return;
-        if (w.active case final tab?) giveKeyboardOnceShown(tab);
-      }),
+      w
+          .openTyped(
+            text,
+            newTab: newTab || (addressMode && !fresh),
+            newRoute: route,
+          )
+          .then((_) {
+            // The user may have opened the box again meanwhile.
+            if (_disposed || _open) return;
+            if (w.active case final tab?) giveKeyboardOnceShown(tab);
+          }),
     );
   }
 
@@ -308,6 +361,7 @@ class ToolbarSearch extends ChangeNotifier {
     _highlight = null;
     if (shown != null &&
         _filled(before) &&
+        !(addressMode && namedAddress(typed) != null) &&
         now.composing.isCollapsed &&
         now.selection.isCollapsed &&
         now.selection.baseOffset == typed.length &&
@@ -445,7 +499,11 @@ class ToolbarSearch extends ChangeNotifier {
         value.composing.isCollapsed;
     final typed = _filled(value) ? _fill!.typed : (atEnd ? value.text : null);
     if (_noFill || typed != query || !_focus.hasFocus) return;
-    final best = pages.firstOrNull;
+    // In the experiment, Enter on an address goes to that exact place even
+    // when history contains a longer address with the same prefix.
+    final best = addressMode && namedAddress(query) != null
+        ? null
+        : pages.firstOrNull;
     final text = best == null ? null : inlineCompletion(query, best.url);
     _fill = text == null ? null : (typed: query, text: text, url: best!.url);
     final shown = text ?? query;
@@ -479,7 +537,7 @@ class ToolbarSearchField extends StatefulWidget {
   });
   final ToolbarSearch search;
   final Widget child;
-  final Widget tabs;
+  final Widget? tabs;
   final TabPictures? pictures;
 
   @override
@@ -539,7 +597,7 @@ class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final inStrip = _open && narrow;
+    final inStrip = widget.tabs == null || (_open && narrow);
     final field = _field(context, narrow: narrow, inStrip: inStrip);
     if (inStrip) return Row(children: [Expanded(child: field)]);
     return Row(
@@ -548,7 +606,7 @@ class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
         // The mark's button adds 4 on its right, so the strip starts 18 from
         // the mark; on a phone that is all the room a lone tab's chip has.
         const SizedBox(width: 14),
-        Expanded(child: widget.tabs),
+        Expanded(child: widget.tabs!),
       ],
     );
   }
@@ -585,7 +643,25 @@ class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding: const EdgeInsets.all(4),
-                  child: widget.child,
+                  child: widget.tabs != null
+                      ? widget.child
+                      : Row(
+                          children: [
+                            const Icon(Icons.search, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                search.w.active?.isBrowser == true &&
+                                        search.w.active?.address !=
+                                            'about:blank'
+                                    ? search.w.active?.address ?? _hint
+                                    : search.w.active?.title ?? _hint,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                 ),
               ),
             ),

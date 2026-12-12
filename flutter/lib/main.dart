@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'address_switching.dart';
 import 'android_full_screen.dart';
 import 'area_capture.dart';
 import 'back_swipe.dart';
@@ -121,11 +122,13 @@ Future<void> main() async {
   final tabPictures = desktop
       ? await TabPictures.open(workspace, Directory('$support/tab-pictures'))
       : null;
+  final addressSwitching = desktop ? AddressSwitching(prefs) : null;
   final tabUnloading = TabUnloading(
     workspace,
     prefs,
     readMemory: Platform.isMacOS ? readMemory : null,
     beforeUnload: tabPictures?.keep,
+    addressSwitching: addressSwitching,
   );
   final tabKeys = Platform.isMacOS || Platform.isWindows
       ? TabKeys(workspace, prefs)
@@ -178,6 +181,7 @@ Future<void> main() async {
       onClose: connection.close,
       messenger: messenger,
       downloads: downloads,
+      addressSwitching: addressSwitching,
       tabSearch: tabSearch,
       tabUnloading: tabUnloading,
       tabPictures: tabPictures,
@@ -206,6 +210,7 @@ class RelayApp extends StatefulWidget {
     this.updates,
     this.messenger,
     this.downloads,
+    this.addressSwitching,
     this.tabSearch,
     this.tabUnloading,
     this.tabPictures,
@@ -232,6 +237,9 @@ class RelayApp extends StatefulWidget {
   /// Desktop only. Saves Browser downloads and images copied into the chat;
   /// without it the chat has no Save.
   final BrowserDownloads? downloads;
+
+  /// Desktop only. Device-local experimental address switching.
+  final AddressSwitching? addressSwitching;
 
   /// The tab search the pages report their reads to; without it the toolbar
   /// has no search.
@@ -321,6 +329,8 @@ class _RelayShellState extends State<RelayShell> {
   late final search = ToolbarSearch(
     w,
     tabs: widget.app.tabSearch,
+    experiment: widget.app.addressSwitching,
+    showPage: layout.showPage,
     onSwitch: _selectTab,
   );
   late final layout = ChatLayout(
@@ -384,6 +394,7 @@ class _RelayShellState extends State<RelayShell> {
         }
       });
     }
+    widget.app.addressSwitching?.addListener(_redraw);
     widget.app.topBar?.addListener(_redraw);
     widget.app.fullScreen?.addListener(_redraw);
     // Hidden bars come out while the toolbar's search is open.
@@ -437,6 +448,7 @@ class _RelayShellState extends State<RelayShell> {
 
   @override
   void dispose() {
+    widget.app.addressSwitching?.removeListener(_redraw);
     widget.app.topBar?.removeListener(_redraw);
     widget.app.fullScreen?.removeListener(_redraw);
     _lifecycle.dispose();
@@ -451,6 +463,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.updates?.dispose();
     widget.app.tabSearch?.dispose();
     widget.app.tabUnloading?.dispose();
+    widget.app.addressSwitching?.dispose();
     widget.app.tabPictures?.dispose();
     _pageNumbers?.cancel();
     HardwareKeyboard.instance.removeHandler(_tabKey);
@@ -713,7 +726,7 @@ class _RelayShellState extends State<RelayShell> {
           child: ToolbarSearchField(
             search,
             pictures: widget.app.tabPictures,
-            tabs: _tabStrip(),
+            tabs: search.addressMode ? null : _tabStrip(),
             child: _mark(),
           ),
         ),
@@ -753,6 +766,7 @@ class _RelayShellState extends State<RelayShell> {
           widget.themeMode,
           widget.onThemeMode,
           tabMemory,
+          addressSwitching: widget.app.addressSwitching,
           tabSearch: widget.app.tabSearch,
           topBar: widget.app.topBar,
           fullScreen: widget.app.fullScreen,

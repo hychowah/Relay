@@ -129,13 +129,27 @@ page's text. None is kept of a VPN tab or of a page with a password field,
 and a tab's picture is deleted when the tab closes. Pictures are never sent
 or saved with your tabs.
 
+### Experimental address switching
+
+On Mac and Windows, turn on **Workspace menu → Tabs → Address switching
+(experimental)** to hide the tab strip. Click the address field to see your
+open pages, including splits, or type a title or address. In a wide window,
+**Open beside current page** puts a second page alongside the first. An exact address
+brings back its open page on the same network. A new address opens separately.
+Links follow their usual target, and middle-click opens another page in the
+background. Turn the setting off to see the same tabs in the strip again.
+
+The existing tab limits still apply. While the experiment is on, a Browser
+page that reports an edit in its document or a same-origin frame stays loaded
+until it navigates away. Edits inside another site’s frame are outside this check. An unloaded Browser page reopens at its saved address.
+
 ### Tab search
 
 A click on the Relay mark in the toolbar, or Ctrl+Shift+F (Cmd+Shift+F on the
 Mac), opens the toolbar's search box, which searches this device's open tabs
 and also takes a web address ([Browser](#browser)); on a phone its field takes
-the tab strip's place while it is open. It never lists the tab you are on, and
-it forgets what you typed when it closes. Words match as you type: a tab is
+the tab strip's place while it is open. The ranked list omits the current tab.
+The box forgets what you typed when it closes. Words match as you type: a tab is
 listed when every word is in its title, its address or its page's text. A word
 of three letters or more also matches when its letters come in order within
 one word of the title or address ("ghub" finds GitHub), and a word of four

@@ -485,13 +485,19 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       if (agent != null) await controller.setUserAgent(agent);
       _browserChannel.setMethodCallHandler(browserChannelCall);
       await _fullScreen.attach();
+      final edits = await rootBundle.loadString('assets/page_edits.js');
       // A new document in the tab says so: the page under the PDF viewer has
       // been replaced. A load that only starts, then fails, says nothing.
       await _browserChannel.invokeMethod<void>('documentStartScript', {
         'view': _webViewId,
-        'source': "if (window === top && !window.opener) { const post = (m) => (window.webkit?.messageHandlers?.RelayBrowser ?? window.RelayBrowser)?.postMessage(m); post('document'); addEventListener('pageshow', (e) => { if (e.persisted) post('shown'); }); }",
+        'source':
+            "$edits\nif (window === top && !window.opener) { const post = (m) => (window.webkit?.messageHandlers?.RelayBrowser ?? window.RelayBrowser)?.postMessage(m); post('document'); addEventListener('pageshow', (e) => { if (e.persisted) post('shown'); }); }",
       });
     } else if (Platform.isWindows) {
+      await addWindowsDocumentScript(
+        controller.platform,
+        await rootBundle.loadString('assets/page_edits.js'),
+      );
       checkWindowsPagesAfterStart(controller.platform);
       if (spec.vpnGate case final gate?) {
         stopWindowsPageLoads(
@@ -1231,6 +1237,14 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     );
     final seconds = double.tryParse('$result');
     return seconds == null || seconds < 0 ? null : seconds;
+  }
+
+  @override
+  Future<bool> hasEdits() async {
+    final result = await controller.runJavaScriptReturningResult(
+      'document.__relayEdited === false ? 0 : 1',
+    );
+    return '$result' != '0';
   }
 
   @override

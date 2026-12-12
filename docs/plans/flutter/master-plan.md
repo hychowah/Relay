@@ -128,6 +128,8 @@ and `video_fullscreen_test.dart` checks video fullscreen.
 
 ## Next
 
+- Desktop: trial **Address switching (experimental)** and restore the strip.
+
 1. Check on the Mac that the first start of a Stable build removed the update
    folders beside the app and the older downloads (first asked of 0.0.21), and
    check **Updates** build times.

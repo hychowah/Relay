@@ -2,7 +2,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'browser_route.dart';
+import 'split_layout.dart';
 import 'tab_icon.dart';
+import 'workspace_style.dart';
 import 'tab_search_box.dart';
 import 'toolbar_search.dart';
 
@@ -33,7 +35,27 @@ class ToolbarSearchList extends StatelessWidget {
           tab,
           selected: at == (pages: false, row: row),
           onTap: () => search.openTab(tab, newTab: newTabHeld()),
-          trailing: key('${row + 1}'),
+          trailing: search.showingOpenPages
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (MediaQuery.sizeOf(context).width >= wideWorkspace &&
+                        tab is! SplitTab &&
+                        tab != search.w.active &&
+                        search.w.active != null)
+                      IconButton(
+                        tooltip: 'Open beside current page',
+                        icon: const Icon(Icons.vertical_split, size: 17),
+                        onPressed: () => search.openBeside(tab),
+                      ),
+                    IconButton(
+                      tooltip: 'Close ${tab.title}',
+                      icon: const Icon(Icons.close, size: 17),
+                      onPressed: () => search.w.closeTab(tab),
+                    ),
+                  ],
+                )
+              : key('${row + 1}'),
         ),
     ];
     final pages = [
@@ -57,7 +79,8 @@ class ToolbarSearchList extends StatelessWidget {
         ),
     ];
     final columns = [
-      if (tabs.isNotEmpty) _column('Tabs', tabs, small),
+      if (tabs.isNotEmpty)
+        _column(search.addressMode ? 'Open pages' : 'Tabs', tabs, small),
       if (pages.isNotEmpty) _column('History', pages, small),
     ];
     return LayoutBuilder(
@@ -67,8 +90,10 @@ class ToolbarSearchList extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _top(selected: at == null),
-            if (columns.isNotEmpty) const Divider(height: 9),
+            if (!search.showingOpenPages) ...[
+              _top(selected: at == null),
+              if (columns.isNotEmpty) const Divider(height: 9),
+            ],
             if (columns.length == 2 && size.maxWidth >= sideBySide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,

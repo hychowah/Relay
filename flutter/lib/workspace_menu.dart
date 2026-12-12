@@ -16,6 +16,7 @@ import 'shared_folders.dart';
 import 'stored_data.dart';
 import 'tab_memory.dart';
 import 'tab_search.dart';
+import 'address_switching.dart';
 import 'tab_unloading.dart';
 import 'top_bar_hiding.dart';
 import 'vpn_sites.dart';
@@ -266,6 +267,7 @@ class WorkspaceMenu extends StatefulWidget {
     this.onThemeMode,
     this.tabMemory, {
     super.key,
+    this.addressSwitching,
     this.tabSearch,
     this.topBar,
     this.fullScreen,
@@ -278,6 +280,9 @@ class WorkspaceMenu extends StatefulWidget {
 
   /// Desktop only (macOS): what "Show tab memory" turns on.
   final TabMemory tabMemory;
+
+  /// Desktop only. The optional address switcher.
+  final AddressSwitching? addressSwitching;
 
   /// What "Search tabs by meaning" reads and turns; the item shows only once
   /// Relay says it has meaning search set up.
@@ -433,6 +438,12 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
             onChanged: (value) => w.setNewestTabFirst(value!),
             child: const Text('Newest tab first'),
           ),
+          if (widget.addressSwitching case final experiment?)
+            CheckboxMenuButton(
+              value: experiment.on,
+              onChanged: (value) => experiment.turn(value!),
+              child: const Text('Address switching (experimental)'),
+            ),
           if (widget.tabSearch case final search?)
             ListenableBuilder(
               listenable: search,

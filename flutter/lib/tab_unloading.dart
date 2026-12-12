@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'address_switching.dart';
 import 'page_surface.dart';
 import 'tab_memory.dart';
 import 'workspace.dart';
@@ -32,6 +33,7 @@ class TabUnloading {
     this.silentFor = const Duration(minutes: 30),
     this._readMemory,
     this._beforeUnload,
+    this.addressSwitching,
   }) {
     _limits = (
       tabs: _prefs.getInt(_tabsKey),
@@ -47,6 +49,7 @@ class TabUnloading {
 
   static const _tabsKey = 'maxLoadedTabs', _memoryKey = 'maxTabMemoryMB';
   final Workspace _w;
+  final AddressSwitching? addressSwitching;
   final SharedPreferences _prefs;
 
   /// A Browser tab off screen and silent this long unloads.
@@ -148,7 +151,7 @@ class TabUnloading {
       if (_disposed || (extraTabs <= 0 && extraBytes <= 0)) return;
       // Another rule, or the agent, may have taken its page meanwhile.
       final page = tab.page, used = tab.used;
-      if (await _playing(tab) || tab.used != used) continue;
+      if (await _keepLoaded(tab) || tab.used != used) continue;
       await _beforeUnload?.call(tab);
       if (_disposed || tab.used != used || !_w.unload(tab)) continue;
       extraTabs--;
@@ -169,11 +172,11 @@ class TabUnloading {
       for (final tab in _w.unloadable) {
         if (!tab.isBrowser) continue;
         final used = tab.used;
-        final playing = await _playing(tab);
+        final keep = await _keepLoaded(tab);
         // The user may have shown the tab meanwhile.
         if (_disposed || tab.used != used) continue;
         final seen = _silent[tab];
-        final time = playing
+        final time = keep
             ? Duration.zero
             : (seen?.used == used ? seen!.time : Duration.zero) + step;
         _silent[tab] = (used: used, time: time);
@@ -184,6 +187,20 @@ class TabUnloading {
     } finally {
       _sweeping = false;
     }
+  }
+
+  Future<bool> _keepLoaded(WorkspaceTab tab) async {
+    final browser = tab.page?.browser;
+    if (addressSwitching?.on == true && browser != null) {
+      try {
+        if (await browser.hasEdits().timeout(const Duration(seconds: 2))) {
+          return true;
+        }
+      } catch (_) {
+        return true;
+      }
+    }
+    return _playing(tab);
   }
 
   static Future<bool> _playing(WorkspaceTab tab) async =>

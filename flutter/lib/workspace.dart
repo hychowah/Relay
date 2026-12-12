@@ -123,6 +123,13 @@ class Workspace extends ChangeNotifier {
   final VpnSites? vpnSites;
   bool _vpnSite(Uri url) => vpnSites?.covers(url) ?? false;
 
+  /// The network for a typed address when entered from [from].
+  BrowserRoute typedRoute(Uri url, WorkspaceTab? from) => BrowserRoute.of(
+    url,
+    vpn: from?.vpn == true || _vpnSite(url),
+    local: true,
+  );
+
   /// A tab the user or agent opens moves to the left end of the strip.
   bool newestTabFirst;
   final Future<void> Function(bool)? saveNewestTabFirst;
@@ -620,6 +627,7 @@ class Workspace extends ChangeNotifier {
     WorkspaceApp app, {
     bool manual = true,
     bool requireAppView = false,
+    BrowserRoute route = BrowserRoute.device,
   }) async {
     final id = app.id;
     if (manual) recorder.action('open app', {'appId': id});
@@ -652,6 +660,7 @@ class Workspace extends ChangeNotifier {
           appId: id,
           name: app.name,
           isBrowser: app.isBrowser,
+          route: route,
         );
     if (existing == null) {
       if (blank == null) {
@@ -858,7 +867,11 @@ class Workspace extends ChangeNotifier {
   /// failed one starts afresh there. The page it lands on counts as typed in
   /// the Browser history. A refused address or a failed load shows in
   /// [error]. With [newTab] it opens in a new Browser tab in any case.
-  Future<void> openTyped(String text, {bool newTab = false}) async {
+  Future<void> openTyped(
+    String text, {
+    bool newTab = false,
+    BrowserRoute? newRoute,
+  }) async {
     recorder.action('browser navigate', {
       'address': text,
       if (newTab) 'newTab': true,
@@ -867,17 +880,16 @@ class Workspace extends ChangeNotifier {
       _manual();
       var tab = active;
       if (newTab || tab == null || !tab.isBrowser) {
-        tab = await openApp(apps.firstWhere((app) => app.isBrowser));
+        tab = await openApp(
+          apps.firstWhere((app) => app.isBrowser),
+          route: newRoute ?? BrowserRoute.device,
+        );
       }
       // A loaded tab's page is the one this loads in, even if a network
       // switch replaces it meanwhile; an unloaded tab gets its page here.
       final loaded = tab.loadedPage;
       final address = browserAddress(text);
-      final route = BrowserRoute.of(
-        address,
-        vpn: tab.vpn || _vpnSite(address),
-        local: true,
-      );
+      final route = newRoute ?? typedRoute(address, tab);
       if (route != tab.route) {
         await _reroute(tab, route, text);
       } else {

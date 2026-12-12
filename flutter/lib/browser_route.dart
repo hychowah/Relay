@@ -21,6 +21,11 @@ enum BrowserRoute {
   /// the user opens one ([of]).
   local;
 
+  /// The address shown by this route, including the backend's localhost alias.
+  Uri displayAddress(Uri url) => this == local && _localHosts.contains(url.host)
+      ? url.replace(host: _localName)
+      : url;
+
   /// The route of a tab that opens [url]. A shared file's address
   /// ([isSharedFileAddress]) gets [device], which always reaches Relay. A
   /// local address gets [local] on the Mac and Windows when [local] says the
@@ -109,7 +114,7 @@ Future<Uri> browserUrl(String text, BrowserRoute route) async {
     if (!_localHosts.contains(uri.host)) {
       throw Exception('A local tab opens only localhost pages.');
     }
-    return uri.host == _localName ? uri : uri.replace(host: _localName);
+    return route.displayAddress(uri);
   }
   // Browsers read a host that ends in a number as an IPv4 address, also in
   // spellings such as 127.1, 2130706433 or 0x7f000001; only plain dotted
