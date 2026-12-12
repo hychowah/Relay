@@ -215,8 +215,8 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   fails. WebView's Safe Browsing lookups do not go through the proxy.
 - VPN sites: a switch at a link starts a new web view without the back
   history, and a form posted into a listed site is sent again as a plain
-  load, without its data. Mac popup windows a page opens at a size keep
-  their tab's route. On Windows, a load the package cannot pass to Dart is
+  load, without its data. Mac and Android popup windows a page opens at a
+  size keep their tab's route. On Windows, a load the package cannot pass to Dart is
   not caught and loads on Windows' own network. On Android, Back and Forward
   never reach the navigation check, so they keep the tab's network.
   The list reaches a device at start, when the app returns to the front and
