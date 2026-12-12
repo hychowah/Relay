@@ -74,6 +74,13 @@ class VpnSiteGate {
   /// site the page is on.
   void loading(String url) => _site = _listed(url);
 
+  /// Whether loading [url] would enter a listed site from anywhere else. It
+  /// changes nothing: the workspace asks before the agent loads an address.
+  bool enters(String url) {
+    final site = _listed(url);
+    return site != null && site != _site;
+  }
+
   /// Whether the page must not load [url]. Once a load has left, every later
   /// web load is stopped too, until the tab's new page replaces this one;
   /// other addresses, such as the blank page a closed page loads, pass.
@@ -84,9 +91,8 @@ class VpnSiteGate {
       return false;
     }
     if (_left) return true;
-    final site = _listed(url);
-    if (site == null || site == _site) {
-      _site = site;
+    if (!enters(url)) {
+      _site = _listed(url);
       return false;
     }
     _left = true;
@@ -164,8 +170,8 @@ class _VpnSitesDialogState extends State<VpnSitesDialog> {
         children: [
           const Text(
             'A tab switches to VPN before it opens one of these sites or '
-            'their subdomains, by a typed address or a link. The list is '
-            'the same on all your devices.',
+            'their subdomains, by a typed address, a link or the agent. The '
+            'list is the same on all your devices.',
           ),
           Row(
             spacing: 10,

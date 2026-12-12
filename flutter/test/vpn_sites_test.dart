@@ -124,4 +124,33 @@ void main() {
     expect((other.page as FakePage).navigated, ['https://example.org/x']);
     expect(f.w.active, same(saved));
   });
+  test('a listed site the agent opens moves a normal tab to VPN first, '
+      'and the view loads it there', () async {
+    SharedPreferences.setMockInitialValues({
+      'vpnSites': ['example.org'],
+    });
+    final f = Fixture(vpnPrefs: await SharedPreferences.getInstance())
+      ..current = 'c'
+      ..reportStartPage = true;
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final tab = await f.w.openApp(f.w.apps[0]);
+    final before = tab.page as FakePage;
+    f.commands = [
+      {
+        ...f.command('show', 'browser'),
+        'intent': {
+          'viewId': 'browser',
+          'state': {'url': 'example.org/a'},
+        },
+      },
+    ];
+    await f.w.refresh();
+    final after = tab.page as FakePage;
+    expect(before.disposed && before.lastCommand == null, isTrue);
+    expect(after.spec.vpn, isTrue);
+    expect(after.navigated, isEmpty, reason: 'only the view loads it');
+    expect(after.lastCommand!['intent']['state']['url'], 'example.org/a');
+    expect(f.acks.single['status'], 'applied');
+  });
 }

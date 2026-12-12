@@ -20,8 +20,16 @@ export function addVpnSites(app: Hono, dataDir: string) {
     sites = next;
   };
 
+  // Removing a site takes its pages off the VPN, so another site's page may
+  // not change the list, as for shared folders.
+  const fromRelay = (request: Request) => {
+    const origin = request.headers.get("origin");
+    if (origin && origin !== new URL(request.url).origin)
+      throw new HTTPException(403, { message: "Open settings from Relay to change the VPN sites." });
+  };
   app.get("/api/settings/vpn-sites", (c) => c.json({ sites }));
   app.post("/api/settings/vpn-sites", async (c) => {
+    fromRelay(c.req.raw);
     const text = (await c.req.json() as Record<string, unknown> | null)?.site;
     const site = typeof text === "string" ? siteOf(text) : undefined;
     if (!site) throw new HTTPException(400, { message: "Enter a website's name, such as example.com." });
@@ -29,6 +37,7 @@ export function addVpnSites(app: Hono, dataDir: string) {
     return c.json({ sites });
   });
   app.delete("/api/settings/vpn-sites", (c) => {
+    fromRelay(c.req.raw);
     save(sites.filter((site) => site !== c.req.query("site")));
     return c.json({ sites });
   });

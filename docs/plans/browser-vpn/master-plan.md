@@ -36,7 +36,7 @@ request leaves, and a VPN tab stays on VPN.
 | V06 | VPN tabs reach only public internet addresses. |
 | V07 | The web page shows no switch; the Mac, Windows and Android apps do. |
 | V08 | When NordVPN drops, the backend closes all open VPN connections within about 2 seconds and refuses new ones until it is back. |
-| V09 | **VPN sites** in the workspace menu (Mac, Windows, Android) lists websites, each with its subdomains, one list for every device. A typed or picked address, or a new tab, on a listed site opens on the VPN; a normal tab's link, redirect or Back (not on Android) that enters a listed site from another site switches the tab to VPN before the request leaves. Nothing switches a VPN tab off. |
+| V09 | **VPN sites** in the workspace menu (Mac, Windows, Android) lists websites, each with its subdomains, one list for every device. A typed or picked address, or a new tab, on a listed site opens on the VPN; a normal tab's link, redirect or Back (not on Android) that enters a listed site from another site switches the tab to VPN before the request leaves, as does a page the agent shows there. Nothing switches a VPN tab off. |
 
 V01, V03 and V04 were defaults chosen while planning; the user kept them.
 
@@ -77,11 +77,14 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   and in the request filter on Windows, where the navigation check runs only
   after a page starts. The gate stops a load that enters a listed site from
   anywhere else, so a tab the user switched off on a listed site stays off
-  within it. Loads Relay starts itself (a restore, the VPN switch, the
-  agent's presentations) keep the tab's route. Rejected: sending only listed
-  hosts through the proxy from normal tabs, which would keep their sign-ins
-  in the normal profile and their other sites' requests on the device's
-  network.
+  within it. Before the agent shows an address in a Browser tab (its view
+  command, in that tab or a new one), the workspace asks the gate whether
+  it enters a listed site; if so the tab moves to VPN first and the view
+  loads the address there. Restores and the VPN switch keep the tab's
+  route. Rejected: sending only listed hosts through the proxy from normal
+  tabs, which would keep their sign-ins in the normal profile and their
+  other sites' requests on the device's network. The routes that change the
+  list refuse another site's Origin, as shared folders do.
 - **Mac profile and proxy.** A patched copy of `webview_flutter_wkwebview`
   3.27.2 in `flutter/packages/` gives VPN tabs a named, persistent WebKit
   profile. Swift sets that profile's proxy before the first load, and the
@@ -225,7 +228,8 @@ VPN sites (V09) is built and unit-tested on WSL. Still open: on Windows,
 whether the request filter sees each redirect step and Back before the
 request leaves, with a link and a 302 to a listed stand-in site in
 `windows_vpn_test.dart`; the same in one Mac run of `browser_vpn_test.dart`;
-and the user's trial on the phone.
+on a real page, that an agent's view of a listed site loads on the new VPN
+page; and the user's trial on the phone.
 
 Phase W is deployed and built (`c179326`, 2026-11-29). Through the live
 proxy, curl from WSL and from Windows left by WSL's NordVPN address over

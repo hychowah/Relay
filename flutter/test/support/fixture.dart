@@ -157,6 +157,8 @@ class Fixture {
           page.result = {'status': 'failed', 'error': 'Unavailable'};
         }
         page.loading = holdPages;
+        // As a real page reports its start page while it gets ready.
+        if (reportStartPage) scheduleMicrotask(() => changed(true));
         pages.add(page);
         return page;
       },
@@ -175,6 +177,7 @@ class Fixture {
   Completer<void>? holdCurrent;
   List<Json> devices = [];
   bool offline = false, failRoomRestore = false, appDown = false;
+  bool reportStartPage = false;
   bool failSnapshot = false, failSend = false;
   // The server's answer when an update asks whether a reply still runs.
   bool desktopBusy = false, desktopUnreachable = false;

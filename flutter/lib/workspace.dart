@@ -38,6 +38,7 @@ class WorkspaceTab {
   final bool isBrowser;
   BrowserRoute route;
   bool get vpn => route == BrowserRoute.vpn;
+  VpnSiteGate? _vpnGate;
 
   /// Desktop only. The tab whose page opened this one, so that page's next
   /// new tab goes after it. Not saved.
@@ -206,8 +207,9 @@ class Workspace extends ChangeNotifier {
         'url': tab.page?.url,
         'context': tab.page?.context,
       });
-      // A tab loading its address again is not the user changing the view.
-      if (active == tab && tab.unloaded == null) _manual();
+      // A tab loading its address again, or a page loading its start page,
+      // is not the user changing the view.
+      if (active == tab && tab.unloaded == null && !tab._loading) _manual();
     }
     changed();
   }
@@ -811,7 +813,8 @@ class Workspace extends ChangeNotifier {
         appView: view,
         report: report,
         route: tab.route,
-        vpnGate: tab.isBrowser && tab.route == BrowserRoute.device
+        vpnGate: tab._vpnGate =
+            tab.isBrowser && tab.route == BrowserRoute.device
             ? vpnSites?.gate((url) => _toVpn(tab, url))
             : null,
       ),
@@ -1307,6 +1310,14 @@ class Workspace extends ChangeNotifier {
       if (_manualRevision != revision || active != target) {
         await _ack(command, 'stale');
         return;
+      }
+      // A listed VPN site the agent opens moves the tab to VPN first, as a
+      // link does; the view then loads it on the new page.
+      final url = (command.intent?['state'] as Map?)?['url'];
+      // Asked of the address the page will load, as typed text becomes one.
+      if (url is String &&
+          target!._vpnGate?.enters('${browserAddress(url)}') == true) {
+        await _reroute(target, BrowserRoute.vpn, 'about:blank');
       }
       // The checks above already turn away a view the user changed, so the
       // page's own generation is the baseline: it still catches a change the

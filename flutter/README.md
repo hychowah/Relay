@@ -341,10 +341,10 @@ VPN; each covers its subdomains, and the list is the same on every device.
 Typing or picking an address on a listed site, or a new tab opening one,
 gives a VPN tab. In a normal tab, a link, redirect or Back (not on
 Android) that enters a listed site from another site switches the tab to VPN
-before the request leaves, without its back history; a form sent that way loses its data. A tab
-switched off VPN on a listed site stays off while it browses that site. A VPN
-tab stays on VPN wherever it goes, and the agent's presentations keep a tab's
-network.
+before the request leaves, without its back history; a form sent that way
+loses its data. A page the agent shows on a listed site switches the tab in
+the same way. A tab switched off VPN on a listed site stays off while it
+browses that site. A VPN tab stays on VPN wherever it goes.
 
 ### Fullscreen video
 
