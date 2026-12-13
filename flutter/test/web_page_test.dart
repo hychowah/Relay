@@ -24,6 +24,44 @@ void main() {
     expect(safariUserAgent(expected, '26.6.2'), isNull);
   });
 
+  test('Android browser identity drops WebView markers and keeps Chrome', () {
+    const reduced =
+        'Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.200 Mobile '
+        'Safari/537.36';
+    const expectedReduced =
+        'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Chrome/131.0.6778.200 Mobile Safari/537.36';
+    expect(androidChromeUserAgent(reduced), expectedReduced);
+    expect(androidChromeUserAgent(expectedReduced), isNull);
+    expect(
+      androidChromeUserAgent(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A.240505.005; wv) '
+        'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
+        'Chrome/131.0.6778.200 Mobile Safari/537.36',
+      ),
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A.240505.005) '
+      'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.200 Mobile '
+      'Safari/537.36',
+    );
+    expect(
+      androidChromeUserAgent(
+        'Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.200 Safari/537.36',
+      ),
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.6778.200 Safari/537.36',
+    );
+    expect(androidChromeUserAgent(null), isNull);
+    expect(
+      androidChromeUserAgent(
+        'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) '
+        'Version/26.6 Safari/605.1.15',
+      ),
+      isNull,
+    );
+  });
+
   test('popup pages follow the Browser address rule', () async {
     // The VPN tabs' profile, named as the Mac window names a popup's.
     Future<Object?> ask(String url, {bool vpn = false}) => browserChannelCall(

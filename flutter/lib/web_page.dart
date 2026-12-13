@@ -79,6 +79,17 @@ String? safariUserAgent(String? webKitAgent, String? safariVersion) {
   return '$webKitAgent Version/$version Safari/${engine[1]}';
 }
 
+// Android's WebView adds `; wv` and `Version/4.0` to Chrome's user agent; some
+// sites read `Version/4.0` as an outdated browser and refuse the page. Keep
+// the phone's own platform and Chrome version tokens.
+String? androidChromeUserAgent(String? webViewAgent) {
+  if (webViewAgent == null || !webViewAgent.contains(' Chrome/')) return null;
+  final updated = webViewAgent
+      .replaceFirst(RegExp(r';\s*wv(?=[;)])'), '')
+      .replaceFirst(RegExp(r'\s+Version/[\d.]+(?=\s+Chrome/)'), '');
+  return updated == webViewAgent ? null : updated;
+}
+
 const _browserChannel = MethodChannel('app.relay/browser');
 
 /// The Browser pages whose PDF shows in the Mac's PDF viewer, by web view
@@ -506,6 +517,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
         );
       }
       await _fullScreen.attach();
+    } else if (Platform.isAndroid) {
+      final agent = androidChromeUserAgent(await controller.getUserAgent());
+      if (agent != null) await controller.setUserAgent(agent);
     }
     await controller.setNavigationDelegate(
       NavigationDelegate(

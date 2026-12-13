@@ -55,6 +55,13 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   the Browser's address rule closes it on a refused page; the page has
   begun loading by then, since stopping the load could cut the popup from its
   opener. Other new windows still load in the tab.
+- **Chrome user agent on Browser tabs** (2026-12-13, after the user's bug
+  report that `centralfield.com` refused the page with an outdated-browser
+  warning). Android's WebView adds `; wv` and `Version/4.0` to Chrome's user
+  agent, and some sites read `Version/4.0` as an unsupported browser. Browser
+  tabs strip those two markers while keeping the phone's own platform and
+  Chrome version (`androidChromeUserAgent` in `web_page.dart`), and sign-in
+  popups inherit the opener's user agent (`BrowserPopups.kt`).
 - **Back goes back** (the user's choice on 2026-12-05, after the back
   gesture left the app from any page). Back first closes an open chat
   sheet, then goes back in the shown Browser page; with nothing to go back
@@ -161,4 +168,7 @@ together are unchecked on a phone.
    `flutter analyze` and the build have checked this. Unverified: that
    Android's WebView reports Google's sized window as a dialog window, which
    the popup needs.
-8. Then decide with the user which gaps to close first.
+8. With the next APK, open `https://centralfield.com/product-category/ssd/`
+   in a Browser tab and check that it loads instead of the outdated-browser
+   warning. Only unit tests and `curl` reproduction have checked this.
+9. Then decide with the user which gaps to close first.
