@@ -189,6 +189,18 @@ The client's features are in its [README](../flutter/README.md). Flutter owns
 tabs, chat and address input; system WebViews render existing apps and public
 websites. The WSL backend owns all model calls and credentials.
 
+### Temporary macOS renderer workaround
+
+The Mac runner sets `FLTEnableImpeller` to `false` in
+[`Info.plist`](../flutter/macos/Runner/Info.plist) to use Skia on Metal.
+The crash in `ImageDecoderImpeller::Decode` matches a suspected race between
+image decoding and rendering ([Flutter #198113](https://github.com/flutter/flutter/issues/198113)).
+Skia keeps GPU acceleration but disables wide-gamut colour in Flutter views.
+
+Once the pinned SDK includes a fix for the Metal race, remove the key in a
+Mac test build. Check tab previews and chat images while scrolling, and
+compare colours and animation smoothness with Skia before restoring Impeller.
+
 ### Toolchain and checks
 
 The client uses Flutter 3.50.0 / Dart 3.14.0; dependency versions are pinned in

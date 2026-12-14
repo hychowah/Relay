@@ -146,9 +146,10 @@ and `video_fullscreen_test.dart` checks video fullscreen.
    unverified.
 4. On the Mac, check that a hidden tab's page cannot open the file chooser and
    that the chooser names the asking site.
-5. Re-run `hover_redraw_test.dart` on the MacBook Neo after each Flutter
-   upgrade. It passed there on 2026-11-26. It guards the fix in 111e7ca
-   (Stable 0.0.20) for a page's hover jumping on each redraw.
+5. After each Flutter upgrade, re-run `hover_redraw_test.dart` on the MacBook
+   Neo for hover jumps on redraw (111e7ca, Stable 0.0.20, passed 2026-11-26).
+   Verify [Skia](../../development.md#temporary-macos-renderer-workaround) on Mac.
+   Revisit Impeller after Flutter's fix.
 6. The native workflow's Browser step loads a public shop page that sometimes
    answers slowly or with 429. Point it at a steadier page if that recurs.
 7. YouTube on the Mac. Check that opening a video updates the Browser address,
