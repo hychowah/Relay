@@ -102,7 +102,7 @@ Found by reading the code; none is tested on a phone.
 
 ## Evidence
 
-On 2026-11-30, on WSL from `main` at `e3095a5` plus the Gradle settings, the
+On 2026-11-30, on WSL from `main` at `1548328` plus the Gradle settings, the
 development guide's command built a 20.7 MB release APK in about two minutes
 with Gradle's caches filled; the first build, downloading the NDK and SDK
 parts, was killed at a 4 GB cap. The APK targets SDK 36 (minimum 24), carries
@@ -117,7 +117,7 @@ recorded.
 Of the second APK (no bar while idle), the user said "seems good"
 (2026-12-01). Which checks of Next item 1 that covered is not recorded.
 
-On 2026-12-01 a third APK, version 0.0.23 from `main` at `76ef6bb`, was
+On 2026-12-01 a third APK, version 0.0.23 from `main` at `aecd783`, was
 built at the user's word under a 3 GB cap (the services' slice had about
 3.5 GB free) in about two and a half minutes. It carries the file picker
 in its Dart and native code, the same debug key and the backend address,
@@ -129,7 +129,7 @@ by Taildrop; the [Browser VPN plan](../browser-vpn/master-plan.md#next)
 holds the user's report.
 
 On 2026-12-02 a trial APK for smoother pages, still 0.0.23, was built from
-`main` at `a464dbf` plus the manifest line, under the guide's 6 GB cap, in
+`main` at `bd5e2b2` plus the manifest line, under the guide's 6 GB cap, in
 135 seconds; it carries `EnableHcpp` and the same debug key. At the user's
 word it went to the phone by Taildrop; on the latest Android (the user's
 word) the user said "it is smoother". That build has no VPN tabs; the two

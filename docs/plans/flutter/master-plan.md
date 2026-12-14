@@ -94,7 +94,7 @@ frame wait. The installed app reached about
 3.3 GB after 1.2 h, about 90% in WebKit with one page at 1.5 GB, on an 8 GB Mac
 already using 6–7 GB of swap.
 
-Current state. Stable 0.0.27 (`9634cec`) was published from `main` on
+Current state. Stable 0.0.27 (`dbaa769`) was published from `main` on
 2026-12-09, at the user's request ("publish"); the commit
 history has what each release adds. Of 0.0.24 the user said "all seeems
 working" (2026-12-03) after trying the test build `tab-search`; which of

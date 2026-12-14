@@ -162,19 +162,19 @@ page's own `history.back()` across documents adds a history entry.
   start page with an empty address bar, loaded example.com with its title and
   address, came back after a restart, and refused `192.168.0.1` through the
   address bar check.
-- `tools/build-windows` ran end to end on 2026-11-28 from `main` at `0563896`,
+- `tools/build-windows` ran end to end on 2026-11-28 from `main` at `e0bdc45`,
   with its two git config values set: it built in 138 s, replaced the
   earlier install and left no build folder. The app started, stayed up for
   two minutes with its window responding, and closed on a close signal.
   Nothing inside it was tried: the build holds the shell refactor, tab
   squeezing and reordering, the split pane controls and site icons, none of
   which has run on Windows. The user then used it and reported the YouTube
-  sign-in bug; it was rebuilt the same day from `379c6b2`, which has the fix,
+  sign-in bug; it was rebuilt the same day from `a1da50b`, which has the fix,
   and the user opened that build. Two more builds that day added downloads
-  (`f18cab2`, which the user ran) and video fullscreen (`7fbc470`, which the
-  user ran). On 2026-11-29 a build from `9dafa2f` added F11 full screen, the
+  (`d1fece6`, which the user ran) and video fullscreen (`96835fa`, which the
+  user ran). On 2026-11-29 a build from `c112a65` added F11 full screen, the
   after-start address check and ad blocking, and the user ran it; a build
-  from `c179326` the same day added the VPN switch, is installed and was
+  from `4cbb6ae` the same day added the VPN switch, is installed and was
   not started by the build session.
 - `integration_test/windows_web_view_test.dart` passes on Windows (3 of 3
   runs on 2026-11-28). App pages: a link, a server redirect and loads after
@@ -229,7 +229,7 @@ On 2026-11-23 the user said they are not testing Windows for now; items 1
 and 3 wait for that.
 
 1. With Stable 0.0.27 on the Mac and the Windows app built on 2026-11-29
-   (`c179326`), check on the Mac and Windows: the
+   (`4cbb6ae`), check on the Mac and Windows: the
    chat opened last on one device opens on the other when it comes to the
    front, a new unsaved chat is not pulled back, and **Open Mac's tabs here**
    copies the Mac's tabs once. Also check Browser history and highlights on

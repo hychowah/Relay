@@ -28,7 +28,7 @@ keyword, 18 unrelated, 15 typos, 4 ambiguous. Held-out half:
 | Before: words, old matching | 0.284 | 0.299 | 0.299 | 0.417 | 0.322 | 0 | 0.130 | 0.375 | 1.000 |
 
 FP is the share of unrelated queries that list any tab. "Before" is the
-client ranking at `f11a20a`: words first, meaning only to order ties.
+client ranking at `736c5d9`: words first, meaning only to order ties.
 
 - Met: cross-language recall at 3 of 90% (Qwen3: 0.920); typo top 3 of 90%
   (1.000, 8 held-out typos); every page first for its exact title.

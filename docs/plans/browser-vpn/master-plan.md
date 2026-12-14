@@ -14,7 +14,7 @@ test and how the proxy works.
 On 2026-11-29 the user asked for the same switch in the Windows app (phase
 W). It is built and checked on Windows against a stand-in proxy and against
 a scratch copy of the backend's proxy. The backend and the installed Windows
-app have it since `c179326` (2026-11-29); the check in the app is open (Next).
+app have it since `4cbb6ae` (2026-11-29); the check in the app is open (Next).
 
 On 2026-12-02 the user asked for the switch on Android too, per tab as on the
 desktop rather than one switch for the whole app (phase A). It is built and
@@ -231,7 +231,7 @@ request leaves, with a link and a 302 to a listed stand-in site in
 on a real page, that an agent's view of a listed site loads on the new VPN
 page; and the user's trial on the phone.
 
-Phase W is deployed and built (`c179326`, 2026-11-29). Through the live
+Phase W is deployed and built (`4cbb6ae`, 2026-11-29). Through the live
 proxy, curl from WSL and from Windows left by WSL's NordVPN address over
 https and plain http, which differs from Windows' own; plain http to the
 backend itself and to a private address got 403. Still open: the same
