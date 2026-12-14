@@ -123,7 +123,13 @@ void main() {
       expect(keys.numberOf(desk), 1);
 
       // Another tab's number shows that tab.
-      await press(tester, LogicalKeyboardKey.digit2);
+      await tester.sendKeyDownEvent(_modifier);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.digit2);
+      expect(f.w.active, same(room));
+      expect(keys.holdFeedback, isNull);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.digit2);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.digit2);
+      await tester.sendKeyUpEvent(_modifier);
       expect(jumps, [room]);
       expect(f.w.active, same(room));
 
@@ -149,6 +155,23 @@ void main() {
       TargetPlatform.macOS,
     }),
   );
+
+  testWidgets('a Windows page switches on down and ignores a long release', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.loadConfig();
+    final room = await f.w.openApp(f.w.apps[1]);
+    final (keys, _) = await tabKeys(f);
+    await press(tester, LogicalKeyboardKey.digit1);
+    f.w.newTab();
+    keys.handlePageNumber(1, -1, f.w.select);
+    expect(f.w.active, same(room));
+    expect(keys.holdFeedback, isNull);
+    keys.handlePageNumber(1, 800, f.w.select);
+    expect((keys.numberOf(room), keys.locked(1)), (1, false));
+  });
 
   testWidgets('numbers survive restart and reopen a closed tab', (
     tester,
@@ -178,10 +201,14 @@ void main() {
     final room = await restarted.w.openApp(restarted.w.apps[1]);
     restarted.w.closeTab(restored);
     expect(restarted.w.active, same(room));
-    await press(tester, LogicalKeyboardKey.digit3);
+    await tester.sendKeyDownEvent(_modifier);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.digit3);
     expect(keys.numberOf(room), 4);
     expect(restarted.w.active, isNot(same(room)));
     expect(restarted.w.active!.appId, restored.appId);
+    expect(keys.numberOf(restarted.w.active!), 3);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.digit3);
+    await tester.sendKeyUpEvent(_modifier);
     expect(keys.numberOf(restarted.w.active!), 3);
   });
 
@@ -202,9 +229,12 @@ void main() {
       await press(tester, LogicalKeyboardKey.digit0);
       expect(f.w.active, same(room));
       f.w.closeTab(room);
-      final before = List.of(f.w.tabs);
+      // Holding through a reopen cannot unbind the destination.
       await hold(tester, 0);
-      expect(f.w.tabs, before);
+      expect(keys.numberOf(f.w.active!), 0);
+      expect(keys.locked(0), isTrue);
+      await hold(tester, 0);
+      expect(keys.numberOf(f.w.active!), isNull);
       await press(tester, LogicalKeyboardKey.digit0);
       expect(keys.numberOf(f.w.active!), 0);
       expect(keys.locked(0), isFalse);
