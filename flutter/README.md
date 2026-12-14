@@ -181,6 +181,23 @@ model uses, and on again. A tab not loaded since Relay started matches by its
 title and address, and by meaning while the Relay service still holds its
 page; after the service restarts, its meaning matches once the tab has loaded.
 
+Relay remembers which site or app you pick for a search on this device.
+For example, if you type “maps” and pick a particular site, Relay gives
+that site priority the next time you type “maps” or even “ma”.
+
+### Number shortcuts
+
+On Mac and Windows, press Cmd+1 or Ctrl+1 respectively to give the current
+tab or split view the number 1. You can use any free digit from 0 to 9.
+Press the shortcut from another tab to switch back. If you closed the tab,
+the shortcut reopens it. A website reopens at its last address with its
+saved VPN setting. Shortcuts stay on this device across restarts.
+
+Tap the shortcut on its own tab to clear the number. To keep it from
+clearing, hold the shortcut until the ring fills (0.6 seconds), then
+release. A lock appears beside the number. Hold and release again to
+remove the shortcut.
+
 ## Split view
 
 On desktop only, drag a tab onto a page to split it. A new split tab opens in
@@ -456,6 +473,10 @@ the tab unchanged. Image input works with Claude and OpenAI. The service keeps
 a sent screenshot with its message, so reopening the chat shows it again; Trash
 hides it and the 24-hour Trash cleanup deletes it with the conversation.
 
+On Mac and Windows, the agent can copy a picture from the Browser tab
+on screen into chat. Relay skips pages where it detects a password field
+or cannot check for one.
+
 ## Shared folders
 
 **Workspace menu → Shared folders** lists the folders on the computer that runs
@@ -473,6 +494,10 @@ agent reads is sent to your model provider. Normal chat can use shared folders;
 a bot can only when **Files** is one of its apps. A web page or file the agent
 reads could try to steer it into reading shared files and sending them out
 through the Browser.
+
+On Mac and Windows, a link in chat or an app to a shared file opens it
+in a tab beside the original. PDFs and pictures open as they are. Text
+files open as plain text.
 
 ## Stored data
 
