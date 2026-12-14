@@ -279,17 +279,21 @@ package gains them.
 
 ### Run the backend
 
-One service, `server/index.ts`, serves the Flutter app and the web page from
-the same records. Start it from the repository root:
+The Node.js service in `server/index.ts` uses OpenCode to run the agent
+and SQLite to store records for both the Flutter app and the web page.
+From the repository root, install the dependencies and build the web page:
 
 ```sh
 npm ci --ignore-scripts
 npm rebuild @opencode/cli
-node server/index.ts
+npm run build
 ```
 
-The web page is the built `dist/`; run `npm run build` first to open it, and
-again after a change under `web/`. The Flutter app needs no build of it.
+For the [Room layout demo](../README.md#try-the-scripted-demo), return to
+the demo instructions now. To start Relay on its own, run `node server/index.ts`.
+
+The web page is the built `dist/`. Run `npm run build` again after a change
+under `web/`. The Flutter app needs no build of it.
 
 With the backend running, run the HTML bridge check in another terminal. It
 starts its own temporary Room Layout fixture:

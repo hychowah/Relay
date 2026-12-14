@@ -1,153 +1,95 @@
 # Relay
 
-**An AI agent that works inside your own apps.** Your apps open as tabs, with
-one conversation beside them. Ask a question and the agent reads the apps you
-connected, answers with sources, and shows the answer on the app's own screen.
+**A personal workspace where one AI agent works across the apps you build.**
 
-![Relay's start page: the connected apps on the left, the conversation on the right](docs/images/workspace.png)
+“Is this desk wider than the one I have?” With a product page open in
+Relay’s browser and your current desk in a room layout app, you can ask
+once. The agent can compare the measurements in chat and highlight your
+desk on the floor plan so you can check the answer.
 
-## What it does
+You choose which apps to connect. Each app defines what the agent can do.
+The longer-term goal is to let you change the apps themselves through that
+same conversation.
 
-- **One conversation across your apps.** The chat stays open while you switch
-  tabs, so one thread can compare what several apps show.
-- **Answers with sources.** The agent cites the app record or page each answer
-  came from, and can open that part of the app for you. When a fact may have
-  changed, or it is unsure, it checks the web first.
-- **Any app can join.** An app joins through a [small HTTP protocol](docs/integration.md)
-  and keeps its own screens and technology. Relay has no code for any
-  particular app.
-- **A built-in browser** (Flutter app). Ask about the page, a PDF or a YouTube video
-  (through its transcript), capture part of the screen as an image, highlight
-  text, let the agent copy a picture from the page into the chat, and let it
-  fill in a form for you to check and submit yourself.
-- **Semantic tab search** (Flutter app). A click on the Relay mark in the tab bar, or
-  Ctrl+Shift+F (Cmd+Shift+F on the Mac), finds a tab by its title, address
-  or page text as you type, despite a typo, and by meaning a moment later:
-  "apple" also finds a Japanese page about りんご. Meaning comes from a model
-  on the NVIDIA GPU of the computer that runs Relay, so page text stays on
-  your own devices; VPN tabs and pages with a password field are left out. A
-  field in another site's frame, or one added after the page loads, is not
-  seen. It learns which site you pick for what you type and lists that site
-  first the next time. The same box takes a web address: it lists the open
-  tabs that match beside the pages visited before.
-- **Number keys for tabs** (Flutter app on the Mac and Windows). Ctrl+1
-  (Cmd+1 on the Mac) gives the tab you are on, or the split view on screen,
-  the number 1, shown on its tab; from any other tab, Ctrl+1 takes you back
-  to it. A tap on its own tab clears an unlocked number. Hold the shortcut
-  until the ring around its number fills (0.6 seconds), then release to lock
-  it. Hold and release again to unbind it.
-  After you close a numbered tab, its shortcut reopens the app, website or
-  split. A website reopens at its last address with its saved VPN setting.
-- **Your files, read-only** (Flutter app). Share folders on your computer, and the agent
-  can read and search them, but never change them. A link to one of those files,
-  in chat or in an app, opens it in a tab: PDFs and pictures as they are, other
-  text as plain text.
-- **A workspace that remembers.** Tabs, split views and the conversation come
-  back after a restart, and your other devices can open your tabs.
+![Relay’s start page with a list of connected apps and chat on the right](docs/images/workspace.png)
 
-![Two apps side by side in a split tab](docs/images/split-view.png)
+*The apps shown here belong to one workspace. Relay includes Browser, Files
+and a Room layout example.*
+
+## Why connect your apps?
+
+When a question spans two apps, you often end up copying information into
+chat and then searching both apps again to check the answer. In Relay, the
+agent can cite a record and open it right where the answer came from. You
+can use the app’s own controls to explore further.
+
+You can add an app without changing Relay. Each app keeps its own
+data, interface and choice of technology. You can still use it on its own.
+
+## What you can do today
+
+- Ask about a report and have the agent open the relevant section. Switch
+  to another app to compare its results without starting a new conversation.
+- In the Mac app, put two tabs side by side. Ask about selected text in a
+  PDF, a YouTube transcript or notes in a folder you share. The agent has
+  read-only access to shared folders.
+- Reopen your tabs, split views and chat after a restart. With
+  [search by meaning](docs/running.md#tab-search-by-meaning) set up, typing
+  “apple” can find a Japanese web page about りんご.
 
 ## How it works
 
-```text
-┌──────────────────┐  chat   ┌──────────────────┐  operations  ┌───────────┐
-│ Flutter app or   │────────▶│ Relay service    │─────────────▶│ Your apps │
-│ web page         │◀────────│ agent, records,  │◀─────────────│           │
-│ (tabs + chat)    │         │ model calls      │              │           │
-└──────────────────┘         └──────────────────┘              └───────────┘
-         ▲                                                           │
-         └──────────── app screens, shown in a web view ─────────────┘
-```
+An app joins by address through a [small HTTP protocol](docs/integration.md).
+Relay reads the app’s name and description when you connect it. When the
+agent needs the app, it asks for the list of operations it can call.
 
-1. Each app serves a short **manifest**: its name, what it is for, and how to
-   use it.
-2. When a question needs an app, the agent asks it for its **operations**
-   (such as `layout.inspect` in the sample app) and calls them. Other apps'
-   details stay out of the model's context.
-3. An operation can return a **view** for the app to show, such as a section
-   to highlight. The app draws it on its own screen inside Relay.
+In the included Room layout app, for example, the agent can ask what’s in
+the work area. The app returns the dimensions of the desk and lamp along
+with instructions for showing them. The agent can then ask the app to
+highlight both objects on its own floor plan.
 
-| Part | What it is |
-| --- | --- |
-| Service (`server/`) | Node 24, SQLite and the OpenCode agent runtime. It holds the records and makes every model call, with Claude, OpenAI or DeepSeek. |
-| Flutter client (`flutter/`) | The main client, for the Mac. See its [README](flutter/README.md). |
-| Web page (`web/`) | A React page served by the service, for other computers. |
-| Apps | Your own websites that serve the protocol. |
+## Try the scripted demo
 
-The service stays on your own computer and listens only there. Your other
-devices reach it over your private Tailscale network, and nothing is opened to
-the internet. Relay has no login of its own, so any device on that network can
-use it. [Running Relay](docs/running.md#open-it-from-another-device) shows how.
+Relay is a prototype in daily use. The main client runs on macOS 14 or
+later. You can try chat and connected apps in a web browser, including on
+Windows. The Windows desktop client is in testing and Android is in early
+testing.
 
-## Design choices
-
-- **Keys and records stay on your machine.** Conversations and memory live
-  only in the Relay service, never in the clients or apps. Provider keys stay
-  in key-gate, a separate service on the same computer that sends model
-  requests only while NordVPN is connected; Relay holds only its passes.
-- **The user takes the last step.** The agent fills in a form but never
-  submits it; you check it and press Submit yourself.
-- **Apps are kept apart.** Each app runs on its own origin, in a sandboxed
-  frame unless you mark it as trusted, and the agent sees only what its
-  operations return. Browsing history and highlights are never given to the
-  agent or to apps.
-- **Shared folders are read-only.** Hidden files such as `.env` and `.ssh`
-  stay out of the agent's reach.
-- **Safe on the network.** The service answers only its own address, so other
-  websites cannot reach it through a renamed domain (DNS rebinding).
-
-## Try it
-
-You need Node 24.9 or later.
-
-```sh
-npm ci
-npm run build
-npm start
-```
-
-Open `http://127.0.0.1:3250`. Relay starts with a scripted demo, so you can
-try chat right away without a model connection.
-
-To try the sample app, start it in one terminal and Relay in another:
+Use Node.js 24.x (24.9 or newer) and Bash (WSL on Windows). Follow the [setup steps](docs/development.md#run-the-backend)
+through `npm run build`. From the repository root, start the example app
+in one terminal.
 
 ```sh
 node examples/room-layout/server.ts
+```
+
+In a second terminal at the repository root, start Relay.
+
+```sh
 RELAY_APPS_FILE=examples/room-layout/apps.json npm start
 ```
 
-Choose **+ → Room layout** and send a message.
+Open [Relay](http://127.0.0.1:3250), choose **Open your apps → Room layout**
+and send “Show me the furniture.” The script highlights all four items
+on the plan regardless of what you ask. It needs no API key.
 
-[Running Relay](docs/running.md) covers model connections, connecting your own
-app, other devices, backups and starting your app servers from Relay.
+For open-ended questions, [connect Claude, OpenAI or DeepSeek](docs/running.md#use-a-real-model).
+Relay stores conversations and memory on your computer. Your model provider
+receives the content the agent uses to answer. Relay has **no login**.
+If you [enable access over Tailscale](docs/running.md#open-it-from-another-device),
+any device on that private network can use your workspace.
 
-## Where it's heading
+## Where Relay is heading
 
-The goal is a self-evolving workspace: one you change by talking to the agent
-inside it, instead of waiting for someone else to ship a feature.
+Imagine asking for a new tool to compare furniture layouts, trying it in a
+tab and asking for changes as you work. The goal is to let you create apps,
+fix bugs and customize Relay itself this way. Relay can already start and
+stop registered app servers. Running new code in isolation and letting you
+review each change before it goes live are still ahead.
 
-- **App creation.** Describe a tool you need, and the agent builds a new app
-  or plugin, starts it and opens it as a new tab.
-- **Bug fixing.** Tell the agent what went wrong, and it finds the cause in
-  the app's code, fixes it and shows you the change before it goes live.
-- **Self-evolution.** The same loop applies to every app and to Relay itself:
-  new screens, operations and settings come from asking for them, so each
-  workspace becomes highly customized to its owner.
+## Documentation
 
-The groundwork is in place: any app joins by address with no change to Relay,
-the app list reloads without a restart, and Relay can start and stop app
-servers. The missing piece is a safe place for code the agent writes: a
-sandbox that gets only the files and network access it needs, where you
-approve each change before it goes live.
-
-## Status
-
-Relay is a personal prototype in daily use. The Flutter app runs on macOS 14
-or later. Windows uses the web page while a Windows build is in testing, and
-an Android build is in early testing.
-
-## Learn more
-
-- [App protocol](docs/integration.md)
-- [Architecture](docs/architecture.md)
-- [Development guide](docs/development.md): building, testing and publishing
+- [Using the Flutter client](flutter/README.md) covers tabs, browsing and shared files.
+- [Running Relay](docs/running.md) covers setup, backups and app servers.
+- [Connecting an app](docs/integration.md) walks through the protocol.
+- [Architecture](docs/architecture.md) and [development](docs/development.md) explain how Relay is built.
