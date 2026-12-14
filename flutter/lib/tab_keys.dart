@@ -10,8 +10,8 @@ import 'relay_api.dart';
 import 'relay_keys.dart';
 import 'workspace.dart';
 
-/// Cmd+digit on the Mac, Ctrl+digit elsewhere. A tap assigns, shows or
-/// clears a number. A hold locks it, or frees an already locked number.
+/// Cmd+digit on the Mac, Ctrl+digit elsewhere. Another tab’s number shows it
+/// on key-down. Only a fresh press on the shown tab can change its binding.
 /// The destination stays on this device when the tab closes.
 class TabKeys extends ChangeNotifier {
   TabKeys(this._w, this._prefs) {
@@ -102,7 +102,22 @@ class TabKeys extends ChangeNotifier {
     );
   }
 
-  void _begin(int number, Duration? start) {
+  void _begin(int number, Duration? start, ValueChanged<WorkspaceTab> show) {
+    cancelPress();
+    final binding = _bindings[number];
+    final holder = _w.tabs.where((tab) => tab.id == binding?['id']).firstOrNull;
+    if (holder != null && holder != _shown) {
+      show(holder);
+      return;
+    }
+    final destination = binding?['destination'] as Json?;
+    if (holder == null && destination != null) {
+      final opened = _w.reopenShortcut(destination);
+      if (opened == null) return;
+      binding!['id'] = opened.id;
+      show(opened);
+      return;
+    }
     _press = (
       number: number,
       start: start,
@@ -135,7 +150,7 @@ class TabKeys extends ChangeNotifier {
     ValueChanged<WorkspaceTab> show,
   ) {
     if (heldMs == -1) {
-      _begin(number, null);
+      _begin(number, null, show);
     } else if (_press?.number == number && _press?.start == null) {
       if (heldMs < 0) return cancelPress();
       // A coarse Windows timestamp can fall short after the ring has filled.
@@ -145,8 +160,8 @@ class TabKeys extends ChangeNotifier {
     }
   }
 
-  /// Finish on release of either half of the chord. A physical press
-  /// performs exactly one action regardless of the system key-repeat rate.
+  /// Switch on key-down or change a binding on release of either key.
+  /// Repeats never start another action.
   bool handle(KeyEvent event, ValueChanged<WorkspaceTab> show) {
     final pending = _press;
     if (pending?.start case final start?) {
@@ -166,33 +181,24 @@ class TabKeys extends ChangeNotifier {
     final number = RelayKey.tabNumber.match(event);
     if (number == null) return false;
     if (event is KeyDownEvent && !event.synthesized) {
-      _begin(number, event.timeStamp);
+      _begin(number, event.timeStamp, show);
     }
     return true;
   }
 
   void _activate(int number, bool held, ValueChanged<WorkspaceTab> show) {
-    final binding = _bindings[number];
-    final holder = _w.tabs.where((tab) => tab.id == binding?['id']).firstOrNull;
-    final destination = binding?['destination'] as Json?;
     final shown = _shown;
-    if (held && locked(number)) {
-      _bindings.remove(number);
-    } else if (held && (holder != null || destination != null)) {
-      binding!['locked'] = true;
-    } else if (holder != null) {
-      if (holder != shown || locked(number)) {
-        show(holder);
+    if (shown == null) return;
+    if (numberOf(shown) == number) {
+      if (held && !locked(number)) {
+        _bindings[number]!['locked'] = true;
+      } else if (!held && locked(number)) {
+        show(shown);
         return;
+      } else {
+        _bindings.remove(number);
       }
-      _bindings.remove(number);
-    } else if (destination != null) {
-      final opened = _w.reopenShortcut(destination);
-      if (opened == null) return;
-      binding!['id'] = opened.id;
-      show(opened);
     } else {
-      if (shown == null) return;
       final prior = numberOf(shown);
       if (prior != null && locked(prior)) return;
       _bindings.remove(prior);
