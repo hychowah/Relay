@@ -30,7 +30,7 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   chat button or that line.
 - **Hidden tabs unload as on the desktop** (the user's choice, 2026-12-05):
   a Browser tab hidden and silent for 30 minutes, and the oldest tab past
-  the **Tab limits…** count. As on Windows there is no memory limit: the
+  the **Tab limits…** count. There is no memory limit on Android: the
   WebView may run every page in one sandboxed process, so no page's memory
   can be read.
 

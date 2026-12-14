@@ -1,13 +1,14 @@
-// Desktop only (macOS): the memory each tab's page uses, shown on its chip
-// while "Show tab memory" is on.
+// Desktop only: the memory each tab's page uses, shown on its chip while
+// "Show tab memory" is on.
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
 
-/// A page's web process and its physical footprint in bytes, the figure
-/// Activity Monitor shows as Memory. Pages can share a process.
+/// A page's web process and its footprint in bytes: Activity Monitor's Memory on
+/// macOS, or Task Manager's private working set on Windows. Pages can share a
+/// process.
 typedef PageMemory = ({int process, int bytes});
 
 /// Relay's own footprint and each page's, read together.
@@ -36,6 +37,9 @@ class TabMemory extends ValueNotifier<MemoryReading?> {
   bool _reading = false;
 
   bool get on => _timer != null;
+
+  /// Reads Relay's and each loaded tab's memory once (used by tab hover cards).
+  Future<MemoryReading> read() => _read(_pages());
 
   void show(bool on) {
     _timer?.cancel();

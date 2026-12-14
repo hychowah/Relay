@@ -308,6 +308,41 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   static const _browserChannel = MethodChannel(
     'com.abandoft.webview_all_windows/browser',
   );
+
+  /// Relay: reads Relay's own memory and each initialized web view's renderer
+  /// memory in one native call. Controllers not initialized yet or already
+  /// disposed are skipped without waiting.
+  static Future<
+    ({int app, Map<WebviewController, ({int process, int bytes})> views})
+  >
+  readMemory(Iterable<WebviewController> controllers) async {
+    final byId = <int, WebviewController>{
+      for (final controller in controllers)
+        if (controller._nativeWebViewCreated &&
+            !controller._isDisposed &&
+            controller._textureId > 0)
+          controller._textureId: controller,
+    };
+    final reading = await _browserChannel.invokeMapMethod<String, Object?>(
+      'memory',
+      byId.keys.toList(),
+    );
+    return (
+      app: (reading?['app'] as num?)?.toInt() ?? 0,
+      views: {
+        for (final MapEntry(:key, :value)
+            in (reading?['views'] as Map? ?? const {}).entries)
+          if (key is int &&
+              byId[key] != null &&
+              value is List &&
+              value.length >= 2)
+            byId[key]!: (
+              process: (value[0] as num).toInt(),
+              bytes: (value[1] as num).toInt(),
+            ),
+      },
+    );
+  }
   Future<bool> attachNewWindow(
     String requestId,
     WebviewController? child,

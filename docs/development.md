@@ -241,7 +241,7 @@ files), and format the output with `dart format --page-width 100` and Xcode's
 if the package gains them.
 
 `flutter/packages/webview_all_windows` is a copy of that package's 1.5.2
-release with seven changes. In `windows/src/webview/resource_bridge.cc`, an
+release with eight changes. In `windows/src/webview/resource_bridge.cc`, an
 http request is answered only by a reply marked `x-relay-refused`, the ad
 blocker's refusal (`windows_web_view.dart`); any other reply, or none (more
 than 64 waiting, a timeout, a closed bridge, the Dart bridge's own errors
@@ -274,7 +274,14 @@ player, so a hidden tab playing music stays loaded. And
 `WindowsWebViewController.capturePicture` gives the visible part of a page as
 a JPEG of a set width (`windowsPageJpeg`, for tab pictures), through the
 DevTools call `Page.captureScreenshot` that the full-document capture already
-uses. On a package upgrade, reapply the changes, or drop the copy if the
+uses. And `WindowsWebViewController.readMemory` reads Relay's memory and each
+initialized web view's renderer process memory in one `memory` call on the
+package's `/browser` channel (`windowsReadMemory`): `windows_host_api.cc`
+groups views by their owning WebView2 environment (shared and VPN), calls
+`ICoreWebView2Environment13::GetProcessExtendedInfos` per environment to map
+each view's `ICoreWebView2_20::FrameId` to its renderer PID, and reads each
+process's private working set (`PROCESS_MEMORY_COUNTERS_EX2`, falling back to
+`PrivateUsage`). On a package upgrade, reapply the changes, or drop the copy if the
 package gains them.
 
 ### Run the backend
@@ -424,10 +431,13 @@ pages are excluded; WebKit's shared GPU and networking processes count in full.
 
 **Show tab memory** reads all tabs in one native call every two seconds while
 it is on and Relay is the active app, and the strip redraws only when a shown
-figure changes. A tab's process comes from WebKit's private
-`_webProcessIdentifier`, so a WebKit update can make the figures disappear.
-A memory limit in **Tab limits** reads the same figures every ten seconds
-while it is set, also while Relay is in the background.
+figure changes. On macOS, a tab's process comes from WebKit's private
+`_webProcessIdentifier` (so a WebKit update can make the figures disappear) and
+memory is physical footprint; on Windows, each WebView2 environment's
+`GetProcessExtendedInfos` maps a tab's main `FrameId` to its renderer PID and
+memory is private working set (falling back to private commit). A memory limit
+in **Tab limits** reads the same figures every ten seconds while it is set,
+also while Relay is in the background.
 
 ### How some features work
 
@@ -675,6 +685,10 @@ tab. It needs no Relay server.
 that WebView2 gives a tab's picture, a JPEG of the visible part of the page
 at most 1000 pixels wide, on screen, hidden, and hidden just after it was
 asked for, and prints each picture's size and time.
+`integration_test/windows_tab_memory_test.dart`, run the same way, checks
+in-app tab memory readings for an empty list, distinct normal tabs (light vs
+200 MB heavy), a VPN tab in a second WebView2 environment read in the same
+call, and disposed-tab omission, and prints each reading's cost and figures.
 `integration_test/browser_ad_block_test.dart`, run the same way, checks ad
 blocking with synthetic rules: a blocked image with 200 others loading at
 once, a hidden element, the count and a site turned off.

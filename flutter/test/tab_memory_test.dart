@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/tab_memory.dart';
@@ -305,5 +306,72 @@ void main() {
       reason: 'Inside the window.',
     );
     expect(find.textContaining('Memory'), findsNothing);
+  });
+
+  testWidgets('RelayApp hides Show tab memory when tabMemory is null', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 900);
+    addTearDown(tester.view.reset);
+    final f = Fixture();
+    await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
+    await tester.tap(find.byTooltip('Workspace menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show tab memory'), findsNothing);
+  });
+
+  testWidgets('RelayApp shows tab memory controls and hover line when '
+      'tabMemory is given', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 900);
+    addTearDown(tester.view.reset);
+    final f = Fixture();
+    final folder = Directory.systemTemp.createTempSync('tab-pictures-app');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final pictures = (await tester.runAsync(
+      () => TabPictures.open(f.w, folder),
+    ))!;
+
+    final shown = _Page('Shown');
+    final tab = WorkspaceTab(appId: 'browser', isBrowser: true)..page = shown;
+    f.w.tabs.add(tab);
+    f.w.active = tab;
+    final memory = TabMemory(
+      (_) async =>
+          (app: 180 << 20, pages: {shown: (process: 7, bytes: 320 << 20)}),
+      () => [for (final t in f.w.tabs) ?t.page],
+    );
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        saveDraft: (_) async {},
+        tabPictures: pictures,
+        tabMemory: memory,
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Workspace menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show tab memory'), findsOneWidget);
+    await tester.tap(find.text('Show tab memory'));
+    await tester.pump();
+    await tester.pump();
+    expect(memory.on, isTrue);
+    expect(find.text('320 MB'), findsOneWidget);
+    await tester.tapAt(const Offset(1, 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(1, 400));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('Shown')));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      find.text('Memory 320 MB · all pages 320 MB · Relay 180 MB'),
+      findsOneWidget,
+    );
   });
 }

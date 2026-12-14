@@ -126,10 +126,16 @@ Future<void> main() async {
   final tabUnloading = TabUnloading(
     workspace,
     prefs,
-    readMemory: Platform.isMacOS ? readMemory : null,
+    readMemory: desktop ? readMemory : null,
     beforeUnload: tabPictures?.keep,
     addressSwitching: addressSwitching,
   );
+  final tabMemory = desktop
+      ? TabMemory(
+          readMemory,
+          () => [for (final tab in workspace.tabs) ?tab.page],
+        )
+      : null;
   final tabKeys = Platform.isMacOS || Platform.isWindows
       ? TabKeys(workspace, prefs)
       : null;
@@ -184,6 +190,7 @@ Future<void> main() async {
       addressSwitching: addressSwitching,
       tabSearch: tabSearch,
       tabUnloading: tabUnloading,
+      tabMemory: tabMemory,
       tabPictures: tabPictures,
       tabKeys: tabKeys,
       topBar: topBar,
@@ -213,6 +220,7 @@ class RelayApp extends StatefulWidget {
     this.addressSwitching,
     this.tabSearch,
     this.tabUnloading,
+    this.tabMemory,
     this.tabPictures,
     this.tabKeys,
     this.topBar,
@@ -247,6 +255,10 @@ class RelayApp extends StatefulWidget {
 
   /// Unloads tabs off screen; without it the menu has no Tab limits.
   final TabUnloading? tabUnloading;
+
+  /// Desktop only. What "Show tab memory" and tab hover cards read; without it
+  /// neither shows memory.
+  final TabMemory? tabMemory;
 
   /// Desktop only. Pictures of tab pages for hover cards and the tab
   /// search; without it neither shows one.
@@ -364,10 +376,6 @@ class _RelayShellState extends State<RelayShell> {
   // The conversation last opened on another device opens here too.
   late final AppLifecycleListener _lifecycle;
 
-  /// Desktop only (macOS).
-  late final tabMemory = TabMemory(readMemory, _loadedPages);
-  List<PageSurface> _loadedPages() => [for (final tab in w.tabs) ?tab.page];
-
   @override
   void initState() {
     super.initState();
@@ -452,7 +460,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.topBar?.removeListener(_redraw);
     widget.app.fullScreen?.removeListener(_redraw);
     _lifecycle.dispose();
-    tabMemory.dispose();
+    widget.app.tabMemory?.dispose();
     chat.dispose();
     search.dispose();
     layout.dispose();
@@ -676,9 +684,9 @@ class _RelayShellState extends State<RelayShell> {
   );
 
   /// The tab strip, beside the mark or the toolbar's tab search.
-  Widget _tabStrip() => ValueListenableBuilder(
-    valueListenable: tabMemory,
-    builder: (context, memory, _) {
+  Widget _tabStrip() {
+    final tabMemory = widget.app.tabMemory;
+    Widget strip(MemoryReading? memory) {
       // Narrow windows show only the selected tab, never the split.
       final split = MediaQuery.sizeOf(context).width >= wideWorkspace
           ? w.shownSplit
@@ -698,15 +706,22 @@ class _RelayShellState extends State<RelayShell> {
             tab: tab,
             shown: shown,
             pictures: pictures,
-            read: Platform.isMacOS ? () => readMemory(_loadedPages()) : null,
+            read: tabMemory?.read,
           ),
           null => null,
         },
         onSelect: _selectTab,
         onClose: w.closeTab,
       );
-    },
-  );
+    }
+
+    return tabMemory == null
+        ? strip(null)
+        : ValueListenableBuilder(
+            valueListenable: tabMemory,
+            builder: (context, memory, _) => strip(memory),
+          );
+  }
 
   static const _toolbarHeight = 48.0;
 
@@ -765,7 +780,7 @@ class _RelayShellState extends State<RelayShell> {
           widget.app.updates,
           widget.themeMode,
           widget.onThemeMode,
-          tabMemory,
+          tabMemory: widget.app.tabMemory,
           addressSwitching: widget.app.addressSwitching,
           tabSearch: widget.app.tabSearch,
           topBar: widget.app.topBar,

@@ -110,6 +110,10 @@ private:
   bool ProfileDeletionPending(const std::string& name);
   void HandleProfileMethod(const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+  // Relay: reads Relay's memory and each requested web view's renderer memory
+  // in one call, batching WebView2 process queries per owning environment.
+  void HandleMemoryMethod(const flutter::MethodCall<flutter::EncodableValue>& call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   void RequestProfileDeletion(const std::string& name,
       std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   void NotifyParentWindowPositionChanged();

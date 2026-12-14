@@ -18,7 +18,7 @@ typedef TabLimits = ({int? tabs, int? megabytes});
 
 /// Unloads loaded tabs off screen, least recently used first, by three
 /// rules: a Browser tab off screen and silent for [silentFor]; more loaded
-/// tabs than [limits].tabs; or, where a memory reader is given (macOS),
+/// tabs than [limits].tabs; or, where a memory reader is given (desktop),
 /// loaded pages using more than [limits].megabytes, counting a shared web
 /// process once and leaving out Relay's own window. Android has no memory
 /// reader: its WebView may run all the app's pages in one sandboxed process,

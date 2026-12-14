@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -264,9 +263,9 @@ class WorkspaceMenu extends StatefulWidget {
     this.workspace,
     this.updates,
     this.themeMode,
-    this.onThemeMode,
-    this.tabMemory, {
+    this.onThemeMode, {
     super.key,
+    this.tabMemory,
     this.addressSwitching,
     this.tabSearch,
     this.topBar,
@@ -278,8 +277,8 @@ class WorkspaceMenu extends StatefulWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeMode;
 
-  /// Desktop only (macOS): what "Show tab memory" turns on.
-  final TabMemory tabMemory;
+  /// Desktop only: what "Show tab memory" turns on.
+  final TabMemory? tabMemory;
 
   /// Desktop only. The optional address switcher.
   final AddressSwitching? addressSwitching;
@@ -302,7 +301,6 @@ class WorkspaceMenu extends StatefulWidget {
 // shell's setState did.
 class _WorkspaceMenuState extends State<WorkspaceMenu> {
   Workspace get w => widget.workspace;
-  TabMemory get tabMemory => widget.tabMemory;
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
@@ -492,7 +490,7 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
         'Reports',
         Icons.bug_report_outlined,
       ),
-      if (Platform.isMacOS)
+      if (widget.tabMemory case final tabMemory?)
         CheckboxMenuButton(
           value: tabMemory.on,
           onChanged: (value) => setState(() => tabMemory.show(value!)),

@@ -38,6 +38,13 @@ public:
     return webview_->CompleteNewWindow(id,
                                        child ? child->webview_.get() : nullptr);
   }
+  // Relay: environment and main-frame id for the host-level memory probe.
+  std::shared_ptr<WebviewHost> host() const {
+    return webview_ ? webview_->host() : nullptr;
+  }
+  std::optional<uint32_t> MainFrameId() {
+    return webview_ ? webview_->MainFrameId() : std::optional<uint32_t>(0);
+  }
   void SetCursorPos(double x, double y);
   void SetPointerUpdate(int64_t pointer, int64_t event, double x, double y,
                         double size, double pressure);

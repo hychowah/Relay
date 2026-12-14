@@ -3,8 +3,10 @@
 #include <mutex>
 #include <algorithm>
 
+#include <psapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <wil/resource.h>
 #include <windows.h>
 
 #include <cstdint>
@@ -136,6 +138,44 @@ NormalizeEnvironmentArguments(const std::string *arguments) {
   return *arguments;
 }
 
+// Relay: private working set in bytes (Task Manager's Memory column), falling
+// back to committed private bytes on older Windows builds where
+// PROCESS_MEMORY_COUNTERS_EX2 is unavailable.
+std::optional<int64_t> ProcessFootprintBytes(HANDLE process) {
+  if (process == nullptr) {
+    return std::nullopt;
+  }
+#if defined(NTDDI_WIN10_NI) && NTDDI_VERSION >= NTDDI_WIN10_NI
+  PROCESS_MEMORY_COUNTERS_EX2 counters_ex2{};
+  counters_ex2.cb = sizeof(counters_ex2);
+  if (GetProcessMemoryInfo(
+          process, reinterpret_cast<PPROCESS_MEMORY_COUNTERS>(&counters_ex2),
+          sizeof(counters_ex2))) {
+    return static_cast<int64_t>(counters_ex2.PrivateWorkingSetSize);
+  }
+#endif
+  PROCESS_MEMORY_COUNTERS_EX counters_ex{};
+  counters_ex.cb = sizeof(counters_ex);
+  if (GetProcessMemoryInfo(
+          process, reinterpret_cast<PPROCESS_MEMORY_COUNTERS>(&counters_ex),
+          sizeof(counters_ex))) {
+    return static_cast<int64_t>(counters_ex.PrivateUsage);
+  }
+  return std::nullopt;
+}
+
+std::optional<int64_t> PidFootprintBytes(int32_t pid) {
+  if (pid <= 0) {
+    return std::nullopt;
+  }
+  wil::unique_handle handle(OpenProcess(
+      PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid)));
+  if (!handle) {
+    return std::nullopt;
+  }
+  return ProcessFootprintBytes(handle.get());
+}
+
 } // namespace
 
 // static
@@ -183,6 +223,10 @@ WindowsHostApi::WindowsHostApi(flutter::TextureRegistrar *textures,
         if (call.method_name() == "profileManagementCapabilities" || call.method_name() == "listProfiles" ||
             call.method_name() == "requestProfileDeletion") {
           state->owner->HandleProfileMethod(call, std::move(result)); return;
+        }
+        if (call.method_name() == "memory") {
+          state->owner->HandleMemoryMethod(call, std::move(result));
+          return;
         }
         if (call.method_name() == "createEnvironmentWebView") {
           // Relay: {userDataPath, additionalArguments} -> the new texture id.
@@ -1596,6 +1640,140 @@ WindowsHostApi::SetFocus(int64_t texture_id, bool focused, int64_t reason) {
     return MethodFailedError("Updating the WebView focus failed.");
   }
   return std::nullopt;
+}
+
+void WindowsHostApi::HandleMemoryMethod(
+    const flutter::MethodCall<flutter::EncodableValue> &call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  const auto *ids =
+      call.arguments()
+          ? std::get_if<flutter::EncodableList>(call.arguments())
+          : nullptr;
+  if (!ids) {
+    result->Error("invalid_argument", "A list of texture IDs is required.");
+    return;
+  }
+  std::vector<int64_t> texture_ids;
+  texture_ids.reserve(ids->size());
+  for (const auto &entry : *ids) {
+    if (const auto *v32 = std::get_if<int32_t>(&entry)) {
+      texture_ids.push_back(*v32);
+    } else if (const auto *v64 = std::get_if<int64_t>(&entry)) {
+      texture_ids.push_back(*v64);
+    } else {
+      result->Error("invalid_argument", "Texture IDs must be integers.");
+      return;
+    }
+  }
+
+  struct EnvironmentGroup {
+    std::shared_ptr<WebviewHost> host;
+    std::vector<std::pair<int64_t, uint32_t>> views;
+  };
+  std::unordered_map<WebviewHost *, EnvironmentGroup> groups;
+  for (int64_t texture_id : texture_ids) {
+    auto *bridge = FindBridge(texture_id);
+    if (!bridge) continue;
+    const auto frame_id = bridge->MainFrameId();
+    if (!frame_id.has_value()) {
+      result->Error(kErrorNotSupported,
+                    "Reading WebView2 frame IDs requires a newer WebView2 "
+                    "Runtime.");
+      return;
+    }
+    if (*frame_id == 0) continue;
+    auto host = bridge->host();
+    if (!host) continue;
+    auto &group = groups[host.get()];
+    if (!group.host) group.host = std::move(host);
+    group.views.emplace_back(texture_id, *frame_id);
+  }
+
+  if (groups.empty()) {
+    const int64_t app_bytes =
+        ProcessFootprintBytes(GetCurrentProcess()).value_or(0);
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("app"), flutter::EncodableValue(app_bytes)},
+        {flutter::EncodableValue("views"),
+         flutter::EncodableValue(flutter::EncodableMap{})},
+    }));
+    return;
+  }
+
+  struct PendingMemoryRead {
+    std::mutex mutex;
+    std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> reply;
+    size_t remaining = 0;
+    bool unsupported = false;
+    std::unordered_map<int64_t, int32_t> view_to_pid;
+  };
+  auto pending = std::make_shared<PendingMemoryRead>();
+  pending->reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(
+      std::move(result));
+  pending->remaining = groups.size();
+
+  const std::weak_ptr<LifetimeState> weak = lifetime_state_;
+  for (auto &[_, group] : groups) {
+    auto host = std::move(group.host);
+    auto views = std::move(group.views);
+    host->GetRendererProcesses(
+        [weak, pending, views = std::move(views)](
+            bool supported,
+            std::unordered_map<uint32_t, int32_t> frame_to_pid) {
+          const auto state = weak.lock();
+          if (!state || !state->owner) return;
+
+          std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> reply;
+          bool unsupported = false;
+          std::unordered_map<int64_t, int32_t> view_to_pid;
+          {
+            const std::lock_guard<std::mutex> lock(pending->mutex);
+            if (!supported) {
+              pending->unsupported = true;
+            } else {
+              for (const auto &[texture_id, frame_id] : views) {
+                const auto found = frame_to_pid.find(frame_id);
+                if (found != frame_to_pid.end() && found->second > 0) {
+                  pending->view_to_pid[texture_id] = found->second;
+                }
+              }
+            }
+            if (--pending->remaining != 0) return;
+            reply = std::move(pending->reply);
+            unsupported = pending->unsupported;
+            view_to_pid = std::move(pending->view_to_pid);
+          }
+
+          if (!reply) return;
+          if (unsupported) {
+            reply->Error(kErrorNotSupported,
+                         "Reading WebView2 process info requires a newer "
+                         "WebView2 Runtime.");
+            return;
+          }
+
+          std::unordered_map<int32_t, std::optional<int64_t>> pid_bytes;
+          flutter::EncodableMap views_map;
+          for (const auto &[texture_id, pid] : view_to_pid) {
+            auto [it, inserted] = pid_bytes.emplace(pid, std::nullopt);
+            if (inserted) it->second = PidFootprintBytes(pid);
+            if (!it->second.has_value()) continue;
+            views_map[flutter::EncodableValue(texture_id)] =
+                flutter::EncodableValue(flutter::EncodableList{
+                    flutter::EncodableValue(static_cast<int64_t>(pid)),
+                    flutter::EncodableValue(*it->second),
+                });
+          }
+          const int64_t app_bytes =
+              ProcessFootprintBytes(GetCurrentProcess()).value_or(0);
+          reply->Success(flutter::EncodableValue(flutter::EncodableMap{
+              {flutter::EncodableValue("app"),
+               flutter::EncodableValue(app_bytes)},
+              {flutter::EncodableValue("views"),
+               flutter::EncodableValue(std::move(views_map))},
+          }));
+        });
+  }
 }
 
 std::optional<FlutterError> WindowsHostApi::EnsureWinrtRuntime() {

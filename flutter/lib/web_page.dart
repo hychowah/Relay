@@ -21,6 +21,7 @@ import 'links.dart';
 import 'page_fullscreen.dart';
 import 'page_image_copy.dart';
 import 'page_keyboard.dart';
+import 'page_memory.dart';
 import 'page_picture.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
@@ -137,31 +138,13 @@ Future<Object?> browserChannelCall(MethodCall call) async {
   throw MissingPluginException(call.method);
 }
 
-/// Desktop only (macOS). Reads Relay's memory and each page's in one native
-/// call; a page whose web process has not started yet is left out.
-Future<MemoryReading> readMemory(Iterable<PageSurface> pages) async {
-  final views = <int, PageSurface>{
-    for (final page in pages)
-      if (page is _WebPage && !page._disposed)
-        (page.controller.platform as WebKitWebViewController).webViewIdentifier:
-            page,
-  };
-  final reading = await _browserChannel.invokeMapMethod<String, Object?>(
-    'memory',
-    views.keys.toList(),
-  );
-  return (
-    app: reading?['app'] as int? ?? 0,
-    pages: {
-      for (final MapEntry(:key, :value)
-          in (reading?['views'] as Map? ?? const {}).entries)
-        ?views[key]: (
-          process: (value as List)[0] as int,
-          bytes: value[1] as int,
-        ),
-    },
-  );
-}
+/// Desktop only. Reads Relay's memory and each page's in one native call; a
+/// page whose web process has not started yet is left out.
+Future<MemoryReading> readMemory(Iterable<PageSurface> pages) =>
+    readWebViewMemory({
+      for (final page in pages)
+        if (page is _WebPage && !page._disposed) page.controller.platform: page,
+    }, _browserChannel);
 
 /// Browser tabs keep the pages they show in the server's browsing history
 /// through [history], keep the text highlighted on them and a bug recording's

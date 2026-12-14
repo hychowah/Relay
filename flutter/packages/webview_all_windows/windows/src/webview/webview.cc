@@ -2403,6 +2403,15 @@ std::optional<bool> Webview::IsPlayingAudio() {
   return playing != FALSE;
 }
 
+std::optional<uint32_t> Webview::MainFrameId() {
+  if (!IsValid()) return 0;
+  auto view = webview_.try_query<ICoreWebView2_20>();
+  if (!view) return std::nullopt;
+  UINT32 frame_id = 0;
+  if (FAILED(view->get_FrameId(&frame_id))) return 0;
+  return frame_id;
+}
+
 void Webview::CompleteFind(std::shared_ptr<PendingFind> pending,
                            bool available) {
   if (!pending || pending_find_ != pending) return;

@@ -73,7 +73,8 @@ unloaded tab waits for the page, so a slow page can run past the read's time
 limit; reading again works.
 
 **Workspace menu → Tabs → Tab limits…** sets the most tabs that
-stay loaded and, on macOS, the most memory all tabs' pages may use together
+stay loaded and, on desktop (macOS and Windows), the most memory all tabs'
+pages may use together
 (a web process that tabs share counts once; Relay's own window does not
 count). Both are off by default and saved per device. Past a limit, Relay
 unloads the tab you used longest ago, a website's or an app's, as above; tabs
@@ -106,15 +107,16 @@ device, slides each tab you click or open, or the agent opens, to the left end
 of the strip. Restoring, closing and split changes keep the order; Reduce
 Motion skips the slide.
 
-On macOS, **Show tab memory** in the Workspace menu puts each tab's memory on
-its chip while it is on (the physical footprint that Activity Monitor shows),
-except when many tabs make the chips narrow. Nothing is read while it is off
-or Relay is not the active app.
+On macOS and Windows, **Show tab memory** in the Workspace menu puts each tab's
+memory on its chip while it is on (Activity Monitor's physical footprint on
+macOS; Task Manager's private working set on Windows), except when many tabs
+make the chips narrow. Nothing is read while it is off or Relay is not the
+active app.
 
 On macOS and Windows, resting the pointer on an app's or a website's tab for
 half a second shows its card: the title, a picture of the page when the tab
 is off screen, up to half the window in size (none for a PDF in Relay's
-viewer on the Mac), and on macOS the memory of its web process (whole, when
+viewer on the Mac), and the memory of its web process (whole, when
 tabs share one), of all pages and of Relay itself. An unloaded tab's card
 shows the picture kept of its page and says it is unloaded, or that it is
 loading again, or why loading failed. While a card shows a picture, the page

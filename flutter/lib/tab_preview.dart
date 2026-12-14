@@ -25,7 +25,7 @@ class TabPreview extends StatefulWidget {
   final bool shown;
 
   /// Reads the memory of every loaded tab; null where page memory cannot be
-  /// read (Windows).
+  /// read.
   final Future<MemoryReading> Function()? read;
 
   @override

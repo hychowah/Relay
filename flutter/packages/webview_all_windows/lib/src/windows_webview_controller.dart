@@ -405,6 +405,35 @@ class WindowsWebViewController extends PlatformWebViewController
     return _webviewController.capturePicture(width: width, quality: quality);
   }
 
+  /// Relay: reads Relay's own memory and each initialized web view's renderer
+  /// process memory (private working set, falling back to private commit on
+  /// older Windows builds) in one native call. Web views that are not
+  /// initialized yet, have no active renderer, or are disposed are left out
+  /// without waiting. Throws a [PlatformException] with `not_supported` when
+  /// the WebView2 runtime lacks frame or process inspection support.
+  static Future<
+    ({
+      int app,
+      Map<WindowsWebViewController, ({int process, int bytes})> views,
+    })
+  >
+  readMemory(Iterable<WindowsWebViewController> controllers) async {
+    final byNative = {
+      for (final controller in controllers)
+        if (!controller._isDisposed) controller._webviewController: controller,
+    };
+    final reading = await native_webview.WebviewController.readMemory(
+      byNative.keys,
+    );
+    return (
+      app: reading.app,
+      views: {
+        for (final MapEntry(:key, :value) in reading.views.entries)
+          if (byNative[key] case final controller?) controller: value,
+      },
+    );
+  }
+
   @override
   Future<void> setOnWindowCloseRequested(VoidCallback? callback) async {
     await _ensureInitialized();

@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "webview/webview.h"
@@ -69,6 +70,12 @@ public:
       PointerInfoCreationCallback;
   typedef std::function<void(WebviewHostWebsiteDataClearingResult)>
       WebsiteDataClearingCallback;
+  // Relay: frame id -> renderer PID for every renderer running in this
+  // WebView2 environment; supported is false when the runtime lacks
+  // ICoreWebView2Environment13. Frame ids are scoped to one environment.
+  typedef std::function<void(bool supported,
+                             std::unordered_map<uint32_t, int32_t> frame_to_pid)>
+      RendererProcessesCallback;
 
   static void Create(std::optional<std::wstring> user_data_directory,
                      std::optional<std::wstring> browser_exe_path,
@@ -93,6 +100,9 @@ public:
   static void ClearWebsiteData(ICoreWebView2 *webview, uint64_t kinds,
                                WebsiteDataClearingCallback callback);
   void ClearWebsiteData(uint64_t kinds, WebsiteDataClearingCallback callback);
+  // Relay: snapshot of renderer processes and the frames running in them for
+  // this environment.
+  void GetRendererProcesses(RendererProcessesCallback callback);
 
   wil::com_ptr<ICoreWebView2WebResourceRequest>
   CreateWebResourceRequest(const std::string &url, const std::string &method,

@@ -24,6 +24,81 @@ wil::com_ptr<ICoreWebView2FindOptions> WebviewHost::CreateFindOptions() {
   if (environment) environment->CreateFindOptions(options.put());
   return options;
 }
+
+void WebviewHost::GetRendererProcesses(RendererProcessesCallback callback) {
+  auto environment = webview_env_.try_query<ICoreWebView2Environment13>();
+  if (!environment) {
+    callback(false, {});
+    return;
+  }
+  auto holder = std::make_shared<RendererProcessesCallback>(std::move(callback));
+  auto done = std::make_shared<std::atomic_bool>(false);
+  const HRESULT start = environment->GetProcessExtendedInfos(
+      Callback<ICoreWebView2GetProcessExtendedInfosCompletedHandler>(
+          [holder, done](HRESULT result,
+                         ICoreWebView2ProcessExtendedInfoCollection *infos)
+              -> HRESULT {
+            if (done->exchange(true)) return S_OK;
+            std::unordered_map<uint32_t, int32_t> frame_to_pid;
+            if (SUCCEEDED(result) && infos) {
+              UINT32 count = 0;
+              if (SUCCEEDED(infos->get_Count(&count))) {
+                for (UINT32 i = 0; i < count; ++i) {
+                  wil::com_ptr<ICoreWebView2ProcessExtendedInfo> extended;
+                  if (FAILED(infos->GetValueAtIndex(i, extended.put())) ||
+                      !extended) {
+                    continue;
+                  }
+                  wil::com_ptr<ICoreWebView2ProcessInfo> info;
+                  if (FAILED(extended->get_ProcessInfo(info.put())) || !info) {
+                    continue;
+                  }
+                  COREWEBVIEW2_PROCESS_KIND kind =
+                      COREWEBVIEW2_PROCESS_KIND_BROWSER;
+                  INT32 pid = 0;
+                  if (FAILED(info->get_Kind(&kind)) ||
+                      kind != COREWEBVIEW2_PROCESS_KIND_RENDERER ||
+                      FAILED(info->get_ProcessId(&pid)) || pid <= 0) {
+                    continue;
+                  }
+                  wil::com_ptr<ICoreWebView2FrameInfoCollection> frames;
+                  if (FAILED(extended->get_AssociatedFrameInfos(
+                          frames.put())) ||
+                      !frames) {
+                    continue;
+                  }
+                  wil::com_ptr<ICoreWebView2FrameInfoCollectionIterator> it;
+                  if (FAILED(frames->GetIterator(it.put())) || !it) continue;
+                  BOOL has_current = FALSE;
+                  while (SUCCEEDED(it->get_HasCurrent(&has_current)) &&
+                         has_current) {
+                    wil::com_ptr<ICoreWebView2FrameInfo> frame;
+                    if (SUCCEEDED(it->GetCurrent(frame.put())) && frame) {
+                      if (auto frame2 =
+                              frame.try_query<ICoreWebView2FrameInfo2>()) {
+                        UINT32 frame_id = 0;
+                        if (SUCCEEDED(frame2->get_FrameId(&frame_id)) &&
+                            frame_id > 0) {
+                          frame_to_pid[frame_id] = pid;
+                        }
+                      }
+                    }
+                    BOOL moved = FALSE;
+                    if (FAILED(it->MoveNext(&moved)) || !moved) break;
+                  }
+                }
+              }
+            }
+            auto cb = std::move(*holder);
+            if (cb) cb(true, std::move(frame_to_pid));
+            return S_OK;
+          })
+          .Get());
+  if (FAILED(start) && !done->exchange(true)) {
+    auto cb = std::move(*holder);
+    if (cb) cb(true, {});
+  }
+}
 namespace {
 
 WebviewHostWebsiteDataClearingResult

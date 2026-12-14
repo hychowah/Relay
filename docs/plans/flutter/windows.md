@@ -114,11 +114,13 @@ user decides otherwise.
 ## Off on Windows
 
 Everything behind `Platform.isMacOS`: the PDF viewer and its highlights,
-popup windows, native selection, the chat's page capture, tab memory, the
+popup windows, native selection, the chat's page capture, the
 Safari user agent and in-app updates. Browser history and web page
 highlights are on for Windows, from the same server records as the Mac;
-neither is checked on Windows yet. Tab pictures and the tab hover card are on
-too, from WebView2 (`windows_page_picture_test.dart`). WebView2 offers most
+neither is checked on Windows yet. Tab pictures, the tab hover card and tab
+memory (**Show tab memory**, the hover card's memory line and **Tab limits**
+memory unloading) are on too, from WebView2 (`windows_page_picture_test.dart`,
+`windows_tab_memory_test.dart`). WebView2 offers most
 of these (`takeScreenshot`, document-start scripts, popup events); each is a
 later step if the trial goes well.
 
@@ -209,6 +211,12 @@ page's own `history.back()` across documents adds a history entry.
   page's fullscreen kept Ctrl+T, and Ctrl+Shift+F opened the tab search,
   which then got the typing. Two earlier runs failed in the test's own
   typing check, before any of Relay's keys. Not tried in the installed app.
+- `integration_test/windows_tab_memory_test.dart` passed 2 of 2 runs on Windows
+  on 2026-12-14: empty read reported Relay's memory; light (9 MB), heavy with
+  a 200 MB allocation (210 MB) and a VPN tab in a second WebView2 environment
+  (9 MB) mapped to three distinct renderer PIDs with a 1.1–2.1 ms mean reading
+  cost across 50 reads; disposing the heavy tab omitted it cleanly while the
+  remaining tabs kept reporting. Not tried in the installed app.
 - Unverified: page dialogs, typing in pages, sign-ins surviving a reinstall,
   and sending a chat message.
 - Cross-device chat and tabs: source only. 107 server and 80 Flutter tests

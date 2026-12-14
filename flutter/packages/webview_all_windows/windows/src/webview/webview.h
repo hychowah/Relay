@@ -305,6 +305,11 @@ public:
   // Relay: whether the page plays sound in any frame, even while muted;
   // nullopt where WebView2 cannot tell.
   std::optional<bool> IsPlayingAudio();
+  // Relay: the WebView2 environment that owns this view, and the main frame's
+  // id (scoped to that environment; 0 before first content loads; nullopt when
+  // the runtime lacks ICoreWebView2_20).
+  std::shared_ptr<WebviewHost> host() const { return host_; }
+  std::optional<uint32_t> MainFrameId();
   HRESULT ConfigureNetworkBridge(flutter::BinaryMessenger* messenger,
                                 const flutter::EncodableMap& configuration);
   HRESULT ConfigureContentRules(const flutter::EncodableList& rules);

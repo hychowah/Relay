@@ -18,6 +18,7 @@ import 'package:webview_platform_interface/webview_platform_interface.dart'
 import 'page_surface.dart' show noWebRtcScript;
 import 'relay_keys.dart';
 import 'rule_set.dart' show RequestType;
+import 'tab_memory.dart' show PageMemory;
 
 /// Makes webview_flutter use WebView2 on Windows, keeping its data (website
 /// sign-ins, cookies, cache) in [dataFolder]. By default WebView2 keeps it
@@ -145,6 +146,25 @@ Future<Uint8List?> windowsPageJpeg(
   width: width,
   quality: quality,
 );
+
+/// Desktop only (Windows). Reads Relay's memory and each page's renderer
+/// process memory in one native call; a page without a running renderer is
+/// left out.
+Future<({int app, Map<PlatformWebViewController, PageMemory> pages})>
+windowsReadMemory(Iterable<PlatformWebViewController> controllers) async {
+  final byInner = {
+    for (final controller in controllers)
+      if (controller is _Controller) controller.inner: controller,
+  };
+  final reading = await win.WindowsWebViewController.readMemory(byInner.keys);
+  return (
+    app: reading.app,
+    pages: {
+      for (final MapEntry(:key, :value) in reading.views.entries)
+        ?byInner[key]: value,
+    },
+  );
+}
 
 /// Desktop only (Windows). WebView2 shows a page's fullscreen element, such
 /// as a video, filling the web view, as page_fullscreen.js does on the Mac.
