@@ -47,7 +47,7 @@ test("model discovery shows key-gate's refusal and says when the provider reject
   const rejects = (message: string, code: number) => assert.rejects(listProviderModels("anthropic", link),
     (error: Error & {status?: number}) => { assert.equal(error.message, message); assert.equal(error.status, code); return true; });
   try {
-    await rejects("Claude did not accept the key key-gate holds for it.", 400);
+    await rejects("Claude did not accept the configured API key.", 400);
     status = 500;
     await rejects("Claude could not list models (500).", 502);
     keyGate.setNordVPN(false);
@@ -85,7 +85,7 @@ test("loading models refuses an old client's typed key, saves nothing and checks
     const typed = await post({mode:"anthropic",apiKey:"synthetic-typed-key"});
     assert.equal(typed.status,400);
     const text = await typed.text();
-    assert.match(text,/Relay no longer takes API keys: key-gate keeps them\. Set one with sudo key-gate set-key anthropic, then clear the key field\./);
+    assert.match(text,/Configure credentials on the Relay server, then clear the key field\./);
     assert.ok(!text.includes("synthetic-typed-key"));
     assert.equal((await post({mode:"deepseek"},"https://unrelated.test")).status,403);
     assert.equal((await post({mode:"unsupported"})).status,400);

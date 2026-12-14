@@ -1,6 +1,4 @@
-// Public provider metadata. key-gate holds the providers' keys and origins;
-// `basePath` is the API path an adapter sends under, and `auth` is where the
-// provider takes its key, so where Relay puts its key-gate pass.
+// Only the backend connection supplies the credential for this auth header.
 export const liveProviders = {
   deepseek: {
     name: "DeepSeek", defaultModel: "deepseek-flash",

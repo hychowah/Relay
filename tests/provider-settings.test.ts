@@ -137,7 +137,7 @@ test("provider HTTP settings show key-gate's status without a pass, refuse typed
     const typed = await post("/api/settings/provider", { ...change, apiKey: "synthetic-typed-key" });
     assert.equal(typed.status, 400);
     const refusal = await typed.text();
-    assert.match(refusal, /Relay no longer takes API keys: key-gate keeps them\. Set one with sudo key-gate set-key deepseek, then clear the key field\./);
+    assert.match(refusal, /Configure credentials on the Relay server, then clear the key field\./);
     assert.ok(!refusal.includes("synthetic-typed-key"));
     assert.equal(
       (await post("/api/settings/provider", change, "https://unrelated.test"))

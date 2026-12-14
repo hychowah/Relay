@@ -6,8 +6,8 @@ const execute = promisify(execFile);
 export class NordVPNError extends Error {}
 
 // The NordVPN check for the agent's web searches (public-web.ts) and the
-// Browser proxy (browser-proxy.ts); provider requests go through key-gate,
-// which checks NordVPN itself. A fresh status check is required for every
+// Browser proxy (browser-proxy.ts). Direct model calls skip this check.
+// Key-gate checks NordVPN itself. A fresh status check is required for every
 // outbound request. This is not a network kill switch: OS routing must protect
 // a request after the check passes. The check is on unless the operator sets
 // RELAY_VPN_CHECK=off.

@@ -7,7 +7,7 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, providers through key-gate (`key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/` |
+| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, provider connections (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -102,10 +102,11 @@ client and the web page from the same records.
   arguments, only within its own conversation (`server/relay-files.ts`).
 - Not checked by a rule: provider requests, the agent's model calls
   (`server/provider-gateway.ts`) and the model lists
-  (`server/provider-models.ts`), leave only through `server/key-gate.ts`, to
-  key-gate on this computer, which adds the key and checks NordVPN. Relay
-  holds no provider key; its key-gate passes stay in the data folder and never
-  reach the agent, a page or a log.
+  (`server/provider-models.ts`), use one connection selected at startup.
+  By default `server/key-gate.ts` sends a pass to key-gate, which adds the key
+  and checks NordVPN. In direct mode `server/provider-connection.ts` sends the
+  key to a fixed HTTPS origin without a VPN check. Both read credentials from
+  the data folder and keep them out of the agent, pages and logs.
 - Not checked by a rule: the agent's web searches and page reads
   (`browser.search`, `browser.readUrl`) leave only through
   `server/public-web.ts`, to Exa's hosted search server, without a key and

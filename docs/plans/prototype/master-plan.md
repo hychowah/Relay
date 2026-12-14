@@ -141,7 +141,7 @@ Use a small Docker Compose deployment in WSL. Inspect existing Docker tooling
 before choosing Docker Engine in Ubuntu or Docker Desktop's WSL integration;
 use one installation, not necessarily a new engine.
 
-The workspace service holds key-gate passes and persistent user records.
+The workspace service holds credentials and persistent user records.
 Agent-generated commands run separately with selected inputs and a dedicated
 output area, never with broad home/Windows mounts, provider credentials or an
 unrestricted Docker control socket. A trusted mechanism controls executor
@@ -256,11 +256,10 @@ and a third-party marketplace are outside the first prototype commitment.
 
 ## Implementation readiness and handoff
 
-Provider keys stay in key-gate, outside Relay and source control; Relay holds
-only its key-gate passes. Never ask the user to paste a key into chat, and
-never print it. Confirm permitted spend before a live benchmark;
-only R29's Claude tone checks are approved. Missing live credentials do not
-block source work and fixture tests but stay an explicit verification gap.
+Keep credentials in key-gate (default) or private backend files, outside
+Git and the agent. Never request keys in chat or print them.
+Confirm permitted spend before a live benchmark.
+Only R29's Claude tone checks are approved. Without credentials, continue source and fixture checks and report the gap.
 
 Docker recreation and second-device Tailscale checks for Relay and Research
 Web remain open prototype exits.

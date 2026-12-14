@@ -1,13 +1,11 @@
 import { HTTPException } from "hono/http-exception";
 import type { ProviderMode, ProviderModel } from "../shared/types.ts";
 import { defaultModels, liveProviders, providerNames } from "../shared/provider.ts";
-import { type KeyGate, refusal } from "./key-gate.ts";
+import { type ProviderConnection, refusal } from "./provider-connection.ts";
 
 // Discovery returns the provider's model IDs and labels, never a hard-coded list
-// presented as account access. Each page goes through key-gate, which holds the
-// key; a refusal shows key-gate's own text. It neither saves settings nor
-// switches models.
-export async function listProviderModels(mode: ProviderMode, keyGate: KeyGate, signal?: AbortSignal): Promise<ProviderModel[]> {
+// presented as account access. Discovery uses the same connection as chat.
+export async function listProviderModels(mode: ProviderMode, connection: ProviderConnection, signal?: AbortSignal): Promise<ProviderModel[]> {
   if (mode === "fixture") return [{id: defaultModels.fixture, name: "Scripted demo"}];
   const provider = liveProviders[mode];
   const query = new URLSearchParams();
@@ -17,7 +15,7 @@ export async function listProviderModels(mode: ProviderMode, keyGate: KeyGate, s
   try {
     while (true) {
       const timeout = AbortSignal.timeout(15000);
-      const response = await keyGate.send(mode, `${provider.basePath}/models${query.size ? "?" + query : ""}`, {
+      const response = await connection.send(mode, `${provider.basePath}/models${query.size ? "?" + query : ""}`, {
         method: "GET", headers: provider.models.headers,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
@@ -25,7 +23,7 @@ export async function listProviderModels(mode: ProviderMode, keyGate: KeyGate, s
       if (refused) throw new HTTPException(refused.retry ? 502 : 403, {message: refused.reason});
       if (!response.ok) throw new HTTPException(response.status === 401 || response.status === 403 ? 400 : 502, {
         message: response.status === 401 || response.status === 403
-          ? `${providerNames[mode]} did not accept the key key-gate holds for it.`
+          ? `${providerNames[mode]} did not accept the configured API key.`
           : `${providerNames[mode]} could not list models (${response.status}).`,
       });
       const result = await response.json();

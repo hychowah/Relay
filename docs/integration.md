@@ -350,7 +350,7 @@ the bot's allowed apps.
 The service enforces the rules, not the model instructions: a path counts only
 when its real location, after symlinks, is inside a shared folder; names that
 start with a dot below a shared folder are refused; and `RELAY_DATA_DIR`
-(which holds the provider settings and key-gate passes) and every folder
+(which holds the provider settings, direct keys and key-gate passes) and every folder
 holding a `relay.sqlite` (another Relay's records) stay out even inside a
 shared folder, and are not listed. A refused
 path gets the same answer as a missing one. Nothing is written or run. Shell
