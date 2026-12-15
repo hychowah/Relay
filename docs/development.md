@@ -365,11 +365,25 @@ Git setting. Each app keeps its build-time address until you replace it.
 When moving Relay, keep the old service and update feed reachable until
 installed clients have switched. Relay accepts only one external Host.
 Two TCP forwards preserve different Host headers, so use a private proxy
-for the second address. It must validate its public Host and any Origin
-before forwarding to an accepted address, and support WebSocket upgrades.
+for the second address. For origin-form requests, validate the public Host
+and any Origin before forwarding to an accepted address. Preserve WebSocket
+upgrades.
+
+Relay also serves as the Browser proxy. Only on Relay's listener, pass
+`CONNECT` and absolute-form HTTP requests to the same fixed backend.
+Preserve the destination and `Proxy-Authorization` so Relay can distinguish
+local and VPN tabs and apply its network checks. Relay chooses and connects
+to the destination. Copy tunnel traffic both ways and close the client
+connection when Relay closes its end. Check both HTTP and HTTPS through
+the proxy, including a local tab. Keep these proxy requests disabled on
+embedded app listeners.
 
 Check `/api/config`, the desktop WebSocket and `/flutter-updates/latest.json`
-through both addresses. Update `relay.appUrl` and rebuild each client. The
+through both addresses. From each client network, download the Stable archive
+and verify its size and SHA-256 against the manifest. A small response can
+succeed even when tunnel packet sizes prevent a full download.
+
+Update `relay.appUrl` and rebuild each client. The
 Mac update feed follows `RELAY_URL` unless the build sets `RELAY_UPDATE_URL`
 separately. Check for updates on the Mac. Install replacement builds on
 Windows and Android. Open an embedded app on each before retiring the old
