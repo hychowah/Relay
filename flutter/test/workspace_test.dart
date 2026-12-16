@@ -59,6 +59,29 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a start the backend does not answer tries again, and then the chat polls',
+    (tester) async {
+      // As a phone opening before its network is up.
+      final f = Fixture()
+        ..current = 'c'
+        ..offline = true;
+      await f.w.start();
+      expect(f.w.error, 'Offline');
+      f.offline = false;
+      await tester.pump(const Duration(seconds: 5));
+      expect(f.w.error, isNull);
+      expect(f.w.conversationId, 'c');
+      // A reply shows without the user sending or stopping anything.
+      f.messages = [
+        {'id': 'm', 'role': 'assistant', 'text': 'Done', 'createdAt': 'now'},
+      ];
+      await tester.pump(const Duration(seconds: 1));
+      expect(f.w.messages.single.text, 'Done');
+      f.w.dispose();
+    },
+  );
+
   test(
     'an error from a user action outlasts a failing and a good poll',
     () async {

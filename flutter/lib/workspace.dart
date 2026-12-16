@@ -236,7 +236,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> start() async {
-    if (_starting) return;
+    if (_starting || _disposed) return;
     _starting = true;
     _poll?.cancel();
     Future<bool>? restoring;
@@ -264,6 +264,8 @@ class Workspace extends ChangeNotifier {
     } catch (e) {
       error = e.toString();
       changed();
+      _poll?.cancel();
+      _poll = Timer(const Duration(seconds: 5), () => unawaited(start()));
     } finally {
       if (restoring != null) {
         // After an error, saving still waits for the restore to end.
