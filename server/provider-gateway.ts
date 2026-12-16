@@ -4,15 +4,14 @@ import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { liveProviders } from "../shared/provider.ts";
-import { type KeyGate, type LiveMode, refusal } from "./key-gate.ts";
+import { type ProviderConnection, type LiveMode, refusal } from "./provider-connection.ts";
 
 // The agent's provider endpoint for one agent start: the adapter sends here
 // with a random token where its key would go, so the agent holds neither key
 // nor pass (R16). Each POST under the provider's base path goes through
-// key-gate with Relay's pass; answers return unchanged except that key-gate's
-// refusals get the adapters' JSON error shape, with 403 when a retry cannot
-// help.
-export async function startProviderGateway(mode: LiveMode, keyGate: KeyGate) {
+// the backend connection. Refusals get the adapters' JSON error shape,
+// with 403 when a retry cannot help.
+export async function startProviderGateway(mode: LiveMode, connection: ProviderConnection) {
   const {auth, basePath} = liveProviders[mode];
   const token = randomBytes(32).toString("hex");
   const server = createServer(async (request, response) => {
@@ -34,7 +33,7 @@ export async function startProviderGateway(mode: LiveMode, keyGate: KeyGate) {
       for await (const chunk of request) chunks.push(chunk);
       const headers = Object.fromEntries(Object.entries(request.headers)
         .filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-      const answer = await keyGate.send(mode, target.pathname + target.search, {
+      const answer = await connection.send(mode, target.pathname + target.search, {
         method: "POST", headers, body: Buffer.concat(chunks), signal: abort.signal,
       });
       const refused = await refusal(answer);

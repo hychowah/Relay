@@ -240,8 +240,8 @@ export interface WorkspaceConfig {
 export interface ProviderModel { id: string; name: string; supportsReasoningEffort?: boolean; }
 export interface ProviderModelRequest { mode: ProviderMode; }
 
-// hasKey: key-gate holds the provider's key, as its status answer says;
-// keyStatus is that answer as a sentence, for live modes only.
+// hasKey means a key is configured. Only a provider request checks validity.
+// keyStatus describes the active connection for live modes.
 export interface ProviderSettings {
   mode: ProviderMode;
   model: string;

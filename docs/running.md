@@ -6,8 +6,48 @@ and the app servers screen. To build, test or publish Relay, see the
 
 ## Use a real model
 
-Relay holds no provider keys. key-gate, a separate service on the same
-computer, keeps them and sends Relay's model requests only while NordVPN is
+### Connect directly with an API key
+
+For a fresh clone, stop the demo backend and run this in Bash from the
+repository root. Use `openai`, `anthropic` (Claude) or `deepseek` for
+`provider`. The prompt hides what you type. Keep the key out of chat.
+
+```sh
+provider=openai
+(
+  set -e
+  umask 077
+  folder="${RELAY_DATA_DIR:-runtime}/provider-keys"
+  mkdir -p "$folder"
+  read -rsp "API key for $provider: " key
+  echo
+  printf '%s\n' "$key" > "$folder/$provider"
+)
+RELAY_PROVIDER_ACCESS=direct RELAY_APPS_FILE=examples/room-layout/apps.json npm start
+```
+
+Open **Model connection**, select your provider, choose a chat model from
+your account and click **Save connection**. A configured key means Relay
+can read the file. Listing models and sending a message contact the provider.
+Provider charges may apply.
+
+The example uses the default `runtime/` data folder and the Room demo.
+If you changed `RELAY_DATA_DIR` in `.env`, export that same path in Bash
+before saving the key. Omit `RELAY_APPS_FILE` to run without Room.
+Set `RELAY_PROVIDER_ACCESS=direct` in `.env` to keep using direct access
+after a restart.
+
+Direct access applies to all live providers. Relay reads each key from its
+file on every use and sends requests over HTTPS without checking NordVPN.
+Replacing or deleting the file takes effect on the next request. The agent
+receives only a temporary local token. Browser and web search keep their
+own VPN check.
+
+### Use key-gate (default)
+
+With `RELAY_PROVIDER_ACCESS=key-gate` or the setting omitted, Relay ignores
+direct keys, even if key-gate is unavailable. This separate service on the same
+computer keeps your keys and sends Relay's model requests only while NordVPN is
 connected. Install key-gate as its README says, store each provider's key in
 it, and give Relay one key-gate pass per provider in its data folder. With
 `RELAY_DATA_DIR` set in your shell to Relay's data folder, for DeepSeek:
@@ -143,7 +183,7 @@ although the service answers inside WSL. WSL 3.0.4 and later fix it
 
 Records are stored in `RELAY_DATA_DIR` (default `runtime/`). To back up, stop
 Relay and copy that whole folder; restore it to the same path. The folder also
-holds Relay's key-gate passes, in `key-gate/`, so keep the copy private.
+may contain API keys in `provider-keys/` and passes in `key-gate/`. Keep backups private.
 
 ## Manage app servers
 

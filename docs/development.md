@@ -309,7 +309,7 @@ npm run build
 ```
 
 For the [Room layout demo](../README.md#try-the-scripted-demo), return to
-the demo instructions now. To start Relay on its own, run `node server/index.ts`.
+the demo instructions now. To start Relay on its own, run `npm start`.
 
 The web page is the built `dist/`. Run `npm run build` again after a change
 under `web/`. The Flutter app needs no build of it.
@@ -323,7 +323,7 @@ node tests/flutter-host.smoke.mjs
 
 The backend listens on 3250 (`PORT`), with its data in `RELAY_DATA_DIR`
 (default `runtime/`). Default mode is scripted; set a model connection in the
-page or the app; provider keys stay in key-gate, which checks NordVPN
+page or the app. Configure direct keys or key-gate on the backend
 ([Use a real model](running.md#use-a-real-model)). No keys or passes go in Dart
 defines. `RELAY_AD_BLOCK=off` fetches no ad
 blocking lists, for a test or measurement that must not use the network.

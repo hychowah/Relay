@@ -9,7 +9,7 @@ const alternatives = new Intl.ListFormat("en-GB", { type: "disjunction" });
 type Connection = Omit<ProviderUpdate, "mode">;
 
 // Mode, model and thinking effort per provider, in provider.json. It holds no
-// keys: key-gate keeps them (server/key-gate.ts).
+// keys. Only the backend connection reads credentials.
 export class ProviderSettingsStore {
   private file: string;
   private mode: ProviderMode;
@@ -70,7 +70,7 @@ export class ProviderSettingsStore {
     // Relay 0.0.27 clients still send a typed key. Remove this check once no
     // such client is in use.
     if ((input as {apiKey?: unknown}).apiKey !== undefined)
-      throw new HTTPException(400, {message: `Relay no longer takes API keys: key-gate keeps them. Set one with sudo key-gate set-key ${input.mode}, then clear the key field.`});
+      throw new HTTPException(400, {message: "Configure credentials on the Relay server, then clear the key field."});
     if (typeof input.model !== "string" || !input.model.trim())
       throw new HTTPException(400, {message: "Enter a model name."});
     if (input.reasoningEffort !== undefined && !reasoningEfforts.includes(input.reasoningEffort))

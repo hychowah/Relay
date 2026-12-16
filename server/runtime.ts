@@ -10,6 +10,7 @@ import { addDevices } from "./devices.ts";
 import { addVpnSites } from "./vpn-sites.ts";
 import { addStoredData } from "./stored-data.ts";
 import { addConversationPins, conversationsData } from "./conversation-retention.ts";
+import { createDirectConnection } from "./provider-connection.ts";
 import { createKeyGate } from "./key-gate.ts";
 import { startProviderGateway } from "./provider-gateway.ts";
 import { Harness } from "./harness.ts";
@@ -17,15 +18,24 @@ import { listProviderModels } from "./provider-models.ts";
 import { ProviderSettingsStore } from "./provider-settings.ts";
 import type { ProviderMode, ProviderSettings, ProviderUpdate } from "../shared/types.ts";
 
+export function providerConnection(dataDir: string) {
+  switch (process.env.RELAY_PROVIDER_ACCESS) {
+    case undefined:
+    case "key-gate": return createKeyGate(dataDir);
+    case "direct": return createDirectConnection(dataDir);
+    default: throw new Error("RELAY_PROVIDER_ACCESS must be key-gate or direct.");
+  }
+}
+
 export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[]) {
   const settings = new ProviderSettingsStore(dataDir);
-  const keyGate = createKeyGate(dataDir);
+  const connection = providerConnection(dataDir);
   let configuration = settings.status();
   const { mode, model } = configuration;
-  // The selected provider's saved settings, and for a live mode whether key-gate holds its key.
+  // The selected provider's saved settings, and for a live mode whether a key is configured.
   const providerStatus = async (mode?: ProviderMode): Promise<ProviderSettings> => {
     const saved = settings.status(mode);
-    return saved.mode === "fixture" ? {...saved, hasKey: false} : {...saved, ...await keyGate.status(saved.mode)};
+    return saved.mode === "fixture" ? {...saved, hasKey: false} : {...saved, ...await connection.status(saved.mode)};
   };
 
   const store = new Store(resolve(dataDir, "relay.sqlite"));
@@ -41,7 +51,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
       get: providerStatus, update: changeProvider,
       models: async (input, signal) => {
         settings.prepare({...input, model: settings.status(input.mode).model});
-        return listProviderModels(input.mode, keyGate, signal);
+        return listProviderModels(input.mode, connection, signal);
       },
     },
   );
@@ -66,7 +76,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   cleanTimer.unref();
 
   async function startAgent({ mode, model, reasoningEffort }: ProviderUpdate) {
-    const gateway = mode === "fixture" ? undefined : await startProviderGateway(mode, keyGate);
+    const gateway = mode === "fixture" ? undefined : await startProviderGateway(mode, connection);
     try {
       const harness = await Harness.start({
         dataDir: resolve(dataDir, "harness"),

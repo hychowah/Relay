@@ -5,7 +5,8 @@ import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createKeyGate, refusal } from "../server/key-gate.ts";
+import { createKeyGate } from "../server/key-gate.ts";
+import { refusal } from "../server/provider-connection.ts";
 import { startKeyGate } from "./fixtures/key-gate.ts";
 
 test("send puts the pass in each provider's place, keeps only the allowed headers, and reads a pass written after start", async () => {
