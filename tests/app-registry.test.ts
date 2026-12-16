@@ -52,6 +52,10 @@ test("apps file changes apply on the next read and unchanged entries keep their 
   assert.equal(changed[2], added[2]);
   assert.equal((await changed[1].integration.open!("token", "http://relay.test")).sandbox, undefined);
 
+  write([{ ...served, reportHandler: true }, rooms]);
+  assert.equal((await apps()[1].integration.open!("token", "http://relay.test")).reportHandler, true);
+  write([{ ...served, reportHandler: true }, { ...rooms, reportHandler: true }]);
+  assert.equal(apps()[2].reportHandler, undefined, "ambiguous report access keeps the last good registration");
   write([rooms]);
   assert.deepEqual(apps().map((app) => app.id), ["browser", "rooms"]);
   assert.equal(apps()[1], added[2]);

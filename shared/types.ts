@@ -28,6 +28,7 @@ export interface ViewState {
 }
 
 export interface AppView {
+  reportHandler?: boolean;
   url: string;
   origin: string;
   sandbox?: string; // Omitted only for an operator-trusted native app.

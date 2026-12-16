@@ -47,6 +47,7 @@ export interface RegisteredApp {
   resourceId?: string;
   protocolVersion?: 2;
   capabilities?: Record<string, boolean>;
+  reportHandler?: boolean;
   integration: AppIntegration;
 }
 
@@ -500,13 +501,13 @@ export function createWorkspace(
   app.get("/api/config", (c) =>
     c.json({
       provider: {...provider, supportsImageInput: supportsImageInput(provider.mode), supportsReasoningEffort: supportsReasoningEffort(provider.mode, provider.model)},
-      apps: apps().map(({ id, name, description, resourceId, protocolVersion, capabilities, integration }) => ({
+      apps: apps().map(({ id, name, description, resourceId, protocolVersion, capabilities, reportHandler, integration }) => ({
         id,
         name,
         description,
         resourceId,
         protocolVersion,
-        capabilities,
+        capabilities, reportHandler,
         // An app without a view, such as Files, has no tab of its own to open.
         hasView: Boolean(integration.open || integration.view),
       })),

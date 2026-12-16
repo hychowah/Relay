@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
+import 'report_form.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
@@ -31,36 +32,32 @@ Future<({String id, String file})> saveBugReport(
   Json client = const {},
 }) async {
   w.recorder.stop();
-  try {
-    final saved = await w.api.saveBugReport({
-      'description': description,
-      'category': category,
-      ...w.recorder.report,
-      'client': {
-        ...client,
-        'deviceId': w.deviceId,
-        'windowId': w.windowId,
-        'provider': w.provider,
-      },
-      'conversationId': w.conversationId,
-      'workspace': w.session(),
-      'adBlock': adBlockReport([
-        for (final tab in w.tabs) tab.loadedPage?.browser?.blocking,
-      ]),
-      if (screenshot != null) 'screenshot': base64Encode(screenshot),
-    });
-    return (id: saved['id'] as String, file: saved['file'] as String);
-  } catch (_) {
-    w.recorder.resume();
-    rethrow;
-  }
+  final saved = await w.api.saveBugReport({
+    'description': description,
+    'category': category,
+    ...w.recorder.report,
+    'client': {
+      ...client,
+      'deviceId': w.deviceId,
+      'windowId': w.windowId,
+      'provider': w.provider,
+    },
+    'conversationId': w.conversationId,
+    'workspace': w.session(),
+    'adBlock': adBlockReport([
+      for (final tab in w.tabs) tab.loadedPage?.browser?.blocking,
+    ]),
+    if (screenshot != null) 'screenshot': base64Encode(screenshot),
+  });
+  return (id: saved['id'] as String, file: saved['file'] as String);
 }
 
 /// Lists the reports saved on the service, all or one category, and shows one
 /// report's description, screenshot and recorded events. Each report can be
 /// marked solved or open again, moved to another category, or deleted.
 class BugReportsDialog extends StatefulWidget {
-  const BugReportsDialog({super.key, required this.api});
+  const BugReportsDialog({super.key, required this.api, this.workspace});
+  final Workspace? workspace;
   final RelayApi api;
   @override
   State<BugReportsDialog> createState() => _BugReportsDialogState();
@@ -103,7 +100,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
     final id = item['id'] as String;
     final opened = await widget.api.bugReport(id);
     Uint8List? picture;
-    if (item['screenshot'] == true) {
+    if (opened['screenshot'] is String || item['screenshot'] == true) {
       try {
         picture = await widget.api.bugReportScreenshot(id);
       } catch (_) {
@@ -218,6 +215,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
   static String summary(Json event) {
     final command = event['command'] as Json?;
     return switch (event['type']) {
+      'focus' => 'Focus · ${event['phase']} · ${event['appId'] ?? 'No app'}',
       'action' => [
         event['name'],
         event['tab'] ??
@@ -297,6 +295,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
         ? ''
         : '+${(at.difference(start).inMilliseconds / 1000).toStringAsFixed(1)}s';
     final (icon, color) = switch (event['type']) {
+      'focus' => (Icons.tab, colors.primary),
       'action' => (Icons.touch_app_outlined, colors.primary),
       'request' =>
         (event['status'] ?? 500) >= 400 || event['failure'] != null
@@ -323,6 +322,21 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
     );
   }
 
+  Future<void> startSession(Json item) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ReportDialog(workspace: widget.workspace!, report: item),
+    );
+    if (mounted) await open(item);
+  }
+
+  Future<void> reopen(Json attempt) async {
+    await _run(() async {
+      await widget.workspace!.openReportAttempt(attempt);
+      if (mounted) Navigator.pop(context);
+    });
+  }
+
   Widget _report(Json report) {
     final events = ((report['events'] as List?) ?? []).cast<Json>();
     final start = DateTime.tryParse('${report['startedAt']}');
@@ -333,7 +347,39 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
         style: Theme.of(context).textTheme.titleMedium,
       ),
       const SizedBox(height: 6),
-      Align(alignment: Alignment.centerLeft, child: _categoryButton(report)),
+      Wrap(
+        spacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _categoryButton(report),
+          if (widget.workspace?.reportHandler != null)
+            OutlinedButton.icon(
+              onPressed: loading ? null : () => startSession(report),
+              icon: const Icon(Icons.add),
+              label: const Text('Start session'),
+            ),
+          if (report['stoppedAppId'] case final String app)
+            Text('At stop · $app'),
+        ],
+      ),
+      for (final attempt
+          in ((report['attempts'] as List?) ?? []).cast<Json>().reversed)
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(switch (attempt['outcome']) {
+            'started' => 'Session started',
+            'failed' => 'Session did not start',
+            _ => 'Start unconfirmed · Check the app before retrying',
+          }),
+          subtitle: Text(_time(attempt['at'])),
+          trailing: attempt['intent'] == null || widget.workspace == null
+              ? null
+              : TextButton(
+                  onPressed: loading ? null : () => reopen(attempt),
+                  child: const Text('Open session'),
+                ),
+        ),
       const SizedBox(height: 6),
       SelectableText(
         '${solved(report) ? 'Solved' : 'Open'} · '
@@ -494,4 +540,158 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
       ),
     ),
   );
+}
+
+/// New reports and later attempts share one form. A failed launch leaves the
+/// saved description locked so another attempt sends the same evidence.
+class ReportDialog extends StatefulWidget {
+  const ReportDialog({
+    super.key,
+    required this.workspace,
+    this.save,
+    this.report,
+  });
+  final Workspace workspace;
+  final Future<String> Function(String, String)? save;
+  final Json? report;
+  @override
+  State<ReportDialog> createState() => _ReportDialogState();
+}
+
+class _ReportDialogState extends State<ReportDialog> {
+  late String category = reportCategory(widget.report ?? {});
+  String description = '';
+  bool busy = false, savingOnly = false;
+  late String? id = widget.report?['id'] as String?;
+  Future<String> save() async {
+    if (id != null) return id!;
+    final saved = await widget.save!(category, description.trim());
+    if (mounted) setState(() => id = saved);
+    return saved;
+  }
+
+  Future<void> saveOnly() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      savingOnly = true;
+    });
+    try {
+      await save();
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      widget.workspace.error = e.toString();
+      widget.workspace.changed();
+      Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.workspace;
+    final handler = w.reportHandler;
+    final existing = widget.report;
+    return PopScope(
+      canPop: !busy,
+      child: AlertDialog(
+        title: Text(existing == null ? 'Save report' : 'Start session'),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          if (id == null) ...[
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(context, true),
+              child: const Text('Discard'),
+            ),
+            FilledButton(
+              onPressed: busy ? null : saveOnly,
+              child: Text(handler == null ? 'Save on server' : 'Save only'),
+            ),
+          ],
+        ],
+        content: SizedBox(
+          width: 580,
+          child: SingleChildScrollView(
+            child: Column(
+              spacing: 12,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (existing == null) ...[
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final MapEntry(:key, value: (label, icon))
+                          in reportCategories.entries)
+                        ButtonSegment(
+                          value: key,
+                          icon: Icon(icon, size: 18),
+                          label: Text(label),
+                        ),
+                    ],
+                    selected: {category},
+                    onSelectionChanged: busy || id != null
+                        ? null
+                        : (value) => setState(() => category = value.single),
+                  ),
+                  Text(
+                    '${w.recorder.events.length} recorded events, a screenshot of the window and the server record of this conversation will be saved.',
+                  ),
+                  TextField(
+                    autofocus: true,
+                    enabled: !busy && id == null,
+                    minLines: 3,
+                    maxLines: 8,
+                    onChanged: (value) => description = value,
+                    decoration: InputDecoration(
+                      labelText: category == 'request'
+                          ? 'What do you want?'
+                          : 'What went wrong?',
+                      hintText: category == 'request'
+                          ? 'What should be added or changed, and what you would use it for'
+                          : 'What you expected and what happened instead',
+                    ),
+                  ),
+                ] else
+                  Text(existing['description'] as String),
+                if (id != null) Text('Saved · $id'),
+                if (handler != null && !savingOnly) ...[
+                  Text(
+                    handler.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  ReportForm(
+                    key: ValueKey(handler.id),
+                    workspace: w,
+                    saved: existing != null,
+                    appId: existing == null
+                        ? w.recorder.stoppedAppId
+                        : existing['stoppedAppId'] as String?,
+                    save: () async {
+                      if (savingOnly) {
+                        throw StateError('Saving without sending.');
+                      }
+                      return save();
+                    },
+                    busy: (value) => setState(() => busy = value),
+                    started: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Session started. Open it in Reports.'),
+                        ),
+                      );
+                      Navigator.pop(context);
+                    },
+                  ),
+                ],
+                if (busy) const LinearProgressIndicator(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

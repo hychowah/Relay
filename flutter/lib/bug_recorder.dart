@@ -27,7 +27,21 @@ class BugRecorder extends ChangeNotifier {
   bool _recordKeys = false;
   int dropped = 0;
 
+  String? stoppedAppId;
+  (String?, String?)? _focus;
+  void focus(String? appId, String? tabId, {String phase = 'changed'}) {
+    if (!recording ||
+        !_recordKeys ||
+        (phase == 'changed' && (tabId, appId) == _focus)) {
+      return;
+    }
+    _focus = (tabId, appId);
+    add('focus', {'phase': phase, 'appId': appId, 'tabId': tabId});
+  }
+
   void start() {
+    stoppedAppId = null;
+    _focus = (null, null);
     events.clear();
     _lastReply.clear();
     dropped = 0;
@@ -57,7 +71,9 @@ class BugRecorder extends ChangeNotifier {
   /// Marks where the reproduction ended. The recording goes on while the
   /// user describes the bug, but the keys typed for that are not noted;
   /// [resume] notes them again.
-  void stopPressed() {
+  void stopPressed({String? appId, String? tabId}) {
+    stoppedAppId = appId;
+    focus(appId, tabId, phase: 'stop');
     action('stop pressed');
     _recordKeys = false;
     HardwareKeyboard.instance.removeHandler(_key);
@@ -109,6 +125,7 @@ class BugRecorder extends ChangeNotifier {
   }
 
   Json get report => {
+    'stoppedAppId': stoppedAppId,
     'startedAt': startedAt?.toIso8601String(),
     'endedAt': endedAt?.toIso8601String(),
     'droppedEvents': dropped,

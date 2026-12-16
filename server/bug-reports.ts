@@ -43,14 +43,30 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
     c.body(readFileSync(reportFile(c.req.param("id"), "png")), 200, { "Content-Type": "image/png" }));
   app.patch("/api/bug-reports/:id", async (c) => {
     const path = reportFile(c.req.param("id"), "json");
-    const { status, category } = await c.req.json() as { status?: unknown; category?: unknown };
-    if (status === undefined && category === undefined)
-      throw new HTTPException(400, { message: "Send a status or a category." });
+    const { status, category, attempt } = await c.req.json();
+    if (status === undefined && category === undefined && attempt === undefined)
+      throw new HTTPException(400, { message: "Send a status, category or attempt." });
     if (status !== undefined && (typeof status !== "string" || !statuses.includes(status)))
       throw new HTTPException(400, { message: "Status must be open or solved." });
     if (category !== undefined && (typeof category !== "string" || !categories.includes(category)))
       throw new HTTPException(400, { message: "Category must be bug or request." });
     const report = JSON.parse(readFileSync(path, "utf8"));
+    // Merge one attempt into the latest report. A lost reply leaves an unconfirmed attempt, never a retry.
+    if (attempt !== undefined) {
+      const { requestId, appId, outcome, intent } = attempt ?? {};
+      if (typeof requestId !== "string" || !requestId || typeof appId !== "string" || !appId ||
+        !["unknown", "started", "failed"].includes(outcome) ||
+        (outcome === "started" && (typeof intent?.viewId !== "string" || JSON.stringify(intent).length > 4096)))
+        throw new HTTPException(400, { message: "Invalid report attempt." });
+      const attempts = report.attempts ??= [];
+      const existing = attempts.find((item: { requestId: string }) => item.requestId === requestId);
+      if (existing && (existing.appId !== appId || existing.outcome !== "unknown"))
+        throw new HTTPException(409, { message: "This attempt was already recorded." });
+      const entry = { requestId, appId, outcome, at: existing?.at ?? new Date().toISOString(),
+        ...(outcome === "started" ? { intent: redact(intent) } : {}) };
+      if (existing) Object.assign(existing, entry);
+      else attempts.push(entry);
+    }
     const changed = { ...report, ...(status === undefined ? {} : { status }), ...(category === undefined ? {} : { category }) };
     writeFileSync(path, `${JSON.stringify(changed, null, 2)}\n`, { mode: 0o600 });
     return c.json({ id: report.id, status: changed.status ?? "open", category: changed.category ?? "bug" });
@@ -69,6 +85,9 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
     const { screenshot, ...body } = JSON.parse(text) as Record<string, unknown>;
     if (typeof body.description !== "string" || !Array.isArray(body.events))
       throw new HTTPException(400, { message: "Send a description and the recorded events." });
+    delete body.attempts;
+    delete body.id;
+    delete body.savedAt;
     const category = body.category ?? "bug";
     if (typeof category !== "string" || !categories.includes(category))
       throw new HTTPException(400, { message: "Category must be bug or request." });

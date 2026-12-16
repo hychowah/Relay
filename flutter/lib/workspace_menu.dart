@@ -75,6 +75,7 @@ class ShellActions {
   Future<void> _recordBug() async {
     if (!w.recorder.recording) {
       w.recorder.start();
+      w.recorder.focus(w.focusedPage?.appId, w.focusedPage?.id, phase: 'start');
       return;
     }
     // Another click while a report is captured or asked about does nothing;
@@ -83,7 +84,10 @@ class ShellActions {
     _reportingBug = true;
     // The recording goes on while the user describes the bug; this marks
     // where the reproduction ended.
-    w.recorder.stopPressed();
+    w.recorder.stopPressed(
+      appId: w.focusedPage?.appId,
+      tabId: w.focusedPage?.id,
+    );
     try {
       // Capture before the dialog so the picture shows what the user saw.
       Uint8List? screenshot;
@@ -96,30 +100,39 @@ class ShellActions {
       final size = MediaQuery.sizeOf(_context);
       // Release builds strip Size.toString, so write the numbers out.
       final window = '${size.width.round()} × ${size.height.round()}';
-      final answer = await askBugReport(_context, w.recorder.events.length);
-      if (answer == null) {
-        w.recorder.resume();
-        return;
-      }
-      if (!answer.save) {
-        w.recorder.stop();
-        return;
-      }
-      final saved = await saveBugReport(
-        w,
-        answer.description,
-        category: answer.category,
-        screenshot: screenshot,
-        client: {
-          'app': _updates?.installedLabel,
-          'window': window,
-          'chatOpen': _layout.open,
-          'chatOnly': _layout.only,
-          'chatWidth': _layout.width,
-        },
+      ({String id, String file})? saved;
+      var category = 'bug';
+      final discard = await showDialog<bool>(
+        context: _context,
+        builder: (_) => ReportDialog(
+          workspace: w,
+          save: (kind, description) async {
+            category = kind;
+            saved ??= await saveBugReport(
+              w,
+              description,
+              category: kind,
+              screenshot: screenshot,
+              client: {
+                'app': _updates?.installedLabel,
+                'window': window,
+                'chatOpen': _layout.open,
+                'chatOnly': _layout.only,
+                'chatWidth': _layout.width,
+              },
+            );
+            return saved!.id;
+          },
+        ),
       );
-      if (_context.mounted) {
-        _showSavedReport(answer.category, saved.id, saved.file);
+      if (saved case final result?) {
+        if (_context.mounted) {
+          _showSavedReport(category, result.id, result.file);
+        }
+      } else if (discard == true) {
+        w.recorder.stop();
+      } else {
+        w.recorder.resume();
       }
     } finally {
       _reportingBug = false;
@@ -162,7 +175,7 @@ class ShellActions {
         case WorkspaceAction.reports:
           await showDialog<void>(
             context: _context,
-            builder: (_) => BugReportsDialog(api: w.api),
+            builder: (_) => BugReportsDialog(api: w.api, workspace: w),
           );
         case WorkspaceAction.servers:
           await showDialog<void>(

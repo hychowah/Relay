@@ -54,6 +54,16 @@ test("bug reports save the recording with the server's conversation and without 
     const change = (body: unknown) => workspace.app.request(`/api/bug-reports/${id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
+    const attempt = { appId: "helper", requestId: "one", outcome: "unknown" };
+    const intent = { viewId: "work", state: { id: "entry" } };
+    assert.equal((await change({ attempt })).status, 200);
+    assert.equal((await change({ attempt: { ...attempt, outcome: "started", intent } })).status, 200);
+    assert.equal((await change({ attempt })).status, 409);
+    assert.equal((await change({ attempt: { ...attempt, requestId: "two", outcome: "failed" } })).status, 200);
+    const linked = await (await workspace.app.request(`/api/bug-reports/${id}`)).json();
+    assert.equal(linked.status, "open");
+    assert.deepEqual(linked.attempts[0].intent, intent);
+    assert.equal(linked.attempts[1].outcome, "failed");
     assert.equal((await change({ status: "fixed" })).status, 400);
     assert.equal((await change({ category: "idea" })).status, 400);
     assert.equal((await change({ status: "solved" })).status, 200);

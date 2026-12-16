@@ -11,7 +11,7 @@ manager can run them, controlled from the optional
 
 ## Registration
 
-`RELAY_APPS_FILE` contains an array of `{id,name,serverUrl,browserUrl?,trustedNative?}`. Addresses
+`RELAY_APPS_FILE` contains an array of `{id,name,serverUrl,browserUrl?,trustedNative?,reportHandler?}`. Addresses
 are HTTP(S) origins. `serverUrl` is reachable from the service; `browserUrl`
 defaults to it and must be reachable from the browser. App and Relay origins must
 differ. Each app permits its configured Relay parent origins.
@@ -387,3 +387,29 @@ independently hosted websites. No MCP dependency or speculative adapter is added
 Types are in [shared/types.ts](../shared/types.ts); trusted agent schemas are in
 [server/agent-tools.ts](../server/agent-tools.ts). App JSON never installs
 executable OpenCode plugins or grants shell/file access.
+
+## Report forms
+
+The operator may set `"reportHandler": true` on **one** v2 entry in the apps
+file. Choose a trusted app. Its embedded form can request the report being
+shown, including conversation text, keys and screenshot. An app cannot grant
+itself this access through its manifest.
+
+Flutter opens a separate instance of its registered view with `reportForm=1`.
+The usual parent, origin, token and version checks apply. The form announces
+`viewId: "reportForm"` on ready. The host sends `relay.report` with `appId`
+(the focused app at Stop, or null) and `saved` (boolean). Only a user action
+inside this form may request evidence. Ordinary tabs, agent operations and
+presentation commands cannot initiate the exchange.
+
+1. Publish `relay.context` with that view ID and `state: {requestId}` using a
+   fresh random ID for the click. Keep other context notifications empty.
+2. After saving, Flutter records an unconfirmed attempt and sends one
+   `relay.report` with the matching `requestId`, report `id`, `category`,
+   `description` and `files`. Each file has `filename`, `mimeType` and base64
+   `content`. The JSON excludes attempts and requests for other reports. The
+   PNG is included when available. Consume only the pending response once.
+3. Return `state: {requestId, outcome, intent?}` in the same context.
+   `started` includes the app's ordinary reopen intent. `failed` means
+   nothing started. Use `unknown` for an uncertain result. Never retry
+   automatically. Report status remains independent of the result.

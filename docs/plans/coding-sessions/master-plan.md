@@ -17,7 +17,7 @@ session there adds the paper under that repository's own rules.
 | ID | Required behaviour |
 | --- | --- |
 | C01 | The Relay agent prepares a request: the target repository, Claude Code or Codex, and the request text with its links. |
-| C02 | Nothing starts until the user reads the request, edits it if needed and presses Start. The Relay agent cannot start a session. |
+| C02 | For a draft, the user reads the request, edits it if needed and presses Start. For a report, the user starts directly on the embedded Coding form. The Relay agent cannot start a session. |
 | C03 | The session opens beside the chat, where the user approves its steps. |
 | C04 | The session stays linked to the conversation and can be reopened from it. |
 | C05 | On request, the Relay agent reads the session and reports its state and result. |
@@ -61,15 +61,25 @@ reaches the app only through published operations, and no operation starts a
 session or sends a message. This keeps C02 and C06 true without a confirm step
 in Relay.
 
-The repositories a request may target are local configuration of the coding app.
-The folder never comes from the model or from a page. Page text is untrusted,
-so the user sees the exact text that will be sent. Each target's approval mode
-is local configuration too. It defaults to asking before each step, and the
-review screen shows it before Start.
+Drafts use configured targets. The user sees the exact draft text and the
+target's approval mode before Start. A report can also use a local folder
+the user added to Coding. The user chooses the permissions on the form,
+sees the description and chooses to send the recording. The opening prompt
+asks for `$deliver-change` and labels the attached material as evidence.
 
 Coding sessions run outside Relay's harness with the approvals the session tool
 already enforces. This plan gives the Relay agent no file or terminal tool, so
 the prototype's executor boundary (R13, R16) is unchanged.
+
+## Reports
+
+When configured as the [report form](../../integration.md#report-forms),
+Coding maps the focused app at Stop to a workspace. The user can override
+the suggestion and must choose if no mapping is clear. The form shares the
+new-session agent, model, effort and permission controls. **Save & start**
+or a saved report’s **Start session** sends a fresh `$deliver-change` prompt
+with that report's JSON and optional screenshot. Reports keeps links to all
+starts and the user marks the issue solved.
 
 ## Phases
 
@@ -183,6 +193,8 @@ and a message reaches a running one through Claude Code's daemon socket; if
 that fails, an idle one is stopped and resumed. Codex and hapi-started
 sessions act through hapi. Conversations started outside hapi are read from
 their Claude Code and Codex transcripts.
+
+- Verify the report handoff on the Mac with the registered form, including workspace selection, preferences, a saved report and reopening two sessions.
 
 1. Phase 3 (check-back).
 2. Suggested on 2026-11-19, not yet agreed: show in Relay's tab bar and in the

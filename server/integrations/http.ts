@@ -9,6 +9,7 @@ export interface AppRegistration {
   serverUrl: string;
   browserUrl?: string;
   trustedNative?: boolean;
+  reportHandler?: boolean;
 }
 
 export interface Manifest {
@@ -63,7 +64,7 @@ export class HttpIntegration {
       console.warn(`${registration.name}: ${error instanceof Error ? error.message : "Manifest unavailable"}`);
     });
     return {
-      id: registration.id, integration,
+      id: registration.id, integration, reportHandler: registration.reportHandler,
       get name() { return integration.contract?.name ?? registration.name; },
       get description() { return integration.contract?.description ?? "Configured app"; },
       get instructions() { return integration.contract?.instructions; },
@@ -264,7 +265,7 @@ export class HttpIntegration {
   async open(token: string, parentOrigin: string): Promise<AppView> {
     if ((await this.manifest()).version !== 2)
       throw new AppRequestError("This app requires a saved report view.", 400, "app");
-    return this.browserView(token, parentOrigin);
+    return { ...this.browserView(token, parentOrigin), ...(this.registration.reportHandler ? { reportHandler: true } : {}) };
   }
 
   async view(report: Report, token: string, parentOrigin: string): Promise<AppView> {

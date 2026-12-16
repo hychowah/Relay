@@ -168,7 +168,15 @@ class Workspace extends ChangeNotifier {
 
   /// Whether pages show at all; an expanded conversation covers them. The
   /// window sets this as it draws.
-  bool pageShown = true;
+  bool _pageShown = true;
+  bool get pageShown => _pageShown;
+  set pageShown(bool shown) {
+    _pageShown = shown;
+    _recordFocus();
+  }
+
+  WorkspaceTab? get focusedPage => pageShown ? active : null;
+  void _recordFocus() => recorder.focus(focusedPage?.appId, focusedPage?.id);
   String? conversationId, error, status, _commandId;
   bool sending = false, _polling = false, _disposed = false;
   int _manualRevision = 0;
@@ -193,6 +201,7 @@ class Workspace extends ChangeNotifier {
   Timer? _failingPolls;
   void changed() {
     if (_disposed) return;
+    _recordFocus();
     final shown = error ?? pollError;
     if (shown != null && shown != _lastError) {
       recorder.add('error', {'message': shown});
@@ -624,6 +633,30 @@ class Workspace extends ChangeNotifier {
       await showLibrary(app.id);
     } else {
       await openApp(app);
+    }
+  }
+
+  WorkspaceApp? get reportHandler =>
+      apps.where((app) => app.reportHandler).firstOrNull;
+
+  Future<void> openReportAttempt(Json attempt) async {
+    final app = apps.where((a) => a.id == attempt['appId']).firstOrNull;
+    if (app == null) throw StateError('The linked app is unavailable.');
+    presentations++;
+    changed();
+    final tab = await openApp(app, requireAppView: true);
+    await _requireLoaded(tab);
+    await tab.page!.ready.timeout(const Duration(seconds: 20));
+    if (tab != active) throw StateError('The selected tab changed.');
+    final result = await tab.page!.presentOnCurrentView({
+      'id': _uuid.v4(),
+      'kind': 'present',
+      'intent': attempt['intent'],
+    });
+    if (result['status'] != 'applied') {
+      throw StateError(
+        result['error']?.toString() ?? 'The app could not open the session.',
+      );
     }
   }
 

@@ -40,7 +40,11 @@ void main() {
       f.w.changed();
       f.offline = true;
       await expectLater(saveBugReport(f.w, 'Desk missing'), throwsA(anything));
-      expect(f.w.recorder.recording, isTrue, reason: 'a failed save can retry');
+      expect(
+        f.w.recorder.recording,
+        isFalse,
+        reason: 'keep description keys private while retrying',
+      );
       f.offline = false;
       final saved = await saveBugReport(
         f.w,

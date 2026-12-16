@@ -6,6 +6,7 @@ class WorkspaceApp {
       name = json['name'],
       description = json['description'],
       protocolVersion = json['protocolVersion'],
+      reportHandler = json['reportHandler'] == true,
       hasView = json['hasView'] != false,
       canSearch =
           json['capabilities']?['search'] == true ||
@@ -13,7 +14,7 @@ class WorkspaceApp {
   final String id, name;
   final String? description;
   final int? protocolVersion;
-  final bool canSearch;
+  final bool canSearch, reportHandler;
 
   /// False for an app with no tab of its own to open, such as Files.
   final bool hasView;

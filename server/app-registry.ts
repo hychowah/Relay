@@ -7,6 +7,7 @@ const optional = (value: unknown, type: string) => value === undefined || typeof
 function parse(text: string, reserved: Set<string>): AppRegistration[] {
   const value: unknown = JSON.parse(text);
   if (!Array.isArray(value)) throw new Error("it must contain a JSON array of registrations");
+  let reports = false;
   const ids = new Set(reserved);
   return value.map((entry, index) => {
     if (entry === null || typeof entry !== "object" || typeof entry.id !== "string" || !entry.id.trim() ||
@@ -14,13 +15,16 @@ function parse(text: string, reserved: Set<string>): AppRegistration[] {
       !optional(entry.browserUrl, "string") || !optional(entry.trustedNative, "boolean"))
       throw new Error(`entry ${index + 1} needs a string id, name and serverUrl; browserUrl must be a string and trustedNative true or false`);
     if (ids.has(entry.id)) throw new Error(`app id "${entry.id}" is used more than once`);
+    if (!optional(entry.reportHandler, "boolean") || (entry.reportHandler && reports))
+      throw new Error("Only one registration may set reportHandler to true.");
+    if (entry.reportHandler) reports = true;
     ids.add(entry.id);
     return entry as AppRegistration;
   });
 }
 
-const identity = ({ id, name, serverUrl, browserUrl, trustedNative }: AppRegistration) =>
-  JSON.stringify([id, name, serverUrl, browserUrl ?? null, trustedNative === true]);
+const identity = ({ id, name, serverUrl, browserUrl, trustedNative, reportHandler }: AppRegistration) =>
+  JSON.stringify([id, name, serverUrl, browserUrl ?? null, trustedNative === true, reportHandler === true]);
 
 /**
  * Returns a function giving the current apps: the fixed built-in apps, then

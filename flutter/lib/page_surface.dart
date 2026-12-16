@@ -108,6 +108,10 @@ abstract class PageSurface {
 
   /// Desktop only (macOS). Gives the page the keyboard, as a click on it does.
   void takeKeyboard() {}
+
+  /// Sends private evidence only through a dedicated report form's origin-bound host.
+  Future<void> sendReport(Json data) =>
+      throw UnsupportedError('No report form.');
   Future<Json> present(Json command);
   Future<Json> presentOnCurrentView(Json command) =>
       present({...command, 'expectedGeneration': context?['generation'] ?? 0});

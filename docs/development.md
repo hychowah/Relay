@@ -132,6 +132,16 @@ solved reports. The bin button deletes the report and its screenshot. The
 report file saves `status` (`open` or `solved`) and `category` (`bug` or
 `request`; older reports without one are bugs).
 
+The recorder notes the focused tab and app ID at start, on changes and at
+Stop, including the selected pane of a split. `stoppedAppId` survives event
+truncation. Earlier reports without this field require a manual choice.
+With a [report form](integration.md#report-forms) configured, **Save only**
+keeps the report in Relay. The app's start button saves first and shares
+the selected report. Open it later in **Reports** to revisit each session
+or start another. If a start is unconfirmed, check the app before retrying.
+Marking solved stays manual. Deleting a report removes its links and leaves
+the receiving app's copies and sessions intact.
+
 ## Measure the service's performance
 
 Run `npm run perf` on Linux (WSL) from time to time to see how speed changes

@@ -53,7 +53,10 @@ class RelayApi {
     Map<String, String>? headers,
     void Function(http.Response)? seen,
   ]) async {
-    final recorder = private ? null : this.recorder;
+    // A recording can be sent to another app. It must not contain other reports.
+    final recorder = private || path.startsWith('/api/bug-reports')
+        ? null
+        : this.recorder;
     final url = origin.resolve(path);
     final request = http.Request(
       method ?? (body == null ? 'GET' : 'POST'),
@@ -295,7 +298,7 @@ class RelayApi {
   Future<Json> bugReport(String id) =>
       _request('/api/bug-reports/${Uri.encodeComponent(id)}');
 
-  /// Changes a report's `status` or `category`.
+  /// Changes a report's status, category or one linked attempt.
   Future<void> updateBugReport(String id, Json changes) =>
       _request('/api/bug-reports/${Uri.encodeComponent(id)}', changes, 'PATCH');
   Future<void> deleteBugReport(String id) =>

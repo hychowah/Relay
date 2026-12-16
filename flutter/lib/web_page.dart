@@ -1448,6 +1448,11 @@ class _AppPage extends _HostedPage {
     _initialize();
   }
 
+  @override
+  Future<void> sendReport(Json data) => controller.runJavaScript(
+    'window.relayPresent(${jsonEncode({...data, "type": "relay.report"})})',
+  );
+
   void _sendRecording() {
     if (!_disposed && _ready.isCompleted && recorder != null) {
       final data = {
