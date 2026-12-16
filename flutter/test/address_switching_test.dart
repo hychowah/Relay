@@ -16,7 +16,7 @@ import 'support/toolbar_search.dart';
 
 void main() {
   testWidgets(
-    'the optional switcher opens, reuses and closes pages and returns to the same strip',
+    'address switching keeps tabs clickable while opening, reusing and closing pages',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -25,6 +25,7 @@ void main() {
       await f.w.start();
       final first = await f.w.openApp(f.w.apps.first);
       final page = first.page as FakePage;
+      page.title = 'First report';
       page.url = 'https://example.org/report#first';
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
@@ -57,7 +58,7 @@ void main() {
 
       expect(find.byType(WorkspaceTabs), findsOneWidget);
       await toggle();
-      expect(find.byType(WorkspaceTabs), findsNothing);
+      expect(find.byType(WorkspaceTabs), findsOneWidget);
       expect(AddressSwitching(prefs).on, isTrue);
       // The first destination from the Browser chooser uses its empty page.
       final blank = await f.w.openApp(f.w.apps.first);
@@ -77,6 +78,16 @@ void main() {
         'https://example.org/report#second',
       ]);
       final count = f.w.tabs.length;
+      Finder chip(String title) => find.descendant(
+        of: find.byType(WorkspaceTabs),
+        matching: find.text(title),
+      );
+      await tester.tap(chip(first.title));
+      await tester.pumpAndSettle();
+      expect(f.w.active, same(first));
+      await tester.tap(chip(second.title));
+      await tester.pumpAndSettle();
+      expect(f.w.active, same(second));
       f.historyPages = [
         {
           'url': 'https://example.org/report#first-extra',

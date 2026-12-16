@@ -136,12 +136,14 @@ or saved with your tabs.
 ### Experimental address switching
 
 On Mac and Windows, turn on **Workspace menu → Tabs → Address switching
-(experimental)** to hide the tab strip. Click the address field to see your
-open pages, including splits, or type a title or address. In a wide window,
+(experimental)** to switch pages by address or by clicking a tab.
+Click the address field to see open pages, including splits, or type a title
+or address. In a narrow window, click the Relay mark to open the field in
+place of the tabs until you close it. In a wide window,
 **Open beside current page** puts a second page alongside the first. An exact address
 brings back its open page on the same network. A new address opens separately.
 Links follow their usual target, and middle-click opens another page in the
-background. Turn the setting off to see the same tabs in the strip again.
+background.
 
 The existing tab limits still apply. While the experiment is on, a Browser
 page that reports an edit in its document or a same-origin frame stays loaded
