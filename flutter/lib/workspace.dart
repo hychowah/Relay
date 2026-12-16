@@ -264,8 +264,10 @@ class Workspace extends ChangeNotifier {
     } catch (e) {
       error = e.toString();
       changed();
-      _poll?.cancel();
-      _poll = Timer(const Duration(seconds: 5), () => unawaited(start()));
+      // Only a start that failed before it polled tries again.
+      if (_poll?.isActive != true) {
+        _poll = Timer(const Duration(seconds: 1), () => unawaited(start()));
+      }
     } finally {
       if (restoring != null) {
         // After an error, saving still waits for the restore to end.

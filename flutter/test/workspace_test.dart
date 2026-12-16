@@ -69,7 +69,7 @@ void main() {
       await f.w.start();
       expect(f.w.error, 'Offline');
       f.offline = false;
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 1));
       expect(f.w.error, isNull);
       expect(f.w.conversationId, 'c');
       // A reply shows without the user sending or stopping anything.
@@ -81,6 +81,24 @@ void main() {
       f.w.dispose();
     },
   );
+
+  testWidgets('a start that fails once polling runs does not start again', (
+    tester,
+  ) async {
+    final f = Fixture(session: {'active': -1, 'tabs': []})
+      ..current = 'c'
+      ..failStore = true;
+    await f.w.start();
+    expect(f.w.error, isNotNull);
+    f.w.error = 'Send failed';
+    f.messages = [
+      {'id': 'm', 'role': 'assistant', 'text': 'Done', 'createdAt': 'now'},
+    ];
+    await tester.pump(const Duration(seconds: 1));
+    expect(f.w.messages.single.text, 'Done');
+    expect(f.w.error, 'Send failed');
+    f.w.dispose();
+  });
 
   test(
     'an error from a user action outlasts a failing and a good poll',

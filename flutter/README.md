@@ -54,7 +54,7 @@ them, so a start with many tabs costs no more than one. A tab that fails
 to load stays with the error, and clicking it tries again. A tab whose app is
 not registered is reported; **Reconnect** retries it during that run. A start
 that cannot reach the backend, as when a phone opens before its network is up,
-tries again every five seconds.
+tries again every second.
 
 Each device keeps its own tabs and saves them on the server; the new tab page
 lists the other devices, and **Open ⟨device⟩'s tabs here** opens a copy beside

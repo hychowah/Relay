@@ -150,7 +150,10 @@ class Fixture {
       deviceId: 'device',
       pendingSession: session,
       keptIcon: keptIcon,
-      storeSession: (session) async => stored.add(session),
+      storeSession: (session) async {
+        if (failStore) throw StateError('Store failed');
+        stored.add(session);
+      },
       pages: (spec, changed) {
         final page = FakePage(spec, changed);
         if (failRoomRestore && spec.appId == 'room-layout') {
@@ -178,7 +181,7 @@ class Fixture {
   List<Json> devices = [];
   bool offline = false, failRoomRestore = false, appDown = false;
   bool reportStartPage = false;
-  bool failSnapshot = false, failSend = false;
+  bool failSnapshot = false, failSend = false, failStore = false;
   // The server's answer when an update asks whether a reply still runs.
   bool desktopBusy = false, desktopUnreachable = false;
   List<Json> memories = [];
