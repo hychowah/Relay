@@ -741,7 +741,7 @@ class _RelayShellState extends State<RelayShell> {
           child: ToolbarSearchField(
             search,
             pictures: widget.app.tabPictures,
-            tabs: search.addressMode ? null : _tabStrip(),
+            tabs: _tabStrip(),
             child: _mark(),
           ),
         ),

@@ -358,9 +358,36 @@ once in WSL:
 git config --local relay.appUrl http://<device-reachable-host>:<relay-port>
 ```
 
-The app has no built-in server address. `tools/publish-flutter` builds every
-published app with this value as `RELAY_URL`. A build without it talks to
-`127.0.0.1` and cannot reach its backend or its update feed.
+The Mac publisher uses `relay.appUrl` unless you supply `RELAY_URL` in the
+environment. The Windows builder and the Android command below use the same
+Git setting. Each app keeps its build-time address until you replace it.
+
+When moving Relay, keep the old service and update feed reachable until
+installed clients have switched. Relay accepts only one external Host.
+Two TCP forwards preserve different Host headers, so use a private proxy
+for the second address. For origin-form requests, validate the public Host
+and any Origin before forwarding to an accepted address. Preserve WebSocket
+upgrades.
+
+Relay also serves as the Browser proxy. Only on Relay's listener, pass
+`CONNECT` and absolute-form HTTP requests to the same fixed backend.
+Preserve the destination and `Proxy-Authorization` so Relay can distinguish
+local and VPN tabs and apply its network checks. Relay chooses and connects
+to the destination. Copy tunnel traffic both ways and close the client
+connection when Relay closes its end. Check both HTTP and HTTPS through
+the proxy, including a local tab. Keep these proxy requests disabled on
+embedded app listeners.
+
+Check `/api/config`, the desktop WebSocket and `/flutter-updates/latest.json`
+through both addresses. From each client network, download the Stable archive
+and verify its size and SHA-256 against the manifest. A small response can
+succeed even when tunnel packet sizes prevent a full download.
+
+Update `relay.appUrl` and rebuild each client. The
+Mac update feed follows `RELAY_URL` unless the build sets `RELAY_UPDATE_URL`
+separately. Check for updates on the Mac. Install replacement builds on
+Windows and Android. Open an embedded app on each before retiring the old
+address.
 
 ### Checks on the Mac
 
@@ -647,9 +674,9 @@ build started with the older publisher, let it finish before removing its
 worktree.
 
 Client-only previews use the usual backend. For a server change, run its test
-backend with separate data and set `RELAY_URL` when publishing. The update feed
-stays at its usual private origin. Set `RELAY_UPDATE_URL` only to change the
-feed itself. Worktrees based on an older client must bring in the picker before
+backend with separate data and set `RELAY_URL` when publishing. To keep
+updates on the usual backend, also set `RELAY_UPDATE_URL` to its origin.
+Worktrees based on an older client must bring in the picker before
 publishing so their users can return to Stable.
 
 See the [Flutter plan](plans/flutter/master-plan.md) for WebView limits,

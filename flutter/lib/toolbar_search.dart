@@ -537,7 +537,7 @@ class ToolbarSearchField extends StatefulWidget {
   });
   final ToolbarSearch search;
   final Widget child;
-  final Widget? tabs;
+  final Widget tabs;
   final TabPictures? pictures;
 
   @override
@@ -597,7 +597,7 @@ class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final inStrip = widget.tabs == null || (_open && narrow);
+    final inStrip = _open && narrow;
     final field = _field(context, narrow: narrow, inStrip: inStrip);
     if (inStrip) return Row(children: [Expanded(child: field)]);
     return Row(
@@ -606,14 +606,14 @@ class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
         // The mark's button adds 4 on its right, so the strip starts 18 from
         // the mark; on a phone that is all the room a lone tab's chip has.
         const SizedBox(width: 14),
-        Expanded(child: widget.tabs!),
+        Expanded(child: widget.tabs),
       ],
     );
   }
 
   /// The mark, or the open search's field with its list, 360 wide or,
-  /// [inStrip], as wide as the strip's place. The mark names Relay unless
-  /// [narrow].
+  /// [inStrip], as wide as the strip's place. Address mode shows the
+  /// current address in place of the mark unless [narrow].
   Widget _field(
     BuildContext context, {
     required bool narrow,
@@ -643,24 +643,30 @@ class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding: const EdgeInsets.all(4),
-                  child: widget.tabs != null
+                  child: !search.addressMode || narrow
                       ? widget.child
-                      : Row(
-                          children: [
-                            const Icon(Icons.search, size: 18),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                search.w.active?.isBrowser == true &&
-                                        search.w.active?.address !=
-                                            'about:blank'
-                                    ? search.w.active?.address ?? _hint
-                                    : search.w.active?.title ?? _hint,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                      : SizedBox(
+                          width: min(
+                            360,
+                            MediaQuery.sizeOf(context).width * 0.32,
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.search, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  search.w.active?.isBrowser == true &&
+                                          search.w.active?.address !=
+                                              'about:blank'
+                                      ? search.w.active?.address ?? _hint
+                                      : search.w.active?.title ?? _hint,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                 ),
               ),
