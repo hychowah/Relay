@@ -898,11 +898,7 @@ export default function App() {
         );
         if (stopped) return;
         if (revision === effortRevision.current) setSnapshot(next);
-        if (
-          next.runs.some((run) => run.status === "running") ||
-          next.commands.some((command) => command.status === "pending")
-        )
-          delay = 200;
+        if (next.runs.some((run) => run.status === "running")) delay = 200;
         for (const command of next.commands) {
           if (
             command.status !== "pending" ||

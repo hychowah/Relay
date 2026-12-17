@@ -447,7 +447,7 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
       messages,
       status: running ? "running" : failed ? "error" : "idle",
       ...(failed ? { error: last.error?.message ?? "Agent turn failed" } : {}),
-      usage: running ? undefined : await usage(),
+      usage: running && scope === "turn" ? undefined : await usage(),
     };
   }
 

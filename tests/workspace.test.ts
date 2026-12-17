@@ -289,6 +289,56 @@ test("background run persists context, exact report and device-confirmed navigat
   }
 });
 
+test("the next turn recovers missed text after a stop or inspection failure without timing it as new", async () => {
+  for (const outcome of ["cancelled", "failed"]) {
+    const store = new Store(":memory:");
+    const { workspace, post } = setup(store);
+    let turn = 0;
+    let inspected = false;
+    workspace.setHarness({
+      async createSession() { return "session"; },
+      async deleteSession() {},
+      async prompt() { turn++; },
+      async interrupt() {},
+      async inspect(_id, scope) {
+        if (scope === "turn" && turn === 1) {
+          inspected = true;
+          if (outcome === "failed") throw new Error("Inspection timed out");
+          return { status: "running", messages: [] };
+        }
+        if (scope === "history" && outcome === "failed" && turn === 1)
+          return { status: "running", messages: [], usage: { input: 10 } };
+        const messages: Inspection["messages"] = [];
+        const createdAt = new Date().toISOString();
+        if (scope === "history" && turn)
+          messages.push({ role: "assistant", id: "late", text: "Missed answer", createdAt });
+        if (turn === 2 && outcome === "failed")
+          messages.push({ role: "assistant", id: "new", text: "New answer", createdAt });
+        return { status: "idle", messages };
+      },
+    });
+    try {
+      const { id } = await (await post("/api/conversations", {})).json();
+      const send = async (text: string) => (await post(`/api/conversations/${id}/messages`, {
+        text, deviceId: "desktop", tabId: "tab",
+      })).json();
+      const first = await send("First");
+      await until(() => inspected);
+      if (outcome === "cancelled") await post(`/api/runs/${first.id}/cancel`, {});
+      await until(() => store.run(first.id)!.status === outcome);
+      const next = await send("Second");
+      await until(() => store.run(next.id)!.status === "completed");
+      const expected = ["First", "Missed answer", "Second"];
+      if (outcome === "failed") expected.push("New answer");
+      assert.deepEqual(store.snapshot(id)!.messages.map(m => m.text), expected);
+      assert.equal(!!store.run(next.id)!.firstTextAt, outcome === "failed");
+    } finally {
+      await workspace.close();
+      store.close();
+    }
+  }
+});
+
 test("unavailable app, cancellation and interrupted recovery preserve accurate status without replay", async () => {
   const store = new Store(":memory:");
   const { workspace, post } = setup(store);

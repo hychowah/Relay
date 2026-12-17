@@ -23,7 +23,7 @@ import type { Harness, Screenshot } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
-import { isProviderMode, effortChoices, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
+import { isProviderMode, effortChoices, knownEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
 export interface AppIntegration {
   search?(query: string): Promise<Resource[]>;
@@ -135,7 +135,7 @@ export function createWorkspace(
   }
 
   function reasoningEffort(effort: unknown): ReasoningEffort | null {
-    if (effort !== null && !effortChoices(provider.mode, provider.model).includes(effort as ReasoningEffort))
+    if (effort !== null && !knownEfforts.includes(effort as ReasoningEffort))
       throw new HTTPException(400, { message: "Choose a supported thinking effort." });
     return effort as ReasoningEffort | null;
   }
@@ -406,6 +406,7 @@ export function createWorkspace(
   async function execute(
     runId: string,
     sessionId: string,
+    recoverBefore: string | undefined,
     text: string,
     context?: ViewContext,
     appContext?: AppContext,
@@ -413,7 +414,9 @@ export function createWorkspace(
   ) {
     const timing: { admittedAt?: string; firstTextAt?: string } = {};
     try {
-      const baseline = (await harness.inspect(sessionId, "usage")).usage ?? {};
+      // A stop or failed poll can leave assistant text only in OpenCode.
+      const before = await harness.inspect(sessionId, recoverBefore ? "history" : "usage");
+      const baseline = before.usage ?? {};
       if (
         stopping ||
         cancelling.has(runId) ||
@@ -421,6 +424,7 @@ export function createWorkspace(
       )
         return;
       const conversation = store.conversation(store.run(runId)!.conversationId)!;
+      if (recoverBefore) store.recoverReplies(conversation.id, recoverBefore, before.messages);
       const admission = harness.prompt(sessionId, text, context, appContext, conversation.reasoningEffort, image);
       admissions.set(runId, admission);
       try {
@@ -450,6 +454,12 @@ export function createWorkspace(
             if (message.text.trim()) timing.firstTextAt ??= new Date().toISOString();
             store.message(run.conversationId, message);
           }
+        }
+        // A failed poll can leave the previous turn still finishing at admission.
+        if (recoverBefore && before.status === "running" && state.status !== "running") {
+          const history = await harness.inspect(sessionId, "history");
+          if (cancelling.has(runId) || store.run(runId)?.status !== "running") return;
+          store.recoverReplies(conversation.id, recoverBefore, history.messages);
         }
         if (state.status === "error") {
           store.finishRun(
@@ -754,12 +764,15 @@ export function createWorkspace(
       throw new HTTPException(409, {
         message: "Wait for the current reply or cancel it first.",
       });
-    if (!store.snapshot(id)!.messages.length)
+    const snapshot = store.snapshot(id)!;
+    const previous = snapshot.runs.at(-1);
+    if (!snapshot.messages.length)
       store.renameConversation(id, text.slice(0, 80));
     const { messageId, ...run } = store.startRun(id, text, deviceId, tabId, context, appContext,
       image ? Buffer.from(image, "base64") : undefined, body.responseStyle);
     controllers.set(run.id, new AbortController());
-    const task = execute(run.id, sessionId, text, context, appContext, image ? { png: image, relayFile: messageId } : undefined);
+    const recoverBefore = previous && previous.status !== "completed" ? messageId : undefined;
+    const task = execute(run.id, sessionId, recoverBefore, text, context, appContext, image ? { png: image, relayFile: messageId } : undefined);
     tasks.add(task);
     void task.finally(() => { tasks.delete(task); controllers.delete(run.id); });
     return c.json(run, 202);

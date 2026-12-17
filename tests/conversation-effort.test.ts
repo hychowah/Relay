@@ -36,23 +36,24 @@ test("conversation effort migrates old records, persists per chat, and reaches t
     const bot = store.saveBot({ name: "Helper", objective: "Help", scope: "", appIds: [] });
     const other = store.createConversation("Bot chat", "bot-session", bot.id);
     const route = "/api/conversations/old/settings";
-    for (const effort of ["none", "low", "high", "max", "default", null]) {
+    for (const effort of ["none", "low", "medium", "high", "xhigh", "max", "default", null]) {
       const response = await post(route, { reasoningEffort: effort });
       assert.equal(response.status, 200);
       assert.equal((await response.json()).reasoningEffort, effort);
       assert.equal(store.conversation(other.id)!.reasoningEffort, null);
     }
-    for (const effort of ["medium", "ultra", 1, {}, undefined])
+    for (const effort of ["ultra", 1, {}, undefined])
       assert.equal((await post(route, { reasoningEffort: effort })).status, 400);
     assert.equal((await post("/api/conversations/missing/settings", { reasoningEffort: "low" })).status, 404);
     const saved = store.conversations().length;
     assert.equal((await post("/api/conversations", { reasoningEffort: "ultra" })).status, 400);
     assert.equal(store.conversations().length, saved, "A refused effort saves no conversation");
-    const drafted = await post("/api/conversations", { reasoningEffort: "high" });
+    // Another device switched to DeepSeek after the draft was started on Terra.
+    const drafted = await post("/api/conversations", { reasoningEffort: "xhigh" });
     assert.equal(drafted.status, 201);
-    assert.equal(store.conversation((await drafted.json()).id)!.reasoningEffort, "high");
+    assert.equal(store.conversation((await drafted.json()).id)!.reasoningEffort, "xhigh");
     provider.model = "unsupported";
-    assert.equal((await post(route, { reasoningEffort: "max" })).status, 400);
+    assert.equal((await post(route, { reasoningEffort: "max" })).status, 200);
     provider.model = "deepseek-flash";
     await post(route, { reasoningEffort: "max" });
     const message = { text: "Hello", deviceId: "test", tabId: "test" };

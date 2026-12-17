@@ -642,6 +642,24 @@ export class Store {
       .run(message.id, conversationId, JSON.stringify(message));
   }
 
+  recoverReplies(conversationId: string, questionId: string, history: Message[]) {
+    // Snapshots and history pages use insertion order. Keep the new question
+    // and any of its replies after text recovered from the preceding turn.
+    const current = this.db.prepare(`SELECT id FROM messages WHERE conversation_id = ?
+      AND rowid >= (SELECT rowid FROM messages WHERE id = ?) ORDER BY rowid`).all(conversationId, questionId);
+    const move = this.db.prepare("UPDATE messages SET rowid = (SELECT max(rowid) + 1 FROM messages) WHERE id = ?");
+    this.db.exec("BEGIN");
+    try {
+      for (const message of history)
+        if (message.role === "assistant") this.message(conversationId, message);
+      for (const row of current) move.run(row.id);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   startRun(
     conversationId: string,
     text: string,

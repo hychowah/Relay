@@ -34,8 +34,8 @@ export type ProviderMode = keyof typeof providers;
 export const providerNames = Object.fromEntries(Object.entries(providers).map(([mode, provider]) => [mode, provider.name])) as Record<ProviderMode, string>;
 export const defaultModels = Object.fromEntries(Object.entries(providers).map(([mode, provider]) => [mode, provider.defaultModel])) as Record<ProviderMode, string>;
 
-const terraEfforts = ["default", "none", "low", "medium", "high", "xhigh", "max"] as const;
-export type ReasoningEffort = typeof terraEfforts[number];
+export const knownEfforts = ["default", "none", "low", "medium", "high", "xhigh", "max"] as const;
+export type ReasoningEffort = typeof knownEfforts[number];
 
 export const effortLabels: Record<ReasoningEffort, string> = {
   default: "Provider default", none: "Off", low: "Low", medium: "Medium",
@@ -44,7 +44,7 @@ export const effortLabels: Record<ReasoningEffort, string> = {
 
 export function effortChoices(mode: ProviderMode, model: string): readonly ReasoningEffort[] {
   if (!supportsReasoningEffort(mode, model)) return ["default"];
-  return mode === "openai" ? terraEfforts : ["default", "none", "low", "high", "max"];
+  return mode === "openai" ? knownEfforts : ["default", "none", "low", "high", "max"];
 }
 
 // A provider's list can include models that cannot chat (OpenAI lists embedding and
