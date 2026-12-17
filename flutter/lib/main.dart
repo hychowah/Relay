@@ -123,21 +123,22 @@ Future<void> main() async {
       ? await TabPictures.open(workspace, Directory('$support/tab-pictures'))
       : null;
   final addressSwitching = desktop ? AddressSwitching(prefs) : null;
+  final tabKeys = Platform.isMacOS || Platform.isWindows
+      ? TabKeys(workspace, prefs)
+      : null;
   final tabUnloading = TabUnloading(
     workspace,
     prefs,
     readMemory: desktop ? readMemory : null,
     beforeUnload: tabPictures?.keep,
     addressSwitching: addressSwitching,
+    keepOpen: (tab) => tabKeys?.numberOf(tab) != null,
   );
   final tabMemory = desktop
       ? TabMemory(
           readMemory,
           () => [for (final tab in workspace.tabs) ?tab.page],
         )
-      : null;
-  final tabKeys = Platform.isMacOS || Platform.isWindows
-      ? TabKeys(workspace, prefs)
       : null;
   final topBar = Platform.isMacOS || Platform.isWindows
       ? TopBarHiding(prefs)

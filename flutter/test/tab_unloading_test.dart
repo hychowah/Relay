@@ -20,6 +20,7 @@ Future<TabUnloading> unloading(
   Map<String, Object> saved = const {},
   Future<MemoryReading> Function(Iterable<PageSurface>)? readMemory,
   Future<void> Function(WorkspaceTab)? beforeUnload,
+  bool Function(WorkspaceTab)? keepOpen,
 }) async {
   SharedPreferences.setMockInitialValues(saved);
   final unloading = TabUnloading(
@@ -27,6 +28,7 @@ Future<TabUnloading> unloading(
     await SharedPreferences.getInstance(),
     readMemory: readMemory,
     beforeUnload: beforeUnload,
+    keepOpen: keepOpen,
   );
   addTearDown(unloading.dispose);
   return unloading;
@@ -154,7 +156,7 @@ void main() {
     expect(loaded([first, second, room]), [true, true, true]);
 
     // Unloading the first tab alone frees nothing its neighbour still uses.
-    await limits.setLimits((tabs: null, megabytes: 300));
+    await limits.setLimits((open: null, loaded: null, megabytes: 300));
     await tester.pump();
     expect(loaded([first, second, room]), [false, false, true]);
   });
@@ -219,7 +221,94 @@ void main() {
     expect(room.page, isNotNull);
     expect((room.unloaded, room.error), (null, null));
   });
-  testWidgets('Tab limits saves both limits, and empty turns one off', (
+  testWidgets('past the open-tab limit the tab used longest ago closes', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    late final WorkspaceTab numbered;
+    final limits = await unloading(
+      f,
+      saved: {'maxOpenTabs': 3},
+      keepOpen: (tab) => tab == numbered,
+    );
+    await f.w.loadConfig();
+    numbered = await f.w.openApp(f.w.apps[0]);
+    final first = await f.w.openApp(f.w.apps[0]);
+    final second = await f.w.openApp(f.w.apps[0]);
+    await tester.pump();
+    expect(f.w.tabs, [numbered, first, second]);
+
+    // A tab with a number key stays; the oldest other tab closes.
+    final third = await f.w.openApp(f.w.apps[0]);
+    await tester.pump();
+    expect(f.w.tabs, [numbered, second, third]);
+
+    // A tab playing sound and the panes of a split stay, past the limit.
+    (second.page as FakePage).sound = true;
+    final room = await f.w.openApp(f.w.apps[1]);
+    await tester.pump();
+    expect(f.w.tabs, [numbered, second, room]);
+    f.w.dropInSplit(numbered, room, SplitSide.left);
+    final fourth = await f.w.openApp(f.w.apps[0]);
+    await tester.pump();
+    expect(f.w.tabs.where((tab) => tab is! SplitTab), [
+      numbered,
+      second,
+      room,
+      fourth,
+    ]);
+
+    // Turned off, nothing more closes.
+    await limits.setLimits((open: null, loaded: null, megabytes: null));
+    (second.page as FakePage).sound = false;
+    await f.w.openApp(f.w.apps[0]);
+    await tester.pump();
+    expect(limits.openTabs, 5);
+  });
+  testWidgets('restored tabs past the open-tab limit close only once the '
+      'restore ends, from the strip\'s older end', (tester) async {
+    final f = Fixture(
+      session: {
+        'active': 3,
+        'tabs': [
+          for (final id in ['a', 'b', 'c', 'd'])
+            {'id': id, 'appId': 'browser', 'url': 'https://example.com/$id'},
+        ],
+      },
+    );
+    addTearDown(f.w.dispose);
+    await unloading(f, saved: {'maxOpenTabs': 2});
+    final hold = f.holdPages = Completer<void>();
+    final starting = f.w.start();
+    await tester.pump();
+    expect(f.w.tabs, hasLength(4), reason: 'Still restoring.');
+    hold.complete();
+    await starting;
+    await tester.pump();
+    expect([for (final tab in f.w.tabs) tab.id], ['c', 'd']);
+  });
+  testWidgets('tabs copied from another device count as just used', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await unloading(f, saved: {'maxOpenTabs': 3});
+    await f.w.loadConfig();
+    final older = await f.w.openApp(f.w.apps[0]);
+    await f.w.openApp(f.w.apps[1]);
+    await f.w.openDeviceTabs({
+      'active': 0,
+      'tabs': [
+        for (final id in ['x', 'y'])
+          {'id': id, 'appId': 'browser', 'url': 'https://example.com/$id'},
+      ],
+    });
+    await tester.pump();
+    expect(f.w.tabs, hasLength(3));
+    expect(f.w.tabs, isNot(contains(older)));
+  });
+  testWidgets('Tab limits saves its limits, and empty turns one off', (
     tester,
   ) async {
     final f = Fixture();
@@ -235,15 +324,20 @@ void main() {
       MaterialApp(home: Scaffold(body: TabLimitsDialog(limits))),
     );
     final fields = find.byType(TextField);
-    expect(tester.widget<TextField>(fields.first).controller!.text, '8');
-    await tester.enterText(fields.first, '');
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, '8');
+    await tester.enterText(fields.first, '40');
+    await tester.enterText(fields.at(1), '');
     await tester.enterText(fields.last, '1.5');
     await tester.tap(find.text('Save'));
     await tester.pump();
-    expect(limits.limits, (tabs: null, megabytes: 1536));
+    expect(limits.limits, (open: 40, loaded: null, megabytes: 1536));
     expect(
-      (prefs.getInt('maxLoadedTabs'), prefs.getInt('maxTabMemoryMB')),
-      (null, 1536),
+      (
+        prefs.getInt('maxOpenTabs'),
+        prefs.getInt('maxLoadedTabs'),
+        prefs.getInt('maxTabMemoryMB'),
+      ),
+      (40, null, 1536),
     );
   });
 

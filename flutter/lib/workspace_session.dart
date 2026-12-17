@@ -35,6 +35,11 @@ extension WorkspaceSession on Workspace {
       if (saved is Map && saved['id'] is String) saved['id'] as String,
   };
 
+  /// Whether the start's first restore of the saved tabs has ended, complete
+  /// or not. A later retry places only the tabs it could not, so a tab closed
+  /// meanwhile stays closed.
+  bool get restoreTried => _sessionLoaded;
+
   /// Adds every saved tab unloaded, with its saved title, and selects the
   /// saved active one, which loads; every other tab loads when shown. Returns
   /// whether every saved tab's app was available. [placed] collects the added
@@ -251,6 +256,10 @@ extension WorkspaceSession on Workspace {
         : null;
     final placed = <int, WorkspaceTab>{};
     final restoring = restoreSession(saved, placed);
+    // Opening counts as use, so the tab limits do not take the copies first.
+    for (final tab in placed.values) {
+      tab.used = ++_uses;
+    }
     final shown = placed[saved['active']];
     if (shown != null && tabs.contains(shown)) select(shown);
     if (blank != null && tabs.contains(blank) && !placed.containsValue(blank)) {

@@ -273,6 +273,7 @@ class Workspace extends ChangeNotifier {
         // After an error, saving still waits for the restore to end.
         await restoring.catchError((_) => false);
         _sessionLoaded = true;
+        if (!_disposed) changed();
       }
       _starting = false;
     }
