@@ -226,7 +226,7 @@ class BugRecorder extends ChangeNotifier {
     required Duration elapsed,
   }) {
     if (!recording) return;
-    // The workspace polls every second; keep only replies that changed.
+    // The workspace polls repeatedly; keep only replies that changed.
     if (method == 'GET' && reply != null) {
       if (_lastReply[path] == reply) return;
       _lastReply[path] = reply;

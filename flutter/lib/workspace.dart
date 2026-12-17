@@ -142,12 +142,19 @@ class Workspace extends ChangeNotifier {
   List<Json> bots = [];
   String? selectedBotId;
 
+  String responseStyle = 'standard';
+
   /// Thinking effort chosen before the first message; the conversation is
   /// saved with it when that message is sent.
   String? draftEffort;
-  String? get effort => conversationId == null
-      ? draftEffort
-      : snapshot?.conversation?.reasoningEffort;
+  String? get effort {
+    final value = conversationId == null
+        ? draftEffort
+        : snapshot?.conversation?.reasoningEffort;
+    final choices = provider['effortChoices'] as List?;
+    return choices == null || choices.contains(value) ? value : null;
+  }
+
   Json? get activeBot =>
       bots.where((bot) => bot['id'] == selectedBotId).firstOrNull;
   List<WorkspaceApp> get allowedApps => selectedBotId == null
@@ -258,10 +265,9 @@ class Workspace extends ChangeNotifier {
       // conversation loads while their pages do.
       if (pendingSession != null) restoring = restoreSession(pendingSession!);
       await refresh();
-      _poll = Timer.periodic(
-        const Duration(seconds: 1),
-        (_) => unawaited(refresh()),
-      );
+      _poll = Timer.periodic(const Duration(milliseconds: 200), (timer) {
+        if (busy || timer.tick % 5 == 0) unawaited(refresh());
+      });
       if (restoring != null) {
         if (await restoring) {
           pendingSession = null;
@@ -292,6 +298,7 @@ class Workspace extends ChangeNotifier {
     final config = await api.config();
     apps = config.apps;
     provider = config.provider;
+    if (conversationId == null) draftEffort = effort;
     await loadBots();
     changed();
   }
@@ -1089,10 +1096,7 @@ class Workspace extends ChangeNotifier {
         }
       }
       if (conversationId == null) {
-        conversationId = await api.createConversation(
-          selectedBotId,
-          draftEffort,
-        );
+        conversationId = await api.createConversation(selectedBotId, effort);
         draftEffort = null;
         await _keepConversation(conversationId);
       }
@@ -1107,6 +1111,7 @@ class Workspace extends ChangeNotifier {
       if (source != null) await api.savedReport(source);
       final runId = await api.sendMessage(conversationId!, {
         'text': text.trim(),
+        if (responseStyle != 'standard') 'responseStyle': responseStyle,
         'deviceId': deviceId,
         'tabId': windowId,
         ...?context?.fields,

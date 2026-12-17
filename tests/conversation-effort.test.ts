@@ -55,11 +55,14 @@ test("conversation effort migrates old records, persists per chat, and reaches t
     assert.equal((await post(route, { reasoningEffort: "max" })).status, 400);
     provider.model = "deepseek-flash";
     await post(route, { reasoningEffort: "max" });
-    const response = await post("/api/conversations/old/messages", { text: "Hello", deviceId: "test", tabId: "test" });
+    const message = { text: "Hello", deviceId: "test", tabId: "test" };
+    assert.equal((await post("/api/conversations/old/messages", {...message, responseStyle: "unknown"})).status, 400);
+    const response = await post("/api/conversations/old/messages", {...message, responseStyle: "quick"});
     assert.equal(response.status, 202);
     for (let i = 0; !called && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.ok(called);
     assert.equal(received, "max");
+    assert.equal(workspace.agentContext("old-session")?.responseStyle, "quick");
     assert.equal((await post(route, { reasoningEffort: "low" })).status, 409);
     assert.equal((await post(`/api/conversations/${other.id}/settings`, { reasoningEffort: "low" })).status, 200);
     await workspace.close();

@@ -9,13 +9,25 @@ const providerNames = {
   'openai': 'OpenAI',
   'fixture': 'Demo',
 };
-const effortNames = {
-  'default': 'Provider default',
-  'none': 'None',
-  'low': 'Low',
-  'high': 'High',
-  'max': 'Maximum',
-};
+
+Map<String, String> effortNames(Json provider) {
+  const labels = {
+    'default': 'Provider default',
+    'none': 'None',
+    'low': 'Low',
+    'medium': 'Medium',
+    'high': 'High',
+    'xhigh': 'Extra high',
+    'max': 'Maximum',
+  };
+  final choices =
+      provider['effortChoices'] as List? ??
+      const ['default', 'none', 'low', 'high', 'max'];
+  return {
+    for (final choice in choices)
+      if (labels.containsKey(choice)) choice as String: labels[choice]!,
+  };
+}
 
 class ProviderSettings extends StatefulWidget {
   const ProviderSettings({super.key, required this.workspace});
@@ -82,11 +94,9 @@ class _ProviderSettingsState extends State<ProviderSettings> {
     }
   }
 
-  bool get effort =>
-      models
-          .where((m) => m['id'] == settings?['model'])
-          .firstOrNull?['supportsReasoningEffort'] ==
-      true;
+  Json? get selectedModel =>
+      models.where((m) => m['id'] == settings?['model']).firstOrNull;
+  bool get effort => selectedModel?['supportsReasoningEffort'] == true;
   Future<void> save() async {
     setState(() {
       saving = true;
@@ -177,7 +187,7 @@ class _ProviderSettingsState extends State<ProviderSettings> {
                   decoration: const InputDecoration(
                     labelText: 'Default thinking effort',
                   ),
-                  items: effortNames.entries
+                  items: effortNames(selectedModel!).entries
                       .map(
                         (e) => DropdownMenuItem(
                           value: e.key,

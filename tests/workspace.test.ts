@@ -260,7 +260,10 @@ test("background run persists context, exact report and device-confirmed navigat
     assert.equal(finished[0].status, "completed");
     complete();
     await until(() => store.run(run.id)!.status === "completed");
-    assert.equal(store.run(run.id)!.usage!.input, 30);
+    const saved = store.run(run.id)!;
+    assert.equal(saved.usage!.input, 30);
+    assert.ok(saved.startedAt <= saved.admittedAt! && saved.admittedAt! <= saved.firstTextAt!);
+    assert.ok(saved.firstTextAt! <= saved.finishedAt!);
     await workspace.close();
     workspaceClosed = true;
     store.close();

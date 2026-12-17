@@ -153,8 +153,8 @@ async function measureHttp(base: string, bigId: string, child: ChildProcess) {
       await new Promise((done) => setTimeout(done, 10));
     }
   };
-  // The server polls the harness every 400 ms (server/app.ts), so this moves in
-  // roughly 400 ms steps and shows only large slowdowns.
+  // The server polls the harness every 100 ms (server/app.ts), so this moves in
+  // roughly 100 ms steps and shows only large slowdowns.
   await roundTrip();
   const replies: number[] = [];
   for (let i = 0; i < ROUND_TRIPS; i++) replies.push(await roundTrip());

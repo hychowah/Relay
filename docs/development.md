@@ -154,11 +154,17 @@ a temporary database with synthetic conversations, memories and a
 2,000-message conversation. It then measures server startup, the median time
 and response size of the main HTTP reads (including the conversation list,
 its search, and `GET /api/conversations/:id`, which the Flutter client polls
-every second and the server answers 304 while it is unchanged; the measure sends no
+every second when idle and every 200 ms while busy. Unchanged polls return 304. The measure sends no
 `If-None-Match`), the median message round trip with the scripted provider,
 server peak memory, and the web build's JS and CSS sizes. The round trip moves
-in roughly 400 ms steps because the server polls the agent harness, so it
+in roughly 100 ms steps because the server polls the agent harness, so it
 shows only large slowdowns. Add `-- --skip-build` to leave out the web build.
+
+For a completed reply, compare the run's server timestamps in the conversation
+snapshot. `startedAt` marks run creation, `admittedAt` the OpenCode prompt
+receipt, `firstTextAt` the first nonblank assistant text seen by Relay (if any)
+and `finishedAt` completion. These include polling delays. They cannot measure
+the provider's first token or the client's first paint.
 
 Each run is saved in `tmp/perf/` and the table shows the change from the
 previous run. Sizes and memory more than 20% larger are marked; timings are

@@ -650,6 +650,7 @@ export class Store {
     context?: ViewContext,
     appContext?: AppContext,
     capture?: Uint8Array,
+    responseStyle?: Run["responseStyle"],
   ): SavedRun & { messageId: string } {
     const messageId = randomUUID();
     const run: SavedRun = {
@@ -661,6 +662,7 @@ export class Store {
       appContext,
       status: "running",
       startedAt: new Date().toISOString(),
+      responseStyle,
     };
     this.db.exec("BEGIN");
     try {
@@ -721,6 +723,7 @@ export class Store {
     status: Run["status"],
     error?: string,
     usage?: Record<string, number>,
+    timing?: Pick<Run, "admittedAt" | "firstTextAt">,
   ) {
     const run = this.run(id);
     if (!run || run.status !== "running") return;
@@ -728,6 +731,7 @@ export class Store {
       status,
       error,
       usage,
+      ...timing,
       finishedAt: new Date().toISOString(),
     });
     this.db

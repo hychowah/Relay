@@ -4,7 +4,7 @@ import AgentIsland, { agentActivity } from "./AgentIsland.tsx";
 import ProviderSettings from "./ProviderSettings.tsx";
 import WorkspaceTabs, { type WorkspaceTab } from "./WorkspaceTabs.tsx";
 import NewTab, { opensInPage } from "./NewTab.tsx";
-import { supportsReasoningEffort } from "../shared/provider.ts";
+import { effortLabels, effortChoices, supportsReasoningEffort } from "../shared/provider.ts";
 import ResponseTurn, {
   conversationTurns,
   turnSources,
@@ -150,6 +150,7 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [savingEffort, setSavingEffort] = useState(false);
+  const [responseStyle, setResponseStyle] = useState("standard");
   const [draftEffort, setDraftEffort] = useState<ReasoningEffort | null>(null);
   const [deletingConversation, setDeletingConversation] = useState<string>();
   const [confirmTrashId, setConfirmTrashId] = useState<string>();
@@ -883,6 +884,9 @@ export default function App() {
     }
     sessionStorage.setItem("relay.conversation", conversationId);
     setSnapshot(undefined);
+  }, [conversationId]);
+  useEffect(() => {
+    if (!conversationId) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
@@ -898,7 +902,7 @@ export default function App() {
           next.runs.some((run) => run.status === "running") ||
           next.commands.some((command) => command.status === "pending")
         )
-          delay = 800;
+          delay = 200;
         for (const command of next.commands) {
           if (
             command.status !== "pending" ||
@@ -999,7 +1003,7 @@ export default function App() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [conversationId]);
+  }, [conversationId, admittedRun?.id]);
   function showLatestAnswer() {
     const container = chatScroll.current;
     if (!container) return;
@@ -1168,6 +1172,7 @@ export default function App() {
       }
       const admitted = await api<Run>(`/api/conversations/${id}/messages`, {
         text: text.trim(),
+        ...(responseStyle === "standard" ? {} : {responseStyle}),
         deviceId,
         tabId,
         ...(questionAppContext ? { appContext: questionAppContext } : {}),
@@ -1176,8 +1181,6 @@ export default function App() {
       setAdmittedRun(admitted);
       setDraft("");
       if (questionAppContext) taskHandoff.current = { runId: admitted.id, interaction };
-      const next = await api<Snapshot>(`/api/conversations/${id}`);
-      if (activeConversation.current === id) setSnapshot(next);
       setConversations(await api<Conversation[]>("/api/conversations"));
     } catch (e) {
       setError((e as Error).message);
@@ -1187,6 +1190,10 @@ export default function App() {
   }
   const running = snapshot?.runs.find((run) => run.status === "running") ||
     (admittedRun?.status === "running" && admittedRun.conversationId === conversationId && !snapshot?.runs.some((run) => run.id === admittedRun.id && run.status !== "running") ? admittedRun : undefined);
+  const efforts = config ? effortChoices(config.provider.mode, config.provider.model) : [];
+  const selectedEffort = conversationId
+    ? (snapshot?.conversation.id === conversationId ? snapshot.conversation : conversations.find(item => item.id === conversationId))?.reasoningEffort
+    : draftEffort;
   const appPrimary = appsOpen && (!!appId || !!activeNewTab);
   const appTabs: WorkspaceTab[] = openApps.filter(id => shownApps.some(app => app.id === id)).map(id => ({
     id: 'app:' + id, title: config?.apps.find(app => app.id === id)?.name || id, kind: 'app',
@@ -1783,21 +1790,25 @@ export default function App() {
                   rows={3}
                 />
                 <div className="composer-actions">
+                  <label className="conversation-effort">
+                    <select aria-label="Response style" value={responseStyle} onChange={event => setResponseStyle(event.target.value)}>
+                      <option value="quick">Quick</option>
+                      <option value="standard">Standard</option>
+                      <option value="detailed">Detailed</option>
+                    </select>
+                  </label>
                   {config && (supportsReasoningEffort(config.provider.mode, config.provider.model)) ? (
                     <label className="conversation-effort" title="Thinking effort for this conversation. Applies to the next reply.">
                       <span>Thinking</span>
                       <select
                         aria-label="Conversation thinking effort"
-                        value={(conversationId ? (snapshot?.conversation.id === conversationId ? snapshot.conversation : conversations.find((item) => item.id === conversationId))?.reasoningEffort : draftEffort) ?? "inherit"}
+                        value={selectedEffort && efforts.includes(selectedEffort) ? selectedEffort : "inherit"}
                         disabled={sending || !!running || savingEffort || deletingConversation === conversationId || (!!conversationId && !snapshot)}
                         onChange={(event) => void changeEffort(event.target.value === "inherit" ? null : event.target.value as ReasoningEffort)}
                       >
                         <option value="inherit">Connection default</option>
-                        <option value="default">Provider default</option>
-                        <option value="none">Off</option>
-                        <option value="low">Low</option>
-                        <option value="high">High</option>
-                        <option value="max">Max</option>
+                        {efforts.map(value =>
+                          <option key={value} value={value}>{effortLabels[value]}</option>)}
                       </select>
                     </label>
                   ) : <span>
@@ -1872,9 +1883,12 @@ export default function App() {
         <ProviderSettings
           running={!!running}
           onClose={() => setProviderSettingsOpen(false)}
-          onSaved={async () =>
-            setConfig(await api<WorkspaceConfig>("/api/config"))
-          }
+          onSaved={async () => {
+            const next = await api<WorkspaceConfig>("/api/config");
+            setConfig(next);
+            const choices = effortChoices(next.provider.mode, next.provider.model);
+            setDraftEffort(current => current && choices.includes(current) ? current : null);
+          }}
         />
       )}
     </div>

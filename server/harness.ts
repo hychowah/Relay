@@ -10,7 +10,7 @@ import type {
   AppContext, Message, ProviderMode, ReasoningEffort, ViewContext,
 } from "../shared/types.ts";
 import { agentTools } from "./agent-tools.ts";
-import { liveProviders, providerNames, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
+import { liveProviders, providerNames, supportsImageInput, effortChoices } from "../shared/provider.ts";
 import { startFixtureProvider } from "./fixtures/provider.ts";
 
 export interface HarnessOptions {
@@ -313,8 +313,10 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
   }
 
   private effectiveEffort(override?: ReasoningEffort | null): ReasoningEffort {
-    return supportsReasoningEffort(this.options.mode, this.options.model)
-      ? override ?? this.options.reasoningEffort ?? "default" : "default";
+    const choices = effortChoices(this.options.mode, this.options.model);
+    if (override && choices.includes(override)) return override;
+    const fallback = this.options.reasoningEffort ?? "default";
+    return choices.includes(fallback) ? fallback : "default";
   }
 
   async prompt(
@@ -369,34 +371,44 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
     }
   }
 
-  async inspect(sessionId: string): Promise<Inspection> {
+  async inspect(sessionId: string, scope: "history" | "turn" | "usage" = "history"): Promise<Inspection> {
     if (this.exited)
       return { messages: [], status: "error", error: "Agent service stopped" };
     const path = `/api/session/${encodeURIComponent(sessionId)}`;
+    const usage = async () => {
+      const { tokens } = (await this.request(path)).data;
+      return { input: tokens.input, output: tokens.output, reasoning: tokens.reasoning,
+        cacheRead: tokens.cache.read, cacheWrite: tokens.cache.write };
+    };
+    if (scope === "usage") return { messages: [], status: "idle", usage: await usage() };
+    const pending = this.pending.get(sessionId);
     // Message rows can change in place while cursor pages are being read. If
     // execution was active when reading began, poll again before declaring the
     // turn settled so an appended idle row cannot hide an earlier empty row.
     const active = await this.request("/api/session/active");
     const all: any[] = [];
-    let query = "?order=asc&limit=200";
+    const limit = scope === "turn" ? 32 : 200;
+    let query = `?order=${scope === "turn" ? "desc" : "asc"}&limit=${limit}`;
     while (true) {
       const page = await this.request(`${path}/message${query}`);
       if (!page.data.length) break;
       all.push(...page.data);
+      if (scope === "turn" && page.data.some((row: any) => row.id === pending)) break;
       if (!page.cursor?.next) break;
-      query = `?limit=200&cursor=${encodeURIComponent(page.cursor.next)}`;
+      query = `?limit=${limit}&cursor=${encodeURIComponent(page.cursor.next)}`;
     }
-    const session = await this.request(path);
+    if (scope === "turn") all.reverse();
     const last = all.at(-1);
-    const pending = this.pending.get(sessionId);
     const pendingIndex = pending
       ? all.findIndex((message) => message.id === pending)
       : -1;
     const settled =
       pendingIndex >= 0 &&
       all.slice(pendingIndex + 1).some((message) => message.type === "idle");
-    if (settled) this.pending.delete(sessionId);
+    // A missing receipt cannot certify completion or identify this turn's text.
+    if (scope === "turn") all.splice(0, pendingIndex < 0 ? all.length : pendingIndex);
     const running = !!active.data[sessionId] || (!!pending && !settled);
+    if (!running && settled) this.pending.delete(sessionId);
     const messages: Message[] = all.flatMap<Message>((message) => {
       if (message.type === "user")
         return [
@@ -435,13 +447,7 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
       messages,
       status: running ? "running" : failed ? "error" : "idle",
       ...(failed ? { error: last.error?.message ?? "Agent turn failed" } : {}),
-      usage: {
-        input: session.data.tokens.input,
-        output: session.data.tokens.output,
-        reasoning: session.data.tokens.reasoning,
-        cacheRead: session.data.tokens.cache.read,
-        cacheWrite: session.data.tokens.cache.write,
-      },
+      usage: running ? undefined : await usage(),
     };
   }
 

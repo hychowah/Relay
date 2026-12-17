@@ -176,6 +176,9 @@ export interface Run {
   finishedAt?: string;
   error?: string;
   usage?: Record<string, number>;
+  responseStyle?: "quick" | "standard" | "detailed";
+  admittedAt?: string;
+  firstTextAt?: string;
 }
 
 export interface ToolRecord {
@@ -234,11 +237,12 @@ export interface WorkspaceConfig {
     mode: ProviderMode;
     model: string;
     supportsReasoningEffort?: boolean;
+    effortChoices?: readonly ReasoningEffort[];
   };
   apps: Array<{ id: string; name: string; description: string; resourceId?: string; protocolVersion?: 2; capabilities?: Record<string, boolean>; hasView?: boolean }>;
 }
 
-export interface ProviderModel { id: string; name: string; supportsReasoningEffort?: boolean; }
+export interface ProviderModel { id: string; name: string; supportsReasoningEffort?: boolean; effortChoices?: readonly ReasoningEffort[]; }
 export interface ProviderModelRequest { mode: ProviderMode; }
 
 // hasKey means a key is configured. Only a provider request checks validity.

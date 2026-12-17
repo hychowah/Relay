@@ -16,6 +16,10 @@ test("thinking effort retains provider defaults, validates model support, and su
   try {
     let settings = new ProviderSettingsStore(dir, {});
     assert.equal(settings.status().reasoningEffort, undefined);
+    for (const reasoningEffort of ["none", "low", "medium", "high", "xhigh", "max", "default"] as const) {
+      const input = { mode: "openai" as const, model: "gpt-6.1-terra", reasoningEffort };
+      assert.equal(settings.prepare(input).reasoningEffort, reasoningEffort);
+    }
     for (const reasoningEffort of ["none", "low", "high", "max", "default"] as const) {
       settings.save(settings.prepare({ mode: "deepseek", model: "deepseek-flash", reasoningEffort }));
       settings = new ProviderSettingsStore(dir, {});
@@ -224,10 +228,13 @@ test("Claude and DeepSeek keep separate models and thinking effort across switch
     settings.save(settings.prepare({mode:"deepseek", model:"deepseek-flash", reasoningEffort:"high"}));
     settings.save(settings.prepare({mode:"anthropic", model:"claude-sonnet-5-5"}));
     assert.equal(settings.status().reasoningEffort, undefined);
+    const terra = {mode:"openai" as const, model:"gpt-6.1-terra", reasoningEffort:"xhigh" as const};
+    settings.save(settings.prepare(terra));
     settings = new ProviderSettingsStore(dir, {});
     settings.save(settings.prepare({mode:"deepseek", model:settings.status("deepseek").model}));
     assert.deepEqual(settings.status(), {mode:"deepseek", model:"deepseek-flash", reasoningEffort:"high"});
     settings.save(settings.prepare({mode:"fixture", model:"deepseek-flash"}));
+    assert.deepEqual(settings.status("openai"), terra);
     assert.deepEqual(settings.status("anthropic"), {mode:"anthropic", model:"claude-sonnet-5-5"});
     assert.equal((await stat(join(dir,"provider.json"))).mode & 0o777, 0o600);
     assert.throws(() => settings.prepare({mode:"anthropic", model:"claude-sonnet-5-5", reasoningEffort:"high"}), /supported for/);

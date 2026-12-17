@@ -547,6 +547,24 @@ class ChatPanel extends StatelessWidget {
                       icon: const Icon(Icons.crop_free, size: 18),
                       onPressed: capture.busy || w.busy ? null : capture.start,
                     ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Response style: ${w.responseStyle}',
+                    initialValue: w.responseStyle,
+                    icon: Icon(switch (w.responseStyle) {
+                      'quick' => Icons.bolt,
+                      'detailed' => Icons.notes,
+                      _ => Icons.short_text,
+                    }, size: 19),
+                    onSelected: (style) {
+                      w.responseStyle = style;
+                      w.changed();
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'quick', child: Text('Quick')),
+                      PopupMenuItem(value: 'standard', child: Text('Standard')),
+                      PopupMenuItem(value: 'detailed', child: Text('Detailed')),
+                    ],
+                  ),
                   if (w.provider['supportsReasoningEffort'] == true)
                     MenuAnchor(
                       animated: !MediaQuery.disableAnimationsOf(context),
@@ -564,7 +582,7 @@ class ChatPanel extends StatelessWidget {
                             const Icon(Icons.psychology_outlined, size: 15),
                             const SizedBox(width: 4),
                             Text(
-                              effortNames[w.effort] ?? 'Thinking',
+                              effortNames(w.provider)[w.effort] ?? 'Thinking',
                               style: const TextStyle(fontSize: 11),
                             ),
                             const Icon(Icons.expand_more, size: 14),
@@ -575,7 +593,7 @@ class ChatPanel extends StatelessWidget {
                         const MenuLabel('THINKING EFFORT'),
                         for (final entry in {
                           'inherit': 'Connection default',
-                          ...effortNames,
+                          ...effortNames(w.provider),
                         }.entries)
                           MenuItemButton(
                             leadingIcon: Icon(

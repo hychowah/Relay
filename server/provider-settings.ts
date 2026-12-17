@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { join } from "node:path";
 import { HTTPException } from "hono/http-exception";
 import type { ProviderMode, ProviderUpdate } from "../shared/types.ts";
-import { defaultModels, isProviderMode, liveProviders, providerNames, reasoningEfforts, supportsReasoningEffort } from "../shared/provider.ts";
+import { defaultModels, isProviderMode, liveProviders, providerNames, effortChoices, supportsReasoningEffort } from "../shared/provider.ts";
 
 const alternatives = new Intl.ListFormat("en-GB", { type: "disjunction" });
 
@@ -73,15 +73,16 @@ export class ProviderSettingsStore {
       throw new HTTPException(400, {message: "Configure credentials on the Relay server, then clear the key field."});
     if (typeof input.model !== "string" || !input.model.trim())
       throw new HTTPException(400, {message: "Enter a model name."});
-    if (input.reasoningEffort !== undefined && !reasoningEfforts.includes(input.reasoningEffort))
-      throw new HTTPException(400, {message: "Choose a supported thinking effort."});
+    const choices = effortChoices(input.mode, input.model);
     const effortSupported = supportsReasoningEffort(input.mode, input.model);
     if (input.reasoningEffort && input.reasoningEffort !== "default" && !effortSupported) {
       const models = Object.values(liveProviders).flatMap(provider => provider.effortModels);
       throw new HTTPException(400, {message: `Thinking effort is supported for ${new Intl.ListFormat("en-GB").format(models)}.`});
     }
+    if (input.reasoningEffort !== undefined && !choices.includes(input.reasoningEffort))
+      throw new HTTPException(400, {message: "Choose a supported thinking effort."});
     const previous = this.connections[input.mode] ?? (input.mode === "fixture" ? this.connection(this.mode) : undefined);
-    const reasoningEffort = input.reasoningEffort ?? (effortSupported ? previous?.reasoningEffort : undefined);
+    const reasoningEffort = input.reasoningEffort ?? (effortSupported && previous?.reasoningEffort && choices.includes(previous.reasoningEffort) ? previous.reasoningEffort : undefined);
     return {
       mode: input.mode, model: input.model.trim(),
       ...(reasoningEffort ? {reasoningEffort} : {}),

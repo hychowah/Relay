@@ -350,7 +350,11 @@ void main() {
   ) async {
     // No start, so no poll can put its own error in the banner.
     final f = Fixture();
-    f.w.provider = {'model': 'DeepSeek', 'supportsReasoningEffort': true};
+    f.w.provider = {
+      'model': 'gpt-6.1-terra',
+      'supportsReasoningEffort': true,
+      'effortChoices': ['low', 'medium', 'xhigh'],
+    };
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -364,15 +368,20 @@ void main() {
     await tester.tap(find.text('Thinking'));
     await tester.pumpAndSettle();
     expect(find.text('THINKING EFFORT'), findsOneWidget);
+    expect(find.text('Medium'), findsOneWidget);
     expect(checked('Connection default'), findsOneWidget);
-    expect(checked('High'), findsNothing);
-    await tester.tap(find.text('High'));
+    expect(checked('Extra high'), findsNothing);
+    await tester.tap(find.text('Extra high'));
     await tester.pumpAndSettle();
-    expect(f.w.draftEffort, 'high');
-    await tester.tap(find.text('High'));
+    await tester.tap(find.byTooltip('Response style: standard'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quick'));
+    await tester.pumpAndSettle();
+    expect((f.w.responseStyle, f.w.draftEffort), ('quick', 'xhigh'));
+    await tester.tap(find.text('Extra high'));
     await tester.pumpAndSettle();
     expect(checked('Connection default'), findsNothing);
-    expect(checked('High'), findsOneWidget);
+    expect(checked('Extra high'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 

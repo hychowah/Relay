@@ -23,7 +23,7 @@ import type { Harness, Screenshot } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
-import { isProviderMode, reasoningEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
+import { isProviderMode, effortChoices, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
 export interface AppIntegration {
   search?(query: string): Promise<Resource[]>;
@@ -135,10 +135,8 @@ export function createWorkspace(
   }
 
   function reasoningEffort(effort: unknown): ReasoningEffort | null {
-    if (effort !== null && !reasoningEfforts.includes(effort as ReasoningEffort))
+    if (effort !== null && !effortChoices(provider.mode, provider.model).includes(effort as ReasoningEffort))
       throw new HTTPException(400, { message: "Choose a supported thinking effort." });
-    if (effort !== null && effort !== "default" && !supportsReasoningEffort(provider.mode, provider.model))
-      throw new HTTPException(400, { message: "This model does not support thinking effort." });
     return effort as ReasoningEffort | null;
   }
 
@@ -193,6 +191,7 @@ export function createWorkspace(
     return {
       conversationId: run.conversationId,
       bot: bot ?? null,
+      responseStyle: run.responseStyle,
       allowedApps: registered
         .map(({ id, name, description, protocolVersion }) => ({ id, name, description, protocolVersion })),
       activeAppInstructions: registered.find((entry) => entry.protocolVersion !== 2 &&
@@ -412,8 +411,9 @@ export function createWorkspace(
     appContext?: AppContext,
     image?: Screenshot,
   ) {
+    const timing: { admittedAt?: string; firstTextAt?: string } = {};
     try {
-      const baseline = (await harness.inspect(sessionId)).usage ?? {};
+      const baseline = (await harness.inspect(sessionId, "usage")).usage ?? {};
       if (
         stopping ||
         cancelling.has(runId) ||
@@ -425,6 +425,7 @@ export function createWorkspace(
       admissions.set(runId, admission);
       try {
         await admission;
+        timing.admittedAt = new Date().toISOString();
       } finally {
         admissions.delete(runId);
       }
@@ -433,7 +434,7 @@ export function createWorkspace(
         !cancelling.has(runId) &&
         store.run(runId)?.status === "running"
       ) {
-        const state = await harness.inspect(sessionId);
+        const state = await harness.inspect(sessionId, "turn");
         const run = store.run(runId)!;
         if (cancelling.has(runId) || run.status !== "running") return;
         const usage =
@@ -445,31 +446,33 @@ export function createWorkspace(
             ]),
           );
         for (const message of state.messages) {
-          if (message.role === "assistant")
+          if (message.role === "assistant") {
+            if (message.text.trim()) timing.firstTextAt ??= new Date().toISOString();
             store.message(run.conversationId, message);
+          }
         }
         if (state.status === "error") {
           store.finishRun(
             runId,
             "failed",
             state.error ?? "The agent could not finish this request.",
-            usage,
+            usage, timing,
           );
           store.failPendingCommands(runId, "The agent request failed.");
           return;
         }
         if (state.status === "idle") {
-          store.finishRun(runId, "completed", undefined, usage);
+          store.finishRun(runId, "completed", undefined, usage, timing);
           return;
         }
-        await delay(400);
+        await delay(100);
       }
     } catch (error) {
       if (cancelling.has(runId)) return;
       store.finishRun(
         runId,
         "failed",
-        error instanceof Error ? error.message : "Agent request failed.",
+        error instanceof Error ? error.message : "Agent request failed.", undefined, timing,
       );
       store.failPendingCommands(runId, "The agent request failed.");
     }
@@ -500,7 +503,7 @@ export function createWorkspace(
 
   app.get("/api/config", (c) =>
     c.json({
-      provider: {...provider, supportsImageInput: supportsImageInput(provider.mode), supportsReasoningEffort: supportsReasoningEffort(provider.mode, provider.model)},
+      provider: {...provider, supportsImageInput: supportsImageInput(provider.mode), effortChoices: effortChoices(provider.mode, provider.model), supportsReasoningEffort: supportsReasoningEffort(provider.mode, provider.model)},
       apps: apps().map(({ id, name, description, resourceId, protocolVersion, capabilities, reportHandler, integration }) => ({
         id,
         name,
@@ -583,6 +586,7 @@ export function createWorkspace(
     c.header("Cache-Control", "no-store");
     const models = await providerControls.models(input, c.req.raw.signal);
     return c.json({models: models.map(model => ({...model,
+      ...(supportsReasoningEffort(input.mode, model.id) ? {effortChoices: effortChoices(input.mode, model.id)} : {}),
       supportsReasoningEffort: supportsReasoningEffort(input.mode, model.id)}))});
   });
   app.post("/api/settings/provider", async (c) => {
@@ -651,7 +655,7 @@ export function createWorkspace(
     return c.json(target, 201);
   });
 
-  // An unchanged conversation answers 304: the client polls it every second.
+  // An unchanged conversation answers 304.
   app.get("/api/conversations/:id", etag(), (c) => {
     const snapshot = store.snapshot(c.req.param("id"));
     if (!snapshot)
@@ -706,6 +710,8 @@ export function createWorkspace(
         message: "Provider settings are being applied. Try again in a moment.",
       });
     const text = textField(body.text, "Message").trim();
+    if (body.responseStyle !== undefined && !["standard", "quick", "detailed"].includes(body.responseStyle))
+      throw new HTTPException(400, { message: "Choose a supported response style." });
     const deviceId = textField(body.deviceId, "deviceId");
     const tabId = textField(body.tabId, "tabId");
     const context = body.context as ViewContext | undefined;
@@ -751,7 +757,7 @@ export function createWorkspace(
     if (!store.snapshot(id)!.messages.length)
       store.renameConversation(id, text.slice(0, 80));
     const { messageId, ...run } = store.startRun(id, text, deviceId, tabId, context, appContext,
-      image ? Buffer.from(image, "base64") : undefined);
+      image ? Buffer.from(image, "base64") : undefined, body.responseStyle);
     controllers.set(run.id, new AbortController());
     const task = execute(run.id, sessionId, text, context, appContext, image ? { png: image, relayFile: messageId } : undefined);
     tasks.add(task);

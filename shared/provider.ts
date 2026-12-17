@@ -20,7 +20,7 @@ export const liveProviders = {
   },
   openai: {
     name: "OpenAI", defaultModel: "gpt-6.2-sol",
-    effortModels: [] as string[],
+    effortModels: ["gpt-6.1-terra"],
     limit: { context: 200000, output: 8192 },
     envPrefix: "OPENAI", package: "@opencode/ai/providers/openai",
     basePath: "/v1",
@@ -34,8 +34,18 @@ export type ProviderMode = keyof typeof providers;
 export const providerNames = Object.fromEntries(Object.entries(providers).map(([mode, provider]) => [mode, provider.name])) as Record<ProviderMode, string>;
 export const defaultModels = Object.fromEntries(Object.entries(providers).map(([mode, provider]) => [mode, provider.defaultModel])) as Record<ProviderMode, string>;
 
-export const reasoningEfforts = ["default", "none", "low", "high", "max"] as const;
-export type ReasoningEffort = typeof reasoningEfforts[number];
+const terraEfforts = ["default", "none", "low", "medium", "high", "xhigh", "max"] as const;
+export type ReasoningEffort = typeof terraEfforts[number];
+
+export const effortLabels: Record<ReasoningEffort, string> = {
+  default: "Provider default", none: "Off", low: "Low", medium: "Medium",
+  high: "High", xhigh: "Extra high", max: "Max",
+};
+
+export function effortChoices(mode: ProviderMode, model: string): readonly ReasoningEffort[] {
+  if (!supportsReasoningEffort(mode, model)) return ["default"];
+  return mode === "openai" ? terraEfforts : ["default", "none", "low", "high", "max"];
+}
 
 // A provider's list can include models that cannot chat (OpenAI lists embedding and
 // speech models), so an unlisted choice falls back to the default, never the first entry.

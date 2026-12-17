@@ -90,6 +90,27 @@ test("OpenAI's native Responses adapter receives a Relay tool image through the 
     assert.ok(Array.isArray(output));
     assert.ok(output.some((part: any) => part.type === "input_image" && String(part.image_url).endsWith(png)));
     assert.ok(output.some((part: any) => part.type === "input_text" && part.text.includes("Synthetic frame") && !part.text.includes(png)));
+    await harness.close();
+    let responseStyle = "quick";
+    harness = await Harness.start({dataDir:dir,mode:"openai",model:"gpt-6.1-terra",
+      gateway:{url:gateway.url,token:gateway.token},contextHandler:()=>({responseStyle}),
+      toolHandler:async()=>assert.fail("The fixture already has its tool result")});
+    for (const effort of ["low","none","medium","high","xhigh","max","default"] as const) {
+      await harness.prompt(session, "Answer again.", undefined, undefined, effort);
+      for(let n=0;n<150;n++) {
+        state = await harness.inspect(session, "turn");
+        if(state.status !== "running") break;
+        await new Promise(resolve=>setTimeout(resolve,30));
+      }
+      assert.equal(state.status, "idle",state.error);
+      assert.deepEqual(state.messages.map(m=>m.role),["user","assistant"]);
+      const body = requests.at(-1).body;
+      assert.equal(body.reasoning?.effort, effort === "default" ? undefined : effort);
+      assert.equal(body.instructions.includes("Answer briefly"), responseStyle === "quick");
+      assert.equal(body.instructions.includes("Explain the answer in detail"), responseStyle === "detailed");
+      responseStyle = responseStyle === "quick" ? "detailed" : "standard";
+    }
+    const beforeRefusal = requests.length;
     keyGate.setNordVPN(false);
     sent=0;
     await harness.prompt(session, "One more question.");
@@ -101,7 +122,7 @@ test("OpenAI's native Responses adapter receives a Relay tool image through the 
     assert.equal(state.status, "error");
     assert.match(state.error || "", /NordVPN is not connected, so key-gate refused the request/);
     assert.equal(sent, 1, "The adapter does not retry key-gate's refusal");
-    assert.equal(requests.length, 2, "Nothing reaches the provider while NordVPN is down");
+    assert.equal(requests.length, beforeRefusal, "Nothing reaches the provider while NordVPN is down");
   } finally {
     await harness?.close();
     await gateway?.close();

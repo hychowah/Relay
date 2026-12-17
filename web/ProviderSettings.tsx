@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProviderModel, ProviderSettings as ProviderStatus } from "../shared/types.ts";
-import { defaultModels, pickListedModel, providerNames, supportsReasoningEffort } from "../shared/provider.ts";
+import { effortChoices, effortLabels, defaultModels, pickListedModel, providerNames, supportsReasoningEffort } from "../shared/provider.ts";
 
 async function providerRequest<T = ProviderStatus>(path = "", body?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/api/settings/provider" + path, {
@@ -150,8 +150,8 @@ export default function ProviderSettings({running, onClose, onSaved}: {
               <select aria-label="Thinking effort" value={settings.reasoningEffort ?? "default"}
                 onChange={event => setSettings({...settings, reasoningEffort: event.target.value as ProviderStatus["reasoningEffort"]})}
                 disabled={saving || loading}>
-                <option value="default">Provider default · currently High</option>
-                <option value="none">Off</option><option value="low">Low</option><option value="high">High</option><option value="max">Max</option>
+                {effortChoices(settings.mode, settings.model).map(value =>
+                  <option key={value} value={value}>{effortLabels[value]}</option>)}
               </select>
             </label>
             <p className="settings-note">Higher effort can take longer and use more tokens. Applies to your next reply, including existing conversations.</p>

@@ -68,13 +68,13 @@ test("conversation effort stays isolated across simultaneous sessions and can re
       assert.ok(requests.length > 0);
       assert.ok(requests.every((request) => request.reasoning_effort === (i ? "max" : "low")));
     }
-    for (const effort of ["default", "none", null] as const) {
+    for (const effort of ["default", "none", "xhigh", null] as const) {
       const before = harness["fixture"]!.requests.length;
       await harness.prompt(sessions[0], `Switch effort to ${effort}`, undefined, undefined, effort);
       await settle(sessions[0]);
       const requests = harness["fixture"]!.requests.slice(before);
       assert.ok(requests.length > 0);
-      assert.ok(requests.every((request) => request.reasoning_effort === (effort === "default" ? undefined : effort ?? "high")));
+      assert.ok(requests.every((request) => request.reasoning_effort === (effort === "default" ? undefined : effort === "none" ? "none" : "high")));
     }
     await harness.deleteSession(sessions[0]);
     await assert.rejects(harness.inspect(sessions[0]), /404/);
@@ -300,15 +300,15 @@ test(
           };
         if (path.includes("pagination-race/message")) {
           if (path.includes("cursor=")) {
+            assert.match(path, /cursor=older/);
             rowSettled = true;
-            return { data: [idle], cursor: {} };
+            return { data: [user, assistant("previous turn")], cursor: {next: "history"} };
           }
-          return rowSettled
-            ? {
-                data: [user, assistant("Customer concentration risk."), idle],
-                cursor: {},
-              }
-            : { data: [user, assistant("")], cursor: { next: "tail" } };
+          assert.match(path, /order=desc/);
+          return {
+            data: [idle, assistant(rowSettled ? "Customer concentration risk." : "")],
+            cursor: {next: "older"},
+          };
         }
         if (path === "/api/session/pagination-race")
           return {
@@ -325,11 +325,12 @@ test(
       };
       try {
         assert.equal(
-          (await harness.inspect("pagination-race")).status,
+          (await harness.inspect("pagination-race", "turn")).status,
           "running",
         );
-        const stable = await harness.inspect("pagination-race");
+        const stable = await harness.inspect("pagination-race", "turn");
         assert.equal(stable.status, "idle");
+        assert.deepEqual(stable.messages.map(message => message.id), [user.id, "msg_answer"]);
         assert.match(
           stable.messages.at(-1)!.text,
           /Customer concentration risk/,
