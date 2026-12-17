@@ -37,10 +37,16 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
 - **VPN tabs per tab, as on the desktop** (the user's choice on 2026-12-02,
   over one switch for the whole app). How they work, and what is unverified,
   is in the [Browser VPN plan](../browser-vpn/master-plan.md) (phase A).
-- **Bars at the bottom, optional full screen** (the user's choice on
-  2026-12-05). The toolbar with the tabs and the search box, and below the page
-  a Browser tab's bar, always sit at the bottom on Android, as in Chrome's
-  bottom address bar; the search box's list opens upward. **Full screen** in
+- **One bar for the right thumb, optional full screen** (the user's choice
+  on 2026-12-17, after a design sample; it replaced the toolbar and
+  Browser bar at the bottom of 2026-12-05). One 60 px bar below the page
+  (`PhoneBar`): the shown tab as a pill that opens the search, then Tabs,
+  Chat and Tools. Lists that open upward read from
+  the bottom: the search's best match next to its field, the tab list by
+  last use with the shown tab at the bottom. A New tab toggle beside the
+  open search replaces Ctrl. Tools holds Record, Back, Forward, VPN and
+  Reload at its foot, and the workspace menu above. Not built: swipes on
+  the bar, an unread dot on Chat, Close all. **Full screen** in Tools →
   Appearance, saved on the phone, hides the status bar only; the navigation bar
   stays. The window hides the bar itself (`StatusBar.kt`): Android ignores
   Flutter's `SystemChrome` modes in an app that targets SDK 36. The page then
@@ -97,8 +103,7 @@ Found by reading the code; none is tested on a phone.
   too and does not name the site that asks. A page needs the user's tap to
   raise it, so this takes a tap followed at once by a tab switch.
 - **Touch.** Tab dragging, the split view and menus were built for a mouse.
-  In a split pane at its narrowest, a Browser tab's bar clips its last
-  button. The on-screen keyboard over chat is unchecked.
+  The on-screen keyboard over chat is unchecked.
 
 ## Evidence
 
@@ -146,12 +151,16 @@ together are unchecked on a phone.
    2026-12-01 has it and has not been reported run.
 3. With the next APK, check that VPN tabs and normal tabs both show and
    scroll smoothly with pages as native layers.
-4. With the next APK, check the bars at the bottom with the on-screen
-   keyboard open (they should rise above it), address suggestions and the
-   tab search opening upward, that Full screen keeps the status bar
-   hidden after the app returns to the front and lets the page reach the
-   top of the screen with no empty band, and that the back gesture
-   closes chat, goes back in a page and then leaves the app. Only widget
+4. With the next APK, check the one bar with the right thumb: the pill
+   opens the search, which rises above the on-screen keyboard with its
+   best match next to the field; New tab keeps the search open and opens
+   the pick in a new tab; hiding the keyboard with back closes the search;
+   the tab list and Tools sheets take taps over a page shown as a native
+   layer, and Tools' Back, Forward, VPN and Reload act on the page. Check
+   too that Full screen keeps the status bar hidden after the app returns
+   to the front and lets the page reach the top of the screen with no
+   empty band, and that the back gesture closes chat, goes back in a page
+   and then leaves the app. Only widget
    tests have checked these.
 5. With the next APK, check that a Browser tab left hidden and silent for
    30 minutes, and the oldest tab past a **Tab limits…** count, unload and

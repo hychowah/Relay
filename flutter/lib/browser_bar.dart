@@ -7,9 +7,9 @@ import 'browser_route.dart';
 import 'page_surface.dart';
 import 'workspace.dart';
 
-/// A Browser tab's bar, at the top of its own pane or at its bottom: its
-/// buttons, and its tab's address as text, which [onAddress] opens for
-/// editing in the toolbar's search. Only the selected tab's bar takes input:
+/// A Browser tab's bar, at the top of its own pane: its buttons, and its
+/// tab's address as text, which [onAddress] opens for editing in the
+/// toolbar's search. Only the selected tab's bar takes input:
 /// another pane's tint takes the first click and selects that pane, so these
 /// buttons always act on the selected tab. A narrow pane's bar leaves out
 /// the PDF zoom, which a pinch does, and the VPN button's label.
@@ -62,8 +62,7 @@ class BrowserBar extends StatelessWidget {
         onPressed: () => w.browserAction('reload'),
         icon: const Icon(Icons.refresh),
       ),
-      if (vpnTabsOpen && tab.route != BrowserRoute.local)
-        _vpnSwitch(tab, label: wide),
+      if (vpnSwitchable(tab)) _vpnSwitch(tab, label: wide),
       Expanded(child: _address(context)),
       if (browser?.blocking case final blocking?) AdBlockShield(blocking),
       ..._readingControls(tab, zoom: wide),
@@ -99,8 +98,6 @@ class BrowserBar extends StatelessWidget {
         ? 'VPN on: through NordVPN in WSL'
         : Platform.isWindows
         ? "VPN off: Windows' own network"
-        : Platform.isAndroid
-        ? "VPN off: the phone's own network"
         : "VPN off: the Mac's own network";
     if (!on) {
       return IconButton(
@@ -165,3 +162,8 @@ class BrowserBar extends StatelessWidget {
     ];
   }
 }
+
+/// Whether the VPN switch turns [tab]'s route: a Browser tab, not a local
+/// one, where VPN tabs work.
+bool vpnSwitchable(WorkspaceTab tab) =>
+    tab.isBrowser && vpnTabsOpen && tab.route != BrowserRoute.local;

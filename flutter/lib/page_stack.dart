@@ -36,7 +36,7 @@ class PageStack extends StatefulWidget {
     this.pictures,
     this.barShown = 1,
     this.onBarPointer,
-    this.barsAtBottom = false,
+    this.browserBars = true,
   });
   final Workspace workspace;
 
@@ -71,8 +71,9 @@ class PageStack extends StatefulWidget {
   final double barShown;
   final ValueChanged<bool>? onBarPointer;
 
-  /// A Browser tab's bar sits below its page instead of above it.
-  final bool barsAtBottom;
+  /// Whether a Browser tab has its bar above its page; on a phone the
+  /// phone's own bar ([PhoneBar]) does its work.
+  final bool browserBars;
   @override
   State<PageStack> createState() => _PageStackState();
 }
@@ -109,19 +110,19 @@ class _PageStackState extends State<PageStack> {
         Positioned.fromRect(key: key, rect: rects[tab] ?? area, child: child);
 
     final frame = split == null ? 0.0 : 2.0;
-    // A Browser tab's bar sits at the top of its own pane, or at its bottom
-    // with [barsAtBottom], so selecting another pane never moves a page. In a
-    // split, each pane's title row, with the pane's buttons, sits at the top.
-    // A page in fullscreen fills its pane.
+    // A Browser tab's bar sits at the top of its own pane, so selecting
+    // another pane never moves a page. In a split, each pane's title row,
+    // with the pane's buttons, sits at the top. A page in fullscreen fills
+    // its pane.
     bool full(WorkspaceTab tab) => tab.page?.browser?.fullScreen == true;
     double title(WorkspaceTab tab) =>
         split == null || full(tab) ? 0 : _PaneTitle.height;
+    bool hasBar(WorkspaceTab tab) =>
+        widget.browserBars && tab.isBrowser && !full(tab);
     double bar(WorkspaceTab tab) =>
-        tab.isBrowser && !full(tab) ? BrowserBar.height * widget.barShown : 0;
-    final bottom = widget.barsAtBottom;
-    // The parts of the pane's frame above and below its page.
-    double head(WorkspaceTab tab) => title(tab) + (bottom ? 0 : bar(tab));
-    double foot(WorkspaceTab tab) => bottom ? bar(tab) : 0;
+        hasBar(tab) ? BrowserBar.height * widget.barShown : 0;
+    // The part of the pane's frame above its page.
+    double head(WorkspaceTab tab) => title(tab) + bar(tab);
     // A row of the pane, [top] pixels inside its frame.
     Rect row(WorkspaceTab tab, double top, double height) {
       final rect = rects[tab]!;
@@ -133,23 +134,15 @@ class _PageStackState extends State<PageStack> {
       );
     }
 
-    Rect barRow(WorkspaceTab tab) => bottom
-        ? row(tab, rects[tab]!.height - 2 * frame - bar(tab), bar(tab))
-        : row(tab, title(tab), bar(tab));
+    Rect barRow(WorkspaceTab tab) => row(tab, title(tab), bar(tab));
 
     // What shows in place of the page, such as its error, starts below it.
     Widget below(WorkspaceTab tab, Widget child, {Key? key}) {
       final rect = rects[tab] ?? area;
       final top = head(tab) == 0 ? 0.0 : frame + head(tab);
-      final end = foot(tab) == 0 ? 0.0 : frame + foot(tab);
       return Positioned.fromRect(
         key: key,
-        rect: Rect.fromLTRB(
-          rect.left,
-          rect.top + top,
-          rect.right,
-          rect.bottom - end,
-        ),
+        rect: Rect.fromLTRB(rect.left, rect.top + top, rect.right, rect.bottom),
         child: child,
       );
     }
@@ -280,7 +273,7 @@ class _PageStackState extends State<PageStack> {
                         left: frame,
                         top: frame + head(tab),
                         right: frame,
-                        bottom: frame + foot(tab),
+                        bottom: frame,
                         child: Offstage(
                           offstage: !rects.containsKey(tab),
                           child: PageSlot(page: tab.page!),
@@ -365,7 +358,7 @@ class _PageStackState extends State<PageStack> {
             ),
           if (widget.pictures case final pictures?)
             below(tab, key: ValueKey('dim-${tab.id}'), _Dim(pictures.showing)),
-          if (tab.isBrowser && !full(tab))
+          if (hasBar(tab))
             Positioned.fromRect(
               key: ValueKey('bar-${tab.id}'),
               rect: barRow(tab),

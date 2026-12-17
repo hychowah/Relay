@@ -1,4 +1,4 @@
-// The toolbar search's list, below its field.
+// The toolbar search's list, hung from its field.
 import 'package:material_ui/material_ui.dart';
 
 import 'browser_route.dart';
@@ -12,13 +12,14 @@ import 'toolbar_search.dart';
 /// across the top, then the open tabs that match what was typed and the
 /// visited pages, side by side when the list is at least [sideBySide] wide
 /// and tabs above pages otherwise, then why only words match the tabs, if
-/// they do. A column with no rows is left out. While Alt (Option on the Mac)
-/// is held, each row shows the key that opens it. A click with Ctrl (Cmd on
-/// the Mac) held opens the typed text, a page or a Browser tab's page in a
-/// new tab.
+/// they do. [upward], for a list above its field, turns that order over so
+/// it reads outward from the field, best nearest. A column with no rows is
+/// left out. While Alt (Option on the Mac) is held, each row shows the key
+/// that opens it. A pick opens in a new tab while [ToolbarSearch.newTab].
 class ToolbarSearchList extends StatelessWidget {
-  const ToolbarSearchList(this.search, {super.key});
+  const ToolbarSearchList(this.search, {super.key, this.upward = false});
   final ToolbarSearch search;
+  final bool upward;
 
   /// The narrowest list whose columns stand side by side.
   static const sideBySide = 600.0;
@@ -34,7 +35,7 @@ class ToolbarSearchList extends StatelessWidget {
         TabResultTile(
           tab,
           selected: at == (pages: false, row: row),
-          onTap: () => search.openTab(tab, newTab: newTabHeld()),
+          onTap: () => search.openTab(tab),
           trailing: search.showingOpenPages
               ? Row(
                   mainAxisSize: MainAxisSize.min,
@@ -75,7 +76,7 @@ class ToolbarSearchList extends StatelessWidget {
               ? null
               : Text(page.url, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: key('⇧${row + 1}'),
-          onTap: () => search.openPage(page, newTab: newTabHeld()),
+          onTap: () => search.openPage(page),
         ),
     ];
     final columns = [
@@ -84,35 +85,42 @@ class ToolbarSearchList extends StatelessWidget {
       if (pages.isNotEmpty) _column('History', pages, small),
     ];
     return LayoutBuilder(
-      builder: (context, size) => SingleChildScrollView(
-        padding: const EdgeInsets.all(6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!search.showingOpenPages) ...[
-              _top(selected: at == null),
-              if (columns.isNotEmpty) const Divider(height: 9),
-            ],
-            if (columns.length == 2 && size.maxWidth >= sideBySide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: columns.first),
-                  const SizedBox(width: 6),
-                  Expanded(child: columns.last),
-                ],
-              )
-            else
-              ...columns,
-            if (search.note case final note?)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                child: Text(note, style: small),
-              ),
+      builder: (context, size) {
+        final parts = [
+          if (!search.showingOpenPages) ...[
+            _top(selected: at == null),
+            if (columns.isNotEmpty) const Divider(height: 9),
           ],
-        ),
-      ),
+          if (columns.length == 2 && size.maxWidth >= sideBySide)
+            Row(
+              crossAxisAlignment: upward
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: [
+                Expanded(child: columns.first),
+                const SizedBox(width: 6),
+                Expanded(child: columns.last),
+              ],
+            )
+          else
+            ...columns,
+          if (search.note case final note?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              child: Text(note, style: small),
+            ),
+        ];
+        // Reversed, an overflowing list opens on its best rows.
+        return SingleChildScrollView(
+          reverse: upward,
+          padding: const EdgeInsets.all(6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: upward ? parts.reversed.toList() : parts,
+          ),
+        );
+      },
     );
   }
 
@@ -137,10 +145,12 @@ class ToolbarSearchList extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       trailing: tab == null ? null : const Text('Switch to tab'),
-      onTap: () => search.openTop(newTab: newTabHeld()),
+      onTap: search.openTop,
     );
   }
 
+  /// A column's [title] above its rows, best first, or best last when
+  /// [upward].
   Widget _column(String title, List<Widget> rows, TextStyle style) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -149,7 +159,7 @@ class ToolbarSearchList extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
         child: Text(title, style: style),
       ),
-      ...rows,
+      ...upward ? rows.reversed : rows,
     ],
   );
 }

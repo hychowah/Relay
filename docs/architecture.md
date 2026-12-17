@@ -185,7 +185,8 @@ the window has its own module:
 |---|---|
 | `address_switching.dart` | The desktop address-switching experiment's device setting and exact open-page match on the selected network |
 | `toolbar_search.dart` | `ToolbarSearch` and `ToolbarSearchField`: the toolbar's one search box for open tabs, visited pages and typed addresses; fill-in, the list's rows and keys |
-| `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs and visited pages, with what Enter does above them |
+| `toolbar_search_input.dart` | `ToolbarSearchInput`: the toolbar search's open field and the list hung from it, shared by the desktop toolbar and the phone bar |
+| `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs and visited pages, with what Enter does above them, or below them when the list hangs above its field |
 | `browser_bar.dart` | `BrowserBar`: a Browser pane's buttons and its address as text, which opens in the toolbar search |
 | `new_tab_page.dart` | `NewTabPage`: app search, other devices' tabs |
 | `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones, the dim behind a tab picture |
@@ -196,16 +197,17 @@ the window has its own module:
 | `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
 | `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split |
-| `previous_tab.dart` | `PreviousTab`: the previous-tab key and the order tabs and splits were shown in, kept for this run only |
+| `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the previous-tab key and the phone's tab list |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
-| `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
+| `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries, its dropdown, dialogs, bug reports, and the shell's tab and chat controls |
+| `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its tab list and Tools sheets |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and Browser bars sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
 | `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes a phone's chat, then goes back in the page |
 
-On Android the shell puts the toolbar below the page and `PageStack` puts a
-Browser tab's bar below its page (`barsAtBottom`).
+On Android the shell shows `PhoneBar` below the page in place of the toolbar,
+and `PageStack` gives Browser tabs no bar (`phoneBar`).
 
 State that must outlive a region's widget, or that several regions read, is an
 owner object the shell creates, disposes and hands down; the region's widget

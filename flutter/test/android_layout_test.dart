@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/android_full_screen.dart';
 import 'package:relay_flutter/browser_bar.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/phone_bar.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/toolbar_search_input.dart';
 import 'package:relay_flutter/toolbar_search_list.dart';
-import 'package:relay_flutter/workspace_style.dart';
+import 'package:relay_flutter/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
@@ -20,30 +22,47 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('with bars at the bottom the Browser bar sits under the page '
-      'and the toolbar under it, and the progress line stays above both', (
-    tester,
-  ) async {
+  /// A phone showing [Fixture]'s workspace, with the tab search when
+  /// [search].
+  Future<Fixture> shown(WidgetTester tester, {bool search = false}) async {
     final f = Fixture();
     await f.w.start();
-    final browser = await f.w.openApp(f.w.apps[0]);
     phone(tester);
     await tester.pumpWidget(
       RelayApp(
         workspace: f.w,
         initialChatOpen: false,
         saveDraft: (_) async {},
-        barsAtBottom: true,
+        tabSearch: search
+            ? TabSearch(f.w.api, pause: const Duration(days: 1))
+            : null,
+        phoneBar: true,
       ),
     );
     await tester.pumpAndSettle();
+    return f;
+  }
+
+  testWidgets('the phone bar is the one bar under the page, shows the tab, '
+      'and the progress line stays above it', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await tester.pumpAndSettle();
     final page = tester.getRect(find.byKey(ValueKey('page-${browser.id}')));
-    final address = tester.getRect(find.byType(BrowserBar));
-    final newTab = tester.getRect(find.byTooltip('New tab'));
+    final bar = tester.getRect(find.byType(PhoneBar));
+    expect(find.byType(BrowserBar), findsNothing);
     expect(page.top, 0);
-    expect(address.top, greaterThanOrEqualTo(page.bottom));
-    expect(newTab.top, greaterThan(address.bottom));
-    expect(newTab.bottom, lessThanOrEqualTo(844));
+    expect(bar.top, greaterThanOrEqualTo(page.bottom));
+    expect(bar.bottom, lessThanOrEqualTo(844));
+    final pill = find.byTooltip(toolbarSearchHint);
+    expect(
+      find.descendant(of: pill, matching: find.text(browser.title)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: pill, matching: find.text('example.com')),
+      findsOneWidget,
+    );
 
     f.w.conversationId = 'conversation';
     f.runs = [
@@ -61,47 +80,157 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the bottom toolbar\'s tab search list opens above it', (
-    tester,
-  ) async {
-    final f = Fixture();
-    await f.w.start();
-    final browser = await f.w.openApp(f.w.apps[0]);
-    phone(tester);
-    await tester.pumpWidget(
-      RelayApp(
-        workspace: f.w,
-        initialChatOpen: false,
-        saveDraft: (_) async {},
-        tabSearch: TabSearch(f.w.api, pause: const Duration(days: 1)),
-        barsAtBottom: true,
-      ),
+  testWidgets('the pill opens the search, whose list reads up from the field '
+      'and stays above the keyboard', (tester) async {
+    final f = await shown(tester, search: true);
+    await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    await f.w.openApp(f.w.apps[2]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    tester.testTextInput.enterText('Room');
+    await tester.pumpAndSettle();
+    final list = find.byType(ToolbarSearchList);
+    final best = tester.getRect(find.text('Switch to tab'));
+    final tabs = tester.getRect(
+      find.descendant(of: list, matching: find.text('Tabs')),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(RelayMark));
-    await tester.pumpAndSettle();
-    tester.testTextInput.enterText(browser.title);
-    await tester.pumpAndSettle();
-    final result = find.descendant(
-      of: find.byType(ToolbarSearchList),
-      matching: find.text(browser.title),
-    );
+    // The row Enter opens sits next to the field, the Tabs column above it.
+    expect(best.top, greaterThan(tabs.bottom));
     expect(
-      tester.getRect(result).bottom,
-      lessThan(tester.getRect(find.byTooltip('New tab')).top),
+      find.descendant(of: list, matching: find.text(room.title)),
+      findsNWidgets(2),
     );
-    // The on-screen keyboard lifts the toolbar, and the list stays above it.
+    final field = find.byType(ToolbarSearchInput);
+    expect(tester.getRect(list).bottom, lessThan(tester.getRect(field).top));
+    // The on-screen keyboard lifts the bar, and the list stays above it.
     const keyboard = 300.0;
     tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
+    expect(tester.getRect(list).bottom, lessThan(tester.getRect(field).top));
     expect(
-      tester.getRect(result).bottom,
-      lessThan(tester.getRect(find.byTooltip('New tab')).top),
+      tester.getRect(find.byType(PhoneBar)).bottom,
+      lessThanOrEqualTo(844 - keyboard),
     );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the New tab toggle keeps the search open, and the pick opens '
+      "a tab's page in a new tab", (tester) async {
+    final f = await shown(tester, search: true);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    tester.testTextInput.enterText(browser.title);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New tab'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToolbarSearchInput), findsOneWidget);
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(f.w.tabs, hasLength(3));
+    expect(f.w.active, isNot(browser));
+    expect(f.w.active!.isBrowser, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the tab list puts the shown tab at the bottom and the one '
+      'before it above, closes and shows tabs, and searches or opens one', (
+    tester,
+  ) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final research = await f.w.openApp(f.w.apps[2]);
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    Future<void> openList() async {
+      await tester.tap(find.byTooltip('Tabs'));
+      await tester.pumpAndSettle();
+    }
+
+    double y(WorkspaceTab tab) => tester
+        .getCenter(find.descendant(of: sheet, matching: find.text(tab.title)))
+        .dy;
+
+    await openList();
+    expect(y(research), greaterThan(y(room)));
+    expect(y(room), greaterThan(y(browser)));
+    expect(find.descendant(of: sheet, matching: find.text('Shown')), findsOne);
+
+    await tester.tap(find.byTooltip('Close ${browser.title}'));
+    await tester.pumpAndSettle();
+    expect(f.w.tabs, [room, research]);
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text(room.title)),
+    );
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(f.w.active, room);
+
+    await openList();
+    await tester.tap(find.text('Search tabs and pages'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToolbarSearchInput), findsOneWidget);
+    await tester.tapAt(const Offset(195, 200));
+    await tester.pumpAndSettle();
+
+    await openList();
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.byTooltip('New tab')),
+    );
+    await tester.pumpAndSettle();
+    expect(f.w.tabs, hasLength(3));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets("Tools acts on the shown Browser tab, turns off what an app's "
+      'tab lacks, and Record marks Tools', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final page = browser.page! as FakePage;
+    page.canGoBack = true;
+    page.changed(false);
+    await tester.pumpAndSettle();
+    ButtonStyleButton tool(String label) => tester.widget(
+      find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Tools'));
+    await tester.pumpAndSettle();
+    expect(tool('Forward').onPressed, isNull);
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(page.actions, ['back']);
+
+    await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tools'));
+    await tester.pumpAndSettle();
+    expect(tool('Back').onPressed, isNull);
+    expect(tool('Reload').onPressed, isNull);
+    await tester.tap(find.text('Record'));
+    await tester.pumpAndSettle();
+    expect(f.w.recorder.recording, isTrue);
     expect(
-      tester.getRect(find.byTooltip('New tab')).bottom,
-      lessThan(844 - keyboard),
+      tester
+          .widget<Badge>(
+            find.descendant(
+              of: find.byTooltip('Tools'),
+              matching: find.byType(Badge),
+            ),
+          )
+          .isLabelVisible,
+      isTrue,
     );
     await tester.pumpWidget(const SizedBox());
   });
@@ -129,7 +258,7 @@ void main() {
     page.canGoBack = true;
     phone(tester);
     await tester.pumpWidget(
-      RelayApp(workspace: f.w, saveDraft: (_) async {}, barsAtBottom: true),
+      RelayApp(workspace: f.w, saveDraft: (_) async {}, phoneBar: true),
     );
     await tester.pumpAndSettle();
     final panel = find.byKey(const ValueKey('conversation-panel'));
@@ -185,7 +314,7 @@ void main() {
         initialChatOpen: false,
         saveDraft: (_) async {},
         fullScreen: fullScreen,
-        barsAtBottom: true,
+        phoneBar: true,
       ),
     );
     await tester.pumpAndSettle();
@@ -197,7 +326,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Full screen in the menu hides the status bar and is saved', (
+  testWidgets('Full screen under Tools hides the status bar and is saved', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -225,14 +354,16 @@ void main() {
         workspace: f.w,
         saveDraft: (_) async {},
         fullScreen: FullScreen(prefs),
-        barsAtBottom: true,
+        phoneBar: true,
       ),
     );
     await tester.pumpAndSettle();
     expect(hidden, [false]);
 
     Future<void> turn() async {
-      await tester.tap(find.byTooltip('Workspace menu'));
+      await tester.tap(find.byTooltip('Tools'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Appearance'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Appearance'));
       await tester.pumpAndSettle();

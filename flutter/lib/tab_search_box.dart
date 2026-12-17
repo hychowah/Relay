@@ -228,14 +228,35 @@ class _TabSearchBoxState extends State<TabSearchBox> {
   }
 }
 
+/// Whether a list hung from the field that [layout] places goes above it:
+/// when the room below is short and more is above, as for the phone's bar
+/// at the foot of the window.
+bool hangsAbove(BuildContext context, OverlayChildLayoutInfo layout) =>
+    _room(context, layout).up;
+
+({bool up, double above, double below}) _room(
+  BuildContext context,
+  OverlayChildLayoutInfo layout,
+) {
+  final field = MatrixUtils.transformRect(
+    layout.childPaintTransform,
+    Offset.zero & layout.childSize,
+  );
+  // A lower split pane's field still has room below. The on-screen keyboard
+  // covers the window's foot, so it is no room; it is read from the view,
+  // since the Scaffold hides it from its body.
+  final keyboard = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
+  final below = layout.overlaySize.height - keyboard - field.bottom;
+  final above = field.top;
+  return (up: below < 240 && above > below, above: above, below: below);
+}
+
 /// A search's list, [width] wide or as wide as the window allows, in its
 /// card, hung from its field, which [layout] places, for a pane's search and
-/// the toolbar's: below the field from its
-/// left edge, or above it when the room below is short and more is above, as
-/// for the bottom toolbar on Android; moved left only as far as it must be to
-/// stay inside the window; no taller than the room. Desktop only: [picture]
-/// stands beside the list, in its own card, on the side of the window with
-/// more room.
+/// the toolbar's: below the field from its left edge, or above it when
+/// [hangsAbove]; moved left only as far as it must be to stay inside the
+/// window; no taller than the room. Desktop only: [picture] stands beside
+/// the list, in its own card, on the side of the window with more room.
 Widget hangFromField(
   BuildContext context,
   OverlayChildLayoutInfo layout, {
@@ -250,12 +271,7 @@ Widget hangFromField(
     Offset.zero & layout.childSize,
   );
   final wide = min(window.width - 16, width);
-  // A lower split pane's field still has room below. The on-screen keyboard
-  // covers the window's foot, so it is no room; it is read from the view,
-  // since the Scaffold hides it from its body.
-  final keyboard = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
-  final below = window.height - keyboard - field.bottom, above = field.top;
-  final up = below < 240 && above > below;
+  final (:up, :above, :below) = _room(context, layout);
   final left = min(field.left, window.width - 8 - wide);
   final shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(12),

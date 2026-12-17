@@ -28,15 +28,21 @@ it stays open on its device but a restart opens the last saved one.
 default), Light or Dark, saved per device. System follows the device's
 appearance as it changes. Pages from apps and websites keep their own look, and
 the Mac title bar follows macOS. On the Mac and Windows it also holds
-[Hide top bar](#full-screen). On Android it holds **Full screen**, saved on
-the phone, which hides the status bar and gives its place, up to the camera,
-to the page; the back and home buttons stay.
+[Hide top bar](#full-screen). On Android, under **Tools**, it holds **Full
+screen**, saved on the phone, which hides the status bar and gives its place,
+up to the camera, to the page; the back and home buttons stay.
 
-On Android the toolbar with the tabs and the search box sits at the bottom of
-the screen, and a Browser tab's bar just above it, in reach of a thumb, as in
-Chrome with its address bar at the bottom. Android's back gesture closes chat
-when it is open, then goes back to the Browser page before; with no page before
-it, it leaves Relay as usual.
+On Android one bar sits at the bottom of the screen, in reach of the right
+thumb. The shown tab is a pill on its left: a tap opens the search box with its
+address. Then come **Tabs**, with the number of open tabs, **Chat** and
+**Tools**. Lists open upward with the likeliest pick nearest the thumb: the
+search box's best match sits right above it, and **Tabs** lists the open tabs
+by last use, the shown one at the bottom and the one before it just above.
+Beside the open search box, **New tab** opens the pick in a new tab, as Ctrl
+does on a keyboard. **Tools** holds the page's own Record, Back, Forward, VPN
+and Reload at the foot, with the workspace menu above them. Android's back
+gesture closes chat when it is open, then goes back to the Browser page before;
+with no page before it, it leaves Relay as usual.
 
 ## Tabs
 

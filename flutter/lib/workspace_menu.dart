@@ -72,6 +72,29 @@ class ShellActions {
   Workspace get w => workspace;
   bool _reportingBug = false;
 
+  /// Opens a new tab and shows it; on a narrow window chat closes so the
+  /// page shows.
+  void newTab() {
+    _layout.showPage();
+    w.newTab();
+    if (MediaQuery.sizeOf(_context).width < wideWorkspace) {
+      _layout.closeChat();
+    }
+  }
+
+  /// Shows [tab] alone, as a click on its chip or a tab search result does.
+  void showTab(WorkspaceTab tab) {
+    w.recorder.action('select tab', {'tab': tab.title});
+    _layout.showPage();
+    w.select(tab, alone: true, opened: true);
+  }
+
+  /// Opens chat, or closes it while open.
+  void toggleChat() {
+    w.recorder.action(_layout.open ? 'close chat' : 'open chat');
+    _layout.toggle();
+  }
+
   Future<void> _recordBug() async {
     if (!w.recorder.recording) {
       w.recorder.start();
@@ -269,17 +292,17 @@ class ShellActions {
   }
 }
 
-/// The toolbar's workspace menu: its actions, the Appearance and Tabs
-/// submenus and the update entry, with a dot while an update is ready.
-/// Settings of one kind go in a submenu, so the menu itself stays short.
-class WorkspaceMenu extends StatefulWidget {
-  const WorkspaceMenu(
+/// The workspace menu's entries in groups, most used first, each with its
+/// label: the toolbar's dropdown ([WorkspaceMenu]) and, read bottom-up, the
+/// phone's Tools sheet. Settings of one kind go in a submenu, so the menu
+/// itself stays short.
+class WorkspaceMenuItems {
+  WorkspaceMenuItems(
     this.actions,
     this.workspace,
     this.updates,
     this.themeMode,
     this.onThemeMode, {
-    super.key,
     this.tabMemory,
     this.addressSwitching,
     this.tabSearch,
@@ -308,209 +331,214 @@ class WorkspaceMenu extends StatefulWidget {
 
   /// Android only. What "Full screen" turns.
   final FullScreen? fullScreen;
-  @override
-  State<WorkspaceMenu> createState() => _WorkspaceMenuState();
+
+  Workspace get w => workspace;
+
+  /// The menu has opened: reads meaning search's setting, so a change from
+  /// another device shows, and keeps hidden bars out.
+  void opened() {
+    tabSearch?.readMeaning();
+    topBar?.hold(WorkspaceMenu, true);
+  }
+
+  /// The menu has closed.
+  void closed() => topBar?.hold(WorkspaceMenu, false);
+
+  /// The entries in groups. Each entry hands its work to [choose], which
+  /// runs it at once unless given: the Tools sheet closes itself first.
+  List<({String? label, List<Widget> items})> groups({
+    void Function(VoidCallback work) choose = _now,
+  }) {
+    Widget action(WorkspaceAction action, String label, IconData icon) =>
+        MenuItemButton(
+          leadingIcon: Icon(icon, size: 17),
+          onPressed: () => choose(() => actions.run(action)),
+          child: Text(label),
+        );
+    Widget check(bool value, ValueChanged<bool> turn, String label) =>
+        CheckboxMenuButton(
+          value: value,
+          onChanged: (value) => choose(() => turn(value!)),
+          child: Text(label),
+        );
+    return [
+      (
+        label: 'WORKSPACE',
+        items: [
+          action(
+            WorkspaceAction.library,
+            'App library',
+            Icons.grid_view_rounded,
+          ),
+          action(WorkspaceAction.bots, 'Bots', Icons.smart_toy_outlined),
+          action(WorkspaceAction.memory, 'Memory', Icons.bookmarks_outlined),
+          action(WorkspaceAction.servers, 'App servers', Icons.dns_outlined),
+          action(
+            WorkspaceAction.folders,
+            'Shared folders',
+            Icons.folder_outlined,
+          ),
+          if (w.vpnSites != null)
+            action(
+              WorkspaceAction.vpnSites,
+              'VPN sites',
+              Icons.vpn_lock_outlined,
+            ),
+        ],
+      ),
+      (
+        label: 'CONNECTION',
+        items: [
+          action(
+            WorkspaceAction.provider,
+            'Provider and model',
+            Icons.tune_rounded,
+          ),
+          action(WorkspaceAction.reconnect, 'Reconnect', Icons.refresh_rounded),
+        ],
+      ),
+      (
+        label: null,
+        items: [
+          action(
+            WorkspaceAction.chat,
+            'Chat only',
+            Icons.chat_bubble_outline_rounded,
+          ),
+          SubmenuButton(
+            leadingIcon: const Icon(Icons.contrast_rounded, size: 17),
+            menuChildren: [
+              for (final (mode, label) in const [
+                (ThemeMode.system, 'System'),
+                (ThemeMode.light, 'Light'),
+                (ThemeMode.dark, 'Dark'),
+              ])
+                MenuItemButton(
+                  leadingIcon: Icon(
+                    themeMode == mode ? Icons.check : null,
+                    size: 16,
+                  ),
+                  onPressed: () => choose(() => onThemeMode(mode)),
+                  child: Text(label),
+                ),
+              if (topBar case final topBar?) ...[
+                const Divider(),
+                ListenableBuilder(
+                  listenable: topBar,
+                  builder: (_, _) => CheckboxMenuButton(
+                    value: topBar.on,
+                    onChanged: (value) => choose(() => topBar.turn(value!)),
+                    shortcut: RelayKey.hideTopBar.activator,
+                    child: const Text('Hide top bar'),
+                  ),
+                ),
+              ],
+              if (fullScreen case final fullScreen?) ...[
+                const Divider(),
+                ListenableBuilder(
+                  listenable: fullScreen,
+                  builder: (_, _) =>
+                      check(fullScreen.on, fullScreen.turn, 'Full screen'),
+                ),
+              ],
+            ],
+            child: const Text('Appearance'),
+          ),
+          SubmenuButton(
+            leadingIcon: const Icon(Icons.tab_outlined, size: 17),
+            menuChildren: [
+              check(w.newestTabFirst, w.setNewestTabFirst, 'Newest tab first'),
+              if (addressSwitching case final experiment?)
+                check(
+                  experiment.on,
+                  experiment.turn,
+                  'Address switching (experimental)',
+                ),
+              if (tabSearch case final search?)
+                ListenableBuilder(
+                  listenable: search,
+                  builder: (_, _) => switch (search.meaningOn) {
+                    final on? => check(
+                      on,
+                      search.turnMeaning,
+                      'Search tabs by meaning',
+                    ),
+                    null => const SizedBox.shrink(),
+                  },
+                ),
+              if (actions.tabUnloading != null)
+                action(
+                  WorkspaceAction.tabLimits,
+                  'Tab limits…',
+                  Icons.memory_rounded,
+                ),
+            ],
+            child: const Text('Tabs'),
+          ),
+          action(WorkspaceAction.stored, 'Stored data', Icons.storage_rounded),
+          if (updates case final updates?)
+            MenuItemButton(
+              leadingIcon: Badge(
+                isLabelVisible: updates.ready,
+                child: const Icon(Icons.system_update_alt_rounded, size: 17),
+              ),
+              onPressed: () =>
+                  choose(() => actions.run(WorkspaceAction.updates)),
+              child: Text(updates.ready ? 'Update ready' : 'Updates'),
+            ),
+        ],
+      ),
+      (
+        label: 'DEVELOPMENT',
+        items: [
+          action(WorkspaceAction.reports, 'Reports', Icons.bug_report_outlined),
+          if (tabMemory case final tabMemory?)
+            // Redraws its own check mark.
+            StatefulBuilder(
+              builder: (context, setState) => check(
+                tabMemory.on,
+                (on) => setState(() => tabMemory.show(on)),
+                'Show tab memory',
+              ),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  static void _now(VoidCallback work) => work();
 }
 
-// A state only so that "Show tab memory" redraws its check mark, as the
-// shell's setState did.
-class _WorkspaceMenuState extends State<WorkspaceMenu> {
-  Workspace get w => widget.workspace;
+/// The toolbar's workspace menu: [items] in a dropdown, groups apart, with
+/// a dot while an update is ready.
+class WorkspaceMenu extends StatelessWidget {
+  const WorkspaceMenu(this.items, {super.key});
+  final WorkspaceMenuItems items;
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
     animated: !MediaQuery.disableAnimationsOf(context),
-    onOpen: () {
-      // Read on each open, so a change from another device shows.
-      widget.tabSearch?.readMeaning();
-      widget.topBar?.hold(WorkspaceMenu, true);
-    },
-    onClose: () => widget.topBar?.hold(WorkspaceMenu, false),
+    onOpen: items.opened,
+    onClose: items.closed,
     builder: (context, controller, child) => IconButton(
       tooltip: 'Workspace menu',
       onPressed: () =>
           controller.isOpen ? controller.close() : controller.open(),
       icon: Badge(
-        isLabelVisible: widget.updates?.ready ?? false,
+        isLabelVisible: items.updates?.ready ?? false,
         child: const Icon(Icons.tune_rounded),
       ),
     ),
     menuChildren: [
-      const MenuLabel('WORKSPACE'),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.library,
-        'App library',
-        Icons.grid_view_rounded,
-      ),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.bots,
-        'Bots',
-        Icons.smart_toy_outlined,
-      ),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.memory,
-        'Memory',
-        Icons.bookmarks_outlined,
-      ),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.servers,
-        'App servers',
-        Icons.dns_outlined,
-      ),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.folders,
-        'Shared folders',
-        Icons.folder_outlined,
-      ),
-      if (widget.actions.workspace.vpnSites != null)
-        actionItem(
-          widget.actions,
-          WorkspaceAction.vpnSites,
-          'VPN sites',
-          Icons.vpn_lock_outlined,
-        ),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 5),
-        child: Divider(),
-      ),
-      const MenuLabel('CONNECTION'),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.provider,
-        'Provider and model',
-        Icons.tune_rounded,
-      ),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.reconnect,
-        'Reconnect',
-        Icons.refresh_rounded,
-      ),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 5),
-        child: Divider(),
-      ),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.chat,
-        'Chat only',
-        Icons.chat_bubble_outline_rounded,
-      ),
-      SubmenuButton(
-        leadingIcon: const Icon(Icons.contrast_rounded, size: 17),
-        menuChildren: [
-          for (final (mode, label) in const [
-            (ThemeMode.system, 'System'),
-            (ThemeMode.light, 'Light'),
-            (ThemeMode.dark, 'Dark'),
-          ])
-            MenuItemButton(
-              leadingIcon: Icon(
-                widget.themeMode == mode ? Icons.check : null,
-                size: 16,
-              ),
-              onPressed: () => widget.onThemeMode(mode),
-              child: Text(label),
-            ),
-          if (widget.topBar case final topBar?) ...[
-            const Divider(),
-            ListenableBuilder(
-              listenable: topBar,
-              builder: (_, _) => CheckboxMenuButton(
-                value: topBar.on,
-                onChanged: (value) => topBar.turn(value!),
-                shortcut: RelayKey.hideTopBar.activator,
-                child: const Text('Hide top bar'),
-              ),
-            ),
-          ],
-          if (widget.fullScreen case final fullScreen?) ...[
-            const Divider(),
-            ListenableBuilder(
-              listenable: fullScreen,
-              builder: (_, _) => CheckboxMenuButton(
-                value: fullScreen.on,
-                onChanged: (value) => fullScreen.turn(value!),
-                child: const Text('Full screen'),
-              ),
-            ),
-          ],
-        ],
-        child: const Text('Appearance'),
-      ),
-      SubmenuButton(
-        leadingIcon: const Icon(Icons.tab_outlined, size: 17),
-        menuChildren: [
-          CheckboxMenuButton(
-            value: w.newestTabFirst,
-            onChanged: (value) => w.setNewestTabFirst(value!),
-            child: const Text('Newest tab first'),
+      for (final (index, group) in items.groups().indexed) ...[
+        if (index > 0)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 5),
+            child: Divider(),
           ),
-          if (widget.addressSwitching case final experiment?)
-            CheckboxMenuButton(
-              value: experiment.on,
-              onChanged: (value) => experiment.turn(value!),
-              child: const Text('Address switching (experimental)'),
-            ),
-          if (widget.tabSearch case final search?)
-            ListenableBuilder(
-              listenable: search,
-              builder: (_, _) => switch (search.meaningOn) {
-                final on? => CheckboxMenuButton(
-                  value: on,
-                  onChanged: (value) => search.turnMeaning(value!),
-                  child: const Text('Search tabs by meaning'),
-                ),
-                null => const SizedBox.shrink(),
-              },
-            ),
-          if (widget.actions.tabUnloading != null)
-            actionItem(
-              widget.actions,
-              WorkspaceAction.tabLimits,
-              'Tab limits…',
-              Icons.memory_rounded,
-            ),
-        ],
-        child: const Text('Tabs'),
-      ),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.stored,
-        'Stored data',
-        Icons.storage_rounded,
-      ),
-      if (widget.updates case final updates?)
-        MenuItemButton(
-          leadingIcon: Badge(
-            isLabelVisible: updates.ready,
-            child: const Icon(Icons.system_update_alt_rounded, size: 17),
-          ),
-          onPressed: () => widget.actions.run(WorkspaceAction.updates),
-          child: Text(updates.ready ? 'Update ready' : 'Updates'),
-        ),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 5),
-        child: Divider(),
-      ),
-      const MenuLabel('DEVELOPMENT'),
-      actionItem(
-        widget.actions,
-        WorkspaceAction.reports,
-        'Reports',
-        Icons.bug_report_outlined,
-      ),
-      if (widget.tabMemory case final tabMemory?)
-        CheckboxMenuButton(
-          value: tabMemory.on,
-          onChanged: (value) => setState(() => tabMemory.show(value!)),
-          child: const Text('Show tab memory'),
-        ),
+        if (group.label case final label?) MenuLabel(label),
+        ...group.items,
+      ],
     ],
   );
 }

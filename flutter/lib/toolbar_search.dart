@@ -15,19 +15,19 @@ import 'split_layout.dart';
 import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'tab_search_box.dart';
-import 'toolbar_search_list.dart';
+import 'toolbar_search_input.dart';
 import 'workspace.dart';
 
 /// The toolbar's one search box: the open tabs that match what was typed in
 /// one column, the pages visited before in the other, and above both what
 /// Enter does: switch to a tab, or open the text as an address or a search.
 /// Typing an address or picking a visited page opens it through
-/// [Workspace.openTyped]; picking a tab shows it. While Ctrl (Cmd on the
-/// Mac) is held, each opens in a new tab, a tab its page. It opens empty
-/// ([open]) or
-/// with the selected Browser tab's address filled in and selected
-/// ([editAddress]); the experiment lists all open pages before typing. It closes when
-/// its field loses the keyboard and forgets what was typed; closed by Esc,
+/// [Workspace.openTyped]; picking a tab shows it. While [newTab] is true
+/// (the New tab toggle is on, or Ctrl, Cmd on the Mac, is held), each opens
+/// in a new tab, a tab its page. It opens empty ([open]) or with the
+/// selected Browser tab's address filled in and selected ([editAddress]);
+/// the experiment lists all open pages before typing. It closes when its
+/// field loses the keyboard and forgets what was typed; closed by Esc,
 /// Enter or a pick, it hands the keyboard to the selected tab's page.
 /// Without [tabs] it lists visited pages only.
 class ToolbarSearch extends ChangeNotifier {
@@ -80,6 +80,7 @@ class ToolbarSearch extends ChangeNotifier {
   /// The row the keys are on; null while they are in the text.
   ({bool pages, int row})? _highlight;
   bool _numbered = false;
+  bool _newTabOn = false;
   bool _disposed = false;
 
   bool get isOpen => _open;
@@ -152,6 +153,23 @@ class ToolbarSearch extends ChangeNotifier {
   /// that opens it.
   bool get numbered => _numbered;
 
+  /// Whether a pick opens in a new tab: while the New tab toggle is on, or
+  /// Ctrl (Cmd on the Mac) is held.
+  bool get newTab {
+    final keys = HardwareKeyboard.instance;
+    return _newTabOn ||
+        (defaultTargetPlatform == TargetPlatform.macOS
+            ? keys.isMetaPressed
+            : keys.isControlPressed);
+  }
+
+  /// Turns the New tab toggle, which a touch screen has in place of Ctrl.
+  /// Each opening of the box starts with it off.
+  void toggleNewTab() {
+    _newTabOn = !_newTabOn;
+    notifyListeners();
+  }
+
   /// Why only words match the open tabs now; null when meaning answered.
   String? get note => tabs?.note;
 
@@ -176,6 +194,7 @@ class ToolbarSearch extends ChangeNotifier {
     _asked = null;
     _visited = const [];
     _highlight = null;
+    _newTabOn = false;
     _text.value = TextEditingValue(
       text: text,
       selection: TextSelection(baseOffset: 0, extentOffset: text.length),
@@ -218,8 +237,8 @@ class ToolbarSearch extends ChangeNotifier {
       return KeyEventResult.handled;
     }
     // Handled here, before the field's own Enter opens the selected tab.
-    if (event.logicalKey == LogicalKeyboardKey.enter && newTabHeld()) {
-      if (event is KeyDownEvent) submitted(newTab: true);
+    if (event.logicalKey == LogicalKeyboardKey.enter && newTab) {
+      if (event is KeyDownEvent) submitted();
       return KeyEventResult.handled;
     }
     if (!listed) return KeyEventResult.ignored;
@@ -263,30 +282,28 @@ class ToolbarSearch extends ChangeNotifier {
   }
 
   /// Enter: opens the highlighted row, or else does what the top row says;
-  /// in a new tab with [newTab].
-  void submitted({bool newTab = false}) {
+  /// in a new tab while [newTab].
+  void submitted() {
     final at = highlighted;
-    if (at == null) return openTop(newTab: newTab);
-    at.pages
-        ? openPage(pageRows[at.row], newTab: newTab)
-        : openTab(tabRows[at.row], newTab: newTab);
+    if (at == null) return openTop();
+    at.pages ? openPage(pageRows[at.row]) : openTab(tabRows[at.row]);
   }
 
   /// The top row: opens [enterTab], or else the field's text, the filled-in
-  /// page's own URL while it is filled in; in a new tab with [newTab].
-  void openTop({bool newTab = false}) {
+  /// page's own URL while it is filled in; in a new tab while [newTab].
+  void openTop() {
     if (addressMode && _text.text.trim().isEmpty) return _close();
     final tab = enterTab;
-    if (tab != null) return openTab(tab, newTab: newTab);
+    if (tab != null) return openTab(tab);
     _openTyped(_destination, newTab: newTab);
   }
 
   String get _destination =>
       _text.text == _fill?.text ? _fill!.url : _text.text;
 
-  /// Switches to [tab], or with [newTab] opens its page in a new Browser
+  /// Switches to [tab], or while [newTab] opens its page in a new Browser
   /// tab. A tab with no web page, such as an app's, still switches.
-  void openTab(WorkspaceTab tab, {bool newTab = false}) {
+  void openTab(WorkspaceTab tab) {
     final address = tab.isBrowser ? tab.address : null;
     if (newTab && address != null) {
       return _openTyped(address, newTab: true, from: tab);
@@ -302,10 +319,9 @@ class ToolbarSearch extends ChangeNotifier {
     giveKeyboardOnceShown(tab);
   }
 
-  /// Opens the visited [page] in the selected tab, or with [newTab] in a new
-  /// one.
-  void openPage(VisitedPage page, {bool newTab = false}) =>
-      _openTyped(page.url, newTab: newTab);
+  /// Opens the visited [page] in the selected tab, or while [newTab] in a
+  /// new one.
+  void openPage(VisitedPage page) => _openTyped(page.url, newTab: newTab);
 
   /// Opens a second pane from the list before typing.
   void openBeside(WorkspaceTab tab) {
@@ -545,34 +561,21 @@ class ToolbarSearchField extends StatefulWidget {
 }
 
 class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
-  // The list's place in the window is always shown, empty while nothing is
-  // listed, so a change during a build never has to show or hide it.
-  final _list = OverlayPortalController();
   // Keeps the field and its list as the narrow toolbar's open field moves
   // into the tab strip's place.
-  final _portal = GlobalKey();
-  late final _changes = Listenable.merge([search, search.controller]);
+  final _input = GlobalKey();
   ToolbarSearch get search => widget.search;
   bool _open = false;
 
   @override
   void initState() {
     super.initState();
-    _list.show();
     search.addListener(_changed);
     HardwareKeyboard.instance.addHandler(_shortcut);
   }
 
   void _changed() {
-    if (search.isOpen == _open) return;
-    setState(() => _open = search.isOpen);
-    // Autofocus does not take the keyboard from a field that has it, such as
-    // the chat box, so the field asks for it once it is built.
-    if (_open) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && search.isOpen) search.focus.requestFocus();
-      });
-    }
+    if (search.isOpen != _open) setState(() => _open = search.isOpen);
   }
 
   // A keyboard handler, unlike a Shortcuts widget, works wherever Flutter's
@@ -618,111 +621,62 @@ class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
     BuildContext context, {
     required bool narrow,
     required bool inStrip,
-  }) => OverlayPortal.overlayChildLayoutBuilder(
-    key: _portal,
-    controller: _list,
-    overlayChildBuilder: (context, layout) => ListenableBuilder(
-      listenable: _changes,
-      builder: (context, _) =>
-          search.listed ? _hung(context, layout) : const SizedBox.shrink(),
-    ),
-    child: AnimatedSize(
-      // Only opening and closing in place animate: the row sizes a field
-      // in the strip's place, and the mark's own size changes with the
-      // window.
-      key: ValueKey((narrow, inStrip)),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 150),
-      child: _open
-          ? SizedBox(width: inStrip ? null : 360, child: _text())
-          : Tooltip(
-              message: _hint,
-              child: InkWell(
-                onTap: search.open,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: !search.addressMode || narrow
-                      ? widget.child
-                      : SizedBox(
-                          width: min(
-                            360,
-                            MediaQuery.sizeOf(context).width * 0.32,
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.search, size: 18),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  search.w.active?.isBrowser == true &&
-                                          search.w.active?.address !=
-                                              'about:blank'
-                                      ? search.w.active?.address ?? _hint
-                                      : search.w.active?.title ?? _hint,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
+  }) => AnimatedSize(
+    // Only opening and closing in place animate: the row sizes a field
+    // in the strip's place, and the mark's own size changes with the
+    // window.
+    key: ValueKey((narrow, inStrip)),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 150),
+    child: _open
+        ? SizedBox(
+            width: inStrip ? null : 360,
+            child: ToolbarSearchInput(
+              search,
+              key: _input,
+              pictures: widget.pictures,
+            ),
+          )
+        : Tooltip(
+            message: toolbarSearchHint,
+            child: InkWell(
+              onTap: search.open,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: !search.addressMode || narrow
+                    ? widget.child
+                    : SizedBox(
+                        width: min(
+                          360,
+                          MediaQuery.sizeOf(context).width * 0.32,
                         ),
-                ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.search, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                search.w.active?.isBrowser == true &&
+                                        search.w.active?.address !=
+                                            'about:blank'
+                                    ? search.w.active?.address ??
+                                          toolbarSearchHint
+                                    : search.w.active?.title ??
+                                          toolbarSearchHint,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
               ),
             ),
-    ),
+          ),
   );
-
-  Widget _text() => Focus(
-    canRequestFocus: false,
-    onKeyEvent: (_, event) => search.key(event),
-    child: TextField(
-      controller: search.controller,
-      focusNode: search.focus,
-      onTapOutside: (_) => search.focus.unfocus(),
-      inputFormatters: [TextInputFormatter.withFunction(search.edited)],
-      // Enter acts before the field would give up the keyboard, which
-      // closes the box and forgets the text.
-      onEditingComplete: search.submitted,
-      decoration: const InputDecoration(
-        hintText: _hint,
-        isDense: true,
-        prefixIcon: Icon(Icons.search, size: 18),
-        prefixIconConstraints: BoxConstraints(minWidth: 34),
-        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      ),
-    ),
-  );
-
-  /// The list, 640 wide so its columns stand side by side, and beside it the
-  /// picture of the tab Enter would show: the highlighted open tab's, or,
-  /// with no row highlighted, the one the top row switches to.
-  Widget _hung(BuildContext context, OverlayChildLayoutInfo layout) {
-    final at = search.highlighted;
-    final tab = at == null
-        ? search.enterTab
-        : at.pages
-        ? null
-        : search.tabRows[at.row];
-    return hangFromField(
-      context,
-      layout,
-      width: 640,
-      picture: switch ((widget.pictures, tab)) {
-        (final pictures?, final tab?) => TabPicture(
-          pictures,
-          tab,
-          key: ValueKey(tab.id),
-        ),
-        _ => null,
-      },
-      child: ToolbarSearchList(search),
-    );
-  }
 }
-
-const _hint = 'Search tabs or type a web address';
 
 /// The text that completes [typed] with [url] inline, or null when [url],
 /// without its scheme and `www.`, does not continue [typed]. The typed
@@ -764,15 +718,6 @@ const _altKeys = [
   LogicalKeyboardKey.altLeft,
   LogicalKeyboardKey.altRight,
 ];
-
-/// Whether Ctrl (Cmd on the Mac) is held, so that Enter or a click on the
-/// list opens the typed text, a page or a Browser tab's page in a new tab.
-bool newTabHeld() {
-  final keys = HardwareKeyboard.instance;
-  return defaultTargetPlatform == TargetPlatform.macOS
-      ? keys.isMetaPressed
-      : keys.isControlPressed;
-}
 
 /// Whether [a] and [b] are the same page, whatever their #fragment.
 bool _samePage(String? a, String b) {

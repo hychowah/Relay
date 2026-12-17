@@ -18,7 +18,7 @@ import 'page_keyboard.dart';
 import 'page_press.dart';
 import 'page_stack.dart';
 import 'previous_tab.dart';
-import 'browser_bar.dart';
+import 'phone_bar.dart';
 import 'browser_connection.dart';
 import 'browser_ad_block.dart';
 import 'browser_downloads.dart';
@@ -197,7 +197,7 @@ Future<void> main() async {
       tabKeys: tabKeys,
       topBar: topBar,
       fullScreen: fullScreen,
-      barsAtBottom: Platform.isAndroid,
+      phoneBar: Platform.isAndroid,
     ),
   );
   unawaited(workspace.start());
@@ -227,7 +227,7 @@ class RelayApp extends StatefulWidget {
     this.tabKeys,
     this.topBar,
     this.fullScreen,
-    this.barsAtBottom = false,
+    this.phoneBar = false,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -277,9 +277,9 @@ class RelayApp extends StatefulWidget {
   /// screen.
   final FullScreen? fullScreen;
 
-  /// The toolbar and Browser tabs' bars sit below the page, in a phone
-  /// user's thumb reach, as in Chrome's bottom address bar (Android).
-  final bool barsAtBottom;
+  /// Android: the one bar below the page ([PhoneBar]), in the right thumb's
+  /// reach, in place of the toolbar and Browser tabs' bars.
+  final bool phoneBar;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -345,7 +345,7 @@ class _RelayShellState extends State<RelayShell> {
     tabs: widget.app.tabSearch,
     experiment: widget.app.addressSwitching,
     showPage: layout.showPage,
-    onSwitch: _selectTab,
+    onSwitch: (tab) => actions.showTab(tab),
   );
   late final layout = ChatLayout(
     widget.app.initialChatOpen,
@@ -402,7 +402,7 @@ class _RelayShellState extends State<RelayShell> {
       _pageNumbers = windowsPageNumbers.listen((event) {
         if (event.$2 == -1) w.recorder.pageNumber(event.$1);
         if (_tabKeysAvailable) {
-          keys.handlePageNumber(event.$1, event.$2, _selectTab);
+          keys.handlePageNumber(event.$1, event.$2, actions.showTab);
         }
       });
     }
@@ -428,19 +428,11 @@ class _RelayShellState extends State<RelayShell> {
     if (!_tabKeysAvailable) return false;
     // Opens a new tab, as the New tab button does. Held down, it opens one.
     if (RelayKey.newTab.accepts(event, repeats: false)) {
-      _newTab();
+      actions.newTab();
       return true;
     }
-    if (_previous.handle(event, _selectTab)) return true;
-    return widget.app.tabKeys?.handle(event, _selectTab) == true;
-  }
-
-  void _newTab() {
-    layout.showPage();
-    w.newTab();
-    if (MediaQuery.sizeOf(context).width < wideWorkspace) {
-      layout.closeChat();
-    }
+    if (_previous.handle(event, actions.showTab)) return true;
+    return widget.app.tabKeys?.handle(event, actions.showTab) == true;
   }
 
   void _changed() {
@@ -597,7 +589,7 @@ class _RelayShellState extends State<RelayShell> {
   /// [TopBarHiding]).
   Widget _shell(bool screen, double barShown) => Column(
     children: [
-      if (!screen && !widget.app.barsAtBottom)
+      if (!screen && !widget.app.phoneBar)
         switch (widget.app.topBar) {
           final topBar? => TopBar(
             topBar,
@@ -639,7 +631,7 @@ class _RelayShellState extends State<RelayShell> {
               pictures: widget.app.tabPictures,
               barShown: barShown,
               onBarPointer: widget.app.topBar?.pointer,
-              barsAtBottom: widget.app.barsAtBottom,
+              browserBars: !widget.app.phoneBar,
             );
             return ChatDock(
               layout,
@@ -647,9 +639,6 @@ class _RelayShellState extends State<RelayShell> {
               size,
               screen,
               page,
-              barBelow: widget.app.barsAtBottom && w.active?.isBrowser == true
-                  ? BrowserBar.height
-                  : 0,
               ChatPanel(
                 w,
                 chat,
@@ -664,16 +653,10 @@ class _RelayShellState extends State<RelayShell> {
           },
         ),
       ),
-      if (!screen && widget.app.barsAtBottom) _toolbar(),
+      if (!screen && widget.app.phoneBar)
+        PhoneBar(w, layout, search, actions, menu: _menu, previous: _previous),
     ],
   );
-
-  /// Shows [tab] alone, as a click on its chip or a tab search result does.
-  void _selectTab(WorkspaceTab tab) {
-    w.recorder.action('select tab', {'tab': tab.title});
-    layout.showPage();
-    w.select(tab, alone: true, opened: true);
-  }
 
   Widget _mark() => Row(
     mainAxisSize: MainAxisSize.min,
@@ -716,7 +699,7 @@ class _RelayShellState extends State<RelayShell> {
           ),
           null => null,
         },
-        onSelect: _selectTab,
+        onSelect: actions.showTab,
         onClose: w.closeTab,
       );
     }
@@ -729,6 +712,20 @@ class _RelayShellState extends State<RelayShell> {
           );
   }
 
+  /// The workspace menu's entries, for whichever bar shows.
+  WorkspaceMenuItems get _menu => WorkspaceMenuItems(
+    actions,
+    w,
+    widget.app.updates,
+    widget.themeMode,
+    widget.onThemeMode,
+    tabMemory: widget.app.tabMemory,
+    addressSwitching: widget.app.addressSwitching,
+    tabSearch: widget.app.tabSearch,
+    topBar: widget.app.topBar,
+    fullScreen: widget.app.fullScreen,
+  );
+
   static const _toolbarHeight = 48.0;
 
   Widget _toolbar() => Container(
@@ -737,9 +734,7 @@ class _RelayShellState extends State<RelayShell> {
     padding: const EdgeInsets.only(left: 6, right: 10),
     decoration: BoxDecoration(
       color: colors.surfaceContainerHighest,
-      border: widget.app.barsAtBottom
-          ? Border(top: BorderSide(color: colors.outline))
-          : Border(bottom: BorderSide(color: colors.outline)),
+      border: Border(bottom: BorderSide(color: colors.outline)),
     ),
     child: Row(
       children: [
@@ -753,7 +748,7 @@ class _RelayShellState extends State<RelayShell> {
         ),
         IconButton(
           tooltip: 'New tab',
-          onPressed: _newTab,
+          onPressed: actions.newTab,
           icon: const Icon(Icons.add),
         ),
         const SizedBox(width: 8),
@@ -771,27 +766,13 @@ class _RelayShellState extends State<RelayShell> {
         ),
         IconButton(
           tooltip: 'Toggle chat',
-          onPressed: () {
-            w.recorder.action(layout.open ? 'close chat' : 'open chat');
-            layout.toggle();
-          },
+          onPressed: actions.toggleChat,
           icon: Icon(
             Icons.view_sidebar_outlined,
             color: layout.open ? colors.primary : colors.onSurfaceVariant,
           ),
         ),
-        WorkspaceMenu(
-          actions,
-          w,
-          widget.app.updates,
-          widget.themeMode,
-          widget.onThemeMode,
-          tabMemory: widget.app.tabMemory,
-          addressSwitching: widget.app.addressSwitching,
-          tabSearch: widget.app.tabSearch,
-          topBar: widget.app.topBar,
-          fullScreen: widget.app.fullScreen,
-        ),
+        WorkspaceMenu(_menu),
       ],
     ),
   );

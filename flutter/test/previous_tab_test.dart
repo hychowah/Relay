@@ -131,4 +131,29 @@ void main() {
     await press(tester);
     expect(f.w.shownSplit, same(split));
   });
+
+  test('tabs by last use: the shown one first, then those shown before it, '
+      'then tabs never shown in strip order', () async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.loadConfig();
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final previous = PreviousTab(f.w);
+    addTearDown(previous.dispose);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final research = await f.w.openApp(f.w.apps[2]);
+    f.w.select(browser);
+    await f.w.openInNewTab(
+      research.id,
+      'https://a.example/',
+      vpn: false,
+      local: false,
+      show: false,
+    );
+    final behind = f.w.tabs.singleWhere(
+      (tab) => ![browser, room, research].contains(tab),
+    );
+
+    expect(previous.byLastUse, [browser, research, room, behind]);
+  });
 }

@@ -1,12 +1,13 @@
-// The previous-tab key and the order tabs were shown in, which it goes by.
+// The order tabs were shown in, and the previous-tab key, which goes by it.
 import 'package:flutter/services.dart';
 
 import 'relay_keys.dart';
 import 'workspace.dart';
 
-/// Ctrl+` (Cmd+` on the Mac): shows the tab or split shown just before the
-/// current one, so pressing it again flips back. A tab that was closed is
-/// skipped. Remembered for this run only.
+/// The order tabs and splits were shown in, remembered for this run only,
+/// for the phone's tab list and Ctrl+` (Cmd+` on the Mac), which shows the
+/// tab or split shown just before the current one, so pressing it again
+/// flips back. A tab that was closed is skipped.
 class PreviousTab {
   PreviousTab(this._w) {
     _w.addListener(_note);
@@ -34,6 +35,13 @@ class PreviousTab {
     if (event is KeyDownEvent && _shown.length > 1) show(_shown[1]);
     return true;
   }
+
+  /// Every open tab and split by last use: the one shown now, then those
+  /// shown before it this run, latest first, then the rest in strip order.
+  List<WorkspaceTab> get byLastUse => [
+    ..._shown,
+    ..._w.tabs.where((tab) => !_shown.contains(tab)),
+  ];
 
   void dispose() => _w.removeListener(_note);
 }
