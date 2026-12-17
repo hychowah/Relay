@@ -29,6 +29,9 @@ enum RelayKey {
   /// Opens a new tab (main.dart).
   newTab([(PhysicalKeyboardKey.keyT, LogicalKeyboardKey.keyT)]),
 
+  /// Shows the tab or split shown before this one (previous_tab.dart).
+  previousTab([(PhysicalKeyboardKey.backquote, LogicalKeyboardKey.backquote)]),
+
   /// The top row's digits, whatever the layout: give a tab its number or
   /// show that tab (tab_keys.dart).
   tabNumber([

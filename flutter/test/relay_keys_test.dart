@@ -27,6 +27,7 @@ void main() {
         {'shift': false, 'character': 'l'},
         {'shift': true, 'character': 'b'},
         {'shift': false, 'character': 't'},
+        {'shift': false, 'character': '`'},
         for (final code in codes) {'shift': false, 'keyCode': code},
       ],
     ]);

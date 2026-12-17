@@ -41,7 +41,8 @@ it, it leaves Relay as usual.
 ## Tabs
 
 Ctrl+T (Cmd+T on the Mac) opens a new tab, as the toolbar's **New tab**
-button does.
+button does. Ctrl+` (Cmd+` on the Mac) shows the tab or split shown before
+the current one; pressed again, it goes back.
 
 App tabs keep their views until closed, and tabs are saved as they change.
 Every start, including an update

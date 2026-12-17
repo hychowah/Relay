@@ -136,6 +136,49 @@ void main() {
     }),
   );
   testWidgets(
+    'Ctrl+`, or Cmd+` on the Mac, shows the tab shown before; a dialog keeps '
+    'the key',
+    (tester) async {
+      final f = Fixture();
+      await f.w.start();
+      final room = await f.w.openApp(f.w.apps[1]);
+      await tester.pumpWidget(
+        RelayApp(workspace: f.w, saveDraft: (_) async {}),
+      );
+      await tester.pumpAndSettle();
+      final research = await f.w.openApp(f.w.apps[2]);
+      await tester.pumpAndSettle();
+      final modifier = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      Future<void> press() async {
+        await tester.sendKeyDownEvent(modifier);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.backquote);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.backquote);
+        await tester.sendKeyUpEvent(modifier);
+        await tester.pumpAndSettle();
+      }
+
+      await press();
+      expect(f.w.active, same(room));
+      await press();
+      expect(f.w.active, same(research));
+
+      showDialog<void>(
+        context: tester.element(find.byType(WorkspaceTabs)),
+        builder: (_) => const AlertDialog(content: Text('Over the tabs')),
+      );
+      await tester.pumpAndSettle();
+      await press();
+      expect(f.w.active, same(research));
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
+  );
+  testWidgets(
     'Ctrl+number gives the clicked tab a number its chip shows, then shows '
     'that tab alone from another; a dialog keeps the keys',
     (tester) async {
