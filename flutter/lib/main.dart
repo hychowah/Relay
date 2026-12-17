@@ -17,6 +17,7 @@ import 'chat_panel.dart';
 import 'page_keyboard.dart';
 import 'page_press.dart';
 import 'page_stack.dart';
+import 'previous_tab.dart';
 import 'browser_bar.dart';
 import 'browser_connection.dart';
 import 'browser_ad_block.dart';
@@ -376,10 +377,12 @@ class _RelayShellState extends State<RelayShell> {
   BrowserSurface? onScreen;
   // The conversation last opened on another device opens here too.
   late final AppLifecycleListener _lifecycle;
+  late final PreviousTab _previous;
 
   @override
   void initState() {
     super.initState();
+    _previous = PreviousTab(w);
     _lifecycle = AppLifecycleListener(
       onResume: () {
         unawaited(w.openCurrentConversation());
@@ -428,6 +431,7 @@ class _RelayShellState extends State<RelayShell> {
       _newTab();
       return true;
     }
+    if (_previous.handle(event, _selectTab)) return true;
     return widget.app.tabKeys?.handle(event, _selectTab) == true;
   }
 
@@ -477,6 +481,7 @@ class _RelayShellState extends State<RelayShell> {
     _pageNumbers?.cancel();
     HardwareKeyboard.instance.removeHandler(_tabKey);
     widget.app.tabKeys?.dispose();
+    _previous.dispose();
     widget.app.topBar?.dispose();
     w.dispose();
     widget.app.onClose?.call();

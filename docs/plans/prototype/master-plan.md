@@ -278,6 +278,7 @@ Open items only.
 - Mac: **Search tabs by meaning** turns meaning search off and on, and shows
   on the workspace menu's first open.
 - Mac: try the tab number keys (R24).
+- Mac, Windows: Cmd+` and Ctrl+` on a page show the previous tab.
 - Mac: Spotify and YouTube video load after a restart or a new build.
 - Mac: bug recordings leave out keys typed in password fields.
 - Flutter: save and reopen a Room recording on a device and verify its

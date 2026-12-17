@@ -64,8 +64,8 @@ user decides otherwise.
   another program holds F11, it does nothing. The window stays covered while
   either app full screen or a page's fullscreen wants it; F11 does nothing
   while a page's fullscreen alone covers the screen.
-- **Relay's keys from a page.** Ctrl+Shift+F, Ctrl+Shift+B, Ctrl+T and
-  Ctrl+0–9 reach Relay while a page has the keyboard, as on the Mac (bug
+- **Relay's keys from a page.** Ctrl+Shift+F, Ctrl+Shift+B, Ctrl+T, Ctrl+`
+  and Ctrl+0–9 reach Relay while a page has the keyboard, as on the Mac (bug
   report of 2026-12-06). WebView2 asks the host about every key pressed with
   Ctrl before the page gets it (`AcceleratorKeyPressed`); Relay's copy of the
   package keeps these keys from the page. `windows_web_view.dart` sends
