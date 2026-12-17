@@ -10,6 +10,8 @@ import 'workspace.dart';
 
 /// The operator-selected app supplies the form and its Start button. The host
 /// saves first and returns exactly one report to the requesting frame.
+/// Keep Start in the app so it can verify the user click. The dialog owns
+/// the space allocated to the app and its own save and discard actions.
 class ReportForm extends StatefulWidget {
   const ReportForm({
     super.key,
@@ -194,10 +196,5 @@ class _ReportFormState extends State<ReportForm> {
   @override
   Widget build(BuildContext context) => error != null
       ? Text(error!)
-      : SizedBox(
-          height: 280,
-          width: double.infinity,
-          child:
-              page?.widget ?? const Center(child: CircularProgressIndicator()),
-        );
+      : page?.widget ?? const Center(child: CircularProgressIndicator());
 }

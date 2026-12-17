@@ -38,6 +38,7 @@ void main() {
       await f.w.refresh();
       f.w.error = 'Stop failed';
       f.w.changed();
+      f.w.recorder.stopPressed(conversationId: f.w.conversationId);
       f.offline = true;
       await expectLater(saveBugReport(f.w, 'Desk missing'), throwsA(anything));
       expect(
@@ -74,7 +75,7 @@ void main() {
         events
             .where((event) => event['type'] == 'action')
             .map((e) => e['name']),
-        ['open app', 'send message'],
+        ['open app', 'send message', 'stop pressed'],
       );
       expect(
         events.where((e) => e['path'] == '/api/conversations/conversation'),

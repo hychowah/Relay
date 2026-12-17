@@ -198,7 +198,7 @@ the window has its own module:
 | `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split |
 | `previous_tab.dart` | `PreviousTab`: the previous-tab key and the order tabs and splits were shown in, kept for this run only |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
-| `bug_reports.dart`, `report_form.dart` | Report dialogs, saved attempts and the embedded app form that requests one report |
+| `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
 | `workspace_menu.dart` | `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: menu, dialogs, bug reports |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and Browser bars sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |

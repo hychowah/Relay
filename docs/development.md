@@ -135,6 +135,9 @@ report file saves `status` (`open` or `solved`) and `category` (`bug` or
 The recorder notes the focused tab and app ID at start, on changes and at
 Stop, including the selected pane of a split. `stoppedAppId` survives event
 truncation. Earlier reports without this field require a manual choice.
+The save dialog shows the source app when known. Expand the event count
+under the description to see what the report includes. The conversation
+saved with the report is the one selected at Stop.
 With a [report form](integration.md#report-forms) configured, **Save only**
 keeps the report in Relay. The app's start button saves first and shares
 the selected report. Open it later in **Reports** to revisit each session

@@ -85,6 +85,7 @@ class ShellActions {
     // The recording goes on while the user describes the bug; this marks
     // where the reproduction ended.
     w.recorder.stopPressed(
+      conversationId: w.conversationId,
       appId: w.focusedPage?.appId,
       tabId: w.focusedPage?.id,
     );
@@ -106,6 +107,7 @@ class ShellActions {
         context: _context,
         builder: (_) => ReportDialog(
           workspace: w,
+          hasScreenshot: screenshot != null,
           save: (kind, description) async {
             category = kind;
             saved ??= await saveBugReport(

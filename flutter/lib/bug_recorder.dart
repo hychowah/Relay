@@ -28,6 +28,7 @@ class BugRecorder extends ChangeNotifier {
   int dropped = 0;
 
   String? stoppedAppId;
+  String? stoppedConversationId;
   (String?, String?)? _focus;
   void focus(String? appId, String? tabId, {String phase = 'changed'}) {
     if (!recording ||
@@ -41,6 +42,7 @@ class BugRecorder extends ChangeNotifier {
 
   void start() {
     stoppedAppId = null;
+    stoppedConversationId = null;
     _focus = (null, null);
     events.clear();
     _lastReply.clear();
@@ -71,8 +73,9 @@ class BugRecorder extends ChangeNotifier {
   /// Marks where the reproduction ended. The recording goes on while the
   /// user describes the bug, but the keys typed for that are not noted;
   /// [resume] notes them again.
-  void stopPressed({String? appId, String? tabId}) {
+  void stopPressed({String? appId, String? tabId, String? conversationId}) {
     stoppedAppId = appId;
+    stoppedConversationId = conversationId;
     focus(appId, tabId, phase: 'stop');
     action('stop pressed');
     _recordKeys = false;
@@ -126,6 +129,7 @@ class BugRecorder extends ChangeNotifier {
 
   Json get report => {
     'stoppedAppId': stoppedAppId,
+    'conversationId': stoppedConversationId,
     'startedAt': startedAt?.toIso8601String(),
     'endedAt': endedAt?.toIso8601String(),
     'droppedEvents': dropped,

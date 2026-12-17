@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
+import 'report_description.dart';
 import 'report_form.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
@@ -42,7 +43,6 @@ Future<({String id, String file})> saveBugReport(
       'windowId': w.windowId,
       'provider': w.provider,
     },
-    'conversationId': w.conversationId,
     'workspace': w.session(),
     'adBlock': adBlockReport([
       for (final tab in w.tabs) tab.loadedPage?.browser?.blocking,
@@ -549,11 +549,13 @@ class ReportDialog extends StatefulWidget {
     super.key,
     required this.workspace,
     this.save,
+    this.hasScreenshot = false,
     this.report,
   });
   final Workspace workspace;
   final Future<String> Function(String, String)? save;
   final Json? report;
+  final bool hasScreenshot;
   @override
   State<ReportDialog> createState() => _ReportDialogState();
 }
@@ -587,109 +589,192 @@ class _ReportDialogState extends State<ReportDialog> {
     }
   }
 
+  Widget editor(String? source) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final enabled = !busy && id == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 4,
+          children: [
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                backgroundColor: colors.surfaceContainerHighest,
+                selectedBackgroundColor: colors.primaryContainer,
+                selectedForegroundColor: colors.primary,
+              ),
+              segments: [
+                for (final MapEntry(:key, value: (label, icon))
+                    in reportCategories.entries)
+                  ButtonSegment(
+                    value: key,
+                    icon: Icon(icon, size: 17),
+                    label: Text(label),
+                  ),
+              ],
+              selected: {category},
+              onSelectionChanged: enabled
+                  ? (value) => setState(() => category = value.single)
+                  : null,
+            ),
+            if (source != null)
+              Text('Recorded in $source', style: theme.textTheme.bodySmall),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ReportDescription(
+          request: category == 'request',
+          eventCount: widget.workspace.recorder.events.length,
+          hasScreenshot: widget.hasScreenshot,
+          hasConversation:
+              widget.workspace.recorder.stoppedConversationId != null,
+          onChanged: enabled ? (value) => description = value : null,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = widget.workspace;
     final handler = w.reportHandler;
     final existing = widget.report;
+    final appId = existing == null
+        ? w.recorder.stoppedAppId
+        : existing['stoppedAppId'] as String?;
+    final source =
+        w.apps.where((app) => app.id == appId).firstOrNull?.name ?? appId;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final size = MediaQuery.sizeOf(context);
+    final pad = size.width < 600 ? 16.0 : 25.0;
     return PopScope(
       canPop: !busy,
-      child: AlertDialog(
-        title: Text(existing == null ? 'Save report' : 'Start session'),
-        actions: [
-          TextButton(
-            onPressed: busy ? null : () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-          if (id == null) ...[
-            TextButton(
-              onPressed: busy ? null : () => Navigator.pop(context, true),
-              child: const Text('Discard'),
-            ),
-            FilledButton(
-              onPressed: busy ? null : saveOnly,
-              child: Text(handler == null ? 'Save on server' : 'Save only'),
-            ),
-          ],
-        ],
-        content: SizedBox(
-          width: 580,
-          child: SingleChildScrollView(
-            child: Column(
-              spacing: 12,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (existing == null) ...[
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final MapEntry(:key, value: (label, icon))
-                          in reportCategories.entries)
-                        ButtonSegment(
-                          value: key,
-                          icon: Icon(icon, size: 18),
-                          label: Text(label),
-                        ),
-                    ],
-                    selected: {category},
-                    onSelectionChanged: busy || id != null
-                        ? null
-                        : (value) => setState(() => category = value.single),
-                  ),
-                  Text(
-                    '${w.recorder.events.length} recorded events, a screenshot of the window and the server record of this conversation will be saved.',
-                  ),
-                  TextField(
-                    autofocus: true,
-                    enabled: !busy && id == null,
-                    minLines: 3,
-                    maxLines: 8,
-                    onChanged: (value) => description = value,
-                    decoration: InputDecoration(
-                      labelText: category == 'request'
-                          ? 'What do you want?'
-                          : 'What went wrong?',
-                      hintText: category == 'request'
-                          ? 'What should be added or changed, and what you would use it for'
-                          : 'What you expected and what happened instead',
+      child: Dialog(
+        insetPadding: const EdgeInsets.all(10),
+        constraints: const BoxConstraints(maxWidth: 610),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 12, pad - 6, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      existing == null ? 'Save report' : 'Start session',
+                      style: theme.textTheme.titleLarge,
                     ),
                   ),
-                ] else
-                  Text(existing['description'] as String),
-                if (id != null) Text('Saved · $id'),
-                if (handler != null && !savingOnly) ...[
-                  Text(
-                    handler.name,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  ReportForm(
-                    key: ValueKey(handler.id),
-                    workspace: w,
-                    saved: existing != null,
-                    appId: existing == null
-                        ? w.recorder.stoppedAppId
-                        : existing['stoppedAppId'] as String?,
-                    save: () async {
-                      if (savingOnly) {
-                        throw StateError('Saving without sending.');
-                      }
-                      return save();
-                    },
-                    busy: (value) => setState(() => busy = value),
-                    started: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Session started. Open it in Reports.'),
-                        ),
-                      );
-                      Navigator.pop(context);
-                    },
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: busy ? null : () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
                   ),
                 ],
-                if (busy) const LinearProgressIndicator(),
-              ],
+              ),
             ),
-          ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(pad, 0, pad, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (existing == null)
+                      editor(source)
+                    else
+                      Text(existing['description'] as String),
+                    if (id != null)
+                      Text('Saved · $id', style: theme.textTheme.bodySmall),
+                    if (handler != null && !savingOnly) ...[
+                      const SizedBox(height: 18),
+                      Row(
+                        spacing: 8,
+                        children: [
+                          Icon(Icons.terminal, color: colors.primary, size: 20),
+                          Expanded(
+                            child: Text(
+                              handler.name,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          if (id == null)
+                            Text('Optional', style: theme.textTheme.bodySmall),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        key: ValueKey(handler.id),
+                        height: (size.height - 385).clamp(260.0, 370.0),
+                        child: ReportForm(
+                          workspace: w,
+                          saved: existing != null,
+                          appId: appId,
+                          save: () async {
+                            if (savingOnly) {
+                              throw StateError('Saving without sending.');
+                            }
+                            return save();
+                          },
+                          busy: (value) => setState(() => busy = value),
+                          started: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Session started. Open it in Reports.',
+                                ),
+                              ),
+                            );
+                            Navigator.pop(context);
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (busy) const LinearProgressIndicator(),
+            if (id == null) ...[
+              const Divider(),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.error,
+                      ),
+                      onPressed: busy
+                          ? null
+                          : () => Navigator.pop(context, true),
+                      icon: const Icon(Icons.delete_outline, size: 17),
+                      label: const Text('Discard'),
+                    ),
+                    FilledButton(
+                      onPressed: busy ? null : saveOnly,
+                      child: Text(
+                        handler == null ? 'Save on server' : 'Save only',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

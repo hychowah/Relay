@@ -75,11 +75,25 @@ void main() {
       await settle(find.text('Save report'));
       await tester.pumpAndSettle();
       expect(find.text('Save report'), findsOneWidget);
+      expect(find.text('Screenshot'), findsOneWidget);
+      expect(find.text('Recorded in Room layout'), findsOneWidget);
+      // A different conversation can become current while the dialog is open.
+      final atStop = f.w.conversationId;
+      f.w.conversationId = 'opened-later';
       if (category != null) await tester.tap(find.text(category));
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ReportDialog),
+          matching: find.text('Conversation'),
+        ),
+        atStop == null ? findsNothing : findsOneWidget,
+      );
       await tester.tap(find.text('Save on server'));
       await tester.pumpAndSettle();
       expect(f.w.recorder.recording, isFalse);
+      expect(f.bugReport!['conversationId'], atStop);
+      f.w.conversationId = atStop;
       final png = base64Decode(f.bugReport!['screenshot'] as String);
       return (await tester.runAsync(() async {
         final image = await decodeFrame(png);

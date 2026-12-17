@@ -138,7 +138,7 @@ void main() {
           'reportHandler': true,
         }),
       ];
-      var saves = 0;
+      final saves = <(String, String)>[];
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -149,7 +149,7 @@ void main() {
                   builder: (_) => ReportDialog(
                     workspace: w,
                     save: (kind, text) async {
-                      saves++;
+                      saves.add((kind, text));
                       return 'example';
                     },
                   ),
@@ -163,10 +163,26 @@ void main() {
       await tester.tap(find.text('Test'));
       await tester.pumpAndSettle();
       expect(form.sent.single, {'appId': null, 'saved': false});
-      expect(saves, 0);
+      expect(saves, isEmpty);
+      final original = form;
+      await tester.enterText(find.byType(TextField), 'Desk missing');
+      await tester.tap(find.text('Request'));
+      await tester.pumpAndSettle();
+      expect(find.text('What would you like to change?'), findsOneWidget);
+      expect(find.text('Screenshot'), findsNothing);
+      await tester.tap(find.text('0 events'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('private information'), findsOneWidget);
+      expect(find.textContaining('screenshot of this window'), findsNothing);
+      await tester.tap(find.text('Bug'));
+      await tester.pumpAndSettle();
+      expect(form, same(original));
+      expect(form.sent, hasLength(1));
+      expect(saves, isEmpty);
       form.emit({'requestId': 'a'});
       await tester.pump();
       await tester.pump();
+      expect(saves.single, ('bug', 'Desk missing'));
       final files = form.sent.last['files'] as List;
       expect(files.last['content'], pixel);
       final evidence = jsonDecode(
@@ -186,7 +202,7 @@ void main() {
         'intent': {'viewId': 'example'},
       });
       await tester.pumpAndSettle();
-      expect(saves, 1);
+      expect(saves, hasLength(1));
       expect(attempts.map((a) => a['outcome']), [
         'unknown',
         'failed',
@@ -194,13 +210,17 @@ void main() {
         'started',
       ]);
       expect(find.text('Save report'), findsNothing);
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.tap(find.text('Test'));
       await tester.pumpAndSettle();
+      expect(find.text('View Helper'), findsOneWidget);
       await tester.tap(find.text('Save only'));
       await tester.pumpAndSettle();
-      expect(saves, 2);
+      expect(saves, hasLength(2));
       expect(form.sent, hasLength(1));
       expect(attempts, hasLength(4));
+      await tester.binding.setSurfaceSize(null);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -224,7 +244,7 @@ void main() {
       await tester.tap(find.text('Start session'));
       await tester.pumpAndSettle();
       expect(form.sent.single, {'appId': 'room-layout', 'saved': true});
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Open the screenshot full size'), findsOneWidget);
       await tester.tap(find.text('Open session'));
