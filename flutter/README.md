@@ -78,13 +78,18 @@ limit; reading again works.
 stay loaded and, on desktop (macOS and Windows), the most memory all tabs'
 pages may use together
 (a web process that tabs share counts once; Relay's own window does not
-count). Both are off by default and saved per device. Past a limit, Relay
+count). Both are off by default and saved per device. Past either limit, Relay
 unloads the tab you used longest ago, a website's or an app's, as above; tabs
 on screen and pages playing sound stay loaded. An app tab loads again at its
 saved report or view; anything else in its view is lost, as after a restart.
 When the app cannot show the saved view, as when its own data cannot be
 reached yet after waking or a network change, the tab shows the app's own
 screen, as a new tab of the app does, instead of an error.
+
+The same dialog's **Most open tabs** caps the tab strip itself, also off by
+default and saved per device. Past it, Relay closes the tab you used longest
+ago; tabs on screen, in a split, playing sound or holding a number key stay
+open. The dialog says how many tabs saving a lower cap closes at once.
 
 A Browser tab shows the website's own icon once the page has loaded, in the
 strip, in a split pane's title and in the tab search's list; until then,

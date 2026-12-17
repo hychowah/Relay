@@ -1,6 +1,7 @@
 // Unloads tabs off screen to free memory: a Browser tab left silent for 30
 // minutes, and the tabs past the limits the user sets in "Tab limits…",
-// least recently used first.
+// least recently used first. Past that dialog's open-tab limit it closes
+// them instead.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -9,23 +10,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'address_switching.dart';
 import 'page_surface.dart';
+import 'split_layout.dart';
 import 'tab_memory.dart';
 import 'workspace.dart';
 import 'workspace_dialogs.dart';
 
 /// The tab limits saved on this device; null turns a limit off.
-typedef TabLimits = ({int? tabs, int? megabytes});
+typedef TabLimits = ({int? open, int? loaded, int? megabytes});
 
 /// Unloads loaded tabs off screen, least recently used first, by three
 /// rules: a Browser tab off screen and silent for [silentFor]; more loaded
-/// tabs than [limits].tabs; or, where a memory reader is given (desktop),
+/// tabs than [limits].loaded; or, where a memory reader is given (desktop),
 /// loaded pages using more than [limits].megabytes, counting a shared web
 /// process once and leaving out Relay's own window. Android has no memory
 /// reader: its WebView may run all the app's pages in one sandboxed process,
 /// so no page's own memory can be read. Tabs on screen, and Browser tabs
 /// playing sound, never unload; an unloaded tab stays in the strip and loads
 /// again when shown. Each unload first awaits beforeUnload, while the tab
-/// still has its page. Create after the workspace; dispose before it.
+/// still has its page.
+///
+/// With more tabs in the strip than [limits].open, it closes them, least
+/// recently used first, except tabs on screen, in a split or playing sound,
+/// and those keepOpen keeps (a tab with a number key). Create after the
+/// workspace; dispose before it.
 class TabUnloading {
   TabUnloading(
     this._w,
@@ -34,9 +41,11 @@ class TabUnloading {
     this._readMemory,
     this._beforeUnload,
     this.addressSwitching,
+    this._keepOpen,
   }) {
     _limits = (
-      tabs: _prefs.getInt(_tabsKey),
+      open: _prefs.getInt(_openKey),
+      loaded: _prefs.getInt(_tabsKey),
       megabytes: _prefs.getInt(_memoryKey),
     );
     final step = silentFor < const Duration(minutes: 1)
@@ -47,7 +56,9 @@ class TabUnloading {
     _follow();
   }
 
-  static const _tabsKey = 'maxLoadedTabs', _memoryKey = 'maxTabMemoryMB';
+  static const _openKey = 'maxOpenTabs',
+      _tabsKey = 'maxLoadedTabs',
+      _memoryKey = 'maxTabMemoryMB';
   final Workspace _w;
   final AddressSwitching? addressSwitching;
   final SharedPreferences _prefs;
@@ -57,6 +68,7 @@ class TabUnloading {
   Future<MemoryReading> Function(Iterable<PageSurface>)? _readMemory;
   // Runs just before a tab unloads, while it still has its page.
   final Future<void> Function(WorkspaceTab)? _beforeUnload;
+  final bool Function(WorkspaceTab)? _keepOpen;
   late TabLimits _limits;
   late final Timer _silenceTimer;
   Timer? _memoryTimer;
@@ -70,12 +82,17 @@ class TabUnloading {
   /// Whether this device reads its pages' memory, so a memory limit applies.
   bool get readsMemory => _readMemory != null;
 
+  /// The tabs in the strip, as the open-tab limit counts them: a split's
+  /// own entry does not count; its panes do.
+  int get openTabs => _w.tabs.where((tab) => tab is! SplitTab).length;
+
   /// Saves [limits] on this device and applies them at once.
   Future<void> setLimits(TabLimits limits) async {
     _limits = limits;
     _follow();
     for (final (key, value) in [
-      (_tabsKey, limits.tabs),
+      (_openKey, limits.open),
+      (_tabsKey, limits.loaded),
       (_memoryKey, limits.megabytes),
     ]) {
       value == null
@@ -97,10 +114,10 @@ class TabUnloading {
     _apply(measure: true);
   }
 
-  // A workspace change may load a tab: check the count once the change has
-  // been heard, not while the workspace notifies.
+  // A workspace change may open or load a tab: check the counts once the
+  // change has been heard, not while the workspace notifies.
   void _changed() {
-    if (_limits.tabs == null || _queued) return;
+    if ((_limits.open == null && _limits.loaded == null) || _queued) return;
     _queued = true;
     scheduleMicrotask(() {
       _queued = false;
@@ -108,8 +125,9 @@ class TabUnloading {
     });
   }
 
-  /// Unloads tabs past the tab limit, and with [measure] past the memory
-  /// limit too. One run at a time; a call during a run runs again after it.
+  /// Closes tabs past the open-tab limit, unloads tabs past the loaded-tab
+  /// limit, and with [measure] past the memory limit too. One run at a time;
+  /// a call during a run runs again after it.
   void _apply({bool measure = false}) {
     if (_disposed) return;
     _measure |= measure;
@@ -132,8 +150,9 @@ class TabUnloading {
   }
 
   Future<void> _applyLimits(bool measure) async {
+    await _closeExtra();
     final loaded = [for (final tab in _w.tabs) ?tab.page];
-    final maxTabs = _limits.tabs, maxMegabytes = _limits.megabytes;
+    final maxTabs = _limits.loaded, maxMegabytes = _limits.megabytes;
     var extraTabs = maxTabs == null ? 0 : loaded.length - maxTabs;
     var extraBytes = 0;
     final pages = <PageSurface, PageMemory>{};
@@ -161,6 +180,38 @@ class TabUnloading {
       }
     }
   }
+
+  // Closes tabs past the open-tab limit, used longest ago first. Tabs used
+  // equally long ago, as restored tabs not yet shown are, close from the
+  // strip's older end. Waits for the start's restore of the saved tabs.
+  Future<void> _closeExtra() async {
+    final most = _limits.open;
+    if (most == null || !_w.restoreTried || openTabs <= most) return;
+    final strip = _w.newestTabFirst ? _w.tabs.reversed.toList() : _w.tabs;
+    final place = {for (final (index, tab) in strip.indexed) tab: index};
+    final closable = _w.tabs.where(_mayClose).toList()
+      ..sort(
+        (a, b) => a.used != b.used ? a.used - b.used : place[a]! - place[b]!,
+      );
+    for (final tab in closable) {
+      if (_disposed || openTabs <= most) return;
+      final used = tab.used;
+      // The user may have shown it, or the agent read it, meanwhile.
+      if (await _keepLoaded(tab) || tab.used != used || !_mayClose(tab)) {
+        continue;
+      }
+      if (!_disposed) _w.closeTab(tab);
+    }
+  }
+
+  bool _mayClose(WorkspaceTab tab) =>
+      tab is! SplitTab &&
+      _w.tabs.contains(tab) &&
+      !_w.shownTabs.contains(tab) &&
+      !_w.tabs.any(
+        (split) => split is SplitTab && split.layout.contains(tab),
+      ) &&
+      _keepOpen?.call(tab) != true;
 
   /// Asks each off-screen loaded Browser tab every [step] whether it plays
   /// sound, counts the time it has been off screen and silent, and unloads
@@ -218,8 +269,9 @@ class TabUnloading {
   }
 }
 
-/// Sets the most loaded tabs and, where Relay reads memory, the most memory
-/// their pages may use; a blank field turns a limit off.
+/// Sets the most open tabs, the most loaded tabs and, where Relay reads
+/// memory, the most memory their pages may use; a blank field turns a limit
+/// off.
 class TabLimitsDialog extends StatefulWidget {
   const TabLimitsDialog(this.unloading, {super.key});
   final TabUnloading unloading;
@@ -228,8 +280,11 @@ class TabLimitsDialog extends StatefulWidget {
 }
 
 class _TabLimitsDialogState extends State<TabLimitsDialog> {
+  late final open = TextEditingController(
+    text: '${widget.unloading.limits.open ?? ''}',
+  );
   late final tabs = TextEditingController(
-    text: '${widget.unloading.limits.tabs ?? ''}',
+    text: '${widget.unloading.limits.loaded ?? ''}',
   );
   late final memory = TextEditingController(
     text: switch (widget.unloading.limits.megabytes) {
@@ -244,13 +299,26 @@ class _TabLimitsDialogState extends State<TabLimitsDialog> {
     return text.replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
+  // How many tabs saving would close now; at most, as tabs that may not
+  // close stay open.
+  int get _closing => switch (int.tryParse(open.text.trim())) {
+    final most? when most > 0 => widget.unloading.openTabs - most,
+    _ => 0,
+  };
+
   Future<void> _save() async {
+    final openText = open.text.trim();
     final tabText = tabs.text.trim(), memoryText = memory.text.trim();
+    final mostOpen = openText.isEmpty ? null : int.tryParse(openText);
     final most = tabText.isEmpty ? null : int.tryParse(tabText);
     final gigabytes = memoryText.isEmpty ? null : double.tryParse(memoryText);
     final megabytes = gigabytes == null || !gigabytes.isFinite
         ? null
         : (gigabytes * 1024).round();
+    if (openText.isNotEmpty && (mostOpen == null || mostOpen < 1)) {
+      setState(() => error = 'Open tabs must be a whole number from 1.');
+      return;
+    }
     if (tabText.isNotEmpty && (most == null || most < 1)) {
       setState(() => error = 'Loaded tabs must be a whole number from 1.');
       return;
@@ -261,12 +329,17 @@ class _TabLimitsDialogState extends State<TabLimitsDialog> {
       setState(() => error = 'Memory must be a number of GB above 0.');
       return;
     }
-    await widget.unloading.setLimits((tabs: most, megabytes: megabytes));
+    await widget.unloading.setLimits((
+      open: mostOpen,
+      loaded: most,
+      megabytes: megabytes,
+    ));
     if (mounted) Navigator.pop(context);
   }
 
   @override
   void dispose() {
+    open.dispose();
     tabs.dispose();
     memory.dispose();
     super.dispose();
@@ -281,9 +354,24 @@ class _TabLimitsDialogState extends State<TabLimitsDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         const Text(
-          'Past a limit, Relay unloads the tab you used longest ago. It stays '
-          'in the tab strip and loads again when you open it. Leave a field '
-          'empty for no limit.',
+          'Past the open tabs limit, Relay closes the tab you used longest '
+          'ago, except tabs on screen, in a split or playing sound, and tabs '
+          'with a number key. Past the other limits, it unloads that tab: it '
+          'stays in the tab strip and loads again when you open it. Leave a '
+          'field empty for no limit.',
+        ),
+        TextField(
+          controller: open,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: 'Most open tabs',
+            helperText: _closing > 0
+                ? 'Saving closes up to $_closing of your '
+                      '${widget.unloading.openTabs} tabs now.'
+                : null,
+          ),
         ),
         TextField(
           controller: tabs,
