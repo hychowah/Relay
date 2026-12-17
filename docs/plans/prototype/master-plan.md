@@ -274,18 +274,20 @@ Open items only.
 
 - Mac: verify vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
-  find and a typo, and the dialog and full-screen guards of Cmd+Shift+F.
-- Mac: **Search tabs by meaning** turns meaning search off and on, and shows
-  on the workspace menu's first open.
+  find, a typo, and Cmd+Shift+F's dialog and full-screen guards.
+- Mac: **Search tabs by meaning** turns it off and on, and shows on the
+  workspace menu's first open.
 - Mac: try the tab number keys (R24).
 - Mac, Windows: Cmd+` and Ctrl+` on a page show the previous tab.
+- Mac: Browser hover during a streamed reply; real Terra effort and reply
+  style.
 - Mac: Spotify and YouTube video load after a restart or a new build.
 - Mac: bug recordings leave out keys typed in password fields.
-- Flutter: save and reopen a Room recording on a device and verify its
+- Flutter: save and reopen a Room recording on a device; verify its
   [sub-app activity](../../integration.md#bug-recordings) in Reports.
-- Mac: the client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
-- Mac and Windows: local tabs (R25), image copies (R26) and shared-file
-  links (R28) await the user's trial.
+- Mac: client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
+- Mac, Windows: trial local tabs (R25), image copies (R26), shared-file
+  links (R28).
 - Mac: set both conversation limits, confirm a deletion, pin and unpin (R27).
 - Mac, Stable 0.0.28: Browser link after sleep, app tab whose view
   fails, chat selection while scrolling.
@@ -294,7 +296,7 @@ Open items only.
 - Android: long-press copy menu on a reply; poll banner hides.
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
   that is the user's choice.
-- Windows and Android: VPN tab checks (R21), in the
+- Windows, Android: VPN tab checks (R21), in the
   [Browser VPN plan](../browser-vpn/master-plan.md#next).
 - Coding sessions: see its [plan's Next](../coding-sessions/master-plan.md#next).
 - Defer read/write effects to the first write, access scopes and versioned
