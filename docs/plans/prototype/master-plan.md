@@ -286,9 +286,9 @@ Open items only.
 - Mac and Windows: local tabs (R25), image copies (R26) and shared-file
   links (R28) await the user's trial.
 - Mac: set both conversation limits, confirm a deletion, pin and unpin (R27).
-- Mac, build `link-tab-fixes`: Browser link after sleep, app tab whose view
+- Mac, Stable 0.0.28: Browser link after sleep, app tab whose view
   fails, chat selection while scrolling.
-- Mac: a bug recording in build `link-tab-fixes` shows a 304 poll, kept once,
+- Mac: a bug recording in Stable 0.0.28 shows a 304 poll, kept once,
   for an unchanged chat.
 - Android: long-press copy menu on a reply; poll banner hides.
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing

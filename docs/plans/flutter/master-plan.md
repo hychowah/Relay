@@ -55,7 +55,7 @@ works. Chromium checks pass v2 presentation and v1 Research source reopening
 and highlights. The native workflow test (Browser read, Research reads and
 presentations, retained tabs, conversation lifecycle, one real DeepSeek
 request) last passed against the deployed backend before Stable 0.0.8; it has
-not been rerun on 0.0.20 to 0.0.27. Native tests render frames themselves in an occluded window.
+not been rerun on 0.0.20 to 0.0.28. Native tests render frames themselves in an occluded window.
 
 The Mac replacement helper and the Dart installer each passed on an isolated
 signed fixture app, including relaunch and a preserved draft. Neither
@@ -94,8 +94,8 @@ frame wait. The installed app reached about
 3.3 GB after 1.2 h, about 90% in WebKit with one page at 1.5 GB, on an 8 GB Mac
 already using 6–7 GB of swap.
 
-Current state. Stable 0.0.27 (`dbaa769`) was published from `main` on
-2026-12-09, at the user's request ("publish"); the commit
+Current state. Stable 0.0.28 (`b2caa25`) was published from `main` on
+2026-12-17, at the user's request; the commit
 history has what each release adds. Of 0.0.24 the user said "all seeems
 working" (2026-12-03) after trying the test build `tab-search`; which of
 Next's Mac checks that trial covered is not recorded, so they stay open. Closing VPN-tab connections when
@@ -135,7 +135,7 @@ and `video_fullscreen_test.dart` checks video fullscreen.
    check **Updates** build times.
 2. Republishing a test build's name leaves its earlier ZIP in the release
    folder on WSL. Remove it at publish time if that folder grows.
-3. Review Stable 0.0.27 on the Mac: the panel, tab and menu transitions and
+3. Review Stable 0.0.28 on the Mac: the panel, tab and menu transitions and
    text selection. Compare any reported hitch with a fresh `npm run perf:ui`. Region capture selecting inside the active tab and sent
    screenshots shown again in reopened chats (Stable since 0.0.9; widget and
    service tests only) are unverified when dragging over a live WKWebView and
