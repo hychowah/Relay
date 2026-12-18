@@ -73,6 +73,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(bar(), TopBar.edge);
 
+    // So does the tab list of a window too narrow for the tab strip, and the
+    // list closing as the window widens lets it go.
+    tester.view.physicalSize = const Size(720, 800);
+    Future<void> openTabList() async {
+      await mouse.moveTo(const Offset(360, 1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tabs'));
+      await tester.pumpAndSettle();
+      await mouse.moveTo(const Offset(360, 400));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(bar(), DesktopBar.height);
+    }
+
+    await openTabList();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(bar(), TopBar.edge);
+    await openTabList();
+    tester.view.physicalSize = const Size(1400, 800);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(bar(), TopBar.edge);
+
     // The toolbar's search opening, as for a Browser tab opened from the new
     // tab page, brings the bar out while it stays open.
     await pressCommand(tester, LogicalKeyboardKey.keyL);

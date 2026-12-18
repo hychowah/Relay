@@ -9,21 +9,23 @@ import 'toolbar_search_input.dart';
 import 'workspace.dart';
 
 /// The shown [tab] as a pill: its icon, title and, for a Browser tab, its
-/// site; [end] at its right end, whose buttons take their own clicks. A click
-/// elsewhere runs [onTap]; [tooltip] shows over the icon and text. With no
-/// tab, the search's icon and hint. It fills the height its parent gives.
+/// site, then [badge]; [end] at its right end, whose buttons take their own
+/// clicks. A click elsewhere runs [onTap]; [tooltip] shows over the icon,
+/// text and badge. With no tab, the search's icon and hint. It fills the
+/// height its parent gives.
 class TabPill extends StatelessWidget {
   const TabPill(
     this.tab, {
     super.key,
     required this.onTap,
     required this.tooltip,
+    this.badge,
     this.end,
   });
   final WorkspaceTab? tab;
   final VoidCallback onTap;
   final String tooltip;
-  final Widget? end;
+  final Widget? badge, end;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +88,10 @@ class TabPill extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (badge case final badge?) ...[
+                        const SizedBox(width: 8),
+                        badge,
+                      ],
                     ],
                   ),
                 ),

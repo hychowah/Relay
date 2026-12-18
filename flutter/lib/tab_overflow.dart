@@ -199,8 +199,9 @@ class TabOverflowButton extends StatelessWidget {
 }
 
 /// [tabs] in a menu below [face], each to pick ([onSelect]) or close
-/// ([onClose]), [selected] marked; [face] opens and closes it.
-class TabListMenu extends StatelessWidget {
+/// ([onClose]), [selected] marked; [face] opens and closes it, and
+/// [onOpenChanged] hears it open and close.
+class TabListMenu extends StatefulWidget {
   const TabListMenu({
     super.key,
     required this.tabs,
@@ -208,20 +209,48 @@ class TabListMenu extends StatelessWidget {
     required this.onSelect,
     required this.onClose,
     required this.face,
+    this.onOpenChanged,
   });
   final List<WorkspaceTab> tabs;
   final WorkspaceTab? selected;
   final ValueChanged<WorkspaceTab> onSelect, onClose;
+  final ValueChanged<bool>? onOpenChanged;
 
   /// The menu's button, given what opens the menu, or closes it while open.
   final Widget Function(VoidCallback toggle) face;
 
   @override
+  State<TabListMenu> createState() => _TabListMenuState();
+}
+
+class _TabListMenuState extends State<TabListMenu> {
+  bool _open = false;
+
+  void _opened(bool open) {
+    _open = open;
+    widget.onOpenChanged?.call(open);
+  }
+
+  @override
+  void dispose() {
+    // Taken away while open, as when the window widens past it, the menu
+    // calls no onClose; it is told once the frame ends, as a listener may
+    // not redraw while the tree is being taken down.
+    if (widget.onOpenChanged case final changed? when _open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => changed(false));
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final TabListMenu(:tabs, :selected, :onSelect, :onClose, :face) = widget;
     return MenuAnchor(
       animated: !MediaQuery.disableAnimationsOf(context),
       alignmentOffset: const Offset(0, 4),
+      onOpen: () => _opened(true),
+      onClose: () => _opened(false),
       builder: (context, controller, _) => face(
         () => controller.isOpen ? controller.close() : controller.open(),
       ),

@@ -104,7 +104,7 @@ class PhoneBar extends StatelessWidget {
         tab,
         onTap: search.editAddress,
         tooltip: toolbarSearchHint,
-        end: tab != null && tab.vpn && vpnTabsOpen ? const VpnTag() : null,
+        badge: tab != null && tab.vpn && vpnTabsOpen ? const VpnTag() : null,
       ),
     );
   }

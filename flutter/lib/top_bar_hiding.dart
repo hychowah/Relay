@@ -57,8 +57,10 @@ class TopBarHiding extends ChangeNotifier {
   /// Keeps the bar shown while [reason] holds it, such as an address
   /// being typed or the workspace menu being open. Only its holder releases
   /// it, with `held` false.
-  void hold(Object reason, bool held) =>
-      _set(() => held ? _holds.add(reason) : _holds.remove(reason));
+  void hold(Object reason, bool held) {
+    if (_disposed) return;
+    _set(() => held ? _holds.add(reason) : _holds.remove(reason));
+  }
 
   void _set(void Function() change) {
     final was = shown;

@@ -7,6 +7,7 @@ import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/split_layout.dart';
 import 'package:relay_flutter/tab_overflow.dart';
 import 'package:relay_flutter/tab_pill.dart';
+import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 
 import 'support/fake_page.dart';
@@ -237,6 +238,32 @@ void main() {
     expect(inPill(find.text(browser.title)), findsOneWidget);
     await tester.tap(button('Reload'));
     expect((browser.page! as FakePage).actions, ['reload']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an open search keeps its text, list and keyboard as the window '
+      'narrows past the tab strip and widens again', (tester) async {
+    final f = Fixture();
+    await f.w.start();
+    await f.w.openApp(f.w.apps[1]);
+    await f.w.openApp(f.w.apps[0]);
+    windowWidth(tester, 1400);
+    await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
+    await tester.pumpAndSettle();
+    await openToolbarSearch(tester);
+    await tester.enterText(toolbarField, 'Room');
+    await tester.pumpAndSettle();
+    var typed = 'Room';
+    for (final width in [720.0, 1400.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pumpAndSettle();
+      expect(find.byType(ToolbarSearchList), findsOneWidget);
+      // Typing goes on in the same field.
+      typed += ' l';
+      tester.testTextInput.enterText(typed);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(toolbarField).controller!.text, typed);
+    }
     await tester.pumpWidget(const SizedBox());
   });
 

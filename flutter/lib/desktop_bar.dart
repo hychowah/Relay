@@ -61,8 +61,11 @@ class DesktopBar extends StatelessWidget {
     final wide = width >= _chipsFrom;
     final tab = w.active;
     final browser = tab?.page?.browser;
+    // Keyed by its search, so a window resized across 820 px moves the open
+    // field, with the keyboard, its text and its list, into its new place.
     final field = ToolbarSearchField(
       search,
+      key: GlobalObjectKey(search),
       pictures: pictures,
       actions: tab == null ? null : _pageActions(tab, wide: wide),
     );
@@ -109,6 +112,8 @@ class DesktopBar extends StatelessWidget {
               selected: tab,
               onSelect: actions.showTab,
               onClose: w.closeTab,
+              onOpenChanged: (open) =>
+                  menu.owners.topBar?.hold(TabListMenu, open),
               face: (toggle) => IconButton(
                 tooltip: 'Tabs',
                 onPressed: toggle,
