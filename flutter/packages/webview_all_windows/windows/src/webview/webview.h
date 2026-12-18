@@ -327,11 +327,24 @@ public:
   // link in new tab" reach the callback as a new tab: behind the shown one
   // for the menu, and for a Ctrl-click or middle-click unless Shift is held.
   // Other new windows keep the popup window policy; no other menu shows.
-  using NewTabCallback = std::function<void(const std::string &, bool)>;
+  // [link] marks a plain link click that SetLinksOpenTabs sends here: the
+  // person's own load, not a page's popup.
+  using NewTabCallback =
+      std::function<void(const std::string &, bool show, bool link)>;
   void OnNewTabRequested(NewTabCallback callback) {
     new_tab_callback_ = std::move(callback);
   }
   bool SetNewTabsEnabled(bool enabled);
+  // Relay: address switching (`linksOpenTabs` on the plugin's browser
+  // channel), one setting for the whole app: while on, in a view with new
+  // tabs on, a person's click on a link that loads another document in the
+  // main frame reaches the new-tab callback as a shown link tab, and the view
+  // keeps its page. Chromium names the click just before the load starts
+  // (Page.frameRequestedNavigation: an anchor click in the current tab). A
+  // #fragment jump, a form, a redirect, the page's own script, back/forward,
+  // reload and Relay's own loads stay in the view, as does any load whose
+  // click is not confirmed. Off, links follow their usual target.
+  static void SetLinksOpenTabs(bool on) { links_open_tabs_ = on; }
   // Relay: a host key, a virtual key pressed with Ctrl and listed with
   // whether Shift is held, never reaches the page that has the keyboard: it
   // goes to the callback on press (-1), release (milliseconds held), or cancellation (-2). Alt or the Windows key
@@ -560,6 +573,14 @@ private:
   // Whether the last click asked for a tab behind the shown one.
   bool behind_click_ = false;
   NewTabCallback new_tab_callback_;
+  // Relay: see SetLinksOpenTabs.
+  static inline bool links_open_tabs_ = false;
+  wil::com_ptr<ICoreWebView2DevToolsProtocolEventReceiver>
+      link_clicks_receiver_;
+  // The address of the anchor click Chromium named last, until the next
+  // load starts.
+  std::string link_click_url_;
+  void WatchLinkClicks();
   std::vector<std::pair<uint32_t, bool>> host_keys_;
   HostKeyCallback host_key_callback_;
   struct HostPress { uint32_t key; bool shift; DWORD started; };

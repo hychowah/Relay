@@ -102,6 +102,18 @@ final _pdfPages = <int, _BrowserPage>{};
 /// The Browser pages by web view, for the pages they open (desktop only).
 final _macPages = <int, _BrowserPage>{};
 
+/// Desktop only. Tells the Browser's pages whether a person's plain click on
+/// a link that leaves the page opens it as a shown new tab, as address
+/// switching asks; the native side decides what counts as such a click
+/// (BrowserNewPages.swift, the Windows plugin's webview.h).
+Future<void> setLinksOpenTabs(bool on) async {
+  if (Platform.isMacOS) {
+    await _browserChannel.invokeMethod<void>('linksOpenTabs', on);
+  } else if (Platform.isWindows) {
+    await setWindowsLinksOpenTabs(on);
+  }
+}
+
 /// Answers the Mac runner's calls on the browser channel: a Browser popup
 /// window asks before each main-frame load, a page asks to open a link in a
 /// new tab (`openInNewTab` {view, url, show}), the window says when the user
@@ -113,6 +125,7 @@ Future<Object?> browserChannelCall(MethodCall call) async {
     _macPages[event['view']]?._openInNewTab(
       event['url'] as String,
       show: event['show'] == true,
+      link: event['link'] == true,
     );
     return null;
   }
@@ -634,16 +647,18 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     );
   }
 
-  void _openInNewTab(String url, {required bool show}) {
+  /// A [link] click that address switching sends to a tab is the person's
+  /// own load: the ad blocker judges it as a typed address, not a popup.
+  void _openInNewTab(String url, {required bool show, bool link = false}) {
     if (_disposed) return;
-    if (show) blocking?.openedTab();
+    if (show && !link) blocking?.openedTab();
     _openInNewTabs?.call(
       spec.id,
       url,
       vpn: spec.vpn,
       local: _route == BrowserRoute.local,
       show: show,
-      openedBy: Uri.tryParse(_url),
+      openedBy: link ? null : Uri.tryParse(_url),
     );
   }
 

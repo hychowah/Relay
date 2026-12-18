@@ -23,6 +23,16 @@ final class BrowserNewPages: NSObject, WKUIDelegate {
   private static var key: UInt8 = 0
   private static let openLinkInNewWindow = "WKMenuItemIdentifierOpenLinkInNewWindow"
 
+  /// Address switching, one setting for the whole app (`linksOpenTabs` on
+  /// the browser channel): while on, a person's click on a link that would
+  /// load another document in a Browser tab's main frame goes to Relay as a
+  /// shown new tab, which brings back the tab already showing that address,
+  /// and the tab keeps its page. A link to the page's own address but for its
+  /// #fragment, a download link, a form, a redirect, the page's own script,
+  /// back/forward, reload and Relay's own loads stay in the tab. Off, links
+  /// follow their usual target.
+  static var linksOpenTabs = false
+
   private let channel: FlutterMethodChannel
   /// The tab's web view id; a popup's new tabs open beside its tab.
   private let view: Int64
@@ -77,12 +87,14 @@ final class BrowserNewPages: NSObject, WKUIDelegate {
 
   /// Opens [url] in a new Relay tab. A new tab from [action] shows unless it
   /// asks to open behind without Shift held, as in Chrome; one from the link
-  /// menu (no action) opens behind.
-  fileprivate func openInNewTab(_ url: URL?, from action: WKNavigationAction?) {
+  /// menu (no action) opens behind. [link] marks a plain click under
+  /// [linksOpenTabs]: the person's own load, not a page's popup.
+  fileprivate func openInNewTab(_ url: URL?, from action: WKNavigationAction?, link: Bool = false) {
     guard let url = url else { return }
     let show = action.map { !Self.behind($0) || $0.modifierFlags.contains(.shift) } ?? false
     channel.invokeMethod(
-      "openInNewTab", arguments: ["view": NSNumber(value: view), "url": url.absoluteString, "show": show])
+      "openInNewTab",
+      arguments: ["view": NSNumber(value: view), "url": url.absoluteString, "show": show, "link": link])
   }
 
   override func responds(to aSelector: Selector!) -> Bool {
@@ -153,10 +165,25 @@ final class BrowserNewPages: NSObject, WKUIDelegate {
   fileprivate static func userInitiated(_ action: WKNavigationAction) -> Bool {
     (value(action, "_isUserInitiated") as? NSNumber)?.boolValue == true
   }
+
+  /// Whether link click [action] in [webView] opens a new tab under
+  /// [linksOpenTabs]: it loads another document in the main frame, and is
+  /// not a server redirect, which WebKit asks about again as the same click.
+  fileprivate static func leavesPage(_ action: WKNavigationAction, in webView: WKWebView) -> Bool {
+    func document(_ url: URL?) -> URL? {
+      guard let url = url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+      parts.fragment = nil
+      return parts.url
+    }
+    return linksOpenTabs && action.targetFrame?.isMainFrame == true && !action.shouldPerformDownload
+      && (value(action, "_isRedirect") as? NSNumber)?.boolValue != true
+      && document(action.request.url) != document(webView.url)
+  }
 }
 
-/// Becomes a Browser tab's navigation delegate only to send a person's
-/// Cmd-click or middle-click on a link to a new tab, and forwards every other
+/// Becomes a Browser tab's navigation delegate only to send a person's link
+/// click to a new tab, a Cmd-click or middle-click, and any click that leaves
+/// the page under `BrowserNewPages.linksOpenTabs`, and forwards every other
 /// call to the delegate before it, as `DownloadPolicy` does.
 private final class LinkClicks: NSObject, WKNavigationDelegate {
   private static var key: UInt8 = 0
@@ -188,9 +215,11 @@ private final class LinkClicks: NSObject, WKNavigationDelegate {
     _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
   ) {
-    if navigationAction.navigationType == .linkActivated, BrowserNewPages.behind(navigationAction),
-       BrowserNewPages.userInitiated(navigationAction), let pages = pages {
-      pages.openInNewTab(navigationAction.request.url, from: navigationAction)
+    let behind = BrowserNewPages.behind(navigationAction)
+    if navigationAction.navigationType == .linkActivated, BrowserNewPages.userInitiated(navigationAction),
+       behind || BrowserNewPages.leavesPage(navigationAction, in: webView),
+       let pages = pages {
+      pages.openInNewTab(navigationAction.request.url, from: navigationAction, link: !behind)
       decisionHandler(.cancel)
       return
     }

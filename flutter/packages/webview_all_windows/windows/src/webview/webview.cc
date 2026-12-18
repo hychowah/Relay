@@ -415,6 +415,7 @@ Webview::~Webview() {
   }
 
   devtools_protocol_event_receiver_ = nullptr;
+  link_clicks_receiver_ = nullptr;
   settings2_ = nullptr;
   settings_ = nullptr;
   webview_ = nullptr;
@@ -523,6 +524,29 @@ void Webview::RegisterEventHandlers() {
             UINT64 navigation_id = 0;
             if (SUCCEEDED(args->get_NavigationId(&navigation_id))) {
               navigation_urls_[navigation_id] = url;
+            }
+
+            // Relay: see SetLinksOpenTabs.
+            const std::string link_click = std::move(link_click_url_);
+            link_click_url_.clear();
+            BOOL person = FALSE, redirected = TRUE;
+            wil::unique_cotaskmem_string source;
+            const auto document = [](const std::string &address) {
+              const std::string canonical = CanonicalizeNavigationUrl(address);
+              return canonical.substr(0, canonical.find('#'));
+            };
+            if (links_open_tabs_ && new_tabs_enabled_ && new_tab_callback_ &&
+                !link_click.empty() &&
+                CanonicalizeNavigationUrl(link_click) ==
+                    CanonicalizeNavigationUrl(url) &&
+                SUCCEEDED(sender->get_Source(&source)) && source &&
+                document(util::Utf8FromUtf16(source.get())) != document(url) &&
+                SUCCEEDED(args->get_IsUserInitiated(&person)) && person &&
+                SUCCEEDED(args->get_IsRedirected(&redirected)) &&
+                !redirected && SUCCEEDED(args->put_Cancel(TRUE))) {
+              policy_cancelled_navigation_ids_.insert(navigation_id);
+              new_tab_callback_(url, true, true);
+              return S_OK;
             }
 
             if (ConsumeApprovedNavigation(url) ||
@@ -1145,7 +1169,7 @@ void Webview::RegisterEventHandlers() {
               const bool show = !behind_click_;
               // A later new window from a key press is not this click's.
               behind_click_ = false;
-              new_tab_callback_(util::Utf8FromUtf16(target.get()), show);
+              new_tab_callback_(util::Utf8FromUtf16(target.get()), show, false);
               return S_OK;
             }
             if (new_window_delegate_enabled_ && new_window_callback_ &&
@@ -1245,7 +1269,7 @@ void Webview::RegisterEventHandlers() {
                         const auto state = weak.lock();
                         if (state && state->owner &&
                             state->owner->new_tab_callback_)
-                          state->owner->new_tab_callback_(url, false);
+                          state->owner->new_tab_callback_(url, false, false);
                         return S_OK;
                       })
                       .Get(),
@@ -2382,7 +2406,49 @@ bool Webview::ShowPrintUI() {
 }
 bool Webview::SetNewTabsEnabled(bool enabled) {
   new_tabs_enabled_ = enabled;
+  if (enabled) WatchLinkClicks();
   return SetNativeContextMenus(enabled);
+}
+void Webview::WatchLinkClicks() {
+  if (!IsValid() || link_clicks_receiver_ ||
+      FAILED(webview_->CallDevToolsProtocolMethod(L"Page.enable", L"{}",
+                                                  nullptr)) ||
+      FAILED(webview_->GetDevToolsProtocolEventReceiver(
+          L"Page.frameRequestedNavigation", link_clicks_receiver_.put())) ||
+      !link_clicks_receiver_) {
+    return;
+  }
+  EventRegistrationToken token;
+  link_clicks_receiver_->add_DevToolsProtocolEventReceived(
+      Callback<ICoreWebView2DevToolsProtocolEventReceivedEventHandler>(
+          [this](ICoreWebView2 *,
+                 ICoreWebView2DevToolsProtocolEventReceivedEventArgs *args)
+              -> HRESULT {
+            link_click_url_.clear();
+            wil::unique_cotaskmem_string json;
+            if (args->get_ParameterObjectAsJson(&json) != S_OK || !json) {
+              return S_OK;
+            }
+            // Chromium writes this event compactly. An address with an
+            // escaped character then fails to match the load, which stays
+            // in the view.
+            const std::string event = util::Utf8FromUtf16(json.get());
+            const std::string url_key = "\"url\":\"";
+            const auto url = event.find(url_key);
+            const auto end = url == std::string::npos
+                                 ? std::string::npos
+                                 : event.find('"', url + url_key.size());
+            if (event.find("\"reason\":\"anchorClick\"") != std::string::npos &&
+                event.find("\"disposition\":\"currentTab\"") !=
+                    std::string::npos &&
+                end != std::string::npos) {
+              link_click_url_ = event.substr(url + url_key.size(),
+                                             end - url - url_key.size());
+            }
+            return S_OK;
+          })
+          .Get(),
+      &token);
 }
 bool Webview::SetNativeContextMenus(bool enabled) {
   if (!IsValid()) return false;

@@ -170,4 +170,65 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'an app that no tab shows is listed below the matching tabs once its '
+    'name is typed, and a pick opens it in a tab of its own',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final f = Fixture();
+      await f.w.start();
+      final ideas = await f.w.openApp(f.w.apps[0]);
+      final here = await f.w.openApp(f.w.apps[0]);
+      (ideas.page! as FakePage)
+        ..title = 'Room ideas'
+        ..url = 'https://rooms.test/';
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final tabs = TabSearch(f.w.api, pause: const Duration(days: 1));
+      await tester.pumpWidget(
+        RelayApp(workspace: f.w, saveDraft: (_) async {}, tabSearch: tabs),
+      );
+      await tester.pumpAndSettle();
+      Finder row(String text) => find.descendant(
+        of: find.byType(ToolbarSearchList),
+        matching: find.text(text),
+      );
+      Future<void> type(String text) async {
+        f.w.select(here);
+        await tester.pumpAndSettle();
+        await openToolbarSearch(tester);
+        await tester.enterText(toolbarField, text);
+        await tester.pumpAndSettle();
+      }
+
+      await type('room');
+      // Enter's top row and the tab's own.
+      expect(row('Room ideas'), findsNWidgets(2));
+      expect(row('Open app'), findsOneWidget);
+      // Below the matching tab, in the same column: the second row.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(f.w.active?.appId, 'room-layout');
+      f.w.closeTab(f.w.active!);
+
+      await type('room');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(f.w.active?.appId, 'room-layout');
+      expect(toolbarField, findsNothing);
+
+      // Open now, it is listed as a tab.
+      await type('room');
+      expect(row('Room layout'), findsWidgets);
+      expect(row('Open app'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

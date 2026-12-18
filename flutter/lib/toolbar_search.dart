@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'address_switching.dart';
 import 'browser_route.dart';
+import 'relay_records.dart';
 import 'split_layout.dart';
 import 'tab_search.dart';
 import 'tab_search_box.dart';
@@ -23,14 +24,17 @@ import 'workspace.dart';
 /// (the New tab toggle is on, or Ctrl, Cmd on the Mac, is held), each opens
 /// in a new tab, a tab its page. It opens empty ([open]) or with the
 /// selected Browser tab's address filled in and selected ([editAddress]);
-/// the experiment lists all open pages before typing. It closes when its
-/// field loses the keyboard and forgets what was typed; closed by Esc,
-/// Enter or a pick, it hands the keyboard to the selected tab's page.
-/// Without [tabs] it lists visited pages only.
+/// the experiment lists all open pages before typing. Below the matching
+/// tabs, in the same column, it lists the apps that are not open whose name
+/// matches ([TabSearch.apps]); picking one opens it through [onOpenApp]. It
+/// closes when its field loses the keyboard and forgets what was typed;
+/// closed by Esc, Enter or a pick, it hands the keyboard to the selected
+/// tab's page. Without [tabs] it lists visited pages only.
 class ToolbarSearch extends ChangeNotifier {
   ToolbarSearch(
     this.workspace, {
     required this.onSwitch,
+    required this.onOpenApp,
     this.tabs,
     this.experiment,
     this.showPage,
@@ -49,6 +53,9 @@ class ToolbarSearch extends ChangeNotifier {
 
   /// Shows an open tab picked from the list.
   final ValueChanged<WorkspaceTab> onSwitch;
+
+  /// Opens an app picked from the list that no tab shows.
+  final ValueChanged<WorkspaceApp> onOpenApp;
   Workspace get w => workspace;
   final _text = TextEditingController();
   final _focus = FocusNode();
@@ -95,13 +102,30 @@ class ToolbarSearch extends ChangeNotifier {
   /// The open pages before typing in the experiment, otherwise ranked matches.
   List<WorkspaceTab> get tabRows {
     if (showingOpenPages) return List.of(w.tabs);
+    return _matched?.results ?? const [];
+  }
+
+  /// The apps no tab shows whose name matches what was typed, listed after
+  /// [tabRows] in the same column, which counts its rows across both.
+  List<WorkspaceApp> get appRows => _matched?.apps ?? const [];
+
+  /// [tabs] while it answers what was typed here.
+  TabSearch? get _matched {
     final tabs = this.tabs, query = _query;
     return tabs != null &&
             query.isNotEmpty &&
             tabs.place == InToolbar(_selected) &&
             tabs.query == query
-        ? tabs.results
-        : const [];
+        ? tabs
+        : null;
+  }
+
+  /// The tab whose picture shows beside the list: the highlighted tab, or,
+  /// with no row highlighted, [enterTab].
+  WorkspaceTab? get pictured {
+    final at = highlighted;
+    if (at == null) return enterTab;
+    return at.pages ? null : tabRows.elementAtOrNull(at.row);
   }
 
   /// The visited pages that match what was typed, best first, leaving out
@@ -112,7 +136,7 @@ class ToolbarSearch extends ChangeNotifier {
     return [
       for (final page in _visited)
         if (addressMode
-            ? !open.contains(experiment!.matching(w, Uri.parse(page.url)))
+            ? !open.contains(_tabShowing(Uri.parse(page.url)))
             : !open.any((tab) => _samePage(tab.address, page.url)))
           page,
     ];
@@ -125,7 +149,7 @@ class ToolbarSearch extends ChangeNotifier {
   WorkspaceTab? get enterTab {
     if (addressMode) {
       final url = namedAddress(_destination);
-      if (url != null) return experiment!.matching(w, url);
+      if (url != null) return _tabShowing(url);
       if (showingOpenPages) return null;
     }
     final rows = tabRows;
@@ -249,8 +273,8 @@ class ToolbarSearch extends ChangeNotifier {
       }
       if (keys.isShiftPressed) {
         if (pageRows.elementAtOrNull(number) case final page?) openPage(page);
-      } else if (tabRows.elementAtOrNull(number) case final tab?) {
-        switchTo(tab);
+      } else if (number < _rows(false)) {
+        _openRow(number, newTab: false);
       }
       return KeyEventResult.handled;
     }
@@ -259,7 +283,7 @@ class ToolbarSearch extends ChangeNotifier {
       if (event.logicalKey != LogicalKeyboardKey.arrowDown) {
         return KeyEventResult.ignored;
       }
-      _highlight = (pages: tabRows.isEmpty, row: 0);
+      _highlight = (pages: _rows(false) == 0, row: 0);
     } else {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.arrowDown:
@@ -284,7 +308,22 @@ class ToolbarSearch extends ChangeNotifier {
   void submitted() {
     final at = highlighted;
     if (at == null) return openTop();
-    at.pages ? openPage(pageRows[at.row]) : openTab(tabRows[at.row]);
+    at.pages ? openPage(pageRows[at.row]) : _openRow(at.row);
+  }
+
+  /// Opens row [row] of the tabs column: an open tab, as [openTab] does, or
+  /// as [switchTo] does without [newTab]; below the tabs, an app that no tab
+  /// shows.
+  void _openRow(int row, {bool newTab = true}) {
+    final tabs = tabRows;
+    if (row >= tabs.length) return openApp(appRows[row - tabs.length]);
+    newTab ? openTab(tabs[row]) : switchTo(tabs[row]);
+  }
+
+  /// Opens [app], which no tab shows, in a tab of its own.
+  void openApp(WorkspaceApp app) {
+    _close();
+    onOpenApp(app);
   }
 
   /// The top row: opens [enterTab], or else the field's text, the filled-in
@@ -295,6 +334,10 @@ class ToolbarSearch extends ChangeNotifier {
     if (tab != null) return openTab(tab);
     _openTyped(_destination, newTab: newTab);
   }
+
+  /// The open tab that shows [url], typed here, on the network it opens on.
+  WorkspaceTab? _tabShowing(Uri url) =>
+      experiment!.tabShowing(w, url, w.typedRoute(url, w.active));
 
   String get _destination =>
       _text.text == _fill?.text ? _fill!.url : _text.text;
@@ -333,7 +376,7 @@ class ToolbarSearch extends ChangeNotifier {
   void _openTyped(String text, {required bool newTab, WorkspaceTab? from}) {
     final url = browserAddress(text);
     if (addressMode && !newTab) {
-      final existing = experiment!.matching(w, url);
+      final existing = _tabShowing(url);
       if (existing != null) return switchTo(existing);
     }
     final route = addressMode ? w.typedRoute(url, from ?? w.active) : null;
@@ -487,7 +530,8 @@ class ToolbarSearch extends ChangeNotifier {
     if (w.active case final tab?) giveKeyboardOnceShown(tab);
   }
 
-  int _rows(bool pages) => pages ? pageRows.length : tabRows.length;
+  int _rows(bool pages) =>
+      pages ? pageRows.length : tabRows.length + appRows.length;
 
   /// Moves the highlight from [at] to the open tabs' column, or with [pages]
   /// the visited pages', when that column has rows.

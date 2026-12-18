@@ -63,7 +63,12 @@ void main() {
     w
       ..tabs.add(tab)
       ..select(tab);
-    final toolbar = ToolbarSearch(w, tabs: search, onSwitch: (_) {});
+    final toolbar = ToolbarSearch(
+      w,
+      tabs: search,
+      onSwitch: (_) {},
+      onOpenApp: (_) {},
+    );
     addTearDown(toolbar.dispose);
     SharedPreferences.setMockInitialValues({});
     final keys = TabKeys(w, await SharedPreferences.getInstance());

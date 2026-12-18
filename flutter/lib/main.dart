@@ -83,6 +83,9 @@ Future<void> main() async {
   final vpnSites = vpnTabsOpen ? (VpnSites(api, prefs)..refresh()) : null;
   late final Workspace workspace;
   late final TabIcons tabIcons;
+  final addressSwitching = desktop
+      ? AddressSwitching(prefs, setLinksOpenTabs)
+      : null;
   workspace = Workspace(
     api: api,
     deviceId: device,
@@ -119,13 +122,15 @@ Future<void> main() async {
       await prefs.setBool('newestTabFirst', value);
     },
     vpnSites: vpnSites,
+    openTabShowing: addressSwitching == null
+        ? null
+        : (url, route) => addressSwitching.tabShowing(workspace, url, route),
   );
   final support = (await getApplicationSupportDirectory()).path;
   tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
   final tabPictures = desktop
       ? await TabPictures.open(workspace, Directory('$support/tab-pictures'))
       : null;
-  final addressSwitching = desktop ? AddressSwitching(prefs) : null;
   final tabKeys = Platform.isMacOS || Platform.isWindows
       ? TabKeys(workspace, prefs)
       : null;
@@ -354,6 +359,7 @@ class _RelayShellState extends State<RelayShell> {
     experiment: widget.app.addressSwitching,
     showPage: layout.showPage,
     onSwitch: (tab) => actions.showTab(tab),
+    onOpenApp: _choose,
   );
   late final layout = ChatLayout(
     widget.app.initialChatOpen,
@@ -539,7 +545,7 @@ class _RelayShellState extends State<RelayShell> {
 
   @override
   Widget build(BuildContext context) {
-    widget.app.tabSearch?.follow(List.of(w.tabs));
+    widget.app.tabSearch?.follow(List.of(w.tabs), w.allowedApps);
     // Several controls open or close chat; the panel reopens as it was left.
     layout.saveOpenIfChanged();
     // A fullscreen page takes the whole screen when its tab shows alone; in

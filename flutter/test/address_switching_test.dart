@@ -148,7 +148,8 @@ void main() {
     },
   );
 
-  test('a typed address finds an unloaded page only on its network', () async {
+  test('an address finds an unloaded page only on its network, and none while '
+      'the mode is off', () async {
     SharedPreferences.setMockInitialValues({});
     final mode = AddressSwitching(await SharedPreferences.getInstance());
     addTearDown(mode.dispose);
@@ -159,10 +160,50 @@ void main() {
     final device = await f.w.openApp(f.w.apps.first);
     final uri = Uri.parse(vpn.address!);
     expect(f.w.unload(vpn), isTrue);
-    expect(mode.matching(f.w, uri), device);
+    expect(mode.tabShowing(f.w, uri, BrowserRoute.device), isNull);
+    mode.turn(true);
+    expect(mode.tabShowing(f.w, uri, BrowserRoute.device), device);
     final other = await f.w.openApp(f.w.apps.first, route: BrowserRoute.vpn);
     (other.page as FakePage).url = 'https://elsewhere.example/';
-    expect(mode.matching(f.w, uri), vpn);
+    expect(mode.tabShowing(f.w, uri, BrowserRoute.vpn), vpn);
     expect(vpn.page, isNull);
+  });
+
+  test('in the mode a link that opens a new tab goes to the open tab that '
+      'shows its address on its network, shown or behind', () async {
+    SharedPreferences.setMockInitialValues({});
+    final told = <bool>[];
+    final mode = AddressSwitching(
+      await SharedPreferences.getInstance(),
+      (on) async => told.add(on),
+    )..turn(true);
+    addTearDown(mode.dispose);
+    // The native pages hear the setting at once and at each change.
+    expect(told, [false, true]);
+    late final Fixture f;
+    f = Fixture(
+      openTabShowing: (url, route) => mode.tabShowing(f.w, url, route),
+    );
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final open = await f.w.openApp(f.w.apps.first);
+    (open.page! as FakePage).url = 'https://a.example/';
+    final opener = await f.w.openApp(f.w.apps.first);
+    Future<void> link(String url, {bool show = true, bool vpn = false}) =>
+        f.w.openInNewTab(opener.id, url, vpn: vpn, local: false, show: show);
+
+    await link('https://a.example/', show: false);
+    expect(f.w.tabs, [open, opener]);
+    expect(f.w.active, opener);
+    await link('https://a.example');
+    expect(f.w.tabs, [open, opener]);
+    expect(f.w.active, open);
+    // Another network, or another address, opens a tab.
+    await link('https://a.example/', vpn: true);
+    await link('https://a.example/b');
+    expect(f.w.tabs, hasLength(4));
+    mode.turn(false);
+    await link('https://a.example/');
+    expect(f.w.tabs, hasLength(5));
   });
 }
