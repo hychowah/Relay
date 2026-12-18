@@ -526,6 +526,7 @@ class _RelayShellState extends State<RelayShell> {
   }
 
   void _selectedConversation() {
+    actions.conversationChosen();
     chat.clear();
     setState(() {
       layout.openChat();

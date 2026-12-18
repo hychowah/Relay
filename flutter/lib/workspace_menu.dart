@@ -96,16 +96,32 @@ class ShellActions {
     _layout.toggle();
   }
 
-  /// How long a conversation goes without a message before opening chat
-  /// starts a new one.
+  /// How long a conversation goes without a message, or the user choosing it,
+  /// before opening chat starts a new one.
   static const idleConversation = Duration(hours: 1);
+
+  // The conversation the user last chose on this device, and when.
+  ({String? id, DateTime at})? _chosen;
+
+  /// The user chose the shown conversation, from history or a dialog; it
+  /// counts as active for [idleConversation].
+  void conversationChosen() =>
+      _chosen = (id: w.conversationId, at: DateTime.now());
 
   /// Chat opening on a conversation idle for [idleConversation], with no reply
   /// running, starts a new conversation with the same bot. The draft stays.
+  /// Idle means no message, and not chosen on this device, in that time.
   void _newConversationIfIdle() {
     final last = DateTime.tryParse(w.messages.lastOrNull?.createdAt ?? '');
     if (last == null || w.running != null) return;
-    if (DateTime.now().difference(last) < idleConversation) return;
+    final now = DateTime.now();
+    if (now.difference(last) < idleConversation) return;
+    final chosen = _chosen;
+    if (chosen != null &&
+        chosen.id == w.conversationId &&
+        now.difference(chosen.at) < idleConversation) {
+      return;
+    }
     unawaited(
       w.newConversation().catchError((Object e) {
         w.error = e.toString();

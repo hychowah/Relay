@@ -91,6 +91,7 @@ class Fixture {
           return reply({'id': 'run'});
         }
         if (path == '/api/conversations') {
+          if (request.method == 'GET') return reply(conversations);
           return reply({'id': 'conversation'});
         }
         if (path.startsWith('/api/browser-history')) {
@@ -194,6 +195,8 @@ class Fixture {
   final acks = <Json>[];
   final stored = <Json>[];
   List<Json> commands = [], messages = [], runs = [];
+  // The conversations conversation history lists.
+  List<Json> conversations = [];
   Completer<void>? holdSnapshot, holdPages, holdView;
   Json? sent, bugReport;
   // The server's browsing history: its calls, and pages already ranked;

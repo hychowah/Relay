@@ -25,8 +25,9 @@ Devices share one server. The conversation last opened on any device opens on
 each device when it starts or comes back to the front, unless that device chose
 or sent in a chat meanwhile. A new chat is not saved until its first message, so
 it stays open on its device but a restart opens the last saved one. Opening
-chat on a conversation with no message for an hour, and no reply running,
-starts a new one with the same bot; the draft stays.
+chat on a conversation with no message, and not chosen on this device, for an
+hour, and no reply running, starts a new one with the same bot; the draft
+stays.
 
 **Workspace menu → Appearance** sets Relay's own screens to System (the
 default), Light or Dark, saved per device. System follows the device's
