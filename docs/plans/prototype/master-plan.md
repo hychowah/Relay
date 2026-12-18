@@ -48,7 +48,7 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R20 | Show meaningful app actions while the agent works: search/results, selected evidence and the final focused view with field highlights. Progress reflects actual operations. Keep chat expandable and Stop available; preserve direct manual app use. |
 | R21 | Each Mac, Windows and Android Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
-| R23 | Ctrl+Shift+F (Cmd+Shift+F on the Mac), a click on the shown tab's pill (with its address), or a split pane's **Show another tab here**, finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). Meaning search is on by default; **Search tabs by meaning** under Tabs in the workspace menu turns it off for every device and frees the engine's memory. VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. The search box replaces the Browser's address field: Ctrl+L or a click on the pill fills it in, and it lists matching tabs beside visited pages; Ctrl+Enter or Ctrl+click (Cmd on the Mac) opens the typed text, a page or a Browser tab's page in a new tab; on the desktop Alt+1–9 opens a tab, Alt+Shift+1–9 a page. Sites picked for the typed text, or a longer one, list first; picks stay on the device. |
+| R23 | Ctrl+Shift+F (Cmd+Shift+F on the Mac), a click on the shown tab's pill (with its address), or a split pane's **Show another tab here**, finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). Meaning search is on by default; **Search tabs by meaning** under Tabs in the workspace menu turns it off for every device and frees the engine's memory. VPN tabs and pages with a password field never send their text; a field in another site's frame, or added after the page loads, is not seen. The search box replaces the Browser's address field: Ctrl+L or a click on the pill fills it in, and it lists matching tabs and unopened apps beside visited pages; Ctrl+Enter or Ctrl+click (Cmd on the Mac) opens the typed text, a page or a Browser tab's page in a new tab; on the desktop Alt+1–9 opens a tab, Alt+Shift+1–9 a page. Sites picked for the typed text, or a longer one, list first; picks stay on the device. |
 | R24 | Ctrl+0–9 (Cmd+0–9 on the Mac) assigns a free number to the shown desktop tab or split. Another tab’s number shows or reopens it on key-down. Binding changes require the tab to be selected before key-down. Tap its unlocked number to clear it. Hold until the ring fills and release to lock the number. Repeat to unbind it. A tab shows its one number and lock. Bindings stay on the device across restarts, including a closed Browser tab’s last address and route. |
 | R25 | Mac and Windows: the user opens the backend computer's localhost pages (`localhost`, `127.0.0.1`, shown as `relay.localhost`) in a local Browser tab by typing, or by a link in chat, an app's tab or a local page. Public pages' links stay refused; the agent may read a local tab but not open or move one. Any tailnet device can reach them. Android later. |
 | R26 | Mac and Windows: the agent copies image files from the shown Browser tab into the chat unasked, never from pages with password fields. It passes images to apps by [relayFile](../../integration.md#images-in-arguments). Android later. |
@@ -274,8 +274,8 @@ Open items only.
 
 - Mac: vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
-  find, a typo, and Cmd+Shift+F's dialog and full-screen guards.
-- Mac: **Search tabs by meaning** turns it off and on, and shows on the
+  find, a typo, Cmd+Shift+F's dialog and full-screen guards.
+- Mac: **Search tabs by meaning** turns off and on, and shows on the
   workspace menu's first open.
 - Mac: tab number keys (R24).
 - Mac, Windows: Cmd+` and Ctrl+` on a page show the previous tab.
@@ -291,7 +291,7 @@ Open items only.
 - Mac: set both conversation limits, confirm a deletion, pin and unpin (R27).
 - Mac, Stable 0.0.28: Browser link after sleep, app tab whose view
   fails, chat selection while scrolling.
-- Mac: a bug recording in Stable 0.0.28 shows a 304 poll, kept once,
+- Mac, Stable 0.0.28: a bug recording shows a 304 poll, kept once,
   for an unchanged chat.
 - Android: long-press copy menu on a reply; poll banner hides.
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing
