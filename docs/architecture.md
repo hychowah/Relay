@@ -7,7 +7,7 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs, app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, provider connections (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/` |
+| Service | `server/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, provider connections (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -172,42 +172,42 @@ of two things follows, and size alone decides neither:
 | `flutter/lib/web_page.dart` | 1,567 | 2026-12-12 | Stays whole. The changes after `907364c` each added one capability, most in `_load`, and none repeats a decision; the user raised it to 1,530 for the image copy, and to 1,567 after app activity in bug recordings (`_HostedPage` and `_AppPage`, one change) and four edits of one to four lines. Platform code leaves by feature, every platform inside (`routed_web_view.dart`, `page_picture.dart`, `page_memory.dart`); what stays has Mac and Windows side by side in one member (`_fetch`, `playing`), so a `mac_browser.dart` would split those features. Revisit if a Mac-only fix edits several Mac parts. Highlights (own state, desktop only): move to `page_highlights.dart` when they next change, choosing there once between PDF viewer and page (`_draw`, `_highlight`, `_changeShown`). `_HostedPage` is a real boundary, as `hosted_page.dart`, without a cost yet |
 | `flutter/lib/workspace.dart` | 1,440 | 2026-12-18 | Stays whole. Of the 45 changes from `fecc77d` on, 32 edited one to three members, and after 2026-11-24 tab and chat edits met only in `_present`, the agent's view command. The user raised it to 1,328 on 2026-12-12 when VPN sites reached the limit, to 1,380 for a failed start's retry, which edits only `start`, and to 1,440 on 2026-12-18 for address switching's links, one hook in `openInNewTab`: the six changes after 1,380 each added one capability, five in one to three members and reply effort in five small edits. The three changes between 1,328 and 1,380 (VPN sites twice, address switching) each added one capability in 14 to 27 lines, and none touched the page-replacement steps below. A `conversation_state.dart` first needs an interface for that command and `send`. Replacing a tab's page (wait for `reloading`, drop, clear `unloaded`, clear `error`) is written in five places, in orders that differ on purpose; the fixes after 2026-12-04 each edited one or two of them. Give the tab those steps when a change has to edit two or more. Saving and restoring tabs is `workspace_session.dart`, a `part` |
 | `server/store.ts` | 929 | 2026-12-08 | Stays whole. Its ten changes each added one table or column with its own methods, in two to four places beside that table's code, and none repeated a decision; the conversation limits and pins did the same. Raised to 929 by the orchestrator, to whom the user left the decision. Browser history with highlights is the one group with tables of its own that a `store-browser.ts` would hide: move it when a change to those tables has to read the rest of the file to be made |
-| `server/app.ts` | 864 | not yet | Earlier note, unchecked: `tool-handlers.ts`, `runs.ts`; bots to an `add*` route module, as memories went to `server/memories.ts` |
 | `web/App.tsx`, `web/style.css` | 1,875, 2,305 | | Maintained fallback, not split |
 
 ## The Flutter shell
 
 `flutter/lib/main.dart` holds startup, `RelayApp` and `RelayShell`: the state
-owners and listeners, fullscreen, the banner and the toolbar. Each region of
-the window has its own module:
+owners and listeners, fullscreen and the banner. Each region of the window
+has its own module:
 
 | Module | Region |
 |---|---|
 | `address_switching.dart` | The desktop address-switching experiment's device setting and exact open-page match on a network, which typed addresses and links opened in a new tab go to; tells the Browser's native pages to open a person's link clicks as new tabs |
-| `toolbar_search.dart` | `ToolbarSearch` and `ToolbarSearchField`: the toolbar's one search box for open tabs, apps not open, visited pages and typed addresses; fill-in, the list's rows and keys |
-| `toolbar_search_input.dart` | `ToolbarSearchInput`: the toolbar search's open field and the list hung from it, shared by the desktop toolbar and the phone bar |
+| `desktop_bar.dart` | `DesktopBar` and `ToolbarSearchField` (desktop only): the one bar above the page, with Back, Forward and Reload, the shown tab's pill and its page actions, the tab strip or tab count, and the shell's buttons; the toolbar search opens in the pill's place |
+| `tab_pill.dart` | `TabPill` and `VpnTag`: the shown tab's pill, with its icon, title and site, shared by the desktop bar and the phone bar |
+| `toolbar_search.dart` | `ToolbarSearch`: the one search for open tabs, apps not open, visited pages and typed addresses; fill-in, the list's rows and keys |
+| `toolbar_search_input.dart` | `ToolbarSearchInput`: the toolbar search's open field and the list hung from it, shared by the desktop bar and the phone bar |
 | `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs, apps not open and visited pages, with what Enter does above them, or below them when the list hangs above its field |
-| `browser_bar.dart` | `BrowserBar`: a Browser pane's buttons and its address as text, which opens in the toolbar search |
 | `new_tab_page.dart` | `NewTabPage`: app search, other devices' tabs |
 | `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones, the dim behind a tab picture |
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
-| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar or a split pane, and in the toolbar of apps not open, by name |
+| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar search or a split pane, and in the toolbar search of apps not open, by name |
 | `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
 | `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split |
 | `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the previous-tab key and the phone's tab list |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
-| `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries, its dropdown, dialogs, bug reports, and the shell's tab and chat controls |
+| `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
 | `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its tab list and Tools sheets |
-| `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the toolbar and Browser bars sliding out of view |
+| `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the desktop bar sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
 | `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes a phone's chat, then goes back in the page |
 
-On Android the shell shows `PhoneBar` below the page in place of the toolbar,
-and `PageStack` gives Browser tabs no bar (`phoneBar`).
+On Android the shell shows `PhoneBar` below the page in place of the desktop
+bar (`phoneBar`).
 
 State that must outlive a region's widget, or that several regions read, is an
 owner object the shell creates, disposes and hands down; the region's widget

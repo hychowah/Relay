@@ -164,7 +164,7 @@ void main() {
       );
 
       // A narrow list puts the tabs above the visited pages.
-      tester.view.physicalSize = const Size(500, 800);
+      tester.view.physicalSize = const Size(600, 800);
       await type('git');
       expect(top('Tabs'), lessThan(top('History')));
       await tester.pumpWidget(const SizedBox());

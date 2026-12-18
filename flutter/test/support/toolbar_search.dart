@@ -10,11 +10,10 @@ final toolbarField = find.byWidgetPredicate(
   (w) => w is TextField && w.decoration?.hintText == _hint,
 );
 
-/// Opens the toolbar's search from the Relay mark, unless it is open.
+/// Opens the toolbar's search empty with Ctrl+Shift+F, unless it is open.
 Future<void> openToolbarSearch(WidgetTester tester) async {
   if (toolbarField.evaluate().isNotEmpty) return;
-  await tester.tap(find.byTooltip(_hint));
-  await tester.pumpAndSettle();
+  await pressCommand(tester, LogicalKeyboardKey.keyF, shift: true);
 }
 
 /// Presses [key] with Ctrl, or with Cmd on the Mac, and [shift] if asked.

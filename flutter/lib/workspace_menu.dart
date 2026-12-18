@@ -292,6 +292,29 @@ class ShellActions {
   }
 }
 
+/// The owners whose settings the workspace menu shows; each one absent
+/// leaves its entry out. `RelayApp` holds them.
+abstract interface class MenuOwners {
+  AppUpdates? get updates;
+
+  /// Desktop only: what "Show tab memory" turns on.
+  TabMemory? get tabMemory;
+
+  /// Desktop only. The optional address switcher.
+  AddressSwitching? get addressSwitching;
+
+  /// What "Search tabs by meaning" reads and turns; the item shows only once
+  /// Relay says it has meaning search set up.
+  TabSearch? get tabSearch;
+
+  /// Desktop only. What "Hide top bar" turns; while the menu is open the
+  /// bars stay out.
+  TopBarHiding? get topBar;
+
+  /// Android only. What "Full screen" turns.
+  FullScreen? get fullScreen;
+}
+
 /// The workspace menu's entries in groups, most used first, each with its
 /// label: the toolbar's dropdown ([WorkspaceMenu]) and, read bottom-up, the
 /// phone's Tools sheet. Settings of one kind go in a submenu, so the menu
@@ -300,49 +323,27 @@ class WorkspaceMenuItems {
   WorkspaceMenuItems(
     this.actions,
     this.workspace,
-    this.updates,
+    this.owners,
     this.themeMode,
-    this.onThemeMode, {
-    this.tabMemory,
-    this.addressSwitching,
-    this.tabSearch,
-    this.topBar,
-    this.fullScreen,
-  });
+    this.onThemeMode,
+  );
   final ShellActions actions;
   final Workspace workspace;
-  final AppUpdates? updates;
+  final MenuOwners owners;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeMode;
-
-  /// Desktop only: what "Show tab memory" turns on.
-  final TabMemory? tabMemory;
-
-  /// Desktop only. The optional address switcher.
-  final AddressSwitching? addressSwitching;
-
-  /// What "Search tabs by meaning" reads and turns; the item shows only once
-  /// Relay says it has meaning search set up.
-  final TabSearch? tabSearch;
-
-  /// Desktop only. What "Hide top bar" turns; while the menu is open the
-  /// bars stay out.
-  final TopBarHiding? topBar;
-
-  /// Android only. What "Full screen" turns.
-  final FullScreen? fullScreen;
 
   Workspace get w => workspace;
 
   /// The menu has opened: reads meaning search's setting, so a change from
   /// another device shows, and keeps hidden bars out.
   void opened() {
-    tabSearch?.readMeaning();
-    topBar?.hold(WorkspaceMenu, true);
+    owners.tabSearch?.readMeaning();
+    owners.topBar?.hold(WorkspaceMenu, true);
   }
 
   /// The menu has closed.
-  void closed() => topBar?.hold(WorkspaceMenu, false);
+  void closed() => owners.topBar?.hold(WorkspaceMenu, false);
 
   /// The entries in groups. Each entry hands its work to [choose], which
   /// runs it at once unless given: the Tools sheet closes itself first.
@@ -421,7 +422,7 @@ class WorkspaceMenuItems {
                   onPressed: () => choose(() => onThemeMode(mode)),
                   child: Text(label),
                 ),
-              if (topBar case final topBar?) ...[
+              if (owners.topBar case final topBar?) ...[
                 const Divider(),
                 ListenableBuilder(
                   listenable: topBar,
@@ -433,7 +434,7 @@ class WorkspaceMenuItems {
                   ),
                 ),
               ],
-              if (fullScreen case final fullScreen?) ...[
+              if (owners.fullScreen case final fullScreen?) ...[
                 const Divider(),
                 ListenableBuilder(
                   listenable: fullScreen,
@@ -448,13 +449,13 @@ class WorkspaceMenuItems {
             leadingIcon: const Icon(Icons.tab_outlined, size: 17),
             menuChildren: [
               check(w.newestTabFirst, w.setNewestTabFirst, 'Newest tab first'),
-              if (addressSwitching case final experiment?)
+              if (owners.addressSwitching case final experiment?)
                 check(
                   experiment.on,
                   experiment.turn,
                   'Address switching (experimental)',
                 ),
-              if (tabSearch case final search?)
+              if (owners.tabSearch case final search?)
                 ListenableBuilder(
                   listenable: search,
                   builder: (_, _) => switch (search.meaningOn) {
@@ -476,7 +477,7 @@ class WorkspaceMenuItems {
             child: const Text('Tabs'),
           ),
           action(WorkspaceAction.stored, 'Stored data', Icons.storage_rounded),
-          if (updates case final updates?)
+          if (owners.updates case final updates?)
             MenuItemButton(
               leadingIcon: Badge(
                 isLabelVisible: updates.ready,
@@ -492,7 +493,7 @@ class WorkspaceMenuItems {
         label: 'DEVELOPMENT',
         items: [
           action(WorkspaceAction.reports, 'Reports', Icons.bug_report_outlined),
-          if (tabMemory case final tabMemory?)
+          if (owners.tabMemory case final tabMemory?)
             // Redraws its own check mark while the menu still shows it: a
             // menu item acts after the frame that closes the menu.
             StatefulBuilder(
@@ -525,8 +526,8 @@ class WorkspaceMenu extends StatelessWidget {
       onPressed: () =>
           controller.isOpen ? controller.close() : controller.open(),
       icon: Badge(
-        isLabelVisible: items.updates?.ready ?? false,
-        child: const Icon(Icons.tune_rounded),
+        isLabelVisible: items.owners.updates?.ready ?? false,
+        child: const Icon(Icons.more_vert),
       ),
     ),
     menuChildren: [

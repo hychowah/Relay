@@ -84,7 +84,7 @@ void main() {
       await tester.tap(find.text('Show workspace'));
       await tester.pumpAndSettle();
       expect(find.text('A readable reply'), findsOneWidget);
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(720, 844);
       await tester.pumpAndSettle();
       expect(find.text('A readable reply'), findsOneWidget);
       await tester.tap(find.byTooltip('Workspace menu'));
@@ -211,7 +211,7 @@ void main() {
       expect(find.text('“selected passage”'), findsOneWidget);
 
       page.url = 'https://www.youtube.com/watch?v=video';
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(720, 844);
       f.w.changed();
       await tester.pumpAndSettle();
       expect(find.text('Transcript'), findsNothing);

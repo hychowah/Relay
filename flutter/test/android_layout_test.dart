@@ -2,9 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/android_full_screen.dart';
-import 'package:relay_flutter/browser_bar.dart';
+import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/phone_bar.dart';
+import 'package:relay_flutter/tab_pill.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/toolbar_search_input.dart';
 import 'package:relay_flutter/toolbar_search_list.dart';
@@ -13,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
+import 'support/toolbar_search.dart';
 
 void main() {
   void phone(WidgetTester tester) {
@@ -50,7 +52,7 @@ void main() {
     await tester.pumpAndSettle();
     final page = tester.getRect(find.byKey(ValueKey('page-${browser.id}')));
     final bar = tester.getRect(find.byType(PhoneBar));
-    expect(find.byType(BrowserBar), findsNothing);
+    expect(find.byType(DesktopBar), findsNothing);
     expect(page.top, 0);
     expect(bar.top, greaterThanOrEqualTo(page.bottom));
     expect(bar.bottom, lessThanOrEqualTo(844));
@@ -113,6 +115,21 @@ void main() {
     expect(
       tester.getRect(find.byType(PhoneBar)).bottom,
       lessThanOrEqualTo(844 - keyboard),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets("a tap on a VPN tab's tag opens the search like the rest of the "
+      'pill', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await f.w.toggleVpn();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(VpnTag));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(toolbarField).controller!.text,
+      browser.address,
     );
     await tester.pumpWidget(const SizedBox());
   });

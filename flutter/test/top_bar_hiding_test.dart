@@ -2,7 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/browser_bar.dart';
+import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/top_bar_hiding.dart';
@@ -12,8 +12,8 @@ import 'support/fixture.dart';
 import 'support/toolbar_search.dart';
 
 void main() {
-  testWidgets('Hide top bar slides the toolbar and Browser bar away, the top '
-      'edge brings them back, and Ctrl+Shift+B turns it off', (tester) async {
+  testWidgets('Hide top bar slides the bar away, the top edge brings it '
+      'back, and Ctrl+Shift+B turns it off', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final f = Fixture();
@@ -33,18 +33,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    double toolbar() => tester.getSize(find.byType(TopBar)).height;
-    // How much of the Browser bar shows.
-    double browserBar() => tester
-        .getSize(
-          find.ancestor(
-            of: find.byType(BrowserBar),
-            matching: find.byType(SlideOut),
-          ),
-        )
-        .height;
-    expect(toolbar(), 48);
-    expect(browserBar(), BrowserBar.height);
+    double bar() => tester.getSize(find.byType(TopBar)).height;
+    expect(bar(), DesktopBar.height);
 
     await tester.tap(find.byTooltip('Workspace menu'));
     await tester.pumpAndSettle();
@@ -53,46 +43,72 @@ void main() {
     await tester.tap(find.text('Hide top bar'));
     await tester.pumpAndSettle();
     expect(prefs.getBool('hideTopBar'), isTrue);
-    expect(toolbar(), TopBar.edge);
-    expect(browserBar(), 0);
+    expect(bar(), TopBar.edge);
 
-    // The pointer at the top edge brings both out; leaving them puts them
-    // away a moment later.
+    // The pointer at the top edge brings it out; leaving it puts it away a
+    // moment later.
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: const Offset(700, 400));
     await mouse.moveTo(const Offset(700, 1));
     await tester.pumpAndSettle();
-    expect(toolbar(), 48);
-    expect(browserBar(), BrowserBar.height);
+    expect(bar(), DesktopBar.height);
     await mouse.moveTo(const Offset(700, 400));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    expect(toolbar(), TopBar.edge);
+    expect(bar(), TopBar.edge);
 
-    // The toolbar's search opening, as for a Browser tab opened from the new
-    // tab page, brings the bars out while it stays open.
-    await pressCommand(tester, LogicalKeyboardKey.keyL);
-    expect(toolbarField, findsOneWidget);
-    expect(browserBar(), BrowserBar.height);
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
-    expect(browserBar(), BrowserBar.height);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(browserBar(), 0);
-
-    // A Browser bar that goes away under the pointer, as when an app tab is
-    // chosen, lets the bars go too.
+    // The workspace menu keeps it out while it is open, and lets it go once
+    // it closes.
     await mouse.moveTo(const Offset(700, 1));
     await tester.pumpAndSettle();
-    await mouse.moveTo(tester.getCenter(find.byTooltip('Reload')));
+    await tester.tap(find.byTooltip('Workspace menu'));
     await tester.pumpAndSettle();
-    await f.w.openApp(f.w.apps[1]);
-    await tester.pump();
+    await mouse.moveTo(const Offset(700, 400));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    expect(toolbar(), TopBar.edge);
+    expect(bar(), DesktopBar.height);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(bar(), TopBar.edge);
+
+    // So does the tab list of a window too narrow for the tab strip, and the
+    // list closing as the window widens lets it go.
+    tester.view.physicalSize = const Size(720, 800);
+    Future<void> openTabList() async {
+      await mouse.moveTo(const Offset(360, 1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tabs'));
+      await tester.pumpAndSettle();
+      await mouse.moveTo(const Offset(360, 400));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(bar(), DesktopBar.height);
+    }
+
+    await openTabList();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(bar(), TopBar.edge);
+    await openTabList();
+    tester.view.physicalSize = const Size(1400, 800);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(bar(), TopBar.edge);
+
+    // The toolbar's search opening, as for a Browser tab opened from the new
+    // tab page, brings the bar out while it stays open.
+    await pressCommand(tester, LogicalKeyboardKey.keyL);
+    expect(toolbarField, findsOneWidget);
+    expect(bar(), DesktopBar.height);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(bar(), DesktopBar.height);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(bar(), TopBar.edge);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -101,7 +117,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(prefs.getBool('hideTopBar'), isFalse);
-    expect(toolbar(), 48);
+    expect(bar(), DesktopBar.height);
     // A tab's number key still works beside it, and turns nothing.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit1);

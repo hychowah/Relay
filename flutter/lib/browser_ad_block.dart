@@ -1,6 +1,6 @@
 // Desktop only. The Browser's ad blocker: which sites it is off for, the
 // rules it gets from the service, each tab's count of blocked loads, and the
-// shield in the Browser bar. WebKit blocks what pages load on the Mac
+// shield in the toolbar's pill. WebKit blocks what pages load on the Mac
 // (macos/Runner/BrowserAdBlock.swift); rule_set.dart and
 // assets/page_ad_hiding.js block it on Windows. Each tab decides here which
 // pages it may load itself, by rule_set.dart's PageRules.

@@ -154,9 +154,8 @@ or saved with your tabs.
 
 On Mac and Windows, turn on **Workspace menu → Tabs → Address switching
 (experimental)** to switch pages by address or by clicking a tab.
-Click the address field to see open pages, including splits, or type a title
-or address. In a narrow window, click the Relay mark to open the field in
-place of the tabs until you close it. In a wide window,
+Click the shown tab's pill to see open pages, including splits, or type a
+title or address. In a wide window,
 **Open beside current page** puts a second page alongside the first. Every
 address opens in a tab of its own: a typed one, a link from chat or an app,
 and a click on a page's link that leaves the page. An exact address brings
@@ -169,10 +168,10 @@ ago as new ones open. An unloaded Browser page reopens at its saved address.
 
 ### Tab search
 
-A click on the Relay mark in the toolbar, or Ctrl+Shift+F (Cmd+Shift+F on the
-Mac), opens the toolbar's search box, which searches this device's open tabs
-and also takes a web address ([Browser](#browser)); on a phone its field takes
-the tab strip's place while it is open. The ranked list omits the current tab.
+Ctrl+Shift+F (Cmd+Shift+F on the Mac) opens the toolbar's search box in place
+of the shown tab's pill. It searches this device's open tabs and also takes a
+web address ([Browser](#browser)); a click on the pill opens it with the tab's
+address. The ranked list omits the current tab.
 The box forgets what you typed when it closes. Words match as you type: a tab is
 listed when every word is in its title, its address or its page's text. A word
 of three letters or more also matches when its letters come in order within
@@ -242,10 +241,10 @@ from split view** takes the pane out: its neighbour takes the space and its
 tab stays open, and a split left with one pane ends.
 
 Click a pane to select it; the selected pane is the tab the chat's page context
-and the agent's navigation use. Each Browser pane has its own bar, with its
-address, so selecting a pane never resizes a page; a bar narrower than 480
-pixels leaves out the PDF zoom buttons (a pinch does the same) and the VPN
-button's label. Only the selected pane's bar takes clicks and the keyboard.
+and the agent's navigation use. The toolbar acts on the selected pane: its pill
+shows that pane's tab, and Back, Forward, Reload and the pill's buttons work on
+its page. Panes keep only their title rows, so selecting a pane never resizes a
+page.
 Drag a divider to resize its two sides, or double-click it to return to half
 and half; split tabs and their dividers are restored with the tabs.
 
@@ -259,16 +258,16 @@ tab takes it out of every split. Narrow windows show only the selected tab.
 
 On the Mac, the window's green button puts Relay in full screen. On Windows,
 press F11, also while a page has the keyboard: the window covers the whole
-screen, taskbar and title bar included, and Relay's tab strip, toolbar and chat
-stay. F11 again gives the window back as it was. On Android, **Workspace
+screen, taskbar and title bar included, and Relay's toolbar and chat stay.
+F11 again gives the window back as it was. On Android, **Workspace
 menu → Appearance → Full screen** hides only the phone's status bar.
 
 On the Mac and Windows, **Workspace menu → Appearance → Hide top bar**, or
-Cmd+Shift+B on the Mac (Ctrl+Shift+B on Windows), slides the tab strip, toolbar
-and Browser bars up out of view, leaving the page the whole height. A thin edge
-stays at the top: move the pointer onto it and the bars slide back down, and
-they slide away again a moment after the pointer leaves them. They stay out
-while the search box or the menu is open. The choice is saved per device; turn
+Cmd+Shift+B on the Mac (Ctrl+Shift+B on Windows), slides the toolbar up out of
+view, leaving the page the whole height. A thin edge stays at the top: move the
+pointer onto it and the toolbar slides back down, and it slides away again a
+moment after the pointer leaves it. It stays out while the search box or the
+menu is open. The choice is saved per device; turn
 it off the same way. On Windows the key reaches Relay only while a page does
 not have the keyboard.
 
@@ -292,9 +291,10 @@ NordVPN, so they load only while NordVPN is on. Local tabs have no VPN switch.
 Through the Relay backend, any device on your tailnet can reach that
 computer's localhost pages.
 
-A Browser tab's bar shows its address as text. A click on it, or Ctrl+L (Cmd+L
-on the Mac), opens the toolbar's search box with the whole address selected, so
-typing replaces it. An address or search typed there opens in the selected
+The toolbar's pill shows the shown tab's title and, for a Browser tab, its
+site. A click on it, or Ctrl+L (Cmd+L on the Mac), opens the toolbar's search
+box in its place with the whole address selected, so typing replaces it. An
+address or search typed there opens in the selected
 Browser tab, or from an app's tab in a new Browser tab. Once you type, the box
 lists the open tabs that match, found as the [tab search](#tab-search) finds
 them, with the matching apps that are not open below them, and beside them the pages visited before, best first by how often and how
@@ -368,18 +368,19 @@ the tab stays where it was; when a page opens an ad the lists name in a new
 tab, that tab closes within its first seconds. Nothing from a list ever runs
 in a page, so ads that need a page script to beat may still show, such as
 YouTube's video ads or a new tab that a click on a video opens to an ad the
-lists do not name yet. A shield beside the address shows how many loads
+lists do not name yet. A shield in the toolbar's pill shows how many loads
 it blocked on the page. Press it to turn blocking off for that site (and
 its subdomains), and again to turn it back on; the page reloads, and this
 device remembers the choice. App pages are never filtered.
 
 ### VPN tabs
 
-On macOS, Windows and Android, **VPN** beside Reload sends a Browser tab's
-pages, its popups and the PDFs it shows out of WSL through NordVPN, by way of
-the Relay backend. New tabs start with it off; the setting is saved with
-the tab. While on, the switch is a filled "VPN" button and the tab's icon
-carries a small lock. The site icon comes through the VPN too. Switching
+On macOS, Windows and Android, the **VPN** switch (on the Mac and Windows at
+the end of the toolbar's pill) sends a Browser tab's pages, its popups and the
+PDFs it shows out of WSL through NordVPN, by way of the Relay backend. New tabs
+start with it off; the setting is saved with the tab. While on, the pill shows
+a filled "VPN" tag and the tab's icon carries a small lock. The site icon comes
+through the VPN too. Switching
 reopens the tab's address in a new web view, without its back history.
 Nothing falls back to the device's own network: if the route fails, for
 example while NordVPN in WSL is off, the page does not load and says so, and a
@@ -407,8 +408,8 @@ browses that site. A VPN tab stays on VPN wherever it goes.
 
 On macOS and Windows, a video's fullscreen button works in a Browser tab, also
 for a player embedded from another site that allows fullscreen. In split view
-the video fills its own pane, its bar included. A tab shown alone takes the
-whole screen: the tab strip, its bar and chat hide and the window enters
+the video fills its own pane, its title row included. A tab shown alone takes
+the whole screen: the toolbar and chat hide and the window enters
 macOS fullscreen, or on Windows covers the whole screen, taskbar included.
 Escape, the player's own button, or leaving macOS fullscreen ends it, and so
 does another tab opening, or the player leaving the page. As in a browser, only
@@ -419,9 +420,10 @@ video in a popup window fills only that window.
 
 On macOS only, a PDF opened in a Browser tab shows in the Mac's own PDF viewer
 (as in Preview) in place of WebKit's. **Zoom out**, **Zoom in** and **Fit to
-width** appear in a Browser bar at least 480 pixels wide, and a pinch
-zooms too. **Highlight** works as on web pages; a PDF's highlight also keeps
-where its lines are drawn, so a PDF that changes under the same address can
+width** appear in the toolbar's pill in a window at least 820 pixels wide,
+and a pinch zooms too. **Highlight** works as on web pages; a PDF's
+highlight also keeps where its lines are drawn, so a PDF that changes under the
+same address can
 show old highlights in the wrong place. Text selected in the PDF shows in the
 chat's page context at once and goes with the next question. The agent reads
 the PDF's text from the page in view onward, with that page's number and the
@@ -462,8 +464,8 @@ is released, a menu of five colours shows beside it, and a colour marks the
 text.
 Click marked text for the same menu, with its colour ticked, to change the
 colour or remove the mark (a second click on **Remove** confirms). The menu
-hides while the page scrolls or a PDF zooms. **Highlight** beside the address
-bar marks the selected text in yellow.
+hides while the page scrolls or a PDF zooms. **Highlight** in the toolbar's
+pill marks the selected text in yellow.
 
 Highlights are kept on the Relay server for the page's address (without its
 #fragment), so they return on the next visit and on every desktop. A web page's

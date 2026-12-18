@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'area_capture.dart';
-import 'browser_bar.dart';
 import 'chat_dock.dart';
 import 'conversation_view.dart';
 import 'new_tab_page.dart';
@@ -13,7 +12,6 @@ import 'tab_icon.dart';
 import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'tab_search_box.dart';
-import 'top_bar_hiding.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
 
@@ -25,7 +23,6 @@ class PageStack extends StatefulWidget {
   const PageStack(
     this.workspace,
     this.desktop,
-    this.onAddress,
     this.capture,
     this.layout,
     this.onChoose,
@@ -34,18 +31,12 @@ class PageStack extends StatefulWidget {
     super.key,
     this.search,
     this.pictures,
-    this.barShown = 1,
-    this.onBarPointer,
-    this.browserBars = true,
   });
   final Workspace workspace;
 
   /// Split panes and drop zones show only in a wide workspace.
   final bool desktop;
 
-  /// Opens the selected Browser tab's address for editing, as a click on it
-  /// in its bar does.
-  final VoidCallback onAddress;
   final AreaCapture capture;
 
   /// A tab dropped on a pane shows the page again, ending chat only.
@@ -64,16 +55,6 @@ class PageStack extends StatefulWidget {
   /// Desktop only. Pictures of tabs for a pane's search. While one shows
   /// anywhere, in a search or a tab's hover card, the shown pages dim.
   final TabPictures? pictures;
-
-  /// Desktop only. How far Browser tabs' bars are out, from 0 (hidden) to 1,
-  /// and where the pointer coming onto one or leaving it goes, as Hide top
-  /// bar says ([TopBarHiding]).
-  final double barShown;
-  final ValueChanged<bool>? onBarPointer;
-
-  /// Whether a Browser tab has its bar above its page; on a phone the
-  /// phone's own bar ([PhoneBar]) does its work.
-  final bool browserBars;
   @override
   State<PageStack> createState() => _PageStackState();
 }
@@ -110,19 +91,11 @@ class _PageStackState extends State<PageStack> {
         Positioned.fromRect(key: key, rect: rects[tab] ?? area, child: child);
 
     final frame = split == null ? 0.0 : 2.0;
-    // A Browser tab's bar sits at the top of its own pane, so selecting
-    // another pane never moves a page. In a split, each pane's title row,
-    // with the pane's buttons, sits at the top. A page in fullscreen fills
-    // its pane.
+    // In a split, each pane's title row, with the pane's buttons, sits at
+    // the top. A page in fullscreen fills its pane.
     bool full(WorkspaceTab tab) => tab.page?.browser?.fullScreen == true;
     double title(WorkspaceTab tab) =>
         split == null || full(tab) ? 0 : _PaneTitle.height;
-    bool hasBar(WorkspaceTab tab) =>
-        widget.browserBars && tab.isBrowser && !full(tab);
-    double bar(WorkspaceTab tab) =>
-        hasBar(tab) ? BrowserBar.height * widget.barShown : 0;
-    // The part of the pane's frame above its page.
-    double head(WorkspaceTab tab) => title(tab) + bar(tab);
     // A row of the pane, [top] pixels inside its frame.
     Rect row(WorkspaceTab tab, double top, double height) {
       final rect = rects[tab]!;
@@ -134,12 +107,10 @@ class _PageStackState extends State<PageStack> {
       );
     }
 
-    Rect barRow(WorkspaceTab tab) => row(tab, title(tab), bar(tab));
-
     // What shows in place of the page, such as its error, starts below it.
     Widget below(WorkspaceTab tab, Widget child, {Key? key}) {
       final rect = rects[tab] ?? area;
-      final top = head(tab) == 0 ? 0.0 : frame + head(tab);
+      final top = title(tab) == 0 ? 0.0 : frame + title(tab);
       return Positioned.fromRect(
         key: key,
         rect: Rect.fromLTRB(rect.left, rect.top + top, rect.right, rect.bottom),
@@ -227,8 +198,8 @@ class _PageStackState extends State<PageStack> {
             pane(
               tab,
               key: ValueKey(tab.id),
-              // The selected pane's outline is a frame around its bar and
-              // page, never a drawing over the page: anything painted over a
+              // The selected pane's outline is a frame around its page,
+              // never a drawing over the page: anything painted over a
               // native page takes its mouse on macOS. Both panes keep the
               // frame, so selecting only changes a colour and never resizes
               // a page.
@@ -271,7 +242,7 @@ class _PageStackState extends State<PageStack> {
                       ),
                       Positioned.fill(
                         left: frame,
-                        top: frame + head(tab),
+                        top: frame + title(tab),
                         right: frame,
                         bottom: frame,
                         child: Offstage(
@@ -358,20 +329,6 @@ class _PageStackState extends State<PageStack> {
             ),
           if (widget.pictures case final pictures?)
             below(tab, key: ValueKey('dim-${tab.id}'), _Dim(pictures.showing)),
-          if (hasBar(tab))
-            Positioned.fromRect(
-              key: ValueKey('bar-${tab.id}'),
-              rect: barRow(tab),
-              child: SlideOut(
-                height: BrowserBar.height,
-                // Only the mouse is stopped by the tint, so the keyboard is
-                // kept out too: these buttons act on the selected tab.
-                child: ExcludeFocus(
-                  excluding: w.active != tab,
-                  child: BrowserBar(w, tab, onAddress: widget.onAddress),
-                ),
-              ),
-            ),
           if (title(tab) > 0)
             Positioned.fromRect(
               key: ValueKey('title-${tab.id}'),
@@ -395,14 +352,6 @@ class _PageStackState extends State<PageStack> {
                   color: colors.onSurface.withValues(alpha: .04),
                 ),
               ),
-            ),
-          // Above the tint, so the pointer on the other pane's bar keeps
-          // hidden bars out too.
-          if (bar(tab) > 0)
-            Positioned.fromRect(
-              key: ValueKey('bar-pointer-${tab.id}'),
-              rect: barRow(tab),
-              child: BarPointer(onPointer: widget.onBarPointer),
             ),
           // Above the tint, so they act on their own pane in one click.
           if (title(tab) > 0) ...[
@@ -467,7 +416,7 @@ class _PageStackState extends State<PageStack> {
   }
 }
 
-/// A split pane's title row, above its page and any Browser bar: what the
+/// A split pane's title row, above its page: what the
 /// pane shows, with room at its end for the pane's buttons.
 class _PaneTitle extends StatelessWidget {
   const _PaneTitle(this.tab, {required this.selected});

@@ -160,7 +160,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('View Room layout'), findsOneWidget);
     expect(find.text('Unsent thought'), findsOneWidget);
+    // A phone opens a new tab from its tab list.
     tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        initialDraft: 'Unsent thought',
+        saveDraft: (_) async {},
+        phoneBar: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tabs'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('New tab'));
     await tester.pumpAndSettle();
@@ -227,11 +238,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('choosing an app closes chat on a phone and keeps it on the '
-      'desktop', (tester) async {
+  testWidgets('choosing an app closes chat in a narrow window and keeps it in '
+      'a wide one', (tester) async {
     final f = Fixture();
     await f.w.start();
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(720, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
