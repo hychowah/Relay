@@ -499,7 +499,12 @@ memory is physical footprint; on Windows, each WebView2 environment's
 `GetProcessExtendedInfos` maps a tab's main `FrameId` to its renderer PID and
 memory is private working set (falling back to private commit). A memory limit
 in **Tab limits** reads the same figures every ten seconds while it is set,
-also while Relay is in the background.
+also while Relay is in the background. During a bug recording each such check,
+and each check past a limit, adds a `tab limits` event: the limits, the
+pages' total and what counts against the limit, and every loaded tab with its
+memory and what the check did with it (unloaded, kept, playing, on screen).
+A check due while the last one still runs adds one with only `still running
+ms`.
 
 ### How some features work
 

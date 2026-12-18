@@ -205,6 +205,39 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(loaded([playing, other, room]), [true, true, true]);
   });
+  testWidgets('a bug recording notes what each check did with each tab', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.loadConfig();
+    final playing = await f.w.openApp(f.w.apps[0]);
+    (playing.page as FakePage).sound = true;
+    final old = await f.w.openApp(f.w.apps[0]);
+    final shown = await f.w.openApp(f.w.apps[0]);
+    final memory = {
+      playing.page!: (process: 1, bytes: 300 << 20),
+      old.page!: (process: 2, bytes: 200 << 20),
+      shown.page!: (process: 3, bytes: 100 << 20),
+    };
+    f.w.recorder.start();
+    await unloading(
+      f,
+      saved: {'maxTabMemoryMB': 250},
+      readMemory: (pages) async =>
+          (app: 0, pages: {for (final page in pages) page: memory[page]!}),
+    );
+    await tester.pump();
+    final check = f.w.recorder.events.lastWhere(
+      (e) => e['type'] == 'tab limits',
+    );
+    expect(check['all pages MB'], 600);
+    expect(check['counted MB'], 300);
+    expect(
+      [for (final tab in check['tabs'] as List) (tab['MB'], tab['state'])],
+      [(300, 'playing'), (200, 'unloaded'), (100, 'on screen')],
+    );
+  });
   testWidgets('without a memory reading only the tab limit applies', (
     tester,
   ) async {

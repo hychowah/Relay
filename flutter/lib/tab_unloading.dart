@@ -70,6 +70,7 @@ class TabUnloading {
   late TabLimits _limits;
   late final Timer _silenceTimer;
   Timer? _memoryTimer;
+  _Check? _running;
   bool _sweeping = false, _applying = false, _again = false, _queued = false;
   bool _measure = false, _disposed = false;
   // How long each tab has been silent since the use stamp it was seen with.
@@ -131,6 +132,13 @@ class TabUnloading {
     _measure |= measure;
     if (_applying) {
       _again = true;
+      if (_running case final run? when measure) {
+        _w.recorder.add('tab limits', {
+          'still running ms': DateTime.now()
+              .difference(run.started)
+              .inMilliseconds,
+        });
+      }
       return;
     }
     _applying = true;
@@ -148,18 +156,36 @@ class TabUnloading {
   }
 
   Future<void> _applyLimits(bool measure) async {
+    final check = _Check(DateTime.now());
+    _running = check;
+    try {
+      await _unloadExtra(measure, check);
+    } finally {
+      _running = null;
+    }
+    if (!_disposed && (measure || check.over)) _record(check);
+  }
+
+  Future<void> _unloadExtra(bool measure, _Check check) async {
     await _closeExtra();
     final loaded = [for (final tab in _w.tabs) ?tab.page];
     final maxTabs = _limits.loaded, maxMegabytes = _limits.megabytes;
     var extraTabs = maxTabs == null ? 0 : loaded.length - maxTabs;
     var measured = false;
     final pages = <PageSurface, PageMemory>{};
+    check.loaded = [
+      for (final tab in _w.tabs)
+        if (tab.page case final page?) (tab, page),
+    ];
+    check.shown.addAll(_w.shownTabs);
     if (_readMemory case final read? when measure && maxMegabytes != null) {
       try {
         pages.addAll((await read(loaded)).pages);
+        check.memory.addAll(pages);
         measured = true;
-      } catch (_) {
+      } catch (e) {
         // A runner without the native reading.
+        check.failure = '$e';
         _readMemory = null;
         _memoryTimer?.cancel();
       }
@@ -167,31 +193,80 @@ class TabUnloading {
     int bytesOver() =>
         measured ? memoryOf(pages.values) - (maxMegabytes! << 20) : 0;
     if (extraTabs <= 0 && bytesOver() <= 0) return;
+    check.over = true;
     // Tabs held loaded take no place under the limits. Otherwise, with held
     // tabs past a limit, every other tab would unload as soon as it is left.
     final unloadable = _w.unloadable, held = <WorkspaceTab>{};
     final uses = {for (final tab in unloadable) tab: tab.used};
     for (final tab in unloadable) {
       if (_disposed) return;
+      check.outcome[tab] = 'kept';
       if (!await _playing(tab)) continue;
+      check.outcome[tab] = 'playing';
       held.add(tab);
       extraTabs--;
       pages.remove(tab.page);
     }
     var extraBytes = bytesOver();
+    check.counted = measured ? memoryOf(pages.values) : null;
     for (final tab in unloadable) {
       if (_disposed || (extraTabs <= 0 && extraBytes <= 0)) return;
       // Another rule, or the agent, may have taken its page meanwhile.
       final page = tab.page, used = uses[tab];
-      if (held.contains(tab) || tab.used != used) continue;
+      if (held.contains(tab)) continue;
+      if (tab.used != used) {
+        check.outcome[tab] = 'used meanwhile';
+        continue;
+      }
       await _beforeUnload?.call(tab);
-      if (_disposed || tab.used != used || !_w.unload(tab)) continue;
+      if (_disposed || tab.used != used || !_w.unload(tab)) {
+        check.outcome[tab] = 'unload refused';
+        continue;
+      }
+      check.outcome[tab] = 'unloaded';
       extraTabs--;
       final use = pages.remove(page);
       if (use != null && !pages.values.any((p) => p.process == use.process)) {
         extraBytes -= use.bytes;
       }
     }
+  }
+
+  // Diagnostic: while a bug recording is on, notes what one check of the
+  // limits saw and did with each loaded tab.
+  void _record(_Check check) {
+    final recorder = _w.recorder;
+    if (!recorder.recording) return;
+    int mb(int bytes) => bytes >> 20;
+    recorder.add('tab limits', {
+      'limits': {
+        'open': _limits.open,
+        'loaded': _limits.loaded,
+        'memoryMB': _limits.megabytes,
+      },
+      'took ms': DateTime.now().difference(check.started).inMilliseconds,
+      'reading': check.failure ?? (check.memory.isEmpty ? 'none' : 'read'),
+      'all pages MB': mb(memoryOf(check.memory.values)),
+      if (check.counted case final counted?) 'counted MB': mb(counted),
+      'over': check.over,
+      'tabs': [
+        for (final (tab, page) in check.loaded)
+          {
+            'title': tab.title,
+            if (check.memory[page] case final use?) ...{
+              'MB': mb(use.bytes),
+              'process': use.process,
+            },
+            'state':
+                check.outcome[tab] ??
+                (check.shown.contains(tab)
+                    ? 'on screen'
+                    : check.over
+                    ? 'loading'
+                    : 'under limits'),
+          },
+      ],
+    });
   }
 
   // Closes tabs past the open-tab limit, used longest ago first. Tabs used
@@ -400,4 +475,17 @@ class _TabLimitsDialogState extends State<TabLimitsDialog> {
       ],
     ),
   );
+}
+
+// What one check of the limits saw and did, for a bug recording.
+class _Check {
+  _Check(this.started);
+  final DateTime started;
+  var loaded = <(WorkspaceTab, PageSurface)>[];
+  final shown = <WorkspaceTab>{};
+  final memory = <PageSurface, PageMemory>{};
+  final outcome = <WorkspaceTab, String>{};
+  String? failure;
+  int? counted;
+  bool over = false;
 }
