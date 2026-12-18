@@ -57,11 +57,12 @@ Build the smallest useful prototype, led by the MacBook's Flutter client
 | R29 | Chat replies sound like a calm colleague by default, and each bot can set its own voice: [chat voice plan](../chat-voice/master-plan.md). |
 
 A proposed project groups conversations, memory, outputs and links to
-relevant app resources; one project may use several apps, and one app may
-serve several projects. Project data and conversations are shared across
-devices; open tabs and layouts stay device-specific. The conversation last
-opened on any device opens on each device when it starts or returns to the
-front, and a device can open a copy of another device's last saved tabs.
+relevant app resources; a project may use several apps, and an app several
+projects. Project data and conversations are shared across devices; tabs and
+layouts stay device-specific. The conversation last opened on any device
+opens on each device when it starts or returns to the front; opening chat on
+one idle for an hour starts a new one. A device can open a copy of another's
+last saved tabs.
 
 ## App integration expectations
 
@@ -158,9 +159,8 @@ forwarding. Publish only the workspace entry point; app resources and
 browser-side views must reach each client device. Verify phone connectivity
 when its trial is requested.
 
-Containers reduce impact but share a kernel; they are no absolute isolation
-guarantee. Keep server command isolation distinct from browser preview
-isolation.
+Containers reduce impact but share a kernel; isolation is not absolute. Keep
+server command isolation distinct from browser preview isolation.
 
 Store conversations, memories, app registrations and outputs in explicit
 persistent storage outside disposable container layers, with documented
@@ -224,8 +224,8 @@ The first slice, before further app expansion: editable bot profiles and app
 permissions, shared/bot memory, scoped history retrieval, explicit forwarding
 and task checkpoints, on the existing SQLite store and OpenCode compaction.
 Forwarding grants only messages present when forwarded. Relay enforces scopes;
-the model selects useful notes. Project grouping remains a later part of this
-phase; bots do not replace projects. A vector service, semantic retrieval,
+the model selects useful notes. Project grouping comes later in this phase;
+bots do not replace projects. A vector service, semantic retrieval,
 background consolidation and automatic crash continuation need demonstrated
 demand.
 
@@ -243,7 +243,7 @@ Provide project-configured file/web/terminal tools and saved generated tables,
 charts, documents and restricted interactive previews, with task status,
 cancellation and reconnect for these operations.
 
-Exit evidence: generate and reopen an evidence-linked comparison; verify that
+Exit evidence: generate and reopen an evidence-linked comparison; verify
 commands cannot read unshared files or service secrets, or control the
 container runtime; test configured network limits and browser preview
 isolation; close the interface during execution, then reconnect to the real
@@ -262,7 +262,7 @@ Confirm permitted spend before a live benchmark.
 Only R29's Claude tone checks are approved. Without credentials, continue source and fixture checks and report the gap.
 
 Docker recreation and second-device Tailscale checks for Relay and Research
-Web remain open prototype exits.
+Web remain open exits.
 
 After all required exits pass, consolidate operational/contract docs and close
 out the records. The prototype is not complete on source alone while required
@@ -282,7 +282,7 @@ Open items only.
 - Mac: Browser hover during a streamed reply; real Terra effort and reply
   style; the Remembered line and its Undo.
 - Mac: Spotify and YouTube video load after a restart or new build.
-- Mac: bug recordings leave out keys typed in password fields.
+- Mac: bug recordings omit keys typed in password fields.
 - Flutter: save and reopen a Room recording on a device; verify its
   [sub-app activity](../../integration.md#bug-recordings) in Reports.
 - Mac: client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
