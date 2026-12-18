@@ -33,6 +33,7 @@ function setup(t: TestContext) {
   const states = new Map<string, Inspection>();
   const prompts: Array<{ sessionId: string; text: string; context?: ViewContext; appContext?: AppContext }> = [];
   const harness: AgentHarness = {
+    complete: async () => "",
     async deleteSession() {},
     async createSession() {
       const sessionId = `session-${states.size + 1}`;

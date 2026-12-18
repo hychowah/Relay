@@ -44,7 +44,7 @@ async function setup() {
   const workspace = createWorkspace(store, () => [browser, { id: "notes", name: "Notes", description: "Stub", protocolVersion: 2, integration: app.integration }],
     { mode: "anthropic", model: "fixture" });
   const prompts: (Screenshot | undefined)[] = [];
-  workspace.setHarness({ deleteSession: async () => {}, createSession: async () => "session",
+  workspace.setHarness({ complete: async () => "", deleteSession: async () => {}, createSession: async () => "session",
     prompt: async (_session, _text, _context, _appContext, _effort, image) => { prompts.push(image); },
     inspect: async () => ({ status: "running", messages: [] }), interrupt: async () => {} });
   const call = (appId: string, operation: string, args: Record<string, unknown>) =>

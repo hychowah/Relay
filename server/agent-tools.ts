@@ -69,7 +69,19 @@ export const agentTools = {
     input: Schema.Struct({ query: Schema.optional(Schema.String) }),
   },
   memory_save: {
-    description: "Remember a concise lasting preference (shared) or task decision (bot). Reuse an existing stable key to correct it. Only save information supported by the latest user turn, never facts rediscovered only in old or forwarded history. Do not store changing app facts. User-edited and forgotten keys are protected.",
+    description: [
+      "Save what the user will want remembered next time, so they never have to say it again.",
+      "Call it when the user's latest message:",
+      "- states a lasting preference (\"I prefer\", \"always\", \"never\", \"from now on\", \"stop doing\"): scope shared;",
+      "- corrects you about something that will come up again: reuse the existing key;",
+      "- settles a choice this bot should keep for its task: scope bot (only inside a bot);",
+      "- states a fact about the user or their setup that will change later answers: scope shared.",
+      "Also call it before replying \"noted\", \"got it\" or \"I'll remember\". Save in the same step as your answer; saving does not replace answering.",
+      "Write the content as one short sentence under a stable lowercase key; reuse an existing key to change its memory.",
+      "Do not save one-off requests (\"just this time\"), questions, app facts that change while the app runs, secrets, or anything found only in older or forwarded messages rather than the latest user turn.",
+      "Keys the user edited or forgot are locked: if a save is refused, leave it.",
+      "Examples: \"Always reply in British English.\" -> save, shared, key reply spelling. \"Actually, 2 spaces, not 4.\" -> update the existing indent key. \"Use the dark theme just this time.\" -> do not save. \"What tabs are open?\" -> do not save.",
+    ].join("\n"),
     input: Schema.Struct({
       scope: Schema.Literals(["shared", "bot"]),
       key: Schema.String,

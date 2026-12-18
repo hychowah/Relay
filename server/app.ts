@@ -53,7 +53,7 @@ export interface RegisteredApp {
 
 export type AgentHarness = Pick<
   Harness,
-  "createSession" | "deleteSession" | "prompt" | "inspect" | "interrupt"
+  "createSession" | "deleteSession" | "prompt" | "inspect" | "interrupt" | "complete"
 >;
 
 export interface ProviderControls {
@@ -386,6 +386,7 @@ export function createWorkspace(
     runId: string,
     sessionId: string,
     recoverBefore: string | undefined,
+    messageId: string,
     text: string,
     context?: ViewContext,
     appContext?: AppContext,
@@ -452,6 +453,9 @@ export function createWorkspace(
         }
         if (state.status === "idle") {
           store.finishRun(runId, "completed", undefined, usage, timing);
+          // After finishing, so a Stop during the check cannot cancel the reply.
+          await memories.afterReply(run, { id: messageId, text }, (prompt, signal) => harness.complete(prompt, signal),
+            controllers.get(runId)!.signal);
           return;
         }
         await delay(100);
@@ -732,7 +736,7 @@ export function createWorkspace(
       image ? Buffer.from(image, "base64") : undefined, body.responseStyle);
     controllers.set(run.id, new AbortController());
     const recoverBefore = previous && previous.status !== "completed" ? messageId : undefined;
-    const task = execute(run.id, sessionId, recoverBefore, text, context, appContext, image ? { png: image, relayFile: messageId } : undefined);
+    const task = execute(run.id, sessionId, recoverBefore, messageId, text, context, appContext, image ? { png: image, relayFile: messageId } : undefined);
     tasks.add(task);
     void task.finally(() => { tasks.delete(task); controllers.delete(run.id); });
     return c.json(run, 202);

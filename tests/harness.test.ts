@@ -542,3 +542,30 @@ test("real harness presents an initial native view then final published field ta
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("complete runs one prompt without tools or workspace state and leaves no session", { timeout: 30_000 }, async () => {
+  await mkdir(resolve("tmp"), { recursive: true });
+  const dir = await mkdtemp(resolve("tmp/complete-test-"));
+  const harness = await Harness.start({
+    dataDir: dir, mode: "fixture", model: "relay-fixture",
+    toolHandler: async () => assert.fail("A completion must not call tools"),
+    contextHandler: () => ({ marker: "workspace state" }),
+  });
+  try {
+    const sessions = async () => (await harness["request"]("/api/session?limit=100")).data.length;
+    const before = await sessions();
+    const reply = await harness.complete(
+      "<relay_memory_check>\n<user_message>Thanks. I prefer short answers.</user_message>\n</relay_memory_check>",
+      AbortSignal.timeout(20_000),
+    );
+    assert.deepEqual(JSON.parse(reply), { memories: [{ scope: "shared", key: "stated preference",
+      content: "I prefer short answers.", evidence: "I prefer short answers." }] });
+    const request = harness["fixture"]!.requests.at(-1)!;
+    assert.deepEqual(request.tools, []);
+    assert.ok(!JSON.stringify(request.messages).includes("workspace state"));
+    assert.equal(await sessions(), before);
+  } finally {
+    await harness.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -13,6 +13,7 @@ function setup() {
   const deleted: string[] = [];
   const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
   workspace.setHarness({
+    complete: async () => "",
     async createSession() { return "unused"; }, async deleteSession(id) { deleted.push(id); },
     async prompt() {}, async inspect() { return { status: "idle", messages: [] }; }, async interrupt() {},
   });

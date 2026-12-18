@@ -230,6 +230,8 @@ export interface Snapshot {
   commands: ViewCommand[];
   forwards: Forward[];
   checkpoint?: Checkpoint;
+  /** Ids of the memories this conversation can see now: a saved-memory line whose id is missing was forgotten. */
+  memoryIds: string[];
 }
 
 export interface WorkspaceConfig {

@@ -7,6 +7,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'browser_downloads.dart';
 import 'chat_images.dart';
 import 'links.dart';
+import 'memory_saves.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
@@ -167,6 +168,7 @@ class ConversationMessages extends StatelessWidget {
     }
     final turns = responseTurns(snapshot);
     final known = responseSources(snapshot.tools);
+    final newestSaves = newestMemorySaves(snapshot.tools);
     final list = ListView.builder(
       controller: controller,
       reverse: true,
@@ -327,6 +329,12 @@ class ConversationMessages extends StatelessWidget {
               ...turn.messages
                   .where((m) => m.role != 'user')
                   .map((m) => _message(context, m, citations, commands)),
+              MemorySaves(
+                tools: tools,
+                newest: newestSaves,
+                memoryIds: snapshot.memoryIds,
+                onForget: workspace.forgetMemory,
+              ),
               if (sources.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
