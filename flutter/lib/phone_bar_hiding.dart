@@ -12,7 +12,8 @@ import 'phone_bar.dart';
 
 /// Android only. Whether the phone's bar ([PhoneBar]) shows now. It follows
 /// the shown page's own scrolling: a scroll down hides it, a scroll up or the
-/// page's top brings it back, and so does another page being shown.
+/// page's top brings it back, and so does another page, or none, being
+/// shown.
 class PhoneBarHiding extends ChangeNotifier {
   bool get shown => _shown;
   bool _shown = true;
@@ -31,7 +32,8 @@ class PhoneBarHiding extends ChangeNotifier {
   final _holds = <Object>{};
 
   /// Listens to [shown]'s scrolling only, and brings the bar out when it is
-  /// another page than before. Runs in the build and never notifies.
+  /// another page than before; null when no page is on screen. Runs in the
+  /// build and never notifies.
   void follow(PageSurface? shown) {
     if (identical(shown, _page)) return;
     _page?.watchScroll(null);

@@ -562,7 +562,8 @@ class _RelayShellState extends State<RelayShell> {
     }
     final screen = full != null;
     w.pageShown = !layout.only || screen;
-    widget.app.phoneBar?.follow(w.active?.page);
+    // Chat alone shows no page to scroll, so the bar comes out.
+    widget.app.phoneBar?.follow(w.focusedPage?.page);
     return BackSwipe(
       w,
       layout,

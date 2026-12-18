@@ -53,8 +53,8 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   takes the bar's place, under the camera's cutout too.
 - **The bar hides while reading** (the user's request on 2026-12-19, after
   Chrome and Edge). A scroll down of the shown page slides the bar out of
-  view and the page takes its place; a scroll up, the page's top or another
-  tab brings it back, and the open search holds it. It slides after 90 px
+  view and the page takes its place; a scroll up, the page's top, another
+  tab or chat alone brings it back, and the open search holds it. It slides after 90 px
   of scrolling one way instead of following the finger as Chrome's does,
   since resizing a native web view on every frame of a scroll would be
   jerky (`phone_bar_hiding.dart`). Only the page's own scrolling counts, as

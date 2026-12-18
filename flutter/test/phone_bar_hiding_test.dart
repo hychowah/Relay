@@ -83,4 +83,44 @@ void main() {
     expect(find.byType(TabPill).hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('chat alone, with no page to scroll back up, brings the bar '
+      'out', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final f = Fixture();
+    await f.w.start();
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        initialChatOpen: false,
+        saveDraft: (_) async {},
+        phoneBar: PhoneBarHiding(),
+      ),
+    );
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await tester.pumpAndSettle();
+    final page = browser.page! as FakePage;
+    final pill = find.byType(TabPill).hitTestable();
+
+    // The page above the chat sheet scrolls the bar away.
+    await tester.tap(find.byTooltip('Toggle chat'));
+    await tester.pumpAndSettle();
+    for (final y in [100.0, 400.0]) {
+      page.scrolled!(y);
+      await tester.pumpAndSettle();
+    }
+    expect(pill, findsNothing);
+
+    await tester.tap(find.byTooltip('Conversation options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expand conversation'));
+    await tester.pumpAndSettle();
+    expect(f.w.pageShown, isFalse);
+    expect(pill, findsOneWidget);
+    expect(page.scrolled, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
