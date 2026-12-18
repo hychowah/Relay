@@ -132,6 +132,27 @@ void main() {
     await tester.pump();
     expect(loaded([third, room]), [false, true]);
   });
+  testWidgets('a tab held loaded takes no place under the tab limit', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await unloading(f, saved: {'maxLoadedTabs': 2});
+    await f.w.loadConfig();
+    final first = await f.w.openApp(f.w.apps[0]);
+    final playing = await f.w.openApp(f.w.apps[0]);
+    (playing.page as FakePage).sound = true;
+    final room = await f.w.openApp(f.w.apps[1]);
+    await tester.pump();
+    expect(loaded([first, playing, room]), [true, true, true]);
+
+    // Past the limit, the unheld tab used longest ago unloads, not the
+    // held one.
+    f.w.select(first);
+    final third = await f.w.openApp(f.w.apps[0]);
+    await tester.pump();
+    expect(loaded([first, playing, room, third]), [true, true, false, true]);
+  });
   testWidgets('past the memory limit, a shared process counts once', (
     tester,
   ) async {
@@ -159,6 +180,30 @@ void main() {
     await limits.setLimits((open: null, loaded: null, megabytes: 300));
     await tester.pump();
     expect(loaded([first, second, room]), [false, false, true]);
+  });
+  testWidgets('a tab held loaded takes no place under the memory limit', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.loadConfig();
+    final playing = await f.w.openApp(f.w.apps[0]);
+    (playing.page as FakePage).sound = true;
+    final other = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final memory = {
+      playing.page!: (process: 1, bytes: 200 << 20),
+      other.page!: (process: 2, bytes: 200 << 20),
+      room.page!: (process: 3, bytes: 50 << 20),
+    };
+    await unloading(
+      f,
+      saved: {'maxTabMemoryMB': 300},
+      readMemory: (pages) async =>
+          (app: 0, pages: {for (final page in pages) page: memory[page]!}),
+    );
+    await tester.pump(const Duration(seconds: 10));
+    expect(loaded([playing, other, room]), [true, true, true]);
   });
   testWidgets('without a memory reading only the tab limit applies', (
     tester,

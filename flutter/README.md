@@ -81,7 +81,9 @@ pages may use together
 (a web process that tabs share counts once; Relay's own window does not
 count). Both are off by default and saved per device. Past either limit, Relay
 unloads the tab you used longest ago, a website's or an app's, as above; tabs
-on screen and pages playing sound stay loaded. An app tab loads again at its
+on screen and pages playing sound stay loaded. Pages that stay loaded off
+screen do not count toward the limits, so they never push out the tab you
+just left. An app tab loads again at its
 saved report or view; anything else in its view is lost, as after a restart.
 When the app cannot show the saved view, as when its own data cannot be
 reached yet after waking or a network change, the tab shows the app's own
