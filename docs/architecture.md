@@ -183,7 +183,7 @@ the window has its own module:
 
 | Module | Region |
 |---|---|
-| `address_switching.dart` | The desktop address-switching experiment's device setting and exact open-page match on a network, which typed addresses and links opened in a new tab go to |
+| `address_switching.dart` | The desktop address-switching experiment's device setting and exact open-page match on a network, which typed addresses and links opened in a new tab go to; tells the Browser's native pages to open a person's link clicks as new tabs |
 | `toolbar_search.dart` | `ToolbarSearch` and `ToolbarSearchField`: the toolbar's one search box for open tabs, apps not open, visited pages and typed addresses; fill-in, the list's rows and keys |
 | `toolbar_search_input.dart` | `ToolbarSearchInput`: the toolbar search's open field and the list hung from it, shared by the desktop toolbar and the phone bar |
 | `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs, apps not open and visited pages, with what Enter does above them, or below them when the list hangs above its field |

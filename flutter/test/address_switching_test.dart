@@ -172,9 +172,14 @@ void main() {
   test('in the mode a link that opens a new tab goes to the open tab that '
       'shows its address on its network, shown or behind', () async {
     SharedPreferences.setMockInitialValues({});
-    final mode = AddressSwitching(await SharedPreferences.getInstance())
-      ..turn(true);
+    final told = <bool>[];
+    final mode = AddressSwitching(
+      await SharedPreferences.getInstance(),
+      (on) async => told.add(on),
+    )..turn(true);
     addTearDown(mode.dispose);
+    // The native pages hear the setting at once and at each change.
+    expect(told, [false, true]);
     late final Fixture f;
     f = Fixture(
       openTabShowing: (url, route) => mode.tabShowing(f.w, url, route),

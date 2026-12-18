@@ -242,4 +242,88 @@ void main() {
       'Closing the tab must close its popups',
     );
   });
+
+  testWidgets(
+    'with address switching a link click that leaves the page opens a new tab',
+    (tester) async {
+      expect(Platform.isMacOS, isTrue, reason: 'Run on macOS.');
+      expect(
+        (await PackageInfo.fromPlatform()).packageName,
+        isNot(installedBundleId),
+        reason: "Run through npm run test:mac so the installed app's data stays untouched.",
+      );
+      final newTabs = <String>[];
+      final page = createWebPage(
+        PageSpec(
+          id: 'link-tab',
+          appId: 'browser',
+          name: 'Browser',
+          sessionId: 'link-check',
+          relayOrigin: Uri.parse('http://127.0.0.1:9'),
+        ),
+        (_) {},
+        openInNewTab:
+            (
+              opener,
+              url, {
+              required vpn,
+              required local,
+              required show,
+              openedBy,
+            }) => newTabs.add(
+              // A link click is the person's own load, not the page's popup.
+              '$url ${show ? 'shown' : 'behind'}${openedBy == null ? '' : ' popup'}',
+            ),
+      );
+      addTearDown(page.dispose);
+      addTearDown(() => setLinksOpenTabs(false));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: page.widget)));
+      await page.ready.timeout(const Duration(seconds: 20));
+      final controller = (page as dynamic).controller as WebViewController;
+      // A public documentation address (TEST-NET-1) the tab's rule accepts;
+      // its load only starts, which is enough to see where it went.
+      const elsewhere = 'http://192.0.2.1';
+      Future<void> settle() async {
+        for (var i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+        }
+      }
+
+      Future<void> click(String id) async {
+        await controller.loadHtmlString('''<!doctype html><body>
+          <a id="plain" href="$elsewhere/plain">Plain</a>
+          <a id="fragment" href="#part">Part</a>
+          <a id="download" href="$elsewhere/file" download>File</a>
+          <form action="$elsewhere/form"><button id="form">Send</button></form>
+          <p id="part">Part</p>''');
+        await settle();
+        newTabs.clear();
+        // Scripts run by the app count as a person's action in WebKit.
+        await controller.runJavaScript(
+          "document.getElementById('$id').click()",
+        );
+        await settle();
+      }
+
+      await setLinksOpenTabs(true);
+      await click('plain');
+      expect(newTabs, ['$elsewhere/plain shown']);
+      expect(page.url, 'about:blank', reason: 'The tab must keep its page');
+      for (final id in ['fragment', 'download', 'form']) {
+        await click(id);
+        expect(newTabs, isEmpty, reason: '$id must stay in the tab');
+      }
+      await click('plain');
+      await controller.runJavaScript("location.href = '$elsewhere/script'");
+      await settle();
+      expect(newTabs, [
+        '$elsewhere/plain shown',
+      ], reason: "a page's own script stays");
+
+      await setLinksOpenTabs(false);
+      await click('plain');
+      expect(newTabs, isEmpty, reason: 'Off, a link follows its usual target');
+    },
+  );
 }

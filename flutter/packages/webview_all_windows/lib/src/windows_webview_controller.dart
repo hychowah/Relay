@@ -350,16 +350,17 @@ class WindowsWebViewController extends PlatformWebViewController
     }
   }
 
-  void Function(String url, bool show)? _onNewTab;
+  void Function(String url, bool show, bool link)? _onNewTab;
 
   /// Relay: hands [handler] each page a person asks this page to open in a
   /// new tab: a new window without a size opened by a click, a Ctrl-click or
   /// middle-click on a link, or the link menu's "Open link in new tab", which
   /// is the only menu while a handler is set. [show] is false for the menu,
-  /// and for a Ctrl-click or middle-click without Shift held. Other new
-  /// windows keep the popup window policy.
+  /// and for a Ctrl-click or middle-click without Shift held. [link] marks a
+  /// plain link click under [setLinksOpenTabs]. Other new windows keep the
+  /// popup window policy.
   Future<void> setNewTabHandler(
-    void Function(String url, bool show)? handler,
+    void Function(String url, bool show, bool link)? handler,
   ) async {
     await _ensureInitialized();
     _onNewTab = handler;
@@ -404,6 +405,12 @@ class WindowsWebViewController extends PlatformWebViewController
     await _ensureInitialized();
     return _webviewController.capturePicture(width: width, quality: quality);
   }
+
+  /// Relay: while [on], a person's plain click on a link that leaves the
+  /// page in any web view with new tabs on reaches its new-tab handler as a
+  /// shown tab; see Webview::SetLinksOpenTabs in webview.h.
+  static Future<void> setLinksOpenTabs(bool on) =>
+      native_webview.WebviewController.setLinksOpenTabs(on);
 
   /// Relay: reads Relay's own memory and each initialized web view's renderer
   /// process memory (private working set, falling back to private commit on
@@ -1015,7 +1022,11 @@ class WindowsWebViewController extends PlatformWebViewController
       _webviewController.newTabRequests.stream.listen((args) {
         final owner = weakThis.target;
         if (owner == null || owner._isDisposed) return;
-        owner._onNewTab?.call(args['url']! as String, args['show'] == true);
+        owner._onNewTab?.call(
+          args['url']! as String,
+          args['show'] == true,
+          args['link'] == true,
+        );
       }),
       _webviewController.hostKeys.stream.listen((args) {
         final owner = weakThis.target;

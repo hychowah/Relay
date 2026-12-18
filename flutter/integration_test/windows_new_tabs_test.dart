@@ -25,10 +25,34 @@ void main() {
 
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
+    var selfLoads = 0;
     server.listen((request) async {
+      await request.drain<void>();
+      if (request.uri.path == '/self-opener') selfLoads++;
+      if (request.uri.path == '/redirect') {
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set('location', '/target');
+        await request.response.close();
+        return;
+      }
       request.response.headers.contentType = ContentType.html;
       // One link or block covers the page, so a click anywhere opens it.
       request.response.write(switch (request.uri.path) {
+        '/plain-opener' => _cover('<a href="/plain" $_fill>Plain</a>'),
+        '/self-opener' => _cover('<a href="/self-opener" $_fill>Self</a>'),
+        '/fragment-opener' => _cover('<a href="#part" $_fill>Part</a>'),
+        '/get-opener' => _cover(
+          '<form action="/get"><button $_fill>Get</button></form>',
+        ),
+        '/post-opener' => _cover(
+          '<form method="post" action="/post"><input name="q" value="1">'
+          '<button $_fill>Post</button></form>',
+        ),
+        '/script-opener' => _cover(
+          '<div onclick="location.href=\'/script\'" $_fill>Script</div>',
+        ),
+        '/redirect-opener' => _cover('<a href="/redirect" $_fill>Go</a>'),
         '/opener' =>
           '''<!doctype html><body style="margin:0">
             <a href="/link" target="_blank" style="position:fixed;inset:0">
@@ -52,7 +76,8 @@ void main() {
     );
     await watchWindowsNewTabs(
       controller.platform,
-      (url, {required show}) => tabs.add('$url ${show ? 'shown' : 'behind'}'),
+      (url, {required show, required link}) =>
+          tabs.add('$url ${show ? 'shown' : 'behind'}${link ? ' link' : ''}'),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -97,6 +122,47 @@ void main() {
     );
     expect(tabs, isEmpty);
 
+    // Address switching: a plain click on a link that leaves the page opens a
+    // shown tab and the page stays; forms, scripts, a #fragment jump and a
+    // redirect stay in the page; off, the link loads in the page.
+    await setWindowsLinksOpenTabs(true);
+    await open('/plain-opener');
+    await tester.tap(page, kind: PointerDeviceKind.mouse);
+    await until(() => tabs.isNotEmpty, 'a plain link opened no tab');
+    expect(tabs, ['$origin/plain shown link']);
+    expect(url, '$origin/plain-opener', reason: 'the page must stay');
+    for (final (opener, lands) in [
+      ('/fragment-opener', '/fragment-opener#part'),
+      ('/get-opener', '/get?'),
+      ('/post-opener', '/post'),
+      ('/script-opener', '/script'),
+    ]) {
+      await open(opener);
+      await tester.tap(page, kind: PointerDeviceKind.mouse);
+      await until(
+        () => url == '$origin$lands',
+        '$opener must stay in the page (address: $url, tabs: $tabs)',
+      );
+      expect(tabs, isEmpty, reason: opener);
+    }
+    // A link to the page's own address reloads it in place.
+    await open('/self-opener');
+    final loads = selfLoads;
+    await tester.tap(page, kind: PointerDeviceKind.mouse);
+    await until(() => selfLoads > loads, 'a link to this page must reload it');
+    expect(tabs, isEmpty);
+    // The link's own load opens a tab; the redirect it would follow never
+    // starts in the page.
+    await open('/redirect-opener');
+    await tester.tap(page, kind: PointerDeviceKind.mouse);
+    await until(() => tabs.isNotEmpty, 'a redirecting link opened no tab');
+    expect(tabs, ['$origin/redirect shown link']);
+    await setWindowsLinksOpenTabs(false);
+    await open('/plain-opener');
+    await tester.tap(page, kind: PointerDeviceKind.mouse);
+    await until(() => url == '$origin/plain', 'off, the link must load here');
+    expect(tabs, isEmpty);
+
     await tester.pumpWidget(const SizedBox());
     try {
       await data.delete(recursive: true);
@@ -105,3 +171,6 @@ void main() {
     }
   });
 }
+
+const _fill = 'style="position:fixed;inset:0;display:block;width:100%"';
+String _cover(String body) => '<!doctype html><body style="margin:0">$body';

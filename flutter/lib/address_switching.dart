@@ -14,9 +14,15 @@ import 'workspace.dart';
 /// close what grows. The workspace still owns the pages, their routes and
 /// their lifetimes.
 class AddressSwitching extends ChangeNotifier {
-  AddressSwitching(this._prefs) : _on = _prefs.getBool(_key) ?? false;
+  /// [tellPages] hears the setting at once and at each change, for the
+  /// Browser's native pages, which spot a person's link click.
+  AddressSwitching(this._prefs, [this._tellPages])
+    : _on = _prefs.getBool(_key) ?? false {
+    unawaited(_tellPages?.call(_on));
+  }
   static const _key = 'addressSwitching';
   final SharedPreferences _prefs;
+  final Future<void> Function(bool on)? _tellPages;
   bool _on;
   bool get on => _on;
 
@@ -24,6 +30,7 @@ class AddressSwitching extends ChangeNotifier {
     if (value == _on) return;
     _on = value;
     unawaited(_prefs.setBool(_key, value));
+    unawaited(_tellPages?.call(value));
     notifyListeners();
   }
 

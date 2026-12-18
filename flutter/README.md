@@ -157,11 +157,12 @@ On Mac and Windows, turn on **Workspace menu → Tabs → Address switching
 Click the address field to see open pages, including splits, or type a title
 or address. In a narrow window, click the Relay mark to open the field in
 place of the tabs until you close it. In a wide window,
-**Open beside current page** puts a second page alongside the first. An exact
-address, typed or from a link that opens a new tab (in chat, an app or a page,
-or with a middle-click), brings back its open page on the same network; a link
-opened in the background then opens nothing. A new address opens separately.
-A page's other links follow their usual target.
+**Open beside current page** puts a second page alongside the first. Every
+address opens in a tab of its own: a typed one, a link from chat or an app,
+and a click on a page's link that leaves the page. An exact address brings
+back its open page on the same network, and a link opened in the background,
+as by middle-click, then opens nothing. A jump within the page, a form, and
+the page's own scripts and redirects stay in the tab.
 
 The existing tab limits still apply: they unload or close the tabs used longest
 ago as new ones open. An unloaded Browser page reopens at its saved address.

@@ -81,7 +81,9 @@ Future<void> main() async {
   final vpnSites = vpnTabsOpen ? (VpnSites(api, prefs)..refresh()) : null;
   late final Workspace workspace;
   late final TabIcons tabIcons;
-  final addressSwitching = desktop ? AddressSwitching(prefs) : null;
+  final addressSwitching = desktop
+      ? AddressSwitching(prefs, setLinksOpenTabs)
+      : null;
   workspace = Workspace(
     api: api,
     deviceId: device,

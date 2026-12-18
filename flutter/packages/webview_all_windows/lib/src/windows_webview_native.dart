@@ -309,6 +309,11 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     'com.abandoft.webview_all_windows/browser',
   );
 
+  /// Relay: address switching for every web view with new tabs on; see
+  /// Webview::SetLinksOpenTabs in webview.h.
+  static Future<void> setLinksOpenTabs(bool on) =>
+      _browserChannel.invokeMethod<void>('linksOpenTabs', on);
+
   /// Relay: reads Relay's own memory and each initialized web view's renderer
   /// memory in one native call. Controllers not initialized yet or already
   /// disposed are skipped without waiting.
