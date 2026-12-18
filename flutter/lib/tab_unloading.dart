@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'address_switching.dart';
 import 'page_surface.dart';
 import 'split_layout.dart';
 import 'tab_memory.dart';
@@ -25,10 +24,10 @@ typedef TabLimits = ({int? open, int? loaded, int? megabytes});
 /// process once and leaving out Relay's own window. Android has no memory
 /// reader: its WebView may run all the app's pages in one sandboxed process,
 /// so no page's own memory can be read. Tabs on screen, and Browser tabs
-/// playing sound or, with [addressSwitching] on, holding edits, never unload;
-/// those held off screen take no place under the limits. An unloaded tab
-/// stays in the strip and loads again when shown. Each unload first awaits
-/// beforeUnload, while the tab still has its page.
+/// playing sound, never unload; those playing off screen take no place
+/// under the limits. An unloaded tab stays in the strip and loads again when
+/// shown. Each unload first awaits beforeUnload, while the tab still has its
+/// page.
 ///
 /// With more tabs in the strip than [limits].open, it closes them, least
 /// recently used first, except tabs on screen, in a split or playing sound,
@@ -41,7 +40,6 @@ class TabUnloading {
     this.silentFor = const Duration(minutes: 30),
     this._readMemory,
     this._beforeUnload,
-    this.addressSwitching,
     this._keepOpen,
   }) {
     _limits = (
@@ -61,7 +59,6 @@ class TabUnloading {
       _tabsKey = 'maxLoadedTabs',
       _memoryKey = 'maxTabMemoryMB';
   final Workspace _w;
-  final AddressSwitching? addressSwitching;
   final SharedPreferences _prefs;
 
   /// A Browser tab off screen and silent this long unloads.
@@ -176,7 +173,7 @@ class TabUnloading {
     final uses = {for (final tab in unloadable) tab: tab.used};
     for (final tab in unloadable) {
       if (_disposed) return;
-      if (!await _keepLoaded(tab)) continue;
+      if (!await _playing(tab)) continue;
       held.add(tab);
       extraTabs--;
       pages.remove(tab.page);
@@ -213,7 +210,7 @@ class TabUnloading {
       if (_disposed || openTabs <= most) return;
       final used = tab.used;
       // The user may have shown it, or the agent read it, meanwhile.
-      if (await _keepLoaded(tab) || tab.used != used || !_mayClose(tab)) {
+      if (await _playing(tab) || tab.used != used || !_mayClose(tab)) {
         continue;
       }
       if (!_disposed) _w.closeTab(tab);
@@ -239,7 +236,7 @@ class TabUnloading {
       for (final tab in _w.unloadable) {
         if (!tab.isBrowser) continue;
         final used = tab.used;
-        final keep = await _keepLoaded(tab);
+        final keep = await _playing(tab);
         // The user may have shown the tab meanwhile.
         if (_disposed || tab.used != used) continue;
         final seen = _silent[tab];
@@ -254,20 +251,6 @@ class TabUnloading {
     } finally {
       _sweeping = false;
     }
-  }
-
-  Future<bool> _keepLoaded(WorkspaceTab tab) async {
-    final browser = tab.page?.browser;
-    if (addressSwitching?.on == true && browser != null) {
-      try {
-        if (await browser.hasEdits().timeout(const Duration(seconds: 2))) {
-          return true;
-        }
-      } catch (_) {
-        return true;
-      }
-    }
-    return _playing(tab);
   }
 
   static Future<bool> _playing(WorkspaceTab tab) async =>

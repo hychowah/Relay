@@ -5,7 +5,6 @@ import 'package:relay_flutter/address_switching.dart';
 import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/tab_search.dart';
-import 'package:relay_flutter/tab_unloading.dart';
 import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -166,26 +165,4 @@ void main() {
     expect(mode.matching(f.w, uri), vpn);
     expect(vpn.page, isNull);
   });
-
-  testWidgets(
-    'tab limits unload idle pages and keep edited pages during the trial',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({'maxLoadedTabs': 1});
-      final prefs = await SharedPreferences.getInstance();
-      final mode = AddressSwitching(prefs)..turn(true);
-      final f = Fixture();
-      addTearDown(f.w.dispose);
-      final memory = TabUnloading(f.w, prefs, addressSwitching: mode);
-      addTearDown(memory.dispose);
-      addTearDown(mode.dispose);
-      await f.w.loadConfig();
-      final draft = await f.w.openApp(f.w.apps.first);
-      (draft.page as FakePage).edited = true;
-      final idle = await f.w.openApp(f.w.apps.first);
-      await f.w.openApp(f.w.apps.last);
-      await tester.pump();
-      expect(draft.page, isNotNull);
-      expect(idle.unloaded, isNotNull);
-    },
-  );
 }

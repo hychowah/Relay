@@ -153,9 +153,8 @@ brings back its open page on the same network. A new address opens separately.
 Links follow their usual target, and middle-click opens another page in the
 background.
 
-The existing tab limits still apply. While the experiment is on, a Browser
-page that reports an edit in its document or a same-origin frame stays loaded
-until it navigates away. Edits inside another site’s frame are outside this check. An unloaded Browser page reopens at its saved address.
+The existing tab limits still apply. An unloaded Browser page reopens at its
+saved address.
 
 ### Tab search
 

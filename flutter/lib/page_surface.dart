@@ -173,8 +173,6 @@ mixin BrowserSurface {
   /// only the audio and video elements in the page's own document are seen.
   Future<bool> playing() async => false;
 
-  /// Whether an edit in the current document should keep its page in memory.
-  Future<bool> hasEdits() async => false;
   Future<Json> loadTranscript();
 
   /// The video's play time in seconds, or null when no video content plays.
