@@ -9,6 +9,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:uuid/uuid.dart';
 
 import 'android_file_chooser.dart';
+import 'android_page_snapshot.dart';
 import 'android_popups.dart';
 import 'android_vpn.dart';
 import 'browser_ad_block.dart';
@@ -272,10 +273,11 @@ abstract class _WebPage extends PageSurface {
   }
 
   @override
-  bool get canCapture => Platform.isMacOS;
+  bool get canCapture => Platform.isMacOS || Platform.isAndroid;
 
   @override
   Future<Uint8List> snapshot() async {
+    if (Platform.isAndroid) return pageSnapshotOnAndroid(controller);
     final webKit = controller.platform as WebKitWebViewController;
     final bytes = await _browserChannel.invokeMethod<Uint8List>(
       'snapshot',

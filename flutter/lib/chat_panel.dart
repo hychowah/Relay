@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -540,7 +541,10 @@ class ChatPanel extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (w.active?.page?.canCapture == true &&
+                  // Area capture stays off on Android, as its plan says;
+                  // there page pictures serve only reports' screenshots.
+                  if (!Platform.isAndroid &&
+                      w.active?.page?.canCapture == true &&
                       w.allowedApps.any((app) => app.id == w.active?.appId))
                     IconButton(
                       tooltip: 'Capture an area',
