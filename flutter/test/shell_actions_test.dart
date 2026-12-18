@@ -315,6 +315,62 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('opening chat on a conversation without a message for an hour '
+      'starts a new one and keeps the draft; a recent one stays', (
+    tester,
+  ) async {
+    String ago(int minutes) => DateTime.now()
+        .subtract(Duration(minutes: minutes))
+        .toUtc()
+        .toIso8601String();
+    final f = Fixture()
+      ..current = 'conversation'
+      ..messages = [
+        {'role': 'user', 'text': 'Earlier', 'createdAt': ago(50)},
+      ];
+    await f.w.start();
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        initialDraft: 'Kept draft',
+        saveDraft: (_) async {},
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> closeAndOpenChat() async {
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byTooltip('Toggle chat'));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await closeAndOpenChat();
+    expect(f.w.conversationId, 'conversation');
+
+    f.messages = [
+      {'role': 'user', 'text': 'Earlier', 'createdAt': ago(61)},
+    ];
+    await f.w.refresh();
+    await closeAndOpenChat();
+    expect(f.w.conversationId, isNull);
+    expect(find.text('Kept draft'), findsOneWidget);
+
+    // Chat only, from the menu while chat is closed, does the same.
+    await f.w.selectConversation('conversation');
+    await tester.tap(find.byTooltip('Toggle chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Workspace menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Chat only'));
+    await tester.pumpAndSettle();
+    expect(f.w.conversationId, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
 
 /// Updates whose install runs only the shell's preparation, then records

@@ -92,7 +92,26 @@ class ShellActions {
   /// Opens chat, or closes it while open.
   void toggleChat() {
     w.recorder.action(_layout.open ? 'close chat' : 'open chat');
+    if (!_layout.open) _newConversationIfIdle();
     _layout.toggle();
+  }
+
+  /// How long a conversation goes without a message before opening chat
+  /// starts a new one.
+  static const idleConversation = Duration(hours: 1);
+
+  /// Chat opening on a conversation idle for [idleConversation], with no reply
+  /// running, starts a new conversation with the same bot. The draft stays.
+  void _newConversationIfIdle() {
+    final last = DateTime.tryParse(w.messages.lastOrNull?.createdAt ?? '');
+    if (last == null || w.running != null) return;
+    if (DateTime.now().difference(last) < idleConversation) return;
+    unawaited(
+      w.newConversation().catchError((Object e) {
+        w.error = e.toString();
+        w.changed();
+      }),
+    );
   }
 
   Future<void> _recordBug() async {
@@ -278,6 +297,7 @@ class ShellActions {
         case WorkspaceAction.reconnect:
           await w.start();
         case WorkspaceAction.chat:
+          if (!_layout.open) _newConversationIfIdle();
           _layout.showChatOnly();
         case WorkspaceAction.tabLimits:
           await showDialog<void>(
