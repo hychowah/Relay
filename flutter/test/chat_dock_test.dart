@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/phone_bar_hiding.dart';
 import 'package:relay_flutter/split_layout.dart';
 
 import 'support/fake_page.dart';
@@ -87,7 +88,7 @@ void main() {
         workspace: f.w,
         initialChatOpen: false,
         saveDraft: (_) async {},
-        phoneBar: true,
+        phoneBar: PhoneBarHiding(),
       ),
     );
     await tester.pumpAndSettle();

@@ -26,6 +26,7 @@ import 'page_memory.dart';
 import 'page_picture.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
+import 'phone_bar_hiding.dart';
 import 'relay_api.dart';
 import 'routed_web_view.dart';
 import 'site_icon.dart';
@@ -210,6 +211,9 @@ abstract class _WebPage extends PageSurface {
       return WebViewWidget(key: ObjectKey(controller), controller: controller);
     },
   );
+  @override
+  void watchScroll(ValueChanged<double>? onScroll) =>
+      scrollOnAndroid(controller, onScroll);
   @override
   String get title => spec.name;
   @override

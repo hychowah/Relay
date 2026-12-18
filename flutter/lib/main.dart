@@ -20,6 +20,7 @@ import 'page_press.dart';
 import 'page_stack.dart';
 import 'previous_tab.dart';
 import 'phone_bar.dart';
+import 'phone_bar_hiding.dart';
 import 'browser_connection.dart';
 import 'browser_ad_block.dart';
 import 'browser_downloads.dart';
@@ -197,7 +198,7 @@ Future<void> main() async {
       tabKeys: tabKeys,
       topBar: topBar,
       fullScreen: fullScreen,
-      phoneBar: Platform.isAndroid,
+      phoneBar: Platform.isAndroid ? PhoneBarHiding() : null,
     ),
   );
   unawaited(workspace.start());
@@ -227,7 +228,7 @@ class RelayApp extends StatefulWidget implements MenuOwners {
     this.tabKeys,
     this.topBar,
     this.fullScreen,
-    this.phoneBar = false,
+    this.phoneBar,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -283,9 +284,10 @@ class RelayApp extends StatefulWidget implements MenuOwners {
   @override
   final FullScreen? fullScreen;
 
-  /// Android: the one bar below the page ([PhoneBar]), in the right thumb's
-  /// reach, in place of the desktop's top bar ([DesktopBar]).
-  final bool phoneBar;
+  /// Android only. The one bar below the page ([PhoneBar]), in the right
+  /// thumb's reach, in place of the desktop's top bar ([DesktopBar]), and
+  /// its hiding while the page scrolls down; null shows the desktop bar.
+  final PhoneBarHiding? phoneBar;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -414,9 +416,10 @@ class _RelayShellState extends State<RelayShell> {
     }
     widget.app.addressSwitching?.addListener(_redraw);
     widget.app.topBar?.addListener(_redraw);
+    widget.app.phoneBar?.addListener(_redraw);
     widget.app.fullScreen?.addListener(_redraw);
     // Hidden bars come out while the toolbar's search is open.
-    search.addListener(_holdTopBar);
+    search.addListener(_holdBars);
   }
 
   StreamSubscription<(int, int)>? _pageNumbers;
@@ -427,7 +430,10 @@ class _RelayShellState extends State<RelayShell> {
     return false;
   }
 
-  void _holdTopBar() => widget.app.topBar?.hold(search, search.isOpen);
+  void _holdBars() {
+    widget.app.topBar?.hold(search, search.isOpen);
+    widget.app.phoneBar?.hold(search, search.isOpen);
+  }
 
   // A dialog over the workspace keeps the keyboard.
   bool _tabKey(KeyEvent event) {
@@ -461,6 +467,7 @@ class _RelayShellState extends State<RelayShell> {
   void dispose() {
     widget.app.addressSwitching?.removeListener(_redraw);
     widget.app.topBar?.removeListener(_redraw);
+    widget.app.phoneBar?.removeListener(_redraw);
     widget.app.fullScreen?.removeListener(_redraw);
     _lifecycle.dispose();
     widget.app.tabMemory?.dispose();
@@ -481,6 +488,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.tabKeys?.dispose();
     _previous.dispose();
     widget.app.topBar?.dispose();
+    widget.app.phoneBar?.dispose();
     w.dispose();
     widget.app.onClose?.call();
     super.dispose();
@@ -548,6 +556,7 @@ class _RelayShellState extends State<RelayShell> {
     }
     final screen = full != null;
     w.pageShown = !layout.only || screen;
+    widget.app.phoneBar?.follow(w.active?.page);
     return BackSwipe(
       w,
       layout,
@@ -561,7 +570,12 @@ class _RelayShellState extends State<RelayShell> {
             children: [
               TweenAnimationBuilder(
                 tween: Tween<double>(
-                  end: widget.app.topBar?.shown == false ? 0 : 1,
+                  end:
+                      (widget.app.topBar?.shown ??
+                              widget.app.phoneBar?.shown) ==
+                          false
+                      ? 0
+                      : 1,
                 ),
                 duration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
@@ -591,11 +605,11 @@ class _RelayShellState extends State<RelayShell> {
     );
   }
 
-  /// The window's regions, with the top bars [barShown] out (see
-  /// [TopBarHiding]).
+  /// The window's regions, with the desktop's top bar or the phone's bar
+  /// [barShown] out (see [TopBarHiding] and [PhoneBarHiding]).
   Widget _shell(bool screen, double barShown) => Column(
     children: [
-      if (!screen && !widget.app.phoneBar)
+      if (!screen && widget.app.phoneBar == null)
         switch (widget.app.topBar) {
           final topBar? => TopBar(
             topBar,
@@ -655,8 +669,22 @@ class _RelayShellState extends State<RelayShell> {
           },
         ),
       ),
-      if (!screen && widget.app.phoneBar)
-        PhoneBar(w, layout, search, actions, menu: _menu, previous: _previous),
+      if (!screen && widget.app.phoneBar != null)
+        // The bar slides down out of view.
+        ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: barShown,
+            child: PhoneBar(
+              w,
+              layout,
+              search,
+              actions,
+              menu: _menu,
+              previous: _previous,
+            ),
+          ),
+        ),
     ],
   );
 

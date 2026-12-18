@@ -202,12 +202,13 @@ has its own module:
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
 | `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
 | `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its tab list and Tools sheets |
+| `phone_bar_hiding.dart` | `PhoneBarHiding` (Android only): the phone's bar sliding away while the shown page scrolls down, and back on a scroll up, at the page's top or on another tab |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the desktop bar sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
 | `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes a phone's chat, then goes back in the page |
 
 On Android the shell shows `PhoneBar` below the page in place of the desktop
-bar (`phoneBar`).
+bar, and its hiding (`phoneBar`, a `PhoneBarHiding`).
 
 State that must outlive a region's widget, or that several regions read, is an
 owner object the shell creates, disposes and hands down; the region's widget

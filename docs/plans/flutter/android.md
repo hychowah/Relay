@@ -51,6 +51,14 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   stays. The window hides the bar itself (`StatusBar.kt`): Android ignores
   Flutter's `SystemChrome` modes in an app that targets SDK 36. The page then
   takes the bar's place, under the camera's cutout too.
+- **The bar hides while reading** (the user's request on 2026-12-19, after
+  Chrome and Edge). A scroll down of the shown page slides the bar out of
+  view and the page takes its place; a scroll up, the page's top or another
+  tab brings it back, and the open search holds it. It slides after 90 px
+  of scrolling one way instead of following the finger as Chrome's does,
+  since resizing a native web view on every frame of a scroll would be
+  jerky (`phone_bar_hiding.dart`). Only the page's own scrolling counts, as
+  in Chrome: an app tab scrolls inside its frame, so there the bar stays.
 - **Sign-in popups over the page** (2026-12-12, after the user's bug report
   that signing in to a site with Google stuck on a blank page). The WebView
   plugin loaded every window a page opens in the page's own tab, so Google's
@@ -190,4 +198,10 @@ together are unchecked on a phone.
    (one scrolled down) and check that the screenshot shows each page as it
    was on screen, and that chat shows no **Capture an area** button. Only
    `flutter analyze` and the build have checked this.
-10. Then decide with the user which gaps to close first.
+10. With the next APK, check that the bar slides away while a Browser page
+    scrolls down and back on a scroll up, with no stutter as the page
+    resizes; that it stays hidden at the end of a long page; that it comes
+    back on a link to another page; and how a page sized to the screen
+    (`100vh`) behaves. Only widget tests have checked this, with logical
+    pixels assumed from Android's physical ones.
+11. Then decide with the user which gaps to close first.

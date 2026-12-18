@@ -45,6 +45,11 @@ class FakePage extends PageSurface with BrowserSurface {
   @override
   void takeKeyboard() => keyboardTaken++;
 
+  /// What the shell listens to this page's scrolling with, if anything.
+  ValueChanged<double>? scrolled;
+  @override
+  void watchScroll(ValueChanged<double>? onScroll) => scrolled = onScroll;
+
   @override
   Json get context => {
     'viewId': spec.browser ? 'browser' : 'room',
