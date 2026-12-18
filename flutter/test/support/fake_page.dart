@@ -71,9 +71,6 @@ class FakePage extends PageSurface with BrowserSurface {
   @override
   Future<Json> read() async => {'text': 'Desk: 150 by 80 cm', 'url': url};
   bool sound = false;
-  bool edited = false;
-  @override
-  Future<bool> hasEdits() async => edited;
   @override
   Future<bool> playing() async => sound;
   @override

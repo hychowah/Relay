@@ -50,7 +50,6 @@ flutter:
   assets:
     - assets/replace.sh
     - assets/page_ad_hiding.js
-    - assets/page_edits.js
     - assets/page_forms.js
     - assets/page_fullscreen.js
     - assets/page_highlights.js

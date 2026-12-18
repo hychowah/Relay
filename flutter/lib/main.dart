@@ -132,7 +132,6 @@ Future<void> main() async {
     prefs,
     readMemory: desktop ? readMemory : null,
     beforeUnload: tabPictures?.keep,
-    addressSwitching: addressSwitching,
     keepOpen: (tab) => tabKeys?.numberOf(tab) != null,
   );
   final tabMemory = desktop
