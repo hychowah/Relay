@@ -81,6 +81,7 @@ Future<void> main() async {
   final vpnSites = vpnTabsOpen ? (VpnSites(api, prefs)..refresh()) : null;
   late final Workspace workspace;
   late final TabIcons tabIcons;
+  final addressSwitching = desktop ? AddressSwitching(prefs) : null;
   workspace = Workspace(
     api: api,
     deviceId: device,
@@ -117,13 +118,15 @@ Future<void> main() async {
       await prefs.setBool('newestTabFirst', value);
     },
     vpnSites: vpnSites,
+    openTabShowing: addressSwitching == null
+        ? null
+        : (url, route) => addressSwitching.tabShowing(workspace, url, route),
   );
   final support = (await getApplicationSupportDirectory()).path;
   tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
   final tabPictures = desktop
       ? await TabPictures.open(workspace, Directory('$support/tab-pictures'))
       : null;
-  final addressSwitching = desktop ? AddressSwitching(prefs) : null;
   final tabKeys = Platform.isMacOS || Platform.isWindows
       ? TabKeys(workspace, prefs)
       : null;

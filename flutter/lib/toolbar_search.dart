@@ -139,7 +139,7 @@ class ToolbarSearch extends ChangeNotifier {
     return [
       for (final page in _visited)
         if (addressMode
-            ? !open.contains(experiment!.matching(w, Uri.parse(page.url)))
+            ? !open.contains(_tabShowing(Uri.parse(page.url)))
             : !open.any((tab) => _samePage(tab.address, page.url)))
           page,
     ];
@@ -152,7 +152,7 @@ class ToolbarSearch extends ChangeNotifier {
   WorkspaceTab? get enterTab {
     if (addressMode) {
       final url = namedAddress(_destination);
-      if (url != null) return experiment!.matching(w, url);
+      if (url != null) return _tabShowing(url);
       if (showingOpenPages) return null;
     }
     final rows = tabRows;
@@ -337,6 +337,10 @@ class ToolbarSearch extends ChangeNotifier {
     _openTyped(_destination, newTab: newTab);
   }
 
+  /// The open tab that shows [url], typed here, on the network it opens on.
+  WorkspaceTab? _tabShowing(Uri url) =>
+      experiment!.tabShowing(w, url, w.typedRoute(url, w.active));
+
   String get _destination =>
       _text.text == _fill?.text ? _fill!.url : _text.text;
 
@@ -374,7 +378,7 @@ class ToolbarSearch extends ChangeNotifier {
   void _openTyped(String text, {required bool newTab, WorkspaceTab? from}) {
     final url = browserAddress(text);
     if (addressMode && !newTab) {
-      final existing = experiment!.matching(w, url);
+      final existing = _tabShowing(url);
       if (existing != null) return switchTo(existing);
     }
     final route = addressMode ? w.typedRoute(url, from ?? w.active) : null;

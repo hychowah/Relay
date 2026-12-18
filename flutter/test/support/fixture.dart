@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/vpn_sites.dart';
 import 'package:relay_flutter/workspace.dart';
@@ -35,6 +36,7 @@ class Fixture {
     Uint8List? Function(String id)? keptIcon,
     bool newestTabFirst = false,
     SharedPreferences? vpnPrefs,
+    WorkspaceTab? Function(Uri url, BrowserRoute route)? openTabShowing,
   }) {
     final api = RelayApi(
       Uri.parse('http://localhost:3250'),
@@ -168,6 +170,7 @@ class Fixture {
       saveConversation: (_) async {},
       newestTabFirst: newestTabFirst,
       saveNewestTabFirst: (value) async => savedNewestFirst.add(value),
+      openTabShowing: openTabShowing,
       vpnSites: vpnPrefs == null ? null : VpnSites(api, vpnPrefs),
     );
   }

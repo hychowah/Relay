@@ -90,6 +90,7 @@ class Workspace extends ChangeNotifier {
     this.newestTabFirst = false,
     this.saveNewestTabFirst,
     this.vpnSites,
+    this.openTabShowing,
   }) {
     api.recorder = recorder;
   }
@@ -121,6 +122,10 @@ class Workspace extends ChangeNotifier {
 
   /// Null where this device opens no VPN tabs.
   final VpnSites? vpnSites;
+
+  /// Desktop only. The open tab that a link a page, chat or an app opens in
+  /// a new tab goes to instead ([openInNewTab]); null opens a new tab.
+  final WorkspaceTab? Function(Uri url, BrowserRoute route)? openTabShowing;
   bool _vpnSite(Uri url) => vpnSites?.covers(url) ?? false;
 
   /// The network for a typed address when entered from [from].
@@ -741,7 +746,8 @@ class Workspace extends ChangeNotifier {
   /// [newestTabFirst]), on the route [BrowserRoute.of] gives [vpn] and
   /// [local]. [show] selects it. Only an http or https address opens a tab. A
   /// refused address or a failed load shows in [error], as a typed address
-  /// does. A tab [openedBy] a page closes when its ad blocker says so.
+  /// does. A tab [openedBy] a page closes when its ad blocker says so. When
+  /// [openTabShowing] names an open tab, nothing opens; [show] selects it.
   Future<void> openInNewTab(
     String openerId,
     String url, {
@@ -753,17 +759,21 @@ class Workspace extends ChangeNotifier {
     final address = Uri.tryParse(url);
     if (address == null || !['http', 'https'].contains(address.scheme)) return;
     vpn = vpn || _vpnSite(address);
+    final route = BrowserRoute.of(address, vpn: vpn, local: local);
+    final open = openTabShowing?.call(address, route);
     recorder.action('open in new tab', {
       'show': show,
       'url': url,
       if (openedBy != null) 'openedBy': '$openedBy',
+      if (open != null) 'openTab': true,
     });
+    if (open != null) return show ? select(open) : null;
     final tab =
         WorkspaceTab(
             appId: WorkspaceApp.browserId,
             name: apps.firstWhere((app) => app.isBrowser).name,
             isBrowser: true,
-            route: BrowserRoute.of(address, vpn: vpn, local: local),
+            route: route,
           )
           ..openerId = openerId
           // Opening counts as use, so the tab limits do not unload it first.
