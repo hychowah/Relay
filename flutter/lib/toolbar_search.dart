@@ -1,6 +1,6 @@
 // The toolbar's one search box: what is typed in it and what its list offers
-// (ToolbarSearch), and the box itself (ToolbarSearchField). Its list is
-// ToolbarSearchList, in toolbar_search_list.dart.
+// (ToolbarSearch). Its field is ToolbarSearchInput, its list
+// ToolbarSearchList, and its place in the desktop bar ToolbarSearchField.
 import 'dart:async';
 import 'dart:math';
 
@@ -10,12 +10,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'address_switching.dart';
 import 'browser_route.dart';
-import 'relay_keys.dart';
 import 'split_layout.dart';
-import 'tab_pictures.dart';
 import 'tab_search.dart';
 import 'tab_search_box.dart';
-import 'toolbar_search_input.dart';
 import 'workspace.dart';
 
 /// The toolbar's one search box: the open tabs that match what was typed in
@@ -173,12 +170,13 @@ class ToolbarSearch extends ChangeNotifier {
   /// Why only words match the open tabs now; null when meaning answered.
   String? get note => tabs?.note;
 
-  /// Opens the box empty, as the Relay mark and Ctrl+Shift+F do.
+  /// Opens the box empty, as Ctrl+Shift+F does.
   void open() => _show('');
 
   /// Opens the box with the selected Browser tab's address, all of it
-  /// selected so typing replaces it, as a click on that address and Ctrl+L
-  /// do. Another kind of tab has no address to edit, so the box opens empty.
+  /// selected so typing replaces it, as a click on the shown tab's pill and
+  /// Ctrl+L do. Another kind of tab has no address to edit, so the box opens
+  /// empty.
   void editAddress() {
     final tab = w.active;
     final url = tab != null && tab.isBrowser ? tab.address : null;
@@ -533,149 +531,6 @@ class ToolbarSearch extends ChangeNotifier {
       );
     }
   }
-}
-
-/// The toolbar's [child], the Relay mark, as a button that opens [search] in
-/// its place, and the open search's field, with [tabs], the toolbar's tab
-/// strip, after it; on a narrow window the open field takes the strip's
-/// place, since beside the toolbar's buttons both do not fit. Ctrl+Shift+F
-/// (Cmd+Shift+F on the Mac) opens the search empty from anywhere, and Ctrl+L
-/// (Cmd+L) with the selected Browser tab's address. The list hangs from the
-/// field, with, on the desktop, [pictures]' picture of the tab Enter would
-/// show beside it.
-class ToolbarSearchField extends StatefulWidget {
-  const ToolbarSearchField(
-    this.search, {
-    super.key,
-    required this.child,
-    required this.tabs,
-    this.pictures,
-  });
-  final ToolbarSearch search;
-  final Widget child;
-  final Widget tabs;
-  final TabPictures? pictures;
-
-  @override
-  State<ToolbarSearchField> createState() => _ToolbarSearchFieldState();
-}
-
-class _ToolbarSearchFieldState extends State<ToolbarSearchField> {
-  // Keeps the field and its list as the narrow toolbar's open field moves
-  // into the tab strip's place.
-  final _input = GlobalKey();
-  ToolbarSearch get search => widget.search;
-  bool _open = false;
-
-  @override
-  void initState() {
-    super.initState();
-    search.addListener(_changed);
-    HardwareKeyboard.instance.addHandler(_shortcut);
-  }
-
-  void _changed() {
-    if (search.isOpen != _open) setState(() => _open = search.isOpen);
-  }
-
-  // A keyboard handler, unlike a Shortcuts widget, works wherever Flutter's
-  // focus is, or with none, as when a Browser page has the keyboard and
-  // leaves the key unused.
-  bool _shortcut(KeyEvent event) {
-    final empty = RelayKey.search.accepts(event);
-    if (!empty && !RelayKey.address.accepts(event)) return false;
-    // A dialog over the workspace keeps the keyboard.
-    if (ModalRoute.isCurrentOf(context) == false) return false;
-    empty ? search.open() : search.editAddress();
-    return true;
-  }
-
-  @override
-  void dispose() {
-    search.removeListener(_changed);
-    HardwareKeyboard.instance.removeHandler(_shortcut);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    final inStrip = _open && narrow;
-    final field = _field(context, narrow: narrow, inStrip: inStrip);
-    if (inStrip) return Row(children: [Expanded(child: field)]);
-    return Row(
-      children: [
-        field,
-        // The mark's button adds 4 on its right, so the strip starts 18 from
-        // the mark; on a phone that is all the room a lone tab's chip has.
-        const SizedBox(width: 14),
-        Expanded(child: widget.tabs),
-      ],
-    );
-  }
-
-  /// The mark, or the open search's field with its list, 360 wide or,
-  /// [inStrip], as wide as the strip's place. Address mode shows the
-  /// current address in place of the mark unless [narrow].
-  Widget _field(
-    BuildContext context, {
-    required bool narrow,
-    required bool inStrip,
-  }) => AnimatedSize(
-    // Only opening and closing in place animate: the row sizes a field
-    // in the strip's place, and the mark's own size changes with the
-    // window.
-    key: ValueKey((narrow, inStrip)),
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 150),
-    child: _open
-        ? SizedBox(
-            width: inStrip ? null : 360,
-            child: ToolbarSearchInput(
-              search,
-              key: _input,
-              pictures: widget.pictures,
-            ),
-          )
-        : Tooltip(
-            message: toolbarSearchHint,
-            child: InkWell(
-              onTap: search.open,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: !search.addressMode || narrow
-                    ? widget.child
-                    : SizedBox(
-                        width: min(
-                          360,
-                          MediaQuery.sizeOf(context).width * 0.32,
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.search, size: 18),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                search.w.active?.isBrowser == true &&
-                                        search.w.active?.address !=
-                                            'about:blank'
-                                    ? search.w.active?.address ??
-                                          toolbarSearchHint
-                                    : search.w.active?.title ??
-                                          toolbarSearchHint,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-              ),
-            ),
-          ),
-  );
 }
 
 /// The text that completes [typed] with [url] inline, or null when [url],

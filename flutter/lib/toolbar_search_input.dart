@@ -1,5 +1,5 @@
-// The toolbar search's open field and its list, shared by the desktop
-// toolbar (ToolbarSearchField) and the phone's bar (PhoneBar).
+// The toolbar search's open field and its list, shared by the desktop bar
+// (ToolbarSearchField) and the phone's bar (PhoneBar).
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 

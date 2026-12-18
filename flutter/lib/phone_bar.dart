@@ -2,11 +2,11 @@
 // reach, with the tab list and Tools sheets it opens.
 import 'package:material_ui/material_ui.dart';
 
-import 'browser_bar.dart';
 import 'chat_dock.dart';
 import 'page_surface.dart';
 import 'previous_tab.dart';
-import 'tab_icon.dart';
+import 'tab_overflow.dart';
+import 'tab_pill.dart';
 import 'tab_search_box.dart';
 import 'toolbar_search.dart';
 import 'toolbar_search_input.dart';
@@ -14,10 +14,10 @@ import 'workspace.dart';
 import 'workspace_menu.dart';
 import 'workspace_style.dart';
 
-/// The phone's one bar below the page, in place of the desktop's toolbar
-/// and Browser tabs' bars: the shown tab as a pill that opens [search] with
-/// its address, then Tabs (the tab list), Chat and Tools (the page's own
-/// actions and the workspace menu). While the search is open the bar is its
+/// The phone's one bar below the page, in place of the desktop's top bar:
+/// the shown tab as a pill that opens [search] with its address, then Tabs
+/// (the tab list), Chat and Tools (the page's own actions and the workspace
+/// menu). While the search is open the bar is its
 /// field, with a New tab toggle in place of Ctrl. Every list it opens reads
 /// from the bottom up, so the likeliest pick sits nearest the thumb.
 class PhoneBar extends StatelessWidget {
@@ -63,12 +63,12 @@ class PhoneBar extends StatelessWidget {
                   _newTabToggle(),
                 ]
               : [
-                  Expanded(child: _pill(context)),
+                  Expanded(child: _pill()),
                   const SizedBox(width: 4),
                   IconButton(
                     tooltip: 'Tabs',
                     onPressed: () => _sheet(context, _tabList),
-                    icon: _TabCount(w.tabs.length),
+                    icon: TabCount(w.tabs.length),
                   ),
                   IconButton(
                     tooltip: 'Toggle chat',
@@ -94,87 +94,17 @@ class PhoneBar extends StatelessWidget {
     );
   }
 
-  /// The shown tab: its icon, title and site, and a VPN tag while it goes
-  /// through the VPN. A tap opens the search with its address selected, so
-  /// typing replaces it.
-  Widget _pill(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+  /// The shown tab, with a VPN tag while it goes through the VPN. A tap
+  /// opens the search with its address selected, so typing replaces it.
+  Widget _pill() {
     final tab = w.active;
-    final address = tab != null && tab.isBrowser ? tab.address : null;
-    final site = address == null || address == 'about:blank'
-        ? null
-        : Uri.tryParse(address)?.host;
-    return Tooltip(
-      message: toolbarSearchHint,
-      child: Material(
-        color: colors.surfaceContainerHigh,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: search.editAddress,
-          child: SizedBox(
-            height: 46,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  if (tab == null)
-                    Icon(Icons.search, size: 18, color: colors.onSurfaceVariant)
-                  else
-                    TabIcon(tab, size: 18),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tab?.title ?? toolbarSearchHint,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        if (site != null && site.isNotEmpty)
-                          Text(
-                            site,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (tab != null && tab.vpn && vpnTabsOpen) ...[
-                    const SizedBox(width: 8),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        child: Text(
-                          'VPN',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: colors.onPrimary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
+    return SizedBox(
+      height: 46,
+      child: TabPill(
+        tab,
+        onTap: search.editAddress,
+        tooltip: toolbarSearchHint,
+        end: tab != null && tab.vpn && vpnTabsOpen ? const VpnTag() : null,
       ),
     );
   }
@@ -414,28 +344,4 @@ class PhoneBar extends StatelessWidget {
     await route.completed;
     work?.call();
   }
-}
-
-/// The number of open tabs in a rounded square, as the Tabs button shows it.
-class _TabCount extends StatelessWidget {
-  const _TabCount(this.count);
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 22,
-    height: 22,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      border: Border.all(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-        width: 2,
-      ),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Text(
-      '$count',
-      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-    ),
-  );
 }

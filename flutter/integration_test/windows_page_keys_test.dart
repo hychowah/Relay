@@ -21,6 +21,7 @@ import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/relay_keys.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/toolbar_search.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/windows_web_view.dart';
@@ -96,11 +97,7 @@ void main() {
         home: Scaffold(
           body: Column(
             children: [
-              ToolbarSearchField(
-                toolbar,
-                tabs: const SizedBox(),
-                child: const Text('Relay'),
-              ),
+              ToolbarSearchField(toolbar),
               SizedBox(
                 key: const Key('pane'),
                 width: 640,

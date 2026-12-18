@@ -128,12 +128,12 @@ void main() {
   });
 
   testWidgets(
-    'picking an area moves a phone\'s chat aside until done or the tab '
-    'changes, and its attachment stays until a conversation is chosen',
+    'picking an area moves a narrow window\'s chat aside until done or the '
+    'tab changes, and its attachment stays until a conversation is chosen',
     (tester) async {
       final f = Fixture();
       await f.w.start();
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(720, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);

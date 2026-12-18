@@ -3,18 +3,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/browser_bar.dart';
+import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/split_layout.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/tab_search_box.dart';
-import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
+import 'support/toolbar_search.dart';
 
 void main() {
   testWidgets(
@@ -41,7 +41,7 @@ void main() {
       final element = tester.element(view);
       final alone = tester.getRect(view);
       final menu = find.byTooltip('Workspace menu');
-      final bar = find.byType(BrowserBar);
+      final bar = find.byType(DesktopBar);
       final chat = find.text('Keep this draft');
       Future<void> pageFullScreen(bool on) async {
         video.fullScreen = on;
@@ -75,7 +75,7 @@ void main() {
       expect(menu, findsOneWidget);
 
       // In split view the video fills only its own pane, where its title row
-      // and bar were.
+      // was.
       f.w.dropInSplit(browser, room, SplitSide.right);
       await tester.pumpAndSettle();
       final pane = tester.getRect(view);
@@ -85,7 +85,6 @@ void main() {
         tester.getRect(view),
         Rect.fromLTRB(pane.left, beside.top, pane.right, pane.bottom),
       );
-      expect(find.byTooltip('Reload'), findsNothing);
       expect(video.screenFills, [true, false, true, false]);
       expect(menu, findsOneWidget);
       expect(chat, findsOneWidget);
@@ -122,7 +121,7 @@ void main() {
       expect(f.w.active, f.w.tabs.last);
 
       showDialog<void>(
-        context: tester.element(find.byType(WorkspaceTabs)),
+        context: tester.element(find.byType(DesktopBar)),
         builder: (_) => const AlertDialog(content: Text('Over the tabs')),
       );
       await tester.pumpAndSettle();
@@ -165,7 +164,7 @@ void main() {
       expect(f.w.active, same(research));
 
       showDialog<void>(
-        context: tester.element(find.byType(WorkspaceTabs)),
+        context: tester.element(find.byType(DesktopBar)),
         builder: (_) => const AlertDialog(content: Text('Over the tabs')),
       );
       await tester.pumpAndSettle();
@@ -217,7 +216,7 @@ void main() {
       f.w.dropInSplit(room, browser, SplitSide.right);
       await tester.pumpAndSettle();
       showDialog<void>(
-        context: tester.element(find.byType(WorkspaceTabs)),
+        context: tester.element(find.byType(DesktopBar)),
         builder: (_) => const AlertDialog(content: Text('Over the tabs')),
       );
       await tester.pumpAndSettle();
@@ -351,7 +350,9 @@ void main() {
     await f.w.start();
     final room = await f.w.openApp(f.w.apps[1]);
     await f.w.openApp(f.w.apps[2]);
-    tester.view.physicalSize = const Size(1400, 800);
+    // As wide as the strip had before the one bar, so one digit counts the
+    // hidden tabs, which the test font fits.
+    tester.view.physicalSize = const Size(1800, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -459,6 +460,10 @@ void main() {
       await f.w.start();
       final room = await f.w.openApp(f.w.apps[1]);
       final page = room.page!;
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         RelayApp(workspace: f.w, saveDraft: (_) async {}),
       );
@@ -494,8 +499,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     Future<void> searchFor(String title) async {
-      await tester.tap(find.text('Relay'));
-      await tester.pumpAndSettle();
+      await openToolbarSearch(tester);
       tester.testTextInput.enterText(title);
       await tester.pumpAndSettle();
     }
@@ -519,30 +523,16 @@ void main() {
     expect((room.page! as FakePage).keyboardTaken, 1);
   });
 
-  testWidgets('the toolbar names Relay from 600 px wide, its mark opens the '
-      'tab search, it records chat toggles, and New tab closes chat on a '
-      'phone', (tester) async {
+  testWidgets('the bar records chat toggles, and New tab closes chat in a '
+      'narrow window', (tester) async {
     final f = Fixture();
     await f.w.start();
-    tester.view.physicalSize = const Size(599, 800);
+    tester.view.physicalSize = const Size(720, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final search = TabSearch(f.w.api);
-    await tester.pumpWidget(
-      RelayApp(workspace: f.w, saveDraft: (_) async {}, tabSearch: search),
-    );
+    await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    expect(find.text('Relay'), findsNothing);
-    tester.view.physicalSize = const Size(600, 800);
-    await tester.pumpAndSettle();
-    expect(find.text('Relay'), findsOneWidget);
-    await tester.tap(find.text('Relay'));
-    await tester.pumpAndSettle();
-    expect(search.open, isTrue);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.text('Relay'), findsOneWidget);
 
     final panel = find.byKey(const ValueKey('conversation-panel'));
     expect(panel, findsOneWidget);
@@ -570,43 +560,6 @@ void main() {
       ['open chat', 'close chat'],
     );
     f.w.recorder.stop();
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets("on a phone the toolbar's open tab search takes the tab "
-      "strip's place, which comes back when it closes", (tester) async {
-    final f = Fixture();
-    await f.w.start();
-    final browser = await f.w.openApp(f.w.apps[0]);
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      RelayApp(
-        workspace: f.w,
-        initialChatOpen: false,
-        saveDraft: (_) async {},
-        tabSearch: TabSearch(f.w.api, pause: const Duration(days: 1)),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(WorkspaceTabs), findsOneWidget);
-    await tester.tap(find.byTooltip('Search tabs or type a web address'));
-    await tester.pumpAndSettle();
-    expect(find.byType(WorkspaceTabs), findsNothing);
-    tester.testTextInput.enterText(browser.title);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byType(ToolbarSearchList),
-        matching: find.text(browser.title),
-      ),
-      findsOneWidget,
-    );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byType(WorkspaceTabs), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/browser_bar.dart';
+import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/split_layout.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
@@ -82,7 +83,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      RelayApp(workspace: f.w, initialChatOpen: false, saveDraft: (_) async {}),
+      RelayApp(
+        workspace: f.w,
+        initialChatOpen: false,
+        saveDraft: (_) async {},
+        phoneBar: true,
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Stop'), findsNothing);
@@ -162,13 +168,13 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('an agent presentation closes chat on a phone and ends chat only '
-      'on the desktop', (tester) async {
+  testWidgets('an agent presentation closes chat in a narrow window and ends '
+      'chat only in a wide one', (tester) async {
     final f = Fixture();
     await f.w.start();
     await f.w.openApp(f.w.apps[1]);
     f.w.conversationId = 'conversation';
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(720, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -270,8 +276,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('chat only fills the workspace on a desktop and a phone, and a '
-      "phone's sheet slides down as it closes", (tester) async {
+  testWidgets('chat only fills the workspace in a wide and a narrow window, '
+      "and the narrow window's sheet slides down as it closes", (tester) async {
     final f = Fixture();
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
@@ -280,17 +286,17 @@ void main() {
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
     final panel = find.byKey(const ValueKey('conversation-panel'));
-    // Below the 48 px toolbar.
-    const workspace = Rect.fromLTRB(0, 48, 1200, 800);
+    // Below the bar.
+    const workspace = Rect.fromLTRB(0, DesktopBar.height, 1200, 800);
     await tester.tap(find.byTooltip('Workspace menu'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(MenuItemButton, 'Chat only'));
     await tester.pumpAndSettle();
     expect(tester.getRect(panel), workspace);
 
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(720, 844);
     await tester.pumpAndSettle();
-    const phone = Rect.fromLTRB(0, 48, 390, 844);
+    const phone = Rect.fromLTRB(0, DesktopBar.height, 720, 844);
     expect(tester.getRect(panel), phone);
     await tester.tap(find.byTooltip('Toggle chat'));
     await tester.pumpAndSettle();
@@ -314,24 +320,27 @@ void main() {
   testWidgets('chat only keeps the keyboard out of the page', (tester) async {
     final f = Fixture();
     await f.w.start();
-    await f.w.openApp(f.w.apps[0]);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    f.w.dropInSplit(browser, room, SplitSide.right);
     tester.view.physicalSize = const Size(1400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    final reload = Focus.of(
+    // A split pane's own button stands for anything in the page area.
+    final remove = Focus.of(
       tester.element(
         find.descendant(
-          of: find.byType(BrowserBar),
-          matching: find.byIcon(Icons.refresh),
+          of: find.byTooltip('Remove from split view').first,
+          matching: find.byIcon(Icons.close),
         ),
       ),
     );
-    reload.requestFocus();
+    remove.requestFocus();
     await tester.pumpAndSettle();
-    bool focused() => reload.hasFocus;
+    bool focused() => remove.hasFocus;
     expect(focused(), isTrue);
     await tester.tap(find.byTooltip('Workspace menu'));
     await tester.pumpAndSettle();
@@ -342,12 +351,12 @@ void main() {
   });
 
   testWidgets('a page that fills the screen shows over chat only and hides a '
-      "phone's progress line", (tester) async {
+      "narrow window's progress line", (tester) async {
     final f = Fixture();
     await f.w.start();
     final browser = await f.w.openApp(f.w.apps[0]);
     final video = browser.page! as FakePage;
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(720, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

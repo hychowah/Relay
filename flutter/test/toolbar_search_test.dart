@@ -10,6 +10,8 @@ import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_pictures.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/tab_search_box.dart';
+import 'package:relay_flutter/desktop_bar.dart';
+import 'package:relay_flutter/tab_pill.dart';
 import 'package:relay_flutter/toolbar_search.dart';
 import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:relay_flutter/workspace.dart';
@@ -23,7 +25,7 @@ import 'support/toolbar_search.dart';
 
 void main() {
   testWidgets(
-    'the Relay mark opens the box empty; a tab picked from it, by keys or a '
+    'Ctrl+Shift+F opens the box empty; a tab picked from it, by keys or a '
     'click, shows with the keyboard on its page and comes first for that '
     'text next time; Esc closes the box and gives the page the keyboard',
     (tester) async {
@@ -197,7 +199,12 @@ void main() {
       }
 
       // The address the box opens with asks for nothing.
-      await tester.tap(find.text('https://example.com/desk'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TabPill),
+          matching: find.text('example.com'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(toolbarField).controller!.selection,
@@ -714,14 +721,9 @@ Future<void> submit(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// The toolbar's search with an empty tab strip beside it.
+/// The toolbar's search in the desktop bar's place for it.
 Widget _toolbar(ToolbarSearch search, {TabPictures? pictures}) =>
-    ToolbarSearchField(
-      search,
-      pictures: pictures,
-      tabs: const SizedBox(),
-      child: const Text('Relay'),
-    );
+    ToolbarSearchField(search, pictures: pictures);
 
 /// The toolbar's search alone in a window, its field at [side].
 Widget _alone(

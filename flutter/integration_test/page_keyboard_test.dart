@@ -25,6 +25,7 @@ import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/tab_keys.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/toolbar_search.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/window_capture.dart';
@@ -112,14 +113,7 @@ void main() {
                     Expanded(
                       child: TextField(controller: text, focusNode: focus),
                     ),
-                    SizedBox(
-                      width: 420,
-                      child: ToolbarSearchField(
-                        toolbar,
-                        tabs: const SizedBox(),
-                        child: const Text('Relay'),
-                      ),
-                    ),
+                    SizedBox(width: 420, child: ToolbarSearchField(toolbar)),
                   ],
                 ),
               ),

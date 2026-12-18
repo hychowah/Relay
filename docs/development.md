@@ -448,7 +448,7 @@ Queued events never hold the mouse button down, so a PDF press always ends
 at once there; by hand, drag-select and click a highlight in a PDF, click
 elsewhere after dragging the PDF's scroll bar, and highlight on a few real
 sites, one a single-page app; and hold a press on the menu, and on
-**Highlight** in the Browser bar, for a second before releasing. Like the
+**Highlight** in the toolbar's pill, for a second before releasing. Like the
 smoothness suite below, it builds a temporary copy under its own bundle id,
 `app.relay.flutterTest`, and removes the copy and the test app's data
 afterwards. It refuses `workflow_test.dart`,

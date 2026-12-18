@@ -14,6 +14,7 @@ import 'area_capture.dart';
 import 'back_swipe.dart';
 import 'chat_dock.dart';
 import 'chat_panel.dart';
+import 'desktop_bar.dart';
 import 'page_keyboard.dart';
 import 'page_press.dart';
 import 'page_stack.dart';
@@ -268,8 +269,8 @@ class RelayApp extends StatefulWidget {
   /// Desktop only. Number keys for tabs; without it chips show no number.
   final TabKeys? tabKeys;
 
-  /// Desktop only. Hides the toolbar and Browser bars; without it the menu
-  /// has no Hide top bar.
+  /// Desktop only. Hides the top bar; without it the menu has no Hide top
+  /// bar.
   final TopBarHiding? topBar;
 
   /// Android only. Hides the status bar; without it the menu has no Full
@@ -277,7 +278,7 @@ class RelayApp extends StatefulWidget {
   final FullScreen? fullScreen;
 
   /// Android: the one bar below the page ([PhoneBar]), in the right thumb's
-  /// reach, in place of the toolbar and Browser tabs' bars.
+  /// reach, in place of the desktop's top bar ([DesktopBar]).
   final bool phoneBar;
   @override
   State<RelayApp> createState() => _RelayAppState();
@@ -593,10 +594,10 @@ class _RelayShellState extends State<RelayShell> {
           final topBar? => TopBar(
             topBar,
             shown: barShown,
-            height: _toolbarHeight,
-            child: _toolbar(),
+            height: DesktopBar.height,
+            child: _desktopBar(),
           ),
-          null => _toolbar(),
+          null => _desktopBar(),
         },
       if ((w.error ?? w.pollError) != null && !screen)
         MaterialBanner(
@@ -620,7 +621,6 @@ class _RelayShellState extends State<RelayShell> {
             final page = PageStack(
               w,
               desktop,
-              search.editAddress,
               capture,
               layout,
               _choose,
@@ -628,9 +628,6 @@ class _RelayShellState extends State<RelayShell> {
               _redraw,
               search: widget.app.tabSearch,
               pictures: widget.app.tabPictures,
-              barShown: barShown,
-              onBarPointer: widget.app.topBar?.pointer,
-              browserBars: !widget.app.phoneBar,
             );
             return ChatDock(
               layout,
@@ -657,21 +654,7 @@ class _RelayShellState extends State<RelayShell> {
     ],
   );
 
-  Widget _mark() => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      const RelayMark(size: 24),
-      if (MediaQuery.sizeOf(context).width >= 600) ...[
-        const SizedBox(width: 9),
-        const Text(
-          'Relay',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        ),
-      ],
-    ],
-  );
-
-  /// The tab strip, beside the mark or the toolbar's tab search.
+  /// The tab strip, beside the shown tab's pill.
   Widget _tabStrip() {
     final tabMemory = widget.app.tabMemory;
     Widget strip(MemoryReading? memory) {
@@ -725,54 +708,13 @@ class _RelayShellState extends State<RelayShell> {
     fullScreen: widget.app.fullScreen,
   );
 
-  static const _toolbarHeight = 48.0;
-
-  Widget _toolbar() => Container(
-    height: _toolbarHeight,
-    // The mark's button adds 4 on its left, so the mark stays 10 in.
-    padding: const EdgeInsets.only(left: 6, right: 10),
-    decoration: BoxDecoration(
-      color: colors.surfaceContainerHighest,
-      border: Border(bottom: BorderSide(color: colors.outline)),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: ToolbarSearchField(
-            search,
-            pictures: widget.app.tabPictures,
-            tabs: _tabStrip(),
-            child: _mark(),
-          ),
-        ),
-        IconButton(
-          tooltip: 'New tab',
-          onPressed: actions.newTab,
-          icon: const Icon(Icons.add),
-        ),
-        const SizedBox(width: 8),
-        IconButton(
-          tooltip: w.recorder.recording
-              ? 'Recording. Stop and save'
-              : 'Record a bug or request',
-          onPressed: () => actions.run(WorkspaceAction.record),
-          icon: w.recorder.recording
-              ? const Icon(Icons.fiber_manual_record, color: Colors.red)
-              : Icon(
-                  Icons.fiber_manual_record_outlined,
-                  color: colors.onSurfaceVariant,
-                ),
-        ),
-        IconButton(
-          tooltip: 'Toggle chat',
-          onPressed: actions.toggleChat,
-          icon: Icon(
-            Icons.view_sidebar_outlined,
-            color: layout.open ? colors.primary : colors.onSurfaceVariant,
-          ),
-        ),
-        WorkspaceMenu(_menu),
-      ],
-    ),
+  Widget _desktopBar() => DesktopBar(
+    w,
+    layout,
+    search,
+    actions,
+    menu: _menu,
+    tabs: _tabStrip(),
+    pictures: widget.app.tabPictures,
   );
 }

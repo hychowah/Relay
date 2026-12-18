@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/android_full_screen.dart';
-import 'package:relay_flutter/browser_bar.dart';
+import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/phone_bar.dart';
 import 'package:relay_flutter/tab_search.dart';
@@ -50,7 +50,7 @@ void main() {
     await tester.pumpAndSettle();
     final page = tester.getRect(find.byKey(ValueKey('page-${browser.id}')));
     final bar = tester.getRect(find.byType(PhoneBar));
-    expect(find.byType(BrowserBar), findsNothing);
+    expect(find.byType(DesktopBar), findsNothing);
     expect(page.top, 0);
     expect(bar.top, greaterThanOrEqualTo(page.bottom));
     expect(bar.bottom, lessThanOrEqualTo(844));

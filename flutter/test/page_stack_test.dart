@@ -6,14 +6,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:relay_flutter/split_layout.dart';
+import 'package:relay_flutter/tab_pill.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/window_capture.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 
-import 'support/fake_page.dart';
 import 'support/fixture.dart';
 
 void main() {
@@ -78,12 +79,8 @@ void main() {
     expect(left.width, closeTo(right.width, 1));
     expect(find.byIcon(Icons.vertical_split), findsNWidgets(2));
 
-    // Browser's bar is at the top of its own pane whichever pane is
-    // selected, so selecting a pane moves no page.
-    final reload = tester.getRect(find.byTooltip('Reload'));
-    expect(reload.left, greaterThan(right.left));
-    expect(reload.bottom, lessThanOrEqualTo(right.top));
-    expect(left.top, lessThan(right.top));
+    // Selecting a pane moves no page.
+    expect(left.top, right.top);
     await tester.tapAt(right.center);
     await tester.pump();
     expect(f.w.active, browser);
@@ -92,7 +89,6 @@ void main() {
     await tester.pump();
     expect(f.w.active, room);
     expect((page(room), page(browser)), (left, right));
-    expect(tester.getRect(find.byTooltip('Reload')), reload);
     await tester.tapAt(right.center);
     await tester.pump();
     final selected = page(browser), beside = page(room);
@@ -167,33 +163,6 @@ void main() {
     expect(tester.element(browserView.first), same(browserElement));
     expect(f.w.active, second);
     expectNothingOver(second, [room, browser]);
-    // Each Browser pane's bar shows that pane's own address.
-    (browser.page! as FakePage).url = 'https://example.org/other';
-    f.w.changed();
-    await tester.pump();
-    expect(find.text('https://example.org/other'), findsOneWidget);
-    // The keyboard never reaches the dimmed pane's bar, whose buttons would
-    // act on the selected tab.
-    Focus.of(
-      tester.element(
-        find.descendant(
-          of: find.byKey(ValueKey('bar-${second.id}')),
-          matching: find.byIcon(Icons.refresh),
-        ),
-      ),
-    ).requestFocus();
-    await tester.pump();
-    for (var i = 0; i < 40; i++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      var dimmed = false;
-      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
-        dimmed = e.widget.key == ValueKey('bar-${browser.id}');
-        return !dimmed;
-      });
-      expect(dimmed, isFalse, reason: 'Tab $i');
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pump();
     // One click on the dimmed top pane selects it.
     await tester.tapAt(page(browser).center);
     await tester.pump();
@@ -216,9 +185,12 @@ void main() {
     expect(find.text('View Room layout'), findsNothing);
     expect(find.byIcon(Icons.vertical_split), findsNothing);
     expect(
-      tester.widget<WorkspaceTabs>(find.byType(WorkspaceTabs)).selected,
-      browser,
-      reason: 'the strip marks the tab on screen, not the hidden split',
+      find.descendant(
+        of: find.byType(TabPill),
+        matching: find.text(browser.title),
+      ),
+      findsOneWidget,
+      reason: 'the bar names the tab on screen, not the hidden split',
     );
     tester.view.physicalSize = const Size(1400, 800);
     await tester.pumpAndSettle();
@@ -320,16 +292,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(page(room).width, closeTo(page(browser).width, 1));
     expect(saved(), .5);
-
-    // A narrow Browser pane's bar fits by leaving out the PDF zoom.
-    (second.page! as FakePage).pdf = true;
-    f.w.changed();
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Zoom in'), findsOneWidget);
-    await dragDivider(0, const Offset(2000, 0));
-    expect(page(browser).width, lessThan(480));
-    expect(find.byTooltip('Zoom in'), findsNothing);
-    expect(find.byTooltip('Reload'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
@@ -445,7 +407,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets("what shows in place of a Browser tab's page starts below its "
+  testWidgets("what shows in place of a Browser tab's page starts below the "
       'bar, and its saved report offers no App servers', (tester) async {
     final f = Fixture();
     await f.w.start();
@@ -459,7 +421,7 @@ void main() {
     browser.error = 'The page failed.';
     f.w.changed();
     await tester.pumpAndSettle();
-    final bar = tester.getRect(find.byKey(ValueKey('bar-${browser.id}')));
+    final bar = tester.getRect(find.byType(DesktopBar));
     expect(
       tester.getRect(find.byKey(ValueKey('error-${browser.id}'))).top,
       bar.bottom,
@@ -492,9 +454,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    final page = tester.getRect(find.byKey(ValueKey('page-${browser.id}')));
-    final bar = tester.getRect(find.byKey(ValueKey('bar-${browser.id}')));
-    final pane = Rect.fromLTRB(page.left, bar.top, page.right, page.bottom);
+    final pane = tester.getRect(find.byKey(ValueKey('page-${browser.id}')));
     Finder chip(String title) => find.descendant(
       of: find.byType(WorkspaceTabs),
       matching: find.text(title),
@@ -709,8 +669,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets("a split Browser pane's bar fits inside its frame, and a click "
-      'that selects a dimmed pane is recorded', (tester) async {
+  testWidgets('a click that selects a dimmed split pane is recorded', (
+    tester,
+  ) async {
     final f = Fixture();
     await f.w.start();
     final room = await f.w.openApp(f.w.apps[1]);
@@ -725,9 +686,6 @@ void main() {
     await tester.pumpAndSettle();
     Rect page(WorkspaceTab tab) =>
         tester.getRect(find.byKey(ValueKey('page-${tab.id}')));
-    final bar = tester.getRect(find.byKey(ValueKey('bar-${browser.id}')));
-    expect((bar.left, bar.right), (page(browser).left, page(browser).right));
-
     f.w.recorder.start();
     await tester.tapAt(page(room).center);
     await tester.pump();

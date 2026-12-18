@@ -31,8 +31,8 @@ class TabOverflow {
 
   /// Each tab's width, how many show in [room] and how many counters stand
   /// for the others: one at each end once they do not all fit at the
-  /// narrowest. Where not even one tab fits between two, as on a phone, the
-  /// selected tab shows with one counter for all the others.
+  /// narrowest. Where not even one tab fits between two, the selected tab
+  /// shows with one counter for all the others.
   static ({double width, int shown, int counters}) fit(double room, int count) {
     if (count == 0) return (width: widest, shown: 0, counters: 0);
     if (room / count >= narrowest) {
@@ -164,10 +164,12 @@ class TabOverflowButton extends StatelessWidget {
         color: colors.onSurfaceVariant,
       ),
     );
-    return MenuAnchor(
-      animated: !MediaQuery.disableAnimationsOf(context),
-      alignmentOffset: const Offset(0, 4),
-      builder: (context, controller, _) => SizedBox(
+    return TabListMenu(
+      tabs: hidden,
+      selected: selected,
+      onSelect: onSelect,
+      onClose: onClose,
+      face: (toggle) => SizedBox(
         width: width,
         child: Center(
           child: Tooltip(
@@ -180,8 +182,7 @@ class TabOverflowButton extends StatelessWidget {
                 }}',
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
-              onTap: () =>
-                  controller.isOpen ? controller.close() : controller.open(),
+              onTap: toggle,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: Row(
@@ -193,8 +194,39 @@ class TabOverflowButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// [tabs] in a menu below [face], each to pick ([onSelect]) or close
+/// ([onClose]), [selected] marked; [face] opens and closes it.
+class TabListMenu extends StatelessWidget {
+  const TabListMenu({
+    super.key,
+    required this.tabs,
+    required this.selected,
+    required this.onSelect,
+    required this.onClose,
+    required this.face,
+  });
+  final List<WorkspaceTab> tabs;
+  final WorkspaceTab? selected;
+  final ValueChanged<WorkspaceTab> onSelect, onClose;
+
+  /// The menu's button, given what opens the menu, or closes it while open.
+  final Widget Function(VoidCallback toggle) face;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return MenuAnchor(
+      animated: !MediaQuery.disableAnimationsOf(context),
+      alignmentOffset: const Offset(0, 4),
+      builder: (context, controller, _) => face(
+        () => controller.isOpen ? controller.close() : controller.open(),
+      ),
       menuChildren: [
-        for (final tab in hidden)
+        for (final tab in tabs)
           MenuItemButton(
             leadingIcon: tab is SplitTab
                 ? SplitMap(tab, color: colors.primary)
@@ -215,4 +247,28 @@ class TabOverflowButton extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The number of open tabs in a rounded square, as a Tabs button shows it.
+class TabCount extends StatelessWidget {
+  const TabCount(this.count, {super.key});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 22,
+    height: 22,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      border: Border.all(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        width: 2,
+      ),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      '$count',
+      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+    ),
+  );
 }

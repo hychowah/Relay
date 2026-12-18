@@ -1,6 +1,6 @@
-// Desktop only. Hide top bar: the toolbar and the Browser tabs' bars
-// slide out of view, as in a browser's F11, and slide back while the pointer
-// is at the window's top edge or on them.
+// Desktop only. Hide top bar: the bar above the page slides out of view, as
+// in a browser's F11, and slides back while the pointer is at the window's
+// top edge or on it.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -9,18 +9,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'relay_keys.dart';
 
-/// Desktop only. Whether the top bars hide, saved per device, and whether
-/// they show at this moment.
+/// Desktop only. Whether the top bar hides, saved per device, and whether
+/// it shows at this moment.
 class TopBarHiding extends ChangeNotifier {
   TopBarHiding(this._prefs) : _on = _prefs.getBool(_key) ?? false;
   static const _key = 'hideTopBar';
   final SharedPreferences _prefs;
 
-  /// Whether the bars hide when nothing keeps them.
+  /// Whether the bar hides when nothing keeps it.
   bool get on => _on;
   bool _on;
 
-  /// Whether the bars show now: always while hiding is off.
+  /// Whether the bar shows now: always while hiding is off.
   bool get shown => !_on || _pointer || _holds.isNotEmpty;
 
   bool _pointer = false;
@@ -37,11 +37,11 @@ class TopBarHiding extends ChangeNotifier {
 
   void toggle() => turn(!_on);
 
-  /// The pointer came onto the top edge or a bar, or left it. The bars go a
-  /// moment after it leaves, so moving between them, or past a gap, keeps
-  /// them.
+  /// The pointer came onto the top edge or the bar, or left it. The bar goes
+  /// a moment after it leaves, so a pointer that slips off for a moment
+  /// keeps it.
   void pointer(bool inside) {
-    // A bar under the pointer leaves the screen as the app closes.
+    // The bar under the pointer leaves the screen as the app closes.
     if (_disposed) return;
     _leaving?.cancel();
     if (inside) {
@@ -54,7 +54,7 @@ class TopBarHiding extends ChangeNotifier {
     }
   }
 
-  /// Keeps the bars shown while [reason] holds them, such as an address
+  /// Keeps the bar shown while [reason] holds it, such as an address
   /// being typed or the workspace menu being open. Only its holder releases
   /// it, with `held` false.
   void hold(Object reason, bool held) =>
@@ -74,7 +74,7 @@ class TopBarHiding extends ChangeNotifier {
   }
 }
 
-/// Desktop only. The toolbar ([child], [height] tall) as far out as [shown]
+/// Desktop only. The top bar ([child], [height] tall) as far out as [shown]
 /// says, from 0 (only a thin edge at the top) to 1 (all of it); the pointer
 /// on it keeps it out. The shortcut works wherever Flutter's focus is.
 class TopBar extends StatefulWidget {
@@ -90,7 +90,7 @@ class TopBar extends StatefulWidget {
   final double height;
   final Widget child;
 
-  /// What shows of a hidden toolbar: the edge the pointer brings it out from.
+  /// What shows of a hidden bar: the edge the pointer brings it out from.
   static const edge = 4.0;
 
   @override
@@ -120,19 +120,19 @@ class _TopBarState extends State<TopBar> {
   }
 
   @override
-  Widget build(BuildContext context) => BarPointer(
+  Widget build(BuildContext context) => _BarPointer(
     onPointer: widget.hiding.pointer,
     child: SizedBox(
       height: TopBar.edge + (widget.height - TopBar.edge) * widget.shown,
-      child: SlideOut(height: widget.height, child: widget.child),
+      child: _SlideOut(height: widget.height, child: widget.child),
     ),
   );
 }
 
 /// [child] at its full [height], with only its bottom part showing in a
 /// shorter space, so a bar slides up out of view as its space shrinks.
-class SlideOut extends StatelessWidget {
-  const SlideOut({super.key, required this.height, required this.child});
+class _SlideOut extends StatelessWidget {
+  const _SlideOut({required this.height, required this.child});
   final double height;
   final Widget child;
 
@@ -150,27 +150,27 @@ class SlideOut extends StatelessWidget {
 /// Reports the pointer coming onto this area and leaving it to [onPointer],
 /// also when the area leaves the screen under the pointer, which a
 /// [MouseRegion] alone does not report. It takes no clicks and hides no
-/// hover from what lies under it, so it can lie over a bar it does not hold.
-class BarPointer extends StatefulWidget {
-  const BarPointer({super.key, required this.onPointer, this.child});
-  final ValueChanged<bool>? onPointer;
-  final Widget? child;
+/// hover from what lies under it.
+class _BarPointer extends StatefulWidget {
+  const _BarPointer({required this.onPointer, required this.child});
+  final ValueChanged<bool> onPointer;
+  final Widget child;
 
   @override
-  State<BarPointer> createState() => _BarPointerState();
+  State<_BarPointer> createState() => _BarPointerState();
 }
 
-class _BarPointerState extends State<BarPointer> {
+class _BarPointerState extends State<_BarPointer> {
   bool _inside = false;
 
   void _report(bool inside) {
     _inside = inside;
-    widget.onPointer?.call(inside);
+    widget.onPointer(inside);
   }
 
   @override
   void dispose() {
-    if (_inside) widget.onPointer?.call(false);
+    if (_inside) widget.onPointer(false);
     super.dispose();
   }
 

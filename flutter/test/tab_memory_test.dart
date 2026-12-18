@@ -366,7 +366,14 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: const Offset(1, 400));
     addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(find.text('Shown')));
+    await mouse.moveTo(
+      tester.getCenter(
+        find.descendant(
+          of: find.byType(WorkspaceTabs),
+          matching: find.text('Shown'),
+        ),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 200));
     expect(

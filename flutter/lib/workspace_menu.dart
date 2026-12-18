@@ -526,7 +526,7 @@ class WorkspaceMenu extends StatelessWidget {
           controller.isOpen ? controller.close() : controller.open(),
       icon: Badge(
         isLabelVisible: items.updates?.ready ?? false,
-        child: const Icon(Icons.tune_rounded),
+        child: const Icon(Icons.more_vert),
       ),
     ),
     menuChildren: [
