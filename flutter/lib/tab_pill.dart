@@ -10,20 +10,23 @@ import 'workspace.dart';
 
 /// The shown [tab] as a pill: its icon, title and, for a Browser tab, its
 /// site, then [badge]; [end] at its right end, whose buttons take their own
-/// clicks. A click elsewhere runs [onTap]; [tooltip] shows over the icon,
-/// text and badge. With no tab, the search's icon and hint. It fills the
-/// height its parent gives.
+/// clicks. A click elsewhere runs [onTap], and a long press [onLongPress];
+/// [tooltip] shows over the icon, text and badge, except on a long press
+/// when [onLongPress] takes it. With no tab, the search's icon and hint. It
+/// fills the height its parent gives.
 class TabPill extends StatelessWidget {
   const TabPill(
     this.tab, {
     super.key,
     required this.onTap,
     required this.tooltip,
+    this.onLongPress,
     this.badge,
     this.end,
   });
   final WorkspaceTab? tab;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final String tooltip;
   final Widget? badge, end;
 
@@ -46,8 +49,12 @@ class TabPill extends StatelessWidget {
           Expanded(
             child: Tooltip(
               message: tooltip,
+              triggerMode: onLongPress == null
+                  ? null
+                  : TooltipTriggerMode.manual,
               child: InkWell(
                 onTap: onTap,
+                onLongPress: onLongPress,
                 child: Padding(
                   padding: EdgeInsets.only(
                     left: 14,

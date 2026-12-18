@@ -41,9 +41,10 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   on 2026-12-17, after a design sample; it replaced the toolbar and
   Browser bar at the bottom of 2026-12-05). One 60 px bar below the page
   (`PhoneBar`): the shown tab as a pill that opens the search, then Tabs,
-  Chat and Tools. Lists that open upward read from
-  the bottom: the search's best match next to its field, the tab list by
-  last use with the shown tab at the bottom. A New tab toggle beside the
+  Chat and Tools. Holding the pill reloads the shown tab's page; an app tab
+  gets a new page that reopens its view (2026-12-19). Lists that open upward
+  read from the bottom: the search's best match next to its field, the tab
+  list by last use with the shown tab at the bottom. A New tab toggle beside the
   open search replaces Ctrl. Tools holds Record, Back, Forward, VPN and
   Reload at its foot, and the workspace menu above. Not built: swipes on
   the bar, an unread dot on Chat, Close all. **Full screen** in Tools →

@@ -135,6 +135,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets("holding the pill reloads the shown tab's page, and an app tab "
+      'gets a new page that reopens its view', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await tester.pumpAndSettle();
+    final browserPage = browser.page as FakePage;
+    await tester.longPress(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    expect(browserPage.actions, ['reload']);
+    expect(find.byType(ToolbarSearchInput), findsNothing);
+
+    final room = await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    final roomPage = room.page as FakePage;
+    await tester.longPress(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    expect(roomPage.disposed, isTrue);
+    expect((room.page as FakePage).lastCommand!['intent']['state'], {
+      'zone': 'work',
+    });
+    expect(room.unloaded, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the New tab toggle keeps the search open, and the pick opens '
       "a tab's page in a new tab", (tester) async {
     final f = await shown(tester, search: true);

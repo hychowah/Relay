@@ -95,7 +95,8 @@ class PhoneBar extends StatelessWidget {
   }
 
   /// The shown tab, with a VPN tag while it goes through the VPN. A tap
-  /// opens the search with its address selected, so typing replaces it.
+  /// opens the search with its address selected, so typing replaces it; a
+  /// long press reloads the page, an app tab's too.
   Widget _pill() {
     final tab = w.active;
     return SizedBox(
@@ -103,6 +104,7 @@ class PhoneBar extends StatelessWidget {
       child: TabPill(
         tab,
         onTap: search.editAddress,
+        onLongPress: w.reload,
         tooltip: toolbarSearchHint,
         badge: tab != null && tab.vpn && vpnTabsOpen ? const VpnTag() : null,
       ),

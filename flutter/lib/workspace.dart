@@ -408,11 +408,16 @@ class Workspace extends ChangeNotifier {
   bool unload(WorkspaceTab tab) {
     if (!tabs.contains(tab) || !_mayUnload(tab)) return false;
     recorder.action('unload tab', {'tab': tab.title});
+    _dropKeeping(tab);
+    changed();
+    return true;
+  }
+
+  /// Drops [tab]'s page, keeping what loading it again needs.
+  void _dropKeeping(WorkspaceTab tab) {
     tab.unloaded = _kept(tab);
     tab.report = null;
     tab.dropPage();
-    changed();
-    return true;
   }
 
   /// What [tab] keeps to load its page again, as unloading and the saved
@@ -921,6 +926,22 @@ class Workspace extends ChangeNotifier {
       error = e.toString();
     }
     changed();
+  }
+
+  /// Loads the shown tab's page again. A Browser page reloads itself; an app
+  /// tab gets a new page that reopens its view or report as it is now, as an
+  /// unloaded tab does when shown. A page still loading is left alone.
+  Future<void> reload() async {
+    final tab = active;
+    if (tab == null || tab.isBrowser || tab.loadedPage == null) {
+      return browserAction('reload');
+    }
+    if (tab._loading) return;
+    recorder.action('reload app', {'tab': tab.title});
+    _manual();
+    _dropKeeping(tab);
+    changed();
+    await _reload(tab);
   }
 
   /// Opens [text], an address or a search the user typed or picked, in the
