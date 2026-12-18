@@ -184,16 +184,16 @@ the window has its own module:
 | Module | Region |
 |---|---|
 | `address_switching.dart` | The desktop address-switching experiment's device setting and exact open-page match on the selected network |
-| `toolbar_search.dart` | `ToolbarSearch` and `ToolbarSearchField`: the toolbar's one search box for open tabs, visited pages and typed addresses; fill-in, the list's rows and keys |
+| `toolbar_search.dart` | `ToolbarSearch` and `ToolbarSearchField`: the toolbar's one search box for open tabs, apps not open, visited pages and typed addresses; fill-in, the list's rows and keys |
 | `toolbar_search_input.dart` | `ToolbarSearchInput`: the toolbar search's open field and the list hung from it, shared by the desktop toolbar and the phone bar |
-| `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs and visited pages, with what Enter does above them, or below them when the list hangs above its field |
+| `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs, apps not open and visited pages, with what Enter does above them, or below them when the list hangs above its field |
 | `browser_bar.dart` | `BrowserBar`: a Browser pane's buttons and its address as text, which opens in the toolbar search |
 | `new_tab_page.dart` | `NewTabPage`: app search, other devices' tabs |
 | `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones, the dim behind a tab picture |
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
-| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar or a split pane |
+| `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar or a split pane, and in the toolbar of apps not open, by name |
 | `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
 | `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split |

@@ -176,7 +176,9 @@ listed when every word is in its title, its address or its page's text. A word
 of three letters or more also matches when its letters come in order within
 one word of the title or address ("ghub" finds GitHub), and a word of four
 letters or more when it is a typo away from one ("githbu" finds GitHub). App
-tabs match by title only. On macOS and Windows, a picture of the highlighted
+tabs match by title only. Once you type, the toolbar's box also lists, below
+the matching tabs, the apps that are not open whose name matches the same
+way; picking one opens it in a tab of its own. On macOS and Windows, a picture of the highlighted
 tab's page, or of the tab Enter would show, stands beside the list, across
 most of the window's free side, and the page on screen dims behind it.
 
@@ -293,7 +295,7 @@ on the Mac), opens the toolbar's search box with the whole address selected, so
 typing replaces it. An address or search typed there opens in the selected
 Browser tab, or from an app's tab in a new Browser tab. Once you type, the box
 lists the open tabs that match, found as the [tab search](#tab-search) finds
-them, and beside them the pages visited before, best first by how often and how
+them, with the matching apps that are not open below them, and beside them the pages visited before, best first by how often and how
 recently each was visited; an address opened from the box counts more than a
 followed link, and pages the agent opens in a Browser tab count as visits too.
 A visited page that an open tab shows is listed only as that tab. In a list
@@ -310,7 +312,7 @@ pages, and Enter or a click opens the highlighted row: a tab switches to it, a
 page opens as a typed address does. With Ctrl (Cmd on the Mac) held, Enter or
 a click opens the typed text, a page or a Browser tab's page in a new tab
 instead; an app's tab still switches. On the desktop, Alt+1–9 (Option on the
-Mac) opens that tab and Alt+Shift+1–9 that page; the numbers show while Alt is
+Mac) opens that tab or app and Alt+Shift+1–9 that page; the numbers show while Alt is
 held.
 Esc, Enter or a pick closes the box and gives the keyboard back to the page.
 The history is kept on the Relay server, one entry per address, so every device

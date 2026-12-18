@@ -108,7 +108,12 @@ void main() {
       );
       addTearDown(tabs.dispose);
       tabs.follow([browserTab('a', 'Chicken curry', 'https://food.test/a')]);
-      final search = ToolbarSearch(f.w, tabs: tabs, onSwitch: (_) {});
+      final search = ToolbarSearch(
+        f.w,
+        tabs: tabs,
+        onSwitch: (_) {},
+        onOpenApp: (_) {},
+      );
       addTearDown(search.dispose);
       final chat = FocusNode();
       addTearDown(chat.dispose);
@@ -605,7 +610,12 @@ void main() {
       tabs.follow(listed);
       final f = Fixture();
       addTearDown(f.w.dispose);
-      final search = ToolbarSearch(f.w, tabs: tabs, onSwitch: (_) {});
+      final search = ToolbarSearch(
+        f.w,
+        tabs: tabs,
+        onSwitch: (_) {},
+        onOpenApp: (_) {},
+      );
       addTearDown(search.dispose);
       final folder = Directory.systemTemp.createTempSync('tab-pictures');
       addTearDown(() => folder.deleteSync(recursive: true));
@@ -678,7 +688,12 @@ void main() {
     tabs.follow([browserTab('a', 'Chicken curry', 'https://food.test/a')]);
     final f = Fixture();
     addTearDown(f.w.dispose);
-    final search = ToolbarSearch(f.w, tabs: tabs, onSwitch: (_) {});
+    final search = ToolbarSearch(
+      f.w,
+      tabs: tabs,
+      onSwitch: (_) {},
+      onOpenApp: (_) {},
+    );
     addTearDown(search.dispose);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

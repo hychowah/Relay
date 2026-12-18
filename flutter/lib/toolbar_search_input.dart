@@ -74,12 +74,7 @@ class _ToolbarSearchInputState extends State<ToolbarSearchInput> {
   /// picture of the tab Enter would show: the highlighted open tab's, or,
   /// with no row highlighted, the one the top row switches to.
   Widget _hung(BuildContext context, OverlayChildLayoutInfo layout) {
-    final at = search.highlighted;
-    final tab = at == null
-        ? search.enterTab
-        : at.pages
-        ? null
-        : search.tabRows[at.row];
+    final tab = search.pictured;
     return hangFromField(
       context,
       layout,

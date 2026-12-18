@@ -345,6 +345,7 @@ class _RelayShellState extends State<RelayShell> {
     experiment: widget.app.addressSwitching,
     showPage: layout.showPage,
     onSwitch: (tab) => actions.showTab(tab),
+    onOpenApp: _choose,
   );
   late final layout = ChatLayout(
     widget.app.initialChatOpen,
@@ -524,7 +525,7 @@ class _RelayShellState extends State<RelayShell> {
 
   @override
   Widget build(BuildContext context) {
-    widget.app.tabSearch?.follow(List.of(w.tabs));
+    widget.app.tabSearch?.follow(List.of(w.tabs), w.allowedApps);
     // Several controls open or close chat; the panel reopens as it was left.
     layout.saveOpenIfChanged();
     // A fullscreen page takes the whole screen when its tab shows alone; in

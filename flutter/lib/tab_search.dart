@@ -37,6 +37,8 @@ import 'workspace.dart';
 /// Ties keep the strip's order; at most 8 are listed.
 /// Before anything is typed, a pane's search lists every tab it can show.
 ///
+/// In the toolbar it also offers the apps that are not open ([apps]).
+///
 /// A Browser page is shared with Relay, whose own GPU turns it into vectors
 /// that stay in Relay's memory, only when it is an http(s) page outside a VPN
 /// tab with no password field (assets/page_password.js; one in another site's
@@ -67,6 +69,7 @@ class TabSearch extends ChangeNotifier {
 
   final _pages = <String, _Page>{};
   List<WorkspaceTab> _tabs = const [];
+  List<WorkspaceApp> _apps = const [];
   TabSearchPlace? _openAt;
   String _query = '';
   bool _composing = false;
@@ -95,6 +98,41 @@ class TabSearch extends ChangeNotifier {
   /// The best matches, at most 8, best first. In a pane's search an empty
   /// query lists every tab the pane can show, in strip order.
   List<WorkspaceTab> get results => _results;
+
+  /// In the toolbar, once something is typed: the apps with a view of their
+  /// own that no open tab shows, whose name matches every typed word as an
+  /// app tab's title does, by words only. A name that is or starts with the
+  /// query comes first, then the better word match, then the apps' order.
+  List<WorkspaceApp> get apps {
+    final typed = _query.trim().toLowerCase();
+    if (_openAt is! InToolbar || typed.isEmpty) return const [];
+    final words = typed.split(RegExp(r'\s+'));
+    final found = <({int order, WorkspaceApp app, int tier, double words})>[];
+    for (final (order, app) in _apps.indexed) {
+      if (!app.hasView || _tabs.any((tab) => tab.appId == app.id)) continue;
+      final name = app.name.toLowerCase();
+      var score = 0.0;
+      for (final word in words) {
+        final place = _place(word, name, '', '');
+        if (place == 0) {
+          score = 0;
+          break;
+        }
+        score += place;
+      }
+      if (score == 0) continue;
+      final tier = name == typed ? 2 : (name.startsWith(typed) ? 1 : 0);
+      found.add((order: order, app: app, tier: tier, words: score));
+    }
+    found.sort(
+      (a, b) => a.tier != b.tier
+          ? b.tier - a.tier
+          : a.words != b.words
+          ? b.words.compareTo(a.words)
+          : a.order - b.order,
+    );
+    return [for (final item in found) item.app];
+  }
 
   /// The best result whose title is the query or starts with it; null when
   /// none.
@@ -163,8 +201,10 @@ class TabSearch extends ChangeNotifier {
     }
   }
 
-  /// The open tabs, in strip order. Never notifies; it can run in a build.
-  void follow(List<WorkspaceTab> tabs) {
+  /// The open tabs, in strip order, and the apps the user may open, none
+  /// unless given. Never notifies; it can run in a build.
+  void follow(List<WorkspaceTab> tabs, [List<WorkspaceApp> apps = const []]) {
+    _apps = apps;
     final changed =
         tabs.length != _tabs.length ||
         tabs.indexed.any((item) => !identical(item.$2, _tabs[item.$1]));
