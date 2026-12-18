@@ -71,6 +71,12 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   server keeps for every device, and the toolbar's search box suggests pages
   from it. Highlights and a bug recording's page trace, which used the same
   switch, stay desktop only.
+- **Pages in reports' screenshots** (2026-12-17, after the user's bug report
+  whose screenshot showed "Page not captured" over the whole page). Flutter's
+  picture of the window leaves native web views out, and only the Mac drew
+  pages into it. On Android each shown page now draws the part on screen into
+  the screenshot (`PageSnapshot.kt`), as on the Mac. Area capture, which uses
+  the same pictures, stays off.
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
   web view drew each page into a texture that Flutter copied into its own
@@ -171,4 +177,8 @@ together are unchecked on a phone.
 8. With the next APK, open `https://centralfield.com/product-category/ssd/`
    in a Browser tab and check that it loads instead of the outdated-browser
    warning. Only unit tests and `curl` reproduction have checked this.
-9. Then decide with the user which gaps to close first.
+9. With the next APK, save a report with an app tab and a Browser tab shown
+   (one scrolled down) and check that the screenshot shows each page as it
+   was on screen, and that chat shows no **Capture an area** button. Only
+   `flutter analyze` and the build have checked this.
+10. Then decide with the user which gaps to close first.
