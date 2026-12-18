@@ -191,6 +191,8 @@ export default function App() {
   const loadSequence = useRef(0);
   const manualLoading = useRef(false);
   const activeConversation = useRef(conversationId);
+  // The conversation the user last chose here, and when.
+  const chosenConversation = useRef<{ id: string; at: number } | undefined>(undefined);
   activeConversation.current = conversationId;
 
   useLayoutEffect(() => {
@@ -233,7 +235,7 @@ export default function App() {
     if (frameRef.current.appId === id) {setAppsOpen(true); return;}
     clearAppContext();
     setSelectedAppId(id);
-    if (id === 'chat') {expandChat(); return;}
+    if (id === 'chat') {openChat(); return;}
     rememberApp(id);
     setChatOpen(false); setAppsOpen(true);
     restoreApp(id);
@@ -1049,6 +1051,7 @@ export default function App() {
     manualLoading.current = false;
   }
   function openConversation(id: string, list = conversations) {
+    chosenConversation.current = { id, at: Date.now() };
     setShowTrash(false);
     setConfirmTrashId(undefined);
     const item = list.find((item) => item.id === id);
@@ -1218,6 +1221,17 @@ export default function App() {
     else focusTarget.current = "composer";
     if (desktop) setDesktopChatOpen(true);
     else setChatOpen(true);
+  }
+  /** Opening chat on a conversation with no message, and not chosen here, for an
+   * hour, and no reply running, starts a new one with the same bot; the draft stays. */
+  function openChat() {
+    const hour = 60 * 60 * 1000, now = Date.now(), chosen = chosenConversation.current;
+    const last = Date.parse(snapshot?.messages.at(-1)?.createdAt ?? "");
+    if (!conversationOpen && conversationId && !running && now - last >= hour &&
+        !(chosen?.id === conversationId && now - chosen.at < hour)) {
+      setConversationId(""); setSnapshot(undefined); setAdmittedRun(undefined); setDraftEffort(null);
+    }
+    expandChat();
   }
   function minimizeChat() {
     ++chatInteraction.current;
@@ -1394,7 +1408,7 @@ export default function App() {
           <button className="menu-button icon-button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle navigation">☰</button>
           <WorkspaceTabs tabs={workspaceTabs} activeId={activeTabId} onSelect={selectTab} onClose={closeTab} onNew={newTab} />
           <div className="topbar-actions">
-            {appPrimary && <button className="apps-toggle" aria-expanded={conversationOpen} aria-controls="relay-conversation" onClick={() => conversationOpen ? minimizeChat() : expandChat()}>Chat {running ? '•' : ''}</button>}
+            {appPrimary && <button className="apps-toggle" aria-expanded={conversationOpen} aria-controls="relay-conversation" onClick={() => conversationOpen ? minimizeChat() : openChat()}>Chat {running ? '•' : ''}</button>}
             <button className="icon-button" aria-label="Workspace menu" onClick={() => setWorkspaceMenuOpen(true)}>⋯</button>
           </div>
         </header>
