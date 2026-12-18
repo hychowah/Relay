@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWorkspace, type AgentHarness } from "../server/app.ts";
 import { Store } from "../server/store.ts";
+import { addMemories } from "../server/memories.ts";
 import type { Inspection } from "../server/harness.ts";
 import type { AppContext, Bot, Conversation, Memory, Snapshot, ViewContext } from "../shared/types.ts";
 
@@ -28,6 +29,7 @@ function setup(t: TestContext) {
   });
   const apps = [app("notes"), app("research")];
   const workspace = createWorkspace(store, () => apps, { mode: "fixture", model: "fixture" });
+  addMemories(workspace.app, store);
   const states = new Map<string, Inspection>();
   const prompts: Array<{ sessionId: string; text: string; context?: ViewContext; appContext?: AppContext }> = [];
   const harness: AgentHarness = {

@@ -16,12 +16,12 @@ import type {
   ProviderSettings, ProviderMode, ProviderModel, ProviderModelRequest,
   ProviderUpdate,
   BotInput,
-  Memory,
   Operation, OperationResult, OperationProgress, ViewIntent, SurfaceContext, ReasoningEffort,
 } from "../shared/types.ts";
 import type { Harness, Screenshot } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
+import { agentMemories } from "./memories.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
 import { isProviderMode, effortChoices, knownEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
@@ -110,6 +110,7 @@ export function createWorkspace(
   let trashCleanup: Promise<void> | undefined;
   const controllers = new Map<string, AbortController>();
   let harness: AgentHarness;
+  const memories = agentMemories(store);
   let stopping = false;
   let changingProvider = false;
 
@@ -163,13 +164,6 @@ export function createWorkspace(
     return integration(appId);
   }
 
-  function matchingMemories(conversationId: string, query = ""): Memory[] {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return store.visibleMemories(conversationId)
-      .filter((memory) => words.every((word) => `${memory.key} ${memory.content}`.toLowerCase().includes(word)))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }
-
   function agentContext(sessionId: string) {
     const run = store.activeSessionRun(sessionId);
     if (!run) return null;
@@ -181,13 +175,6 @@ export function createWorkspace(
     const currentApp: AppContext | undefined = run.navigationSurface
       ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
       : run.appContext;
-    let remaining = 6000;
-    const memories = matchingMemories(run.conversationId).filter((memory) => {
-      const size = memory.key.length + memory.content.length;
-      if (size > remaining) return false;
-      remaining -= size;
-      return true;
-    });
     return {
       conversationId: run.conversationId,
       bot: bot ?? null,
@@ -199,7 +186,7 @@ export function createWorkspace(
       currentView: view && inScope(view.source.appId)
         ? { ...view, selection: view.selection?.slice(0, 4000) } : undefined,
       currentApp: currentApp && inScope(currentApp.appId) ? currentApp : undefined,
-      memories,
+      memories: memories.shown(run.conversationId),
       memoryCount: store.visibleMemories(run.conversationId).length,
       forgottenKeys: store.forgottenKeys(run.conversationId),
       checkpoint: snapshot.checkpoint,
@@ -271,19 +258,11 @@ export function createWorkspace(
       }
     },
     memory_search({ run, input }) {
-      return matchingMemories(run.conversationId, typeof input.query === "string" ? input.query : "").slice(0, 20);
+      return memories.find(run.conversationId, typeof input.query === "string" ? input.query : "").slice(0, 20);
     },
     memory_save({ run, input }) {
-      const botId = store.conversation(run.conversationId)!.botId;
-      if (!["shared", "bot"].includes(String(input.scope)) || (input.scope === "bot" && !botId))
-        throw new Error("Choose shared preferences or the current bot's memory.");
       const source = store.snapshot(run.conversationId)!.messages.findLast((message) => message.role === "user")!;
-      return store.saveMemory({
-        botId: input.scope === "bot" ? botId : null,
-        key: textField(input.key, "key").slice(0, 100),
-        content: textField(input.content, "content").slice(0, 2000),
-        sourceConversationId: run.conversationId, sourceMessageId: source.id,
-      }, undefined, true);
+      return memories.save(run.conversationId, source.id, input);
     },
     memory_forget({ run, input }) {
       const memory = store.visibleMemories(run.conversationId).find((item) => item.id === input.id);
@@ -556,25 +535,6 @@ export function createWorkspace(
     if (!store.bot(c.req.param("id"))) throw new HTTPException(404, { message: "Bot not found." });
     return c.json(store.saveBot(botInput(await c.req.json()), c.req.param("id")));
   });
-  app.get("/api/memories", (c) => c.json(store.memories(c.req.query("botId") || null)));
-  app.post("/api/memories", async (c) => {
-    const body = await c.req.json();
-    if (body.botId && !store.bot(body.botId)) throw new HTTPException(404, { message: "Bot not found." });
-    return c.json(store.saveMemory({ botId: body.botId || null, key: textField(body.key, "Name").slice(0, 100),
-      content: textField(body.content, "Memory").slice(0, 2000) }), 201);
-  });
-  app.post("/api/memories/:id", async (c) => {
-    const body = await c.req.json();
-    const memory = [null, ...store.bots().map((bot) => bot.id)]
-      .flatMap((botId) => store.memories(botId)).find((item) => item.id === c.req.param("id"));
-    if (!memory) throw new HTTPException(404, { message: "Memory not found." });
-    return c.json(store.saveMemory({ ...memory, content: textField(body.content, "Memory").slice(0, 2000) }, memory.id));
-  });
-  app.delete("/api/memories/:id", (c) => {
-    store.forgetMemory(c.req.param("id"));
-    return c.json({ forgotten: true });
-  });
-
   app.get("/api/settings/provider", async (c) => {
     if (!providerControls)
       throw new HTTPException(503, {
