@@ -249,7 +249,7 @@ void main() {
   });
 
   testWidgets("Tools acts on the shown Browser tab, turns off what an app's "
-      'tab lacks, and Record marks Tools', (tester) async {
+      'tab lacks, reloads an app tab, and Record marks Tools', (tester) async {
     final f = await shown(tester);
     final browser = await f.w.openApp(f.w.apps[0]);
     final page = browser.page! as FakePage;
@@ -275,12 +275,22 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(page.actions, ['back']);
 
-    await f.w.openApp(f.w.apps[1]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final roomPage = room.page! as FakePage;
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Tools'));
     await tester.pumpAndSettle();
     expect(tool('Back').onPressed, isNull);
-    expect(tool('Reload').onPressed, isNull);
+    // An app tab gets a new page that reopens its view.
+    await tester.tap(find.text('Reload'));
+    await tester.pumpAndSettle();
+    expect(roomPage.disposed, isTrue);
+    expect((room.page! as FakePage).lastCommand!['intent']['state'], {
+      'zone': 'work',
+    });
+
+    await tester.tap(find.byTooltip('Tools'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Record'));
     await tester.pumpAndSettle();
     expect(f.w.recorder.recording, isTrue);

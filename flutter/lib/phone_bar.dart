@@ -320,10 +320,13 @@ class PhoneBar extends StatelessWidget {
                 tab != null && vpnSwitchable(tab) ? w.toggleVpn : null,
                 on: tab?.vpn == true,
               ),
+              // As holding the pill does; a new tab has no page to reload.
               button(
                 'Reload',
                 Icons.refresh,
-                tab?.isBrowser == true ? () => w.browserAction('reload') : null,
+                tab == null || (tab.page == null && tab.unloaded == null)
+                    ? null
+                    : w.reload,
               ),
             ],
           ),
