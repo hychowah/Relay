@@ -109,6 +109,12 @@ abstract class PageSurface {
   /// Desktop only (macOS). Gives the page the keyboard, as a click on it does.
   void takeKeyboard() {}
 
+  /// Android only. Calls [onScroll] with the page's own vertical scroll
+  /// offset, in logical pixels, each time it changes; null stops. Scrolling
+  /// inside one of the page's scrolling elements is not reported, as an
+  /// app tab's frame scrolls.
+  void watchScroll(ValueChanged<double>? onScroll) {}
+
   /// Sends private evidence only through a dedicated report form's origin-bound host.
   Future<void> sendReport(Json data) =>
       throw UnsupportedError('No report form.');

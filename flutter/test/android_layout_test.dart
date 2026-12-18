@@ -5,6 +5,7 @@ import 'package:relay_flutter/android_full_screen.dart';
 import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/phone_bar.dart';
+import 'package:relay_flutter/phone_bar_hiding.dart';
 import 'package:relay_flutter/tab_pill.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/toolbar_search_input.dart';
@@ -38,7 +39,7 @@ void main() {
         tabSearch: search
             ? TabSearch(f.w.api, pause: const Duration(days: 1))
             : null,
-        phoneBar: true,
+        phoneBar: PhoneBarHiding(),
       ),
     );
     await tester.pumpAndSettle();
@@ -296,7 +297,11 @@ void main() {
     page.canGoBack = true;
     phone(tester);
     await tester.pumpWidget(
-      RelayApp(workspace: f.w, saveDraft: (_) async {}, phoneBar: true),
+      RelayApp(
+        workspace: f.w,
+        saveDraft: (_) async {},
+        phoneBar: PhoneBarHiding(),
+      ),
     );
     await tester.pumpAndSettle();
     final panel = find.byKey(const ValueKey('conversation-panel'));
@@ -352,7 +357,7 @@ void main() {
         initialChatOpen: false,
         saveDraft: (_) async {},
         fullScreen: fullScreen,
-        phoneBar: true,
+        phoneBar: PhoneBarHiding(),
       ),
     );
     await tester.pumpAndSettle();
@@ -392,7 +397,7 @@ void main() {
         workspace: f.w,
         saveDraft: (_) async {},
         fullScreen: FullScreen(prefs),
-        phoneBar: true,
+        phoneBar: PhoneBarHiding(),
       ),
     );
     await tester.pumpAndSettle();

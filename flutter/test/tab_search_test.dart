@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/relay_records.dart';
 import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/workspace.dart';
@@ -49,6 +50,35 @@ void main() {
       search.dispose();
     },
   );
+
+  test('the toolbar also offers apps no tab shows, by name, once typed', () {
+    final search = TabSearch(TabSearchRelay().api);
+    WorkspaceApp app(String id, String name, {bool view = true}) =>
+        WorkspaceApp.fromJson({'id': id, 'name': name, 'hasView': view});
+    final apps = [
+      app('notes', 'Research notes'),
+      app('research', 'Research'),
+      app('files', 'Research files', view: false),
+      app('room', 'Room layout'),
+    ];
+    search.follow([WorkspaceTab(appId: 'room', name: 'Room layout')], apps);
+    search.show();
+    expect(search.apps, isEmpty);
+    search.type('resaerch');
+    expect(
+      [for (final app in search.apps) app.name],
+      ['Research notes', 'Research'],
+    );
+    // The exact name first.
+    search.type('research');
+    expect(search.apps.first.name, 'Research');
+    search.type('room');
+    expect(search.apps, isEmpty);
+    search.show(InPane(WorkspaceTab(), const []));
+    search.type('research');
+    expect(search.apps, isEmpty);
+    search.dispose();
+  });
 
   test("a split pane's search lists every tab it can show until the user "
       'types, never those the split shows, and the toolbar takes it over', () {

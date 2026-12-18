@@ -125,10 +125,17 @@ Future<void> saveWindowsDownloads(
 /// the same view.
 Future<void> watchWindowsNewTabs(
   PlatformWebViewController controller,
-  void Function(String url, {required bool show}) open,
+  void Function(String url, {required bool show, required bool link}) open,
 ) => (controller as _Controller).inner.setNewTabHandler(
-  (url, show) => open(url, show: show),
+  (url, show, link) => open(url, show: show, link: link),
 );
+
+/// Desktop only (Windows). While [on], a person's plain click on a link that
+/// leaves the page reaches each page's [watchWindowsNewTabs] handler as a
+/// shown new tab marked link, as address switching asks; forms, scripts and redirects
+/// stay in the page (Webview::SetLinksOpenTabs in the plugin's webview.h).
+Future<void> setWindowsLinksOpenTabs(bool on) =>
+    win.WindowsWebViewController.setLinksOpenTabs(on);
 
 /// Desktop only (Windows). Whether [controller]'s page plays sound in any
 /// frame, as WebView2 sees it; null where WebView2 cannot tell.

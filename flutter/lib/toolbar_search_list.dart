@@ -9,10 +9,10 @@ import 'tab_search_box.dart';
 import 'toolbar_search.dart';
 
 /// The toolbar search's list, a view of [ToolbarSearch]: what Enter does
-/// across the top, then the open tabs that match what was typed and the
-/// visited pages, side by side when the list is at least [sideBySide] wide
-/// and tabs above pages otherwise, then why only words match the tabs, if
-/// they do. [upward], for a list above its field, turns that order over so
+/// across the top, then the open tabs that match what was typed, with the
+/// matching apps that are not open below them, and the visited pages, side
+/// by side when the list is at least [sideBySide] wide and tabs above pages
+/// otherwise, then why only words match the tabs, if they do. [upward], for a list above its field, turns that order over so
 /// it reads outward from the field, best nearest. A column with no rows is
 /// left out. While Alt (Option on the Mac) is held, each row shows the key
 /// that opens it. A pick opens in a new tab while [ToolbarSearch.newTab].
@@ -57,6 +57,19 @@ class ToolbarSearchList extends StatelessWidget {
                   ],
                 )
               : key('${row + 1}'),
+        ),
+      for (final (row, app) in search.appRows.indexed)
+        ListTile(
+          dense: true,
+          selected: at == (pages: false, row: search.tabRows.length + row),
+          shape: _rowShape,
+          leading: const Icon(Icons.grid_view_rounded, size: 16),
+          minLeadingWidth: 16,
+          title: Text(app.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing:
+              key('${search.tabRows.length + row + 1}') ??
+              Text('Open app', style: small),
+          onTap: () => search.openApp(app),
         ),
     ];
     final pages = [

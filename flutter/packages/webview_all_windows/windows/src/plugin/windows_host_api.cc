@@ -224,6 +224,15 @@ WindowsHostApi::WindowsHostApi(flutter::TextureRegistrar *textures,
             call.method_name() == "requestProfileDeletion") {
           state->owner->HandleProfileMethod(call, std::move(result)); return;
         }
+        if (call.method_name() == "linksOpenTabs") {
+          // Relay: see Webview::SetLinksOpenTabs.
+          const auto *on = call.arguments()
+                               ? std::get_if<bool>(call.arguments())
+                               : nullptr;
+          Webview::SetLinksOpenTabs(on && *on);
+          result->Success();
+          return;
+        }
         if (call.method_name() == "memory") {
           state->owner->HandleMemoryMethod(call, std::move(result));
           return;

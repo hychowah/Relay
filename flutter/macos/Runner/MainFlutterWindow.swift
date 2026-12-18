@@ -211,6 +211,11 @@ class MainFlutterWindow: NSWindow {
         result(nil)
         return
       }
+      if call.method == "linksOpenTabs" {
+        BrowserNewPages.linksOpenTabs = call.arguments as? Bool == true
+        result(nil)
+        return
+      }
       if call.method == "newPages" || call.method == "closePopups" {
         guard let registry = flutterViewController, let identifier = call.arguments as? NSNumber,
               let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
