@@ -52,6 +52,7 @@ function setup(store: Store, mode: "fixture" | "anthropic" = "fixture", apps: Re
     usage: { input: 10 },
   };
   const harness: AgentHarness = {
+    complete: async () => "",
     async deleteSession() {},
     async createSession() {
       return "session-1";
@@ -296,6 +297,7 @@ test("the next turn recovers missed text after a stop or inspection failure with
     let turn = 0;
     let inspected = false;
     workspace.setHarness({
+      complete: async () => "",
       async createSession() { return "session"; },
       async deleteSession() {},
       async prompt() { turn++; },
@@ -419,6 +421,7 @@ test("cancellation before and during prompt admission cannot queue work after th
       release = resolve;
     });
     workspace.setHarness({
+      complete: async () => "",
       async deleteSession() {},
       async createSession() {
         return "session-1";
@@ -485,6 +488,7 @@ test("source-less app context persists and scopes whole-resource navigation to i
   let captured: unknown[] | undefined;
   let running = false;
   workspace.setHarness({
+    complete: async () => "",
     async deleteSession() {},
     async createSession() {
       return "session-1";

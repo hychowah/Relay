@@ -951,6 +951,7 @@ export class Store {
       conversation,
       forwards: this.forwards(conversationId),
       checkpoint: this.checkpoint(conversationId),
+      memoryIds: this.visibleMemories(conversationId).map((memory) => memory.id),
       messages: read<Message>(
         "SELECT data FROM messages WHERE conversation_id = ? ORDER BY rowid",
       ),

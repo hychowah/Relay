@@ -67,6 +67,7 @@ function fixture(t: TestContext) {
   const workspace = createWorkspace(store, () => [files.app, notes], { mode: "fixture", model: "fixture" });
   let sessions = 0;
   const harness: AgentHarness = {
+    complete: async () => "",
     async createSession() { return `session-${++sessions}`; },
     async deleteSession() {},
     async prompt() {},

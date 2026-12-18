@@ -62,7 +62,7 @@ const provider = { mode: "fixture" as const, model: "scripted" };
 const post = (workspace: ReturnType<typeof createWorkspace>, path: string, body: unknown) =>
   workspace.app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 function harness(workspace: ReturnType<typeof createWorkspace>) {
-  workspace.setHarness({ deleteSession: async () => {}, createSession: async () => "session", prompt: async () => {},
+  workspace.setHarness({ complete: async () => "", deleteSession: async () => {}, createSession: async () => "session", prompt: async () => {},
     inspect: async () => ({ status: "running", messages: [] }), interrupt: async () => {} });
 }
 

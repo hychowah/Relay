@@ -329,6 +329,16 @@ class Workspace extends ChangeNotifier {
     await refresh();
   }
 
+  /// Forgets a memory the agent saved, from its line in the chat.
+  Future<void> forgetMemory(String id) async {
+    recorder.action('forget memory');
+    await api.forgetMemory(id).catchError((Object e) {
+      error = e.toString();
+      changed();
+    });
+    await refresh();
+  }
+
   void _manual() {
     _manualRevision++;
     if (_commandId != null) active?.page?.cancel(_commandId!);

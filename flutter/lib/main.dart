@@ -203,7 +203,7 @@ Future<void> main() async {
   unawaited(workspace.start());
 }
 
-class RelayApp extends StatefulWidget {
+class RelayApp extends StatefulWidget implements MenuOwners {
   const RelayApp({
     super.key,
     required this.workspace,
@@ -239,6 +239,7 @@ class RelayApp extends StatefulWidget {
   final ThemeMode initialThemeMode;
   final Future<void> Function(ThemeMode)? saveThemeMode;
   final VoidCallback? onClose;
+  @override
   final AppUpdates? updates;
 
   /// Shows notices from outside the widget tree, such as downloads'.
@@ -249,10 +250,12 @@ class RelayApp extends StatefulWidget {
   final BrowserDownloads? downloads;
 
   /// Desktop only. Device-local experimental address switching.
+  @override
   final AddressSwitching? addressSwitching;
 
   /// The tab search the pages report their reads to; without it the toolbar
   /// has no search.
+  @override
   final TabSearch? tabSearch;
 
   /// Unloads tabs off screen; without it the menu has no Tab limits.
@@ -260,6 +263,7 @@ class RelayApp extends StatefulWidget {
 
   /// Desktop only. What "Show tab memory" and tab hover cards read; without it
   /// neither shows memory.
+  @override
   final TabMemory? tabMemory;
 
   /// Desktop only. Pictures of tab pages for hover cards and the tab
@@ -271,10 +275,12 @@ class RelayApp extends StatefulWidget {
 
   /// Desktop only. Hides the top bar; without it the menu has no Hide top
   /// bar.
+  @override
   final TopBarHiding? topBar;
 
   /// Android only. Hides the status bar; without it the menu has no Full
   /// screen.
+  @override
   final FullScreen? fullScreen;
 
   /// Android: the one bar below the page ([PhoneBar]), in the right thumb's
@@ -698,14 +704,9 @@ class _RelayShellState extends State<RelayShell> {
   WorkspaceMenuItems get _menu => WorkspaceMenuItems(
     actions,
     w,
-    widget.app.updates,
+    widget.app,
     widget.themeMode,
     widget.onThemeMode,
-    tabMemory: widget.app.tabMemory,
-    addressSwitching: widget.app.addressSwitching,
-    tabSearch: widget.app.tabSearch,
-    topBar: widget.app.topBar,
-    fullScreen: widget.app.fullScreen,
   );
 
   Widget _desktopBar() => DesktopBar(
