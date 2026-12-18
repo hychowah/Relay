@@ -493,13 +493,13 @@ class WorkspaceMenuItems {
         items: [
           action(WorkspaceAction.reports, 'Reports', Icons.bug_report_outlined),
           if (tabMemory case final tabMemory?)
-            // Redraws its own check mark.
+            // Redraws its own check mark while the menu still shows it: a
+            // menu item acts after the frame that closes the menu.
             StatefulBuilder(
-              builder: (context, setState) => check(
-                tabMemory.on,
-                (on) => setState(() => tabMemory.show(on)),
-                'Show tab memory',
-              ),
+              builder: (context, setState) => check(tabMemory.on, (on) {
+                tabMemory.show(on);
+                if (context.mounted) setState(() {});
+              }, 'Show tab memory'),
             ),
         ],
       ),

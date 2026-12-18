@@ -37,7 +37,8 @@ thumb. The shown tab is a pill on its left: a tap opens the search box with its
 address. Then come **Tabs**, with the number of open tabs, **Chat** and
 **Tools**. Lists open upward with the likeliest pick nearest the thumb: the
 search box's best match sits right above it, and **Tabs** lists the open tabs
-by last use, the shown one at the bottom and the one before it just above.
+by last use, the shown one at the bottom and the one before it just above,
+each with a close button.
 Beside the open search box, **New tab** opens the pick in a new tab, as Ctrl
 does on a keyboard. **Tools** holds the page's own Record, Back, Forward, VPN
 and Reload at the foot, with the workspace menu above them. Android's back

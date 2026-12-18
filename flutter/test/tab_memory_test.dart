@@ -374,4 +374,29 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('Show tab memory turns on with animations off', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 900);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final f = Fixture();
+    final memory = TabMemory(
+      (_) async => (app: 180 << 20, pages: <PageSurface, PageMemory>{}),
+      () => [for (final t in f.w.tabs) ?t.page],
+    );
+    await tester.pumpWidget(
+      RelayApp(workspace: f.w, saveDraft: (_) async {}, tabMemory: memory),
+    );
+
+    await tester.tap(find.byTooltip('Workspace menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show tab memory'));
+    await tester.pump();
+    await tester.pump();
+    expect(memory.on, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

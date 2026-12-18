@@ -189,13 +189,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the tab list closes the shown tab, even the only one, and '
+      'stays open', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tabs'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: find.text('Shown')), findsOne);
+
+    await tester.tap(find.byTooltip('Close ${browser.title}'));
+    await tester.pumpAndSettle();
+    expect(f.w.tabs, isEmpty);
+    expect(sheet, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets("Tools acts on the shown Browser tab, turns off what an app's "
       'tab lacks, and Record marks Tools', (tester) async {
     final f = await shown(tester);
     final browser = await f.w.openApp(f.w.apps[0]);
     final page = browser.page! as FakePage;
-    page.canGoBack = true;
-    page.changed(false);
     await tester.pumpAndSettle();
     ButtonStyleButton tool(String label) => tester.widget(
       find.ancestor(
@@ -206,6 +221,12 @@ void main() {
 
     await tester.tap(find.byTooltip('Tools'));
     await tester.pumpAndSettle();
+    expect(tool('Back').onPressed, isNull);
+    // The open sheet follows the page, which can now go back.
+    page.canGoBack = true;
+    page.changed(false);
+    await tester.pumpAndSettle();
+    expect(tool('Back').onPressed, isNotNull);
     expect(tool('Forward').onPressed, isNull);
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
