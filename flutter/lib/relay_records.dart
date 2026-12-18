@@ -130,7 +130,8 @@ class ConversationSnapshot {
           .map(ViewCommand.fromJson)
           .toList(),
       forwards = ((json['forwards'] as List?) ?? []).cast<Json>(),
-      checkpoint = json['checkpoint'];
+      checkpoint = json['checkpoint'],
+      memoryIds = ((json['memoryIds'] as List?) ?? []).cast<String>().toSet();
   final Conversation? conversation;
   final List<ChatMessage> messages;
   final List<ConversationRun> runs;
@@ -138,4 +139,8 @@ class ConversationSnapshot {
   final List<ViewCommand> commands;
   final List<Json> forwards;
   final Json? checkpoint;
+
+  /// The memories this conversation can see now; a saved memory missing here
+  /// was forgotten.
+  final Set<String> memoryIds;
 }

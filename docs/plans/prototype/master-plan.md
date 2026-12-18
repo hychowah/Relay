@@ -272,16 +272,16 @@ Mac/browser, live-provider or integration checks are missing.
 
 Open items only.
 
-- Mac: verify vision-model PNG feedback.
+- Mac: vision-model PNG feedback.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
   find, a typo, and Cmd+Shift+F's dialog and full-screen guards.
 - Mac: **Search tabs by meaning** turns it off and on, and shows on the
   workspace menu's first open.
-- Mac: try the tab number keys (R24).
+- Mac: tab number keys (R24).
 - Mac, Windows: Cmd+` and Ctrl+` on a page show the previous tab.
 - Mac: Browser hover during a streamed reply; real Terra effort and reply
-  style.
-- Mac: Spotify and YouTube video load after a restart or a new build.
+  style; the Remembered line and its Undo.
+- Mac: Spotify and YouTube video load after a restart or new build.
 - Mac: bug recordings leave out keys typed in password fields.
 - Flutter: save and reopen a Room recording on a device; verify its
   [sub-app activity](../../integration.md#bug-recordings) in Reports.
@@ -298,7 +298,7 @@ Open items only.
   that is the user's choice.
 - Windows, Android: VPN tab checks (R21), in the
   [Browser VPN plan](../browser-vpn/master-plan.md#next).
-- Coding sessions: see its [plan's Next](../coding-sessions/master-plan.md#next).
+- Coding sessions: its [plan's Next](../coding-sessions/master-plan.md#next).
 - Defer read/write effects to the first write, access scopes and versioned
   migrations to projects, and network policy injection to the Docker executor.
   Revisit acknowledgements if bridge ownership changes, and run lifecycles as

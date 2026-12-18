@@ -11,6 +11,7 @@ const day = 24 * 60 * 60 * 1000;
 function setup(store: Store, deleteSession: (id: string) => Promise<void>) {
   const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
   workspace.setHarness({
+    complete: async () => "",
     async createSession() { return "unused"; }, deleteSession,
     async prompt() { assert.fail("Trashed conversations cannot start work"); },
     async inspect() { return { status: "idle", messages: [] }; }, async interrupt() {},

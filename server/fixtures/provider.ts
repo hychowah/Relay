@@ -177,6 +177,14 @@ export async function startFixtureProvider(
 ## Important Context
 - This is a scripted transport test, not a semantic summary.`;
       }
+      // The after-reply memory check: save a sentence that states a preference.
+      const check = userText.match(/<relay_memory_check>[\s\S]*?<user_message>([\s\S]*?)<\/user_message>/);
+      if (check) {
+        tool = undefined;
+        const said = check[1].split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim())
+          .find((sentence) => /\b(i prefer|from now on|always)\b/i.test(sentence));
+        text = JSON.stringify({ memories: said ? [{ scope: "shared", key: "stated preference", content: said, evidence: said }] : [] });
+      }
       response.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",

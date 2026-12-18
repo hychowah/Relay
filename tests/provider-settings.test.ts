@@ -111,6 +111,7 @@ test("provider HTTP settings show key-gate's status without a pass, refuse typed
     },
   );
   workspace.setHarness({
+    complete: async () => "",
     async deleteSession() {},
     async createSession() {
       return "synthetic-session";

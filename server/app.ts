@@ -16,12 +16,13 @@ import type {
   ProviderSettings, ProviderMode, ProviderModel, ProviderModelRequest,
   ProviderUpdate,
   BotInput,
-  Memory,
   Operation, OperationResult, OperationProgress, ViewIntent, SurfaceContext, ReasoningEffort,
 } from "../shared/types.ts";
-import type { Harness, Screenshot } from "./harness.ts";
+import type { Harness } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
+import { agentMemories } from "./memories.ts";
+import { createRuns } from "./runs.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
 import { isProviderMode, effortChoices, knownEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
@@ -53,7 +54,7 @@ export interface RegisteredApp {
 
 export type AgentHarness = Pick<
   Harness,
-  "createSession" | "deleteSession" | "prompt" | "inspect" | "interrupt"
+  "createSession" | "deleteSession" | "prompt" | "inspect" | "interrupt" | "complete"
 >;
 
 export interface ProviderControls {
@@ -104,22 +105,19 @@ export function createWorkspace(
   providerControls?: ProviderControls,
 ) {
   const app = new Hono();
-  const tasks = new Set<Promise<void>>();
-  const admissions = new Map<string, Promise<void>>();
-  const cancelling = new Set<string>();
   let trashCleanup: Promise<void> | undefined;
-  const controllers = new Map<string, AbortController>();
   let harness: AgentHarness;
-  let stopping = false;
+  const memories = agentMemories(store);
+  const runs = createRuns(store, () => harness, memories);
   let changingProvider = false;
 
   async function purgeTrash() {
     if (trashCleanup) return trashCleanup;
     // Stored data's clean-up first runs before the agent has started.
-    if (stopping || changingProvider || !harness) return;
+    if (runs.stopping || changingProvider || !harness) return;
     const task = (async () => {
       for (const conversation of store.expiredTrash()) {
-        if (stopping) break;
+        if (runs.stopping) break;
         try {
           await harness.deleteSession(conversation.sessionId);
           store.deleteConversation(conversation.id);
@@ -129,9 +127,8 @@ export function createWorkspace(
       }
     })();
     trashCleanup = task;
-    tasks.add(task);
     try { await task; }
-    finally { tasks.delete(task); trashCleanup = undefined; }
+    finally { trashCleanup = undefined; }
   }
 
   function reasoningEffort(effort: unknown): ReasoningEffort | null {
@@ -163,13 +160,6 @@ export function createWorkspace(
     return integration(appId);
   }
 
-  function matchingMemories(conversationId: string, query = ""): Memory[] {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return store.visibleMemories(conversationId)
-      .filter((memory) => words.every((word) => `${memory.key} ${memory.content}`.toLowerCase().includes(word)))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }
-
   function agentContext(sessionId: string) {
     const run = store.activeSessionRun(sessionId);
     if (!run) return null;
@@ -181,13 +171,6 @@ export function createWorkspace(
     const currentApp: AppContext | undefined = run.navigationSurface
       ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
       : run.appContext;
-    let remaining = 6000;
-    const memories = matchingMemories(run.conversationId).filter((memory) => {
-      const size = memory.key.length + memory.content.length;
-      if (size > remaining) return false;
-      remaining -= size;
-      return true;
-    });
     return {
       conversationId: run.conversationId,
       bot: bot ?? null,
@@ -199,7 +182,7 @@ export function createWorkspace(
       currentView: view && inScope(view.source.appId)
         ? { ...view, selection: view.selection?.slice(0, 4000) } : undefined,
       currentApp: currentApp && inScope(currentApp.appId) ? currentApp : undefined,
-      memories,
+      memories: memories.shown(run.conversationId),
       memoryCount: store.visibleMemories(run.conversationId).length,
       forgottenKeys: store.forgottenKeys(run.conversationId),
       checkpoint: snapshot.checkpoint,
@@ -240,6 +223,14 @@ export function createWorkspace(
     return report;
   }
 
+  async function awaitCommand(id: string) {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (runs.stopping || store.command(id)?.status !== "pending") break;
+      await delay(100);
+    }
+    return store.command(id);
+  }
+
   type ToolContext = { run: SavedRun; input: Record<string, unknown>; toolId: string; signal?: AbortSignal };
   type ToolHandler = (context: ToolContext) => unknown;
 
@@ -271,19 +262,11 @@ export function createWorkspace(
       }
     },
     memory_search({ run, input }) {
-      return matchingMemories(run.conversationId, typeof input.query === "string" ? input.query : "").slice(0, 20);
+      return memories.find(run.conversationId, typeof input.query === "string" ? input.query : "").slice(0, 20);
     },
     memory_save({ run, input }) {
-      const botId = store.conversation(run.conversationId)!.botId;
-      if (!["shared", "bot"].includes(String(input.scope)) || (input.scope === "bot" && !botId))
-        throw new Error("Choose shared preferences or the current bot's memory.");
       const source = store.snapshot(run.conversationId)!.messages.findLast((message) => message.role === "user")!;
-      return store.saveMemory({
-        botId: input.scope === "bot" ? botId : null,
-        key: textField(input.key, "key").slice(0, 100),
-        content: textField(input.content, "content").slice(0, 2000),
-        sourceConversationId: run.conversationId, sourceMessageId: source.id,
-      }, undefined, true);
+      return memories.save(run.conversationId, source.id, input);
     },
     memory_forget({ run, input }) {
       const memory = store.visibleMemories(run.conversationId).find((item) => item.id === input.id);
@@ -309,14 +292,8 @@ export function createWorkspace(
     app_present: appTool(async ({ run, input, appId, adapter }) => {
       if (!adapter.open) throw new Error("This app uses Relay v1 navigation.");
       const intent = viewIntent(input.intent, appId);
-      if (store.run(run.id)?.status !== "running" || cancelling.has(run.id))
-        throw new Error("The request is no longer running.");
-      const command = store.createPresentation(run, appId, intent);
-      for (let attempt = 0; attempt < 50; attempt++) {
-        if (stopping || store.command(command.id)?.status !== "pending") break;
-        await delay(100);
-      }
-      return store.command(command.id);
+      if (!runs.live(run.id)) throw new Error("The request is no longer running.");
+      return awaitCommand(store.createPresentation(run, appId, intent).id);
     }),
     app_search: appTool(({ input, adapter }) => {
       if (!adapter.search) throw new Error("This app does not publish v1 search.");
@@ -344,8 +321,7 @@ export function createWorkspace(
           ? input.sectionId
           : (report.sections.find((section) => section.id === "content")
               ?.id ?? report.sections[0]?.id);
-      if (store.run(run.id)?.status !== "running" || cancelling.has(run.id))
-        throw new Error("The request is no longer running.");
+      if (!runs.live(run.id)) throw new Error("The request is no longer running.");
       if (!report.sections.some((section) => section.id === sectionId))
         throw new Error(
           "The requested section does not exist in this report snapshot.",
@@ -361,12 +337,7 @@ export function createWorkspace(
         input.viewState as ViewState | undefined,
         input.highlightIds as string[] | undefined,
       );
-      for (let attempt = 0; attempt < 50; attempt++) {
-        if (stopping || store.command(command.id)?.status !== "pending")
-          break;
-        await delay(100);
-      }
-      return store.command(command.id);
+      return awaitCommand(command.id);
     }),
   };
 
@@ -380,9 +351,9 @@ export function createWorkspace(
     const input = raw as Record<string, unknown>;
     const tool = store.startTool(run.id, name, input);
     let output: unknown;
-    const signal = controllers.get(run.id)?.signal;
+    const signal = runs.signal(run.id);
     try {
-      if (cancelling.has(run.id) || signal?.aborted) throw new Error("The request was cancelled.");
+      if (!runs.live(run.id)) throw new Error("The request was cancelled.");
       if (!Object.hasOwn(handlers, name)) throw new Error("Tool is not enabled.");
       output = await handlers[name as ToolName]({ run, input, toolId: tool.id, signal });
     } catch (error) {
@@ -401,91 +372,6 @@ export function createWorkspace(
     if (kept) result.relayFile = tool.id;
     store.finishTool(tool.id, operationToolResult(result).output, kept?.file, kept?.shown);
     return result;
-  }
-
-  async function execute(
-    runId: string,
-    sessionId: string,
-    recoverBefore: string | undefined,
-    text: string,
-    context?: ViewContext,
-    appContext?: AppContext,
-    image?: Screenshot,
-  ) {
-    const timing: { admittedAt?: string; firstTextAt?: string } = {};
-    try {
-      // A stop or failed poll can leave assistant text only in OpenCode.
-      const before = await harness.inspect(sessionId, recoverBefore ? "history" : "usage");
-      const baseline = before.usage ?? {};
-      if (
-        stopping ||
-        cancelling.has(runId) ||
-        store.run(runId)?.status !== "running"
-      )
-        return;
-      const conversation = store.conversation(store.run(runId)!.conversationId)!;
-      if (recoverBefore) store.recoverReplies(conversation.id, recoverBefore, before.messages);
-      const admission = harness.prompt(sessionId, text, context, appContext, conversation.reasoningEffort, image);
-      admissions.set(runId, admission);
-      try {
-        await admission;
-        timing.admittedAt = new Date().toISOString();
-      } finally {
-        admissions.delete(runId);
-      }
-      while (
-        !stopping &&
-        !cancelling.has(runId) &&
-        store.run(runId)?.status === "running"
-      ) {
-        const state = await harness.inspect(sessionId, "turn");
-        const run = store.run(runId)!;
-        if (cancelling.has(runId) || run.status !== "running") return;
-        const usage =
-          state.usage &&
-          Object.fromEntries(
-            Object.entries(state.usage).map(([key, value]) => [
-              key,
-              value - (baseline[key] ?? 0),
-            ]),
-          );
-        for (const message of state.messages) {
-          if (message.role === "assistant") {
-            if (message.text.trim()) timing.firstTextAt ??= new Date().toISOString();
-            store.message(run.conversationId, message);
-          }
-        }
-        // A failed poll can leave the previous turn still finishing at admission.
-        if (recoverBefore && before.status === "running" && state.status !== "running") {
-          const history = await harness.inspect(sessionId, "history");
-          if (cancelling.has(runId) || store.run(runId)?.status !== "running") return;
-          store.recoverReplies(conversation.id, recoverBefore, history.messages);
-        }
-        if (state.status === "error") {
-          store.finishRun(
-            runId,
-            "failed",
-            state.error ?? "The agent could not finish this request.",
-            usage, timing,
-          );
-          store.failPendingCommands(runId, "The agent request failed.");
-          return;
-        }
-        if (state.status === "idle") {
-          store.finishRun(runId, "completed", undefined, usage, timing);
-          return;
-        }
-        await delay(100);
-      }
-    } catch (error) {
-      if (cancelling.has(runId)) return;
-      store.finishRun(
-        runId,
-        "failed",
-        error instanceof Error ? error.message : "Agent request failed.", undefined, timing,
-      );
-      store.failPendingCommands(runId, "The agent request failed.");
-    }
   }
 
   // Only API answers are compressed; /files and the app's own files are sent as they are.
@@ -556,25 +442,6 @@ export function createWorkspace(
     if (!store.bot(c.req.param("id"))) throw new HTTPException(404, { message: "Bot not found." });
     return c.json(store.saveBot(botInput(await c.req.json()), c.req.param("id")));
   });
-  app.get("/api/memories", (c) => c.json(store.memories(c.req.query("botId") || null)));
-  app.post("/api/memories", async (c) => {
-    const body = await c.req.json();
-    if (body.botId && !store.bot(body.botId)) throw new HTTPException(404, { message: "Bot not found." });
-    return c.json(store.saveMemory({ botId: body.botId || null, key: textField(body.key, "Name").slice(0, 100),
-      content: textField(body.content, "Memory").slice(0, 2000) }), 201);
-  });
-  app.post("/api/memories/:id", async (c) => {
-    const body = await c.req.json();
-    const memory = [null, ...store.bots().map((bot) => bot.id)]
-      .flatMap((botId) => store.memories(botId)).find((item) => item.id === c.req.param("id"));
-    if (!memory) throw new HTTPException(404, { message: "Memory not found." });
-    return c.json(store.saveMemory({ ...memory, content: textField(body.content, "Memory").slice(0, 2000) }, memory.id));
-  });
-  app.delete("/api/memories/:id", (c) => {
-    store.forgetMemory(c.req.param("id"));
-    return c.json({ forgotten: true });
-  });
-
   app.get("/api/settings/provider", async (c) => {
     if (!providerControls)
       throw new HTTPException(503, {
@@ -610,9 +477,9 @@ export function createWorkspace(
         message: "Open settings from Relay to change the provider.",
       });
     const input = await c.req.json<ProviderUpdate>();
-    if (stopping)
+    if (runs.stopping)
       throw new HTTPException(503, { message: "Relay is stopping." });
-    if (changingProvider || tasks.size)
+    if (changingProvider || !runs.idle || trashCleanup)
       throw new HTTPException(409, {
         message:
           "Wait for current replies or settings changes to finish, then save again.",
@@ -710,10 +577,9 @@ export function createWorkspace(
   app.post("/api/conversations/:id/messages", async (c) => {
     const id = c.req.param("id");
     const body = await c.req.json();
-    const sessionId = store.sessionId(id);
-    if (!sessionId || !store.conversation(id))
+    if (!store.sessionId(id) || !store.conversation(id))
       throw new HTTPException(404, { message: "Conversation not found." });
-    if (stopping)
+    if (runs.stopping)
       throw new HTTPException(503, { message: "Relay is stopping." });
     if (changingProvider)
       throw new HTTPException(409, {
@@ -764,42 +630,13 @@ export function createWorkspace(
       throw new HTTPException(409, {
         message: "Wait for the current reply or cancel it first.",
       });
-    const snapshot = store.snapshot(id)!;
-    const previous = snapshot.runs.at(-1);
-    if (!snapshot.messages.length)
-      store.renameConversation(id, text.slice(0, 80));
-    const { messageId, ...run } = store.startRun(id, text, deviceId, tabId, context, appContext,
-      image ? Buffer.from(image, "base64") : undefined, body.responseStyle);
-    controllers.set(run.id, new AbortController());
-    const recoverBefore = previous && previous.status !== "completed" ? messageId : undefined;
-    const task = execute(run.id, sessionId, recoverBefore, text, context, appContext, image ? { png: image, relayFile: messageId } : undefined);
-    tasks.add(task);
-    void task.finally(() => { tasks.delete(task); controllers.delete(run.id); });
-    return c.json(run, 202);
+    return c.json(runs.start(id, { text, deviceId, tabId, context, appContext, image, responseStyle: body.responseStyle }), 202);
   });
 
   app.post("/api/runs/:id/cancel", async (c) => {
     const run = store.run(c.req.param("id"));
     if (!run) throw new HTTPException(404, { message: "Run not found." });
-    if (run.status === "running") {
-      cancelling.add(run.id);
-      controllers.get(run.id)?.abort();
-      store.failPendingCommands(run.id, "The request was cancelled.");
-      try {
-        await admissions.get(run.id);
-        await harness.interrupt(store.sessionId(run.conversationId)!);
-        store.finishRun(run.id, "cancelled");
-      } catch (error) {
-        store.finishRun(
-          run.id,
-          "interrupted",
-          "The agent did not confirm cancellation.",
-        );
-        throw error;
-      } finally {
-        cancelling.delete(run.id);
-      }
-    }
+    await runs.cancel(run.id);
     return c.json(store.run(run.id));
   });
 
@@ -879,26 +716,8 @@ export function createWorkspace(
       harness = value;
     },
     async close() {
-      stopping = true;
-      for (const controller of controllers.values()) controller.abort();
-      const runs = store
-        .conversations()
-        .flatMap((item) => store.activeRun(item.id) ?? []);
-      for (const run of runs) {
-        store.finishRun(
-          run.id,
-          "interrupted",
-          "Relay stopped before this run finished.",
-        );
-        store.failPendingCommands(run.id, "Relay stopped.");
-      }
-      await Promise.allSettled(admissions.values());
-      await Promise.allSettled(
-        runs.map((run) =>
-          harness.interrupt(store.sessionId(run.conversationId)!),
-        ),
-      );
-      await Promise.allSettled(tasks);
+      await runs.close();
+      await Promise.allSettled([trashCleanup]);
     },
   };
 }

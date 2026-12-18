@@ -22,6 +22,7 @@ test("conversation effort migrates old records, persists per chat, and reaches t
   let received: ReasoningEffort | null | undefined;
   let called = false;
   workspace.setHarness({
+    complete: async () => "",
     async deleteSession() {},
     async createSession() { return "new-session"; },
     async prompt(_session, _text, _context, _appContext, effort) { received = effort; called = true; },

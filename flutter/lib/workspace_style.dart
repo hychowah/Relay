@@ -351,15 +351,18 @@ String timeAgo(DateTime time) {
 /// The first click turns it into a red button that grows to the left, so the
 /// pointer is still on it for the second click. A click soon after arming is
 /// ignored, so a double-click does not delete. A tap elsewhere or Escape
-/// cancels.
+/// cancels. With [text], the first button is that word, such as "Undo",
+/// instead of the trash icon.
 class ConfirmDeleteButton extends StatefulWidget {
   const ConfirmDeleteButton({
     super.key,
     required this.tooltip,
     required this.label,
     required this.onConfirmed,
+    this.text,
   });
   final String tooltip, label;
+  final String? text;
   final VoidCallback? onConfirmed;
   @override
   State<ConfirmDeleteButton> createState() => _ConfirmDeleteButtonState();
@@ -379,6 +382,13 @@ class _ConfirmDeleteButtonState extends State<ConfirmDeleteButton> {
 
   void disarm() {
     if (armed) setState(() => armed = false);
+  }
+
+  void arm() {
+    setState(() => armed = true);
+    settling?.cancel();
+    settling = Timer(const Duration(milliseconds: 400), () {});
+    focus.requestFocus();
   }
 
   @override
@@ -414,20 +424,18 @@ class _ConfirmDeleteButtonState extends State<ConfirmDeleteButton> {
                   icon: const Icon(Icons.delete_outline, size: 18),
                   label: Text(widget.label),
                 )
-              : IconButton(
+              : widget.text == null
+              ? IconButton(
                   tooltip: widget.tooltip,
-                  onPressed: onConfirmed == null
-                      ? null
-                      : () {
-                          setState(() => armed = true);
-                          settling?.cancel();
-                          settling = Timer(
-                            const Duration(milliseconds: 400),
-                            () {},
-                          );
-                          focus.requestFocus();
-                        },
+                  onPressed: onConfirmed == null ? null : arm,
                   icon: const Icon(Icons.delete_outline),
+                )
+              : Tooltip(
+                  message: widget.tooltip,
+                  child: TextButton(
+                    onPressed: onConfirmed == null ? null : arm,
+                    child: Text(widget.text!),
+                  ),
                 ),
         ),
       ),

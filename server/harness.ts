@@ -5,6 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import type { AddressInfo } from "node:net";
 import type {
   AppContext, Message, ProviderMode, ReasoningEffort, ViewContext,
@@ -193,6 +194,11 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
             })),
           ],
         },
+        // complete()'s one-off sessions: no tools and no workspace state.
+        "relay-complete": {
+          system: "Follow the instructions in the user's message exactly and answer only in the format it asks for.",
+          permissions: [{ action: "*", resource: "*", effect: "deny" }],
+        },
       },
       providers: {
         [providerID]: {
@@ -293,10 +299,14 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
     return response.status === 204 ? undefined : response.json();
   }
 
-  async createSession(title: string): Promise<string> {
+  createSession(title: string): Promise<string> {
+    return this.openSession(title, "relay");
+  }
+
+  private async openSession(title: string, agent: string): Promise<string> {
     const result = await this.request("/api/session", {
       title,
-      agent: "relay",
+      agent,
       model: {
         providerID: this.fixture ? "fixture" : this.options.mode,
         id: this.fixture ? "relay-fixture" : this.options.model,
@@ -449,6 +459,29 @@ Preserve source identities, revisions and URLs. A capped search is not proof of 
       ...(failed ? { error: last.error?.message ?? "Agent turn failed" } : {}),
       usage: running && scope === "turn" ? undefined : await usage(),
     };
+  }
+
+  /**
+   * Runs `prompt` once on the chat's provider and model, with no tools and no
+   * workspace state, in a session made for it and deleted afterwards. Returns
+   * the reply text, or "" when there is none. Throws when OpenCode or the
+   * provider fails or `signal` aborts.
+   */
+  async complete(prompt: string, signal: AbortSignal): Promise<string> {
+    const sessionId = await this.openSession("Relay check", "relay-complete");
+    try {
+      await this.prompt(sessionId, prompt);
+      while (true) {
+        signal.throwIfAborted();
+        const state = await this.inspect(sessionId, "turn");
+        if (state.status === "error") throw new Error(state.error);
+        if (state.status === "idle")
+          return state.messages.filter((message) => message.role === "assistant").map((message) => message.text).join("");
+        await delay(100, undefined, { signal });
+      }
+    } finally {
+      await this.deleteSession(sessionId);
+    }
   }
 
   async interrupt(sessionId: string): Promise<void> {
