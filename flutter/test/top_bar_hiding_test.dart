@@ -70,6 +70,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(toolbar(), TopBar.edge);
 
+    // The workspace menu keeps them out while it is open, and lets them go
+    // once it closes.
+    await mouse.moveTo(const Offset(700, 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Workspace menu'));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(const Offset(700, 400));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(toolbar(), 48);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(toolbar(), TopBar.edge);
+
     // The toolbar's search opening, as for a Browser tab opened from the new
     // tab page, brings the bars out while it stays open.
     await pressCommand(tester, LogicalKeyboardKey.keyL);
