@@ -24,15 +24,18 @@ void main() {
     expect(opened, [('tab', 'https://a.example/', false, true, true)]);
   });
 
-  test('a mail link, and any link on Android, stays outside Relay', () async {
-    for (final (platform, url) in [
-      (TargetPlatform.macOS, 'mailto:a@example.com'),
-      (TargetPlatform.android, 'https://a.example/'),
-    ]) {
-      debugDefaultTargetPlatformOverride = platform;
-      // The test has no url_launcher plugin; only where the link went matters.
-      await openLink(Uri.parse(url), 'tab', inRelay).catchError((_) {});
-    }
+  test('on Android a web link opens a Relay tab too, and a mail link stays '
+      'outside Relay', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await openLink(Uri.parse('https://a.example/'), 'tab', inRelay);
+    expect(opened, [('tab', 'https://a.example/', false, true, true)]);
+    opened.clear();
+    // The test has no url_launcher plugin; only where the link went matters.
+    await openLink(
+      Uri.parse('mailto:a@example.com'),
+      'tab',
+      inRelay,
+    ).catchError((_) {});
     expect(opened, isEmpty);
   });
 

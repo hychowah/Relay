@@ -61,6 +61,12 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   the Browser's address rule closes it on a refused page; the page has
   begun loading by then, since stopping the load could cut the popup from its
   opener. Other new windows still load in the tab.
+- **Links open in Relay** (2026-12-19, after the user's report: "when i
+  click the link in browser or app. It will open phone default browser").
+  A web link in chat or an app's tab opens a new Browser tab beside its
+  opener, as on the desktop; a mail link still opens the phone's mail app.
+  A local address gets no local tab on the phone, so it stays refused, and
+  a shared PDF shows nothing (see Known gaps).
 - **Chrome user agent on Browser tabs** (2026-12-13, after the user's bug
   report that `centralfield.com` refused the page with an outdated-browser
   warning). Android's WebView adds `; wv` and `Version/4.0` to Chrome's user
@@ -190,4 +196,8 @@ together are unchecked on a phone.
    (one scrolled down) and check that the screenshot shows each page as it
    was on screen, and that chat shows no **Capture an area** button. Only
    `flutter analyze` and the build have checked this.
-10. Then decide with the user which gaps to close first.
+10. With the next APK, follow a web link in chat and in an app's tab (Room
+    or Research) and check that it opens a Browser tab beside its opener,
+    and that a Browser page's own links stay in Relay. Only unit tests have
+    checked this.
+11. Then decide with the user which gaps to close first.

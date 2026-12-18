@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'browser_route.dart';
@@ -16,15 +15,12 @@ Uri? chatLink(String href) {
       : null;
 }
 
-/// Opens [url], a link the user followed in chat or in an app's tab. On the
-/// Mac and Windows an http or https address opens in a new Relay Browser tab
-/// beside tab [openerId], through [inRelay]; any other link, and every link on
-/// Android, opens in the device's own browser or mail app.
+/// Opens [url], a link the user followed in chat or in an app's tab. An http
+/// or https address opens in a new Relay Browser tab beside tab [openerId],
+/// through [inRelay]; any other link opens in the device's own app for it,
+/// such as mail.
 Future<void> openLink(Uri url, String openerId, OpenInNewTab? inRelay) async {
-  final desktop =
-      defaultTargetPlatform == TargetPlatform.macOS ||
-      defaultTargetPlatform == TargetPlatform.windows;
-  if (desktop && inRelay != null && ['http', 'https'].contains(url.scheme)) {
+  if (inRelay != null && ['http', 'https'].contains(url.scheme)) {
     inRelay(openerId, '$url', vpn: false, local: true, show: true);
     return;
   }
