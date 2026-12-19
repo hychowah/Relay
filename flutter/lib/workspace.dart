@@ -123,8 +123,8 @@ class Workspace extends ChangeNotifier {
   /// Null where this device opens no VPN tabs.
   final VpnSites? vpnSites;
 
-  /// Desktop only. The open tab that a link a page, chat or an app opens in
-  /// a new tab goes to instead ([openInNewTab]); null opens a new tab.
+  /// The open tab that a link a page, chat or an app opens in a new tab goes
+  /// to instead ([openInNewTab]); null opens a new tab.
   final WorkspaceTab? Function(Uri url, BrowserRoute route)? openTabShowing;
   bool _vpnSite(Uri url) => vpnSites?.covers(url) ?? false;
 

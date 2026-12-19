@@ -336,7 +336,7 @@ abstract interface class MenuOwners {
   /// Desktop only: what "Show tab memory" turns on.
   TabMemory? get tabMemory;
 
-  /// Desktop only. The optional address switcher.
+  /// The optional address switcher.
   AddressSwitching? get addressSwitching;
 
   /// What "Search tabs by meaning" reads and turns; the item shows only once

@@ -16,7 +16,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, pages' pictures for reports' screenshots; `PageTouches.kt`, the touches pages' web views receive, for bug recordings ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, pages' pictures for reports' screenshots; `PageTouches.kt`, the touches pages' web views receive, for bug recordings; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -182,7 +182,7 @@ has its own module:
 
 | Module | Region |
 |---|---|
-| `address_switching.dart` | The desktop address-switching experiment's device setting and exact open-page match on a network, which typed addresses and links opened in a new tab go to; tells the Browser's native pages to open a person's link clicks as new tabs |
+| `address_switching.dart` | The address-switching experiment's device setting and exact open-page match on a network, which typed addresses and links opened in a new tab go to; tells the Browser's native pages to open a person's link clicks as new tabs |
 | `desktop_bar.dart` | `DesktopBar` and `ToolbarSearchField` (desktop only): the one bar above the page, with Back, Forward and Reload, the shown tab's pill and its page actions, the tab strip or tab count, and the shell's buttons; the toolbar search opens in the pill's place |
 | `tab_pill.dart` | `TabPill` and `VpnTag`: the shown tab's pill, with its icon, title and site, shared by the desktop bar and the phone bar |
 | `toolbar_search.dart` | `ToolbarSearch`: the one search for open tabs, apps not open, visited pages and typed addresses; fill-in, the list's rows and keys |

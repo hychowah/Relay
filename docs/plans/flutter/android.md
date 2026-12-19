@@ -84,6 +84,12 @@ is a sheet over the page (R01).
   opener, as on the desktop; a mail link still opens the phone's mail app.
   A local address gets no local tab on the phone, so it stays refused, and
   a shared PDF shows nothing (see Known gaps).
+- **Address switching on the phone** (the user's request on 2026-12-19).
+  The experimental setting is in the phone's **Tabs** menu too and works as
+  on the desktop. A tap on a page's web link that leaves the page goes to
+  Relay (`LinkTabs.kt`): Android says only that a gesture led to a load, so
+  the tapped element must be a link to the loading address, and a form's
+  button, the page's script and redirects stay in the tab.
 - **Chrome user agent on Browser tabs** (2026-12-13, after the user's bug
   report that `centralfield.com` refused the page with an outdated-browser
   warning). Android's WebView adds `; wv` and `Version/4.0` to Chrome's user
@@ -236,4 +242,11 @@ together are unchecked on a phone.
     the pinch, the right tab titles and `unfinished` 0. Only
     `flutter analyze` and the build have checked this. When the coding tab stops scrolling again,
     record it: the notes say whether its web view got the swipes.
-13. Then decide with the user which gaps to close first.
+13. With the next APK, turn on **Address switching (experimental)**, then
+    type an open tab's address, tap a page's link to it, and follow it from
+    chat: each should bring back that tab. Check that a link to a new address
+    opens a tab, and that a search form, a `#` link, a picture link and a
+    sign-in popup behave as the decision above says, with the setting on
+    and off. Only `flutter analyze`
+    and the build have checked this.
+14. Then decide with the user which gaps to close first.

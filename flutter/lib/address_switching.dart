@@ -1,4 +1,4 @@
-// Desktop only. The address-field experiment uses the same open tabs as the strip.
+// The address-field experiment uses the same open tabs as the strip.
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'browser_route.dart';
 import 'workspace.dart';
 
-/// Device-local opt-in, desktop only. While on, an address the user opens,
+/// Device-local opt-in. While on, an address the user opens,
 /// typed or a link followed in a Browser page, in chat or in an app, shows
 /// the open Browser tab that shows exactly that address on the same network
 /// ([tabShowing]), else opens in a new tab; Relay's tab limits unload or

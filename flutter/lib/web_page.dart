@@ -100,15 +100,15 @@ const _browserChannel = MethodChannel('app.relay/browser');
 /// (desktop only).
 final _pdfPages = <int, _BrowserPage>{};
 
-/// The Browser pages by web view, for the pages they open (desktop only).
-final _macPages = <int, _BrowserPage>{};
+/// The Browser pages by web view, for the pages they open (Mac and Android).
+final _openers = <int, _BrowserPage>{};
 
-/// Desktop only. Tells the Browser's pages whether a person's plain click on
-/// a link that leaves the page opens it as a shown new tab, as address
-/// switching asks; the native side decides what counts as such a click
-/// (BrowserNewPages.swift, the Windows plugin's webview.h).
+/// Tells the Browser's pages whether a person's plain click on a link that
+/// leaves the page opens it as a shown new tab, as address switching asks;
+/// the native side decides what counts as such a click
+/// (BrowserNewPages.swift, the Windows plugin's webview.h, LinkTabs.kt).
 Future<void> setLinksOpenTabs(bool on) async {
-  if (Platform.isMacOS) {
+  if (Platform.isMacOS || Platform.isAndroid) {
     await _browserChannel.invokeMethod<void>('linksOpenTabs', on);
   } else if (Platform.isWindows) {
     await setWindowsLinksOpenTabs(on);
@@ -119,11 +119,12 @@ Future<void> setLinksOpenTabs(bool on) async {
 /// window asks before each main-frame load, a page asks to open a link in a
 /// new tab (`openInNewTab` {view, url, show}), the window says when the user
 /// left macOS fullscreen, and the PDF viewer reports the text selected in it
-/// and where to show the highlight menu. Android's popups ask as the Mac's do.
+/// and where to show the highlight menu. Android's popups and link taps ask
+/// as the Mac's do.
 Future<Object?> browserChannelCall(MethodCall call) async {
   if (call.method == 'openInNewTab') {
     final event = call.arguments as Map;
-    _macPages[event['view']]?._openInNewTab(
+    _openers[event['view']]?._openInNewTab(
       event['url'] as String,
       show: event['show'] == true,
       link: event['link'] == true,
@@ -628,16 +629,16 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       () => changed(false),
       refused: _keepPage,
     );
-    // The pages this page opens: see BrowserNewPages, watchWindowsNewTabs
-    // and BrowserPopups.kt.
+    // The pages this page opens: see BrowserNewPages, watchWindowsNewTabs,
+    // BrowserPopups.kt and LinkTabs.kt.
     if (Platform.isMacOS) {
-      _macPages[_webViewId] = this;
+      _openers[_webViewId] = this;
       await _browserChannel.invokeMethod<int>('newPages', _webViewId);
     } else if (Platform.isWindows) {
       await watchWindowsNewTabs(controller.platform, _openInNewTab);
     } else if (Platform.isAndroid) {
       _browserChannel.setMethodCallHandler(browserChannelCall);
-      await openPopupsOnAndroid(controller);
+      _openers[await watchNewPagesOnAndroid(controller)] = this;
     }
     // Public pages can only invalidate context; they cannot issue app commands.
     await controller.addJavaScriptChannel(
@@ -1111,7 +1112,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       controller.loadRequest(Uri.parse('about:blank')).catchError((_) {}),
     );
     _pdfPages.removeWhere((_, page) => page == this);
-    _macPages.removeWhere((_, page) => page == this);
+    _openers.removeWhere((_, page) => page == this);
     // Closing the tab closes its popup windows and ends its PDF's fetch.
     if (Platform.isMacOS) {
       _pdf<void>('close').catchError((_) {});

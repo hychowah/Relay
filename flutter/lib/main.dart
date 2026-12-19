@@ -83,9 +83,7 @@ Future<void> main() async {
   final vpnSites = vpnTabsOpen ? (VpnSites(api, prefs)..refresh()) : null;
   late final Workspace workspace;
   late final TabIcons tabIcons;
-  final addressSwitching = desktop
-      ? AddressSwitching(prefs, setLinksOpenTabs)
-      : null;
+  final addressSwitching = AddressSwitching(prefs, setLinksOpenTabs);
   workspace = Workspace(
     api: api,
     deviceId: device,
@@ -126,9 +124,8 @@ Future<void> main() async {
       await prefs.setBool('newestTabFirst', value);
     },
     vpnSites: vpnSites,
-    openTabShowing: addressSwitching == null
-        ? null
-        : (url, route) => addressSwitching.tabShowing(workspace, url, route),
+    openTabShowing: (url, route) =>
+        addressSwitching.tabShowing(workspace, url, route),
   );
   final support = (await getApplicationSupportDirectory()).path;
   tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
@@ -259,7 +256,7 @@ class RelayApp extends StatefulWidget implements MenuOwners {
   /// without it the chat has no Save.
   final BrowserDownloads? downloads;
 
-  /// Desktop only. Device-local experimental address switching.
+  /// Device-local experimental address switching.
   @override
   final AddressSwitching? addressSwitching;
 

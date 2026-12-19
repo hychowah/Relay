@@ -159,13 +159,13 @@ or saved with your tabs.
 
 ### Experimental address switching
 
-On Mac and Windows, turn on **Workspace menu → Tabs → Address switching
-(experimental)** to switch pages by address or by clicking a tab.
+On Mac, Windows and Android, turn on **Workspace menu → Tabs → Address
+switching (experimental)** to switch pages by address or by clicking a tab.
 Click the shown tab's pill to see open pages, including splits, or type a
 title or address. In a wide window,
 **Open beside current page** puts a second page alongside the first. Every
 address opens in a tab of its own: a typed one, a link from chat or an app,
-and a click on a page's link that leaves the page. An exact address brings
+and a click or tap on a page's link that leaves the page. An exact address brings
 back its open page on the same network, and a link opened in the background,
 as by middle-click, then opens nothing. A jump within the page, a form, and
 the page's own scripts and redirects stay in the tab.
