@@ -108,9 +108,19 @@ and 2,000 events in all, a few minutes with the mouse moving over a page; the
 report counts the events it let go. A **stop pressed** action marks the end of
 the reproduction.
 
+On Android the recording holds a **Page touch** note for each touch sequence
+(first finger down to lift or cancel) that a page's web view receives: where
+it began, how far the first finger moved (`dx`, `dy`), its moves, time and
+most fingers, whether it ended with a lift or a cancel, and `unfinished`: how
+many earlier touches on that web view never ended with a lift or a cancel
+before the next one began. Full swipes ending with a lift on a page that did
+not scroll put the fault in the page; a cancel, an `unfinished` count or no
+note for a touch put it in Relay. Scrolling inside a page, such as an app
+tab's frame, is not seen.
+
 Registered v2 apps can add named actions and outcomes to the same timeline
 through the [bug recording protocol](integration.md#bug-recordings). These
-share the 1,000-note allowance with Browser pages.
+and Android's touch notes share the 1,000-note allowance with Browser pages.
 
 A saved report also lists, for each Browser tab whose ad blocker refused loads
 on its current page, the first 100 refused addresses without their query or
