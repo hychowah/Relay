@@ -332,6 +332,34 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('closing a matching tab keeps the filled address ready to open', (
+    tester,
+  ) async {
+    final f = await shown(tester, search: true);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final here = await f.w.openApp(f.w.apps[1]);
+    final address = browser.address!;
+    f.historyPages = [
+      {'url': address, 'title': 'Earlier visit'},
+    ];
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    tester.testTextInput.enterText('e');
+    await tester.pumpAndSettle();
+    expect(find.text('Earlier visit'), findsNothing);
+    await tester.tap(find.byTooltip('Close ${browser.title}'));
+    await tester.pumpAndSettle();
+    expect(f.w.active, here);
+    expect(f.w.tabs, isNot(contains(browser)));
+    expect(find.text('Earlier visit'), findsOneWidget);
+    expect(find.text('Go to address'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(f.w.active!.address, address);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the New tab toggle keeps the search open, and the pick opens '
       "a tab's page in a new tab", (tester) async {
     final f = await shown(tester, search: true);
