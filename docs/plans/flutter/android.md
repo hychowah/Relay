@@ -3,7 +3,7 @@
 On 2026-11-30 the user asked to start Android work, after an investigation of
 what it would take. Step 1 is a test APK of the existing client for a phone:
 chat, tabs and app pages, with the phone layout below 900 px wide, where chat
-is a sheet over the page (R01). It changes R01's deferral of phone work.
+is a sheet over the page (R01).
 
 ## Decisions
 

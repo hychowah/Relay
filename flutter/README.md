@@ -282,8 +282,8 @@ and local tabs share WebKit's persistent website data, which keeps cookies
 between starts.
 
 On macOS and Windows, a page that the computer running the Relay backend serves
-on its own localhost, such as a preview at `localhost:9766`, opens in a **local
-tab**: type its address, or click a link to it in chat, in an app's tab or in
+on its own localhost (`localhost` or `127.0.0.1`), such as a preview at
+`localhost:9766`, opens in a **local tab**: type its address, or click a link to it in chat, in an app's tab or in
 another local tab. The tab shows it as `relay.localhost:9766`, and a page that
 sends it to plain `localhost`, by a full link or a redirect, is refused there.
 A public page's link to a local address stays refused, and the agent cannot

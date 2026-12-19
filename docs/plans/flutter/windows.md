@@ -1,9 +1,8 @@
 # Flutter Windows test build
 
 The user asked for a Windows version to try on 2026-11-21. Step 1 is a test
-build with chat, tabs, app pages and Browser tabs. It changes R01's deferral
-of a Flutter Windows build; the React page stays the Windows fallback until the
-user decides otherwise.
+build with chat, tabs, app pages and Browser tabs (R01); the React page stays
+the Windows fallback until the user decides otherwise.
 
 ## Decisions
 
