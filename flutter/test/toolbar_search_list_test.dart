@@ -76,8 +76,9 @@ void main() {
       double top(String text) => tester.getTopLeft(find.text(text)).dy;
 
       // GitHub's own page is open, so it is listed only as the tab.
+      // Enter's top row and the tab's own each say they switch to it.
       await type('git');
-      expect(find.text('Switch to tab'), findsOneWidget);
+      expect(find.text('Switch to tab'), findsNWidgets(2));
       expect(find.text('https://github.com/'), findsNothing);
       expect(find.text('Gist'), findsOneWidget);
       expect(top('Tabs'), top('History'));
@@ -140,7 +141,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Switch to tab'), findsNothing);
+      expect(find.text('Go to address'), findsOneWidget);
       await submit();
       expect(
         (f.w.active, page.navigated.last),
@@ -159,6 +160,13 @@ void main() {
         find.descendant(
           of: find.byType(ToolbarSearchList),
           matching: find.byIcon(Icons.search),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ToolbarSearchList),
+          matching: find.text('Search'),
         ),
         findsOneWidget,
       );

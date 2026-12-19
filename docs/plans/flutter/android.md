@@ -99,6 +99,12 @@ is a sheet over the page (R01).
   pages into it. On Android each shown page now draws the part on screen into
   the screenshot (`PageSnapshot.kt`), as on the Mac. Area capture, which uses
   the same pictures, stays off.
+- **Touch notes in bug recordings** (2026-12-19, after the user's report that
+  the coding app's tab stopped scrolling until it was reopened). The
+  recording showed each touch reaching the page but not whether its moves
+  did. Each page's web view now notes every touch sequence it receives
+  (`PageTouches.kt`), so a report tells a touch Relay broke off from a swipe
+  the page got and did not scroll.
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
   web view drew each page into a texture that Flutter copied into its own
@@ -216,4 +222,11 @@ together are unchecked on a phone.
     or Research) and check that it opens a Browser tab beside its opener,
     and that a Browser page's own links stay in Relay. Only unit tests have
     checked this.
-12. Then decide with the user which gaps to close first.
+12. With the next APK, record a swipe, a tap and a two-finger pinch on an
+    app tab, a swipe on a Browser tab and one on a tab opened during the
+    recording, and check one **Page touch** note each in the report: moves
+    and `dy` for swipes, `dx` and `dy` near 0 for the tap, 2 fingers for
+    the pinch, the right tab titles and `unfinished` 0. Only
+    `flutter analyze` and the build have checked this. When the coding tab stops scrolling again,
+    record it: the notes say whether its web view got the swipes.
+13. Then decide with the user which gaps to close first.

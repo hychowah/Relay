@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.relay/browser")
         val popups = BrowserPopups(this, flutterEngine, channel, vpnTabs)
         val snapshots = PageSnapshot(flutterEngine)
+        val touches = PageTouches(flutterEngine)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "chooseFiles" -> {
@@ -33,6 +34,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "tabProxy" -> vpnTabs.tabProxy(call.argument<Int>("port")!!, result)
                 "popups" -> popups.install(call.argument<Number>("view")!!.toLong(), result)
+                "watchTouches" -> touches.watch(call.argument<Number>("view")!!.toLong(), result)
                 "snapshot" -> snapshots.snapshot(call.argument<Number>("view")!!.toLong(), result)
                 "vpnPage" -> vpnTabs.vpnPage(
                     call.argument<Number>("view")!!.toLong(),

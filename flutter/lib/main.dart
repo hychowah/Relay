@@ -89,17 +89,21 @@ Future<void> main() async {
   workspace = Workspace(
     api: api,
     deviceId: device,
-    pages: (spec, changed) => createWebPage(
-      spec,
-      changed,
-      history: api,
-      records: desktop ? api : null,
-      appRecorder: api.recorder,
-      downloads: downloads,
-      adBlock: adBlock,
-      onRead: tabSearch.pageRead,
-      openInNewTab: workspace.openInNewTab,
-    ),
+    pages: (spec, changed) {
+      final page = createWebPage(
+        spec,
+        changed,
+        history: api,
+        records: desktop ? api : null,
+        appRecorder: api.recorder,
+        downloads: downloads,
+        adBlock: adBlock,
+        onRead: tabSearch.pageRead,
+        openInNewTab: workspace.openInNewTab,
+      );
+      if (Platform.isAndroid) page.recordTouches(workspace.recorder);
+      return page;
+    },
     conversationId: prefs.getString('conversation'),
     pendingSession: session == null ? null : jsonDecode(session) as Json,
     // Asked only by the restore, which starts after tabIcons opens.
