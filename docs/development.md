@@ -113,10 +113,14 @@ On Android the recording holds a **Page touch** note for each touch sequence
 it began, how far the first finger moved (`dx`, `dy`), its moves, time and
 most fingers, whether it ended with a lift or a cancel, and `unfinished`: how
 many earlier touches on that web view never ended with a lift or a cancel
-before the next one began. Full swipes ending with a lift on a page that did
-not scroll put the fault in the page; a cancel, an `unfinished` count or no
-note for a touch put it in Relay. Scrolling inside a page, such as an app
-tab's frame, is not seen.
+before the next one began. Each note also has `answerMs`, how long the page
+took to answer a trivial script after the touch, null with no answer within
+two seconds, and on an app tab `hostPresses`, the presses Relay's host page
+got on itself, outside the app's frame, since it opened. Full swipes ending
+with a lift on a page that did not scroll put the fault in the page; a
+cancel, an `unfinished` count or no note for a touch put it in Relay. A null
+`answerMs` means the page's script was stalled. Scrolling inside a page, such
+as an app tab's frame, is not seen.
 
 Registered v2 apps can add named actions and outcomes to the same timeline
 through the [bug recording protocol](integration.md#bug-recordings). These

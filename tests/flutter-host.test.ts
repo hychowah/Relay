@@ -40,3 +40,23 @@ test("the app host page frames only a web page on the app's own site", async (t)
   ]) assert.deepEqual(await open(view), { title: "Relay app view", frames: 0 }, view.url);
   assert.deepEqual(await open({ url: `${appOrigin}/_relay/view?token=t`, origin: appOrigin }), { title: "Relay app view", frames: 1 });
 });
+
+// Android's touch notes tell a press the app's frame missed from one it got.
+test("the app host page counts only presses on itself, not in the app's frame", async (t) => {
+  const hostPage = await readFile(new URL("../public/flutter-host.html", import.meta.url), "utf8");
+  const host = createServer((_, response) => response.writeHead(200, { "Content-Type": "text/html" }).end(hostPage));
+  const app = createServer((_, response) => response.writeHead(200, { "Content-Type": "text/html" }).end("<title>App</title><body style=height:100vh>"));
+  const hostOrigin = await listen(host);
+  t.after(() => host.close());
+  const appOrigin = await listen(app);
+  t.after(() => app.close());
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const view = { url: `${appOrigin}/_relay/view?token=t`, origin: appOrigin };
+  await page.goto(`${hostOrigin}/flutter-host.html#${encodeURIComponent(JSON.stringify(view))}`);
+  await page.frameLocator("iframe").locator("body").click();
+  assert.equal(await page.evaluate("relayHostPresses"), 0);
+  await page.evaluate("document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+  assert.equal(await page.evaluate("relayHostPresses"), 1);
+});
