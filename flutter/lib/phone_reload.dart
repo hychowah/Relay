@@ -19,8 +19,9 @@ class PhoneReload extends ChangeNotifier {
   final Workspace workspace;
   final _reloads = <WorkspaceTab>{};
   final _pictures = <WorkspaceTab, Uint8List>{};
-  // The Browser page whose reload failed, by tab, until its next load.
-  final _failed = <WorkspaceTab, PageSurface>{};
+  // The Browser page whose reload failed, by tab, until its next load;
+  // held weakly, so a closed tab and its page go together.
+  final _failed = Expando<PageSurface>();
   var _disposed = false;
 
   /// Reloads the shown tab ([Workspace.reload]); ends when it is back: an app
@@ -30,7 +31,7 @@ class PhoneReload extends ChangeNotifier {
   Future<void> reload() async {
     final tab = workspace.active;
     if (!canReload(tab) || !_reloads.add(tab!)) return;
-    _failed.remove(tab);
+    _failed[tab] = null;
     notifyListeners();
     try {
       final page = tab.loadedPage;
@@ -120,7 +121,7 @@ class PhoneReload extends ChangeNotifier {
       if (load.value == null) return;
       load.removeListener(next);
       if (_failed[tab] != page) return;
-      _failed.remove(tab);
+      _failed[tab] = null;
       if (!_disposed) notifyListeners();
     }
 
