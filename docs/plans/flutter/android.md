@@ -49,11 +49,14 @@ is a sheet over the page (R01).
   tab's page; an app tab gets a new page that reopens its view
   (2026-12-19). The pill fills while held, then shows a spinner and
   "Reloading" with a line along the bar's top; an app tab shows a faded
-  picture of its old page until it is back, and a failed reload offers Try
-  again (the user's choice of option B, 2026-12-19). Lists that open upward
-  read from the bottom: the search's best match next to its field, the tab
-  list by last use with the shown tab at the bottom. A New tab toggle beside
-  the open search replaces Ctrl.
+  picture of its old page until it is back, and an app tab's failed reload
+  offers Try again (the user's choice of option B, 2026-12-19). A failed
+  reload shows "Didn't reload" on the pill. A loaded Browser page whose
+  reload fails keeps the web view's own error page, and its pill says so
+  until the page's next load (the user's choice, 2026-12-19). Lists that
+  open upward read from the bottom: the search's best match next to its
+  field, the tab list by last use with the shown tab at the bottom. A New
+  tab toggle beside the open search replaces Ctrl.
   Tools holds Record, Back, Forward, VPN and Reload at its foot, and the
   workspace menu above as tiles four to a row, without group labels, filled
   from the bottom row up, so every pick stays in the lower half of the
@@ -209,7 +212,8 @@ together are unchecked on a phone.
    the line, the faded picture over a reloading app (how long the picture
    delays the reload, and that it shows the app's own frame), and that a
    Browser reload ends its line for a normal page, a cached one and one with
-   the network off. Only widget tests have checked these.
+   the network off, and that the offline one says "Didn't reload". Only
+   widget tests have checked these.
 5. With the next APK, check that a Browser tab left hidden and silent for
    30 minutes, and the oldest tab past a **Tab limits…** count, unload and
    load again at their address when shown. Only widget tests check the

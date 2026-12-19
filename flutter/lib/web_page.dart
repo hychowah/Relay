@@ -553,15 +553,14 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           _refused = true;
           return NavigationDecision.prevent;
         },
-        onProgress: (p) =>
-            loadProgress.value = loadProgress.value == null ? null : p / 100,
+        onProgress: moveLoad,
         onPageStarted: (url) {
           if (_disposed) return;
           _refused = false;
           _nativeSelection = null;
           _menu = null;
           _url = url;
-          loadProgress.value = 0;
+          startLoad();
           final wasFullScreen = _fullScreen.reset();
           if (_presentationId == null) {
             _comment = null;
@@ -583,7 +582,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             final opening = _pdfOpening = _openPdf();
             final read = await _readDocument();
             unawaited(opening.then((_) => _showHighlights()));
-            loadProgress.value = null;
+            endLoad();
             _visit(_title);
             if (!_disposed) _onRead?.call(spec.id, spec.vpn, read);
             canGoBack = await controller.canGoBack();
@@ -592,6 +591,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             if (_navigation?.isCompleted == false) _navigation!.complete();
             changed(false);
           } catch (error) {
+            endLoad();
             _fail(error);
           }
         },
@@ -1065,7 +1065,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   @override
   void _fail(Object error) {
     super._fail(error);
-    loadProgress.value = null;
+    endLoad(failed: true);
     if (_navigation?.isCompleted == false) _navigation!.completeError(error);
   }
 
@@ -1075,7 +1075,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     final url = await controller.currentUrl();
     if (_disposed) return;
     if (url != null) _url = url;
-    loadProgress.value = null;
+    endLoad();
     if (_navigation?.isCompleted == false) _navigation!.complete();
     changed(false);
   }
@@ -1105,7 +1105,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     super.dispose();
     _trace.dispose();
     blocking?.dispose();
-    loadProgress.value = null;
+    endLoad();
     // A load the user has moved past, such as a tab switched to the other
     // network, ends quietly.
     if (_navigation?.isCompleted == false) _navigation!.complete();

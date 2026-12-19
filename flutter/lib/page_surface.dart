@@ -212,8 +212,36 @@ mixin BrowserSurface {
 
   /// How far the page's current load has come, 0 to 1; null while no load
   /// is under way. Every load ends at null: finished, failed, kept on the old
-  /// page, or with the page closed. The page sets it; only the phone listens.
+  /// page, or with the page closed. The page moves it, and passes it to
+  /// [startLoad] and [endLoad]; only the phone listens.
   final loadProgress = ValueNotifier<double?>(null);
+
+  /// Whether the page's last load ended without its page, such as offline;
+  /// set as [loadProgress] returns to null, cleared as the next load starts.
+  bool get loadFailed => _loadFailed;
+  bool _loadFailed = false;
+
+  /// Starts a load at 0, with no failure yet.
+  void startLoad() {
+    _loadFailed = false;
+    loadProgress.value = 0;
+  }
+
+  /// Moves the load under way to [percent]; reports for no load change
+  /// nothing.
+  void moveLoad(int percent) {
+    if (loadProgress.value != null) loadProgress.value = percent / 100;
+  }
+
+  /// Ends the load under way, if one is; [failed] when it ended without its
+  /// page. A later end of the same load, such as the finish that follows a
+  /// failure, changes nothing; a page that loaded but whose reading then
+  /// failed ends its load first, as loaded.
+  void endLoad({bool failed = false}) {
+    if (loadProgress.value == null) return;
+    _loadFailed = failed;
+    loadProgress.value = null;
+  }
 
   /// A [restoring] load reopens a saved tab; its page is not a new visit.
   Future<void> navigate(String text, {bool restoring = false});

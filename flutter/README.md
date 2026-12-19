@@ -42,16 +42,16 @@ thumb. The shown tab is a pill on its left: a tap opens the search box with its
 address, and holding it reloads the page. While you hold, the pill fills; while
 the page reloads, a spinner and a thin line along the top of the bar show it,
 and an app keeps a faded picture of its screen until it is back. If the reload
-fails, the pill says so and the page offers Try again. Once a second tab was
-shown, a button beside the pill shows the icon of the tab shown before; a tap
-shows that tab, and a second tap goes back. Then come **Tabs**, with the number
-of open tabs, **Chat** and **Tools**. Lists open upward with the likeliest pick
-nearest the thumb: the search box's best match sits right above it, and
-**Tabs** lists the open tabs by last use, the shown one at the bottom and the
-one before it just above, each with a close button. A closed tab's row slides
-away and folds shut, so you see it go. Beside the open search box, **New tab**
-opens the pick in a new tab, as Ctrl does on a keyboard. **Tools** holds the
-page's own Record, Back, Forward, VPN and Reload at the foot, with the
+fails, the pill says so, and an app's page offers Try again. Once a second tab
+was shown, a button beside the pill shows the icon of the tab shown before; a
+tap shows that tab, and a second tap goes back. Then come **Tabs**, with the
+number of open tabs, **Chat** and **Tools**. Lists open upward with the
+likeliest pick nearest the thumb: the search box's best match sits right above
+it, and **Tabs** lists the open tabs by last use, the shown one at the bottom
+and the one before it just above, each with a close button. A closed tab's row
+slides away and folds shut, so you see it go. Beside the open search box, **New
+tab** opens the pick in a new tab, as Ctrl does on a keyboard. **Tools** holds
+the page's own Record, Back, Forward, VPN and Reload at the foot, with the
 workspace menu above them as tiles that all sit in the lower half of the
 screen; Appearance and Tabs open their settings inside the sheet. Android's
 back gesture closes chat when it is open, then goes back to the Browser page

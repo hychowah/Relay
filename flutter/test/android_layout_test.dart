@@ -188,6 +188,20 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     expect(find.text('example.com'), findsOneWidget);
+
+    // A reload that fails, such as offline, says so until the next load;
+    // the finish that follows a failure changes nothing.
+    await tester.longPress(pill);
+    await tester.pump();
+    page.startLoad();
+    page.endLoad(failed: true);
+    page.endLoad();
+    await tester.pumpAndSettle();
+    expect(find.text("Didn't reload"), findsOneWidget);
+    expect(line, findsNothing);
+    page.startLoad();
+    await tester.pump();
+    expect(find.text("Didn't reload"), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
