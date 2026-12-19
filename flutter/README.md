@@ -39,8 +39,10 @@ up to the camera, to the page; the back and home buttons stay.
 
 On Android one bar sits at the bottom of the screen, in reach of the right
 thumb. The shown tab is a pill on its left: a tap opens the search box with its
-address. Then come **Tabs**, with the number of open tabs, **Chat** and
-**Tools**. Lists open upward with the likeliest pick nearest the thumb: the
+address, and a long press reloads the page. Once a second tab was shown, a
+button beside the pill shows the icon of the tab shown before; a tap shows that
+tab, and a second tap goes back. Then come **Tabs**, with the number of open
+tabs, **Chat** and **Tools**. Lists open upward with the likeliest pick nearest the thumb: the
 search box's best match sits right above it, and **Tabs** lists the open tabs
 by last use, the shown one at the bottom and the one before it just above,
 each with a close button.
