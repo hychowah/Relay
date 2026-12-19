@@ -18,7 +18,8 @@ import 'workspace_style.dart';
 /// the shown tab as a pill that opens [search] with its address, then Tabs
 /// (the tab list), Chat and Tools (the page's own actions and the workspace
 /// menu). While the search is open the bar is its
-/// field, with a New tab toggle in place of Ctrl. Every list it opens reads
+/// field, with a Copy button at its end and a New tab toggle in place of
+/// Ctrl. Every list it opens reads
 /// from the bottom up, so the likeliest pick sits nearest the thumb.
 class PhoneBar extends StatelessWidget {
   const PhoneBar(
@@ -58,7 +59,7 @@ class PhoneBar extends StatelessWidget {
         builder: (context, _) => Row(
           children: search.isOpen
               ? [
-                  Expanded(child: ToolbarSearchInput(search)),
+                  Expanded(child: ToolbarSearchInput(search, copyButton: true)),
                   const SizedBox(width: 6),
                   _newTabToggle(),
                 ]

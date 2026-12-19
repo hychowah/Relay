@@ -135,6 +135,49 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets("the search's Copy button copies the field's text and keeps "
+      'the search open; an empty field has none', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await tester.pumpAndSettle();
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pumpAndSettle();
+    expect(copied, browser.address);
+    expect(find.byTooltip('Copied'), findsOneWidget);
+    expect(tester.widget<TextField>(toolbarField).focusNode!.hasFocus, isTrue);
+
+    tester.testTextInput.enterText('news');
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Copied'), findsNothing);
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pumpAndSettle();
+    expect(copied, 'news');
+
+    tester.testTextInput.enterText('');
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Copy'), findsNothing);
+    expect(find.byTooltip('Copied'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets("holding the pill reloads the shown tab's page, and an app tab "
       'gets a new page that reopens its view', (tester) async {
     final f = await shown(tester);

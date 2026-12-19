@@ -12,11 +12,19 @@ import 'toolbar_search_list.dart';
 /// and the list hung from it: below the field, or above a field low in the
 /// window, where it reads upward so the likeliest pick sits next to the
 /// field. On the desktop [pictures]' picture of the tab Enter would show
-/// stands beside the list.
+/// stands beside the list. With [copyButton], as on the phone, where copying
+/// from a field takes a long press and handles, a button at the field's end
+/// copies its text.
 class ToolbarSearchInput extends StatefulWidget {
-  const ToolbarSearchInput(this.search, {super.key, this.pictures});
+  const ToolbarSearchInput(
+    this.search, {
+    super.key,
+    this.pictures,
+    this.copyButton = false,
+  });
   final ToolbarSearch search;
   final TabPictures? pictures;
+  final bool copyButton;
 
   @override
   State<ToolbarSearchInput> createState() => _ToolbarSearchInputState();
@@ -28,6 +36,10 @@ class _ToolbarSearchInputState extends State<ToolbarSearchInput> {
   final _list = OverlayPortalController();
   late final _changes = Listenable.merge([search, search.controller]);
   ToolbarSearch get search => widget.search;
+
+  /// The text the copy button last copied; the button shows a tick while the
+  /// field still holds it.
+  String? _copied;
 
   @override
   void initState() {
@@ -51,24 +63,48 @@ class _ToolbarSearchInputState extends State<ToolbarSearchInput> {
     child: Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) => search.key(event),
-      child: TextField(
-        controller: search.controller,
-        focusNode: search.focus,
-        onTapOutside: (_) => search.focus.unfocus(),
-        inputFormatters: [TextInputFormatter.withFunction(search.edited)],
-        // Enter acts before the field would give up the keyboard, which
-        // closes the box and forgets the text.
-        onEditingComplete: search.submitted,
-        decoration: const InputDecoration(
-          hintText: toolbarSearchHint,
-          isDense: true,
-          prefixIcon: Icon(Icons.search, size: 18),
-          prefixIconConstraints: BoxConstraints(minWidth: 34),
-          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        ),
-      ),
+      // Only a field with the copy button rebuilds as its text changes.
+      child: widget.copyButton
+          ? ListenableBuilder(listenable: search.controller, builder: _field)
+          : _field(context, null),
     ),
   );
+
+  Widget _field(BuildContext context, Widget? _) => TextField(
+    controller: search.controller,
+    focusNode: search.focus,
+    onTapOutside: (_) => search.focus.unfocus(),
+    inputFormatters: [TextInputFormatter.withFunction(search.edited)],
+    // Enter acts before the field would give up the keyboard, which
+    // closes the box and forgets the text.
+    onEditingComplete: search.submitted,
+    decoration: InputDecoration(
+      hintText: toolbarSearchHint,
+      isDense: true,
+      prefixIcon: const Icon(Icons.search, size: 18),
+      prefixIconConstraints: const BoxConstraints(minWidth: 34),
+      suffixIcon: _copyButton(),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+    ),
+  );
+
+  /// Copies the field's text, all of it whatever is selected, and keeps the
+  /// keyboard in the field; none while the field is empty.
+  Widget? _copyButton() {
+    final text = search.controller.text;
+    if (!widget.copyButton || text.isEmpty) return null;
+    final copied = text == _copied;
+    return ExcludeFocus(
+      child: IconButton(
+        tooltip: copied ? 'Copied' : 'Copy',
+        icon: Icon(copied ? Icons.check : Icons.copy, size: 18),
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: text));
+          if (mounted) setState(() => _copied = text);
+        },
+      ),
+    );
+  }
 
   /// The list, 640 wide so its columns stand side by side, and beside it the
   /// picture of the tab Enter would show: the highlighted open tab's, or,

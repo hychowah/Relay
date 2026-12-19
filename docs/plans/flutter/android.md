@@ -45,7 +45,9 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   tab's page; an app tab gets a new page that reopens its view
   (2026-12-19). Lists that open upward read from the bottom: the search's
   best match next to its field, the tab list by last use with the shown tab
-  at the bottom. A New tab toggle beside the open search replaces Ctrl.
+  at the bottom. A New tab toggle beside the open search replaces Ctrl,
+  and a Copy button at the field's end copies its text, such as the shown
+  tab's address (2026-12-19).
   Tools holds Record, Back, Forward, VPN and Reload at its foot, and the
   workspace menu above. Not built: swipes on the bar, an unread dot on
   Chat, Close all. **Full screen** in Tools →
