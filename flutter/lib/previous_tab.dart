@@ -5,9 +5,10 @@ import 'relay_keys.dart';
 import 'workspace.dart';
 
 /// The order tabs and splits were shown in, remembered for this run only,
-/// for the phone's tab list and Ctrl+` (Cmd+` on the Mac), which shows the
-/// tab or split shown just before the current one, so pressing it again
-/// flips back. A tab that was closed is skipped.
+/// for the phone's tab list, the phone bar's previous-tab button and Ctrl+`
+/// (Cmd+` on the Mac), which show the tab or split shown just before the
+/// current one, so pressing again flips back. A tab that was closed is
+/// skipped.
 class PreviousTab {
   PreviousTab(this._w) {
     _w.addListener(_note);
@@ -27,12 +28,15 @@ class PreviousTab {
       ..insert(0, now);
   }
 
+  /// The tab or split shown just before the current one, if any.
+  WorkspaceTab? get before => _shown.length > 1 ? _shown[1] : null;
+
   /// Whether [event] is the key, which then stays Relay's. A fresh press
   /// calls [show] with the tab or split to go back to, if there is one; a
   /// held key goes back once.
   bool handle(KeyEvent event, ValueChanged<WorkspaceTab> show) {
     if (!RelayKey.previousTab.accepts(event)) return false;
-    if (event is KeyDownEvent && _shown.length > 1) show(_shown[1]);
+    if (before case final tab? when event is KeyDownEvent) show(tab);
     return true;
   }
 

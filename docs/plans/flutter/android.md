@@ -41,7 +41,11 @@ is a sheet over the page (R01).
   on 2026-12-17, after a design sample; it replaced the toolbar and
   Browser bar at the bottom of 2026-12-05). One 60 px bar below the page
   (`PhoneBar`): the shown tab as a pill that opens the search, then Tabs,
-  Chat and Tools. Holding the pill, or Tools' Reload, reloads the shown
+  Chat and Tools. Between the pill and Tabs, once a second tab was shown,
+  the previous tab's own icon with a swap mark shows it in one tap, and a
+  second tap flips back (2026-12-19, as Ctrl+` on the desktop); its icon
+  turns over like a coin and the pill slides in, with no motion where the
+  phone asks for less. Holding the pill, or Tools' Reload, reloads the shown
   tab's page; an app tab gets a new page that reopens its view
   (2026-12-19). Lists that open upward read from the bottom: the search's
   best match next to its field, the tab list by last use with the shown tab

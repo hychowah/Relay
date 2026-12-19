@@ -1,10 +1,14 @@
 // Android only. The phone's one bar below the page, in the right thumb's
 // reach, with the tab list and Tools sheets it opens.
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_dock.dart';
 import 'page_surface.dart';
 import 'previous_tab.dart';
+import 'tab_icon.dart';
 import 'tab_overflow.dart';
 import 'tab_pill.dart';
 import 'tab_search_box.dart';
@@ -15,11 +19,12 @@ import 'workspace_menu.dart';
 import 'workspace_style.dart';
 
 /// The phone's one bar below the page, in place of the desktop's top bar:
-/// the shown tab as a pill that opens [search] with its address, then Tabs
-/// (the tab list), Chat and Tools (the page's own actions and the workspace
-/// menu). While the search is open the bar is its
-/// field, with a New tab toggle in place of Ctrl. Every list it opens reads
-/// from the bottom up, so the likeliest pick sits nearest the thumb.
+/// the shown tab as a pill that opens [search] with its address, then the
+/// tab shown before it, which one tap shows again, then Tabs (the tab list),
+/// Chat and Tools (the page's own actions and the workspace menu). While the
+/// search is open the bar is its field, with a New tab toggle in place of
+/// Ctrl. Every list it opens reads from the bottom up, so the likeliest pick
+/// sits nearest the thumb.
 class PhoneBar extends StatelessWidget {
   const PhoneBar(
     this.workspace,
@@ -39,7 +44,8 @@ class PhoneBar extends StatelessWidget {
   final ShellActions actions;
   final WorkspaceMenuItems menu;
 
-  /// The order tabs were shown in, which the tab list follows.
+  /// The order tabs were shown in, which the tab list and the previous-tab
+  /// button follow.
   final PreviousTab previous;
   Workspace get w => workspace;
 
@@ -63,7 +69,8 @@ class PhoneBar extends StatelessWidget {
                   _newTabToggle(),
                 ]
               : [
-                  Expanded(child: _pill()),
+                  Expanded(child: _pill(context)),
+                  _PreviousTabButton(previous.before, actions.showTab),
                   const SizedBox(width: 4),
                   IconButton(
                     tooltip: 'Tabs',
@@ -96,17 +103,38 @@ class PhoneBar extends StatelessWidget {
 
   /// The shown tab, with a VPN tag while it goes through the VPN. A tap
   /// opens the search with its address selected, so typing replaces it; a
-  /// long press reloads the page, an app tab's too.
-  Widget _pill() {
+  /// long press reloads the page, an app tab's too. Another tab's pill
+  /// slides in from the right, where the previous-tab button sits, over the
+  /// old one fading out.
+  Widget _pill(BuildContext context) {
     final tab = w.active;
     return SizedBox(
       height: 46,
-      child: TabPill(
-        tab,
-        onTap: search.editAddress,
-        onLongPress: w.reload,
-        tooltip: toolbarSearchHint,
-        badge: tab != null && tab.vpn && vpnTabsOpen ? const VpnTag() : null,
+      child: AnimatedSwitcher(
+        duration: _motion(context, const Duration(milliseconds: 260)),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (shown, leaving) =>
+            Stack(fit: StackFit.expand, children: [...leaving, ?shown]),
+        transitionBuilder: (child, animation) {
+          final fade = FadeTransition(opacity: animation, child: child);
+          if (child.key != ObjectKey(tab)) return fade;
+          return SlideTransition(
+            position: Tween(
+              begin: const Offset(.08, 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: fade,
+          );
+        },
+        child: TabPill(
+          key: ObjectKey(tab),
+          tab,
+          onTap: search.editAddress,
+          onLongPress: w.reload,
+          tooltip: toolbarSearchHint,
+          badge: tab != null && tab.vpn && vpnTabsOpen ? const VpnTag() : null,
+        ),
       ),
     );
   }
@@ -348,5 +376,114 @@ class PhoneBar extends StatelessWidget {
     final work = await Navigator.of(context).push(route);
     await route.completed;
     work?.call();
+  }
+}
+
+/// [duration], or none where the phone asks for less motion.
+Duration _motion(BuildContext context, Duration duration) =>
+    MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+
+/// The tab shown before the shown one, as its own icon with a small swap
+/// mark, so the button says where it goes; a tap shows it, and a second tap
+/// flips back. It grows out of the bar's gap once there is such a tab and
+/// shrinks away when there is none, and its icon turns over like a coin
+/// when the tab it stands for changes.
+class _PreviousTabButton extends StatelessWidget {
+  const _PreviousTabButton(this.tab, this.show);
+
+  final WorkspaceTab? tab;
+  final ValueChanged<WorkspaceTab> show;
+
+  @override
+  Widget build(BuildContext context) {
+    final tab = this.tab;
+    return AnimatedSwitcher(
+      duration: _motion(context, const Duration(milliseconds: 240)),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => SizeTransition(
+        axis: Axis.horizontal,
+        sizeFactor: animation,
+        child: FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(scale: animation, child: child),
+        ),
+      ),
+      child: tab == null
+          ? const SizedBox(key: ValueKey('none'), height: 48)
+          : Padding(
+              key: const ValueKey('button'),
+              padding: const EdgeInsets.only(left: 4),
+              child: IconButton(
+                tooltip: 'Back to ${tab.title}',
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  show(tab);
+                },
+                icon: _swapMark(context, _flip(context, tab)),
+              ),
+            ),
+    );
+  }
+
+  /// [tab]'s icon, turning over like a coin from the last one shown: the old
+  /// face turns edge-on, then the new face turns in from the other side.
+  Widget _flip(BuildContext context, WorkspaceTab tab) => AnimatedSwitcher(
+    duration: _motion(context, const Duration(milliseconds: 360)),
+    transitionBuilder: (child, animation) {
+      final coming = child.key == ObjectKey(tab);
+      final half = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(.5, 1, curve: Curves.easeOutCubic),
+      );
+      return AnimatedBuilder(
+        animation: half,
+        child: child,
+        builder: (context, child) => Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, .002)
+            ..rotateY((1 - half.value) * math.pi / 2 * (coming ? -1 : 1)),
+          child: Opacity(opacity: half.value == 0 ? 0 : 1, child: child),
+        ),
+      );
+    },
+    child: TabIcon(key: ObjectKey(tab), tab, size: 22),
+  );
+
+  /// [icon] with the small swap mark in its corner, which says the button
+  /// switches tabs rather than standing for one.
+  Widget _swapMark(BuildContext context, Widget icon) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox.square(
+      dimension: 26,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          icon,
+          Positioned(
+            right: -5,
+            bottom: -5,
+            child: Container(
+              padding: const EdgeInsets.all(1.5),
+              decoration: BoxDecoration(
+                color: colors.primary,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: colors.surfaceContainerHighest,
+                  width: 1.5,
+                ),
+              ),
+              child: Icon(
+                Icons.swap_horiz_rounded,
+                size: 11,
+                color: colors.onPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
