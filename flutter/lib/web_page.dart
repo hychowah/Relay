@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 
 import 'android_file_chooser.dart';
 import 'android_page_snapshot.dart';
+import 'android_page_touches.dart';
 import 'android_popups.dart';
 import 'android_vpn.dart';
 import 'browser_ad_block.dart';
@@ -228,6 +229,9 @@ abstract class _WebPage extends PageSurface {
   void watchScroll(ValueChanged<double>? onScroll) =>
       scrollOnAndroid(controller, onScroll);
   @override
+  void recordTouches(BugRecorder recorder) =>
+      recordTouchesOnAndroid(controller, recorder, () => title);
+  @override
   String get title => spec.name;
   @override
   String get url => 'about:blank';
@@ -327,6 +331,7 @@ abstract class _WebPage extends PageSurface {
   @override
   void dispose() {
     _disposed = true;
+    if (Platform.isAndroid) forgetTouchesOnAndroid(controller);
   }
 }
 

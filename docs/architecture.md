@@ -16,7 +16,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, pages' pictures for reports' screenshots ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, pages' pictures for reports' screenshots; `PageTouches.kt`, the touches pages' web views receive, for bug recordings ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -197,11 +197,13 @@ has its own module:
 | `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
 | `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split |
-| `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the previous-tab key and the phone's tab list |
+| `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the previous-tab key, the phone bar's previous-tab button and the phone's tab list |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
-| `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
-| `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its tab list and Tools sheets |
+| `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries as `MenuEntry` data that the dropdown and the phone's Tools sheet each draw, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
+| `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its previous-tab button, and the tab list and Tools sheets it opens |
+| `phone_tab_list.dart` | `TabListSheet` (Android only): the open tabs by last use with Close on each, a closed tab's row sliding away, the search and a new tab at the foot |
+| `phone_tools_sheet.dart` | `ToolsSheet` (Android only): the workspace menu as tiles in the right thumb's reach, a submenu's settings in their place, and the shown tab's actions at the foot |
 | `phone_reload.dart` | `PhoneReload` (Android only): the phone's reload of the shown tab, the old page's picture that stands in for an app tab while it reloads, and the state the pill, the bar's line and the page show |
 | `phone_bar_hiding.dart` | `PhoneBarHiding` (Android only): the phone's bar sliding away while the shown page scrolls down, and back on a scroll up, at the page's top, on another tab or with chat alone |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the desktop bar sliding out of view |

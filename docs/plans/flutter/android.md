@@ -3,7 +3,7 @@
 On 2026-11-30 the user asked to start Android work, after an investigation of
 what it would take. Step 1 is a test APK of the existing client for a phone:
 chat, tabs and app pages, with the phone layout below 900 px wide, where chat
-is a sheet over the page (R01). It changes R01's deferral of phone work.
+is a sheet over the page (R01).
 
 ## Decisions
 
@@ -41,7 +41,11 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   on 2026-12-17, after a design sample; it replaced the toolbar and
   Browser bar at the bottom of 2026-12-05). One 60 px bar below the page
   (`PhoneBar`): the shown tab as a pill that opens the search, then Tabs,
-  Chat and Tools. Holding the pill, or Tools' Reload, reloads the shown
+  Chat and Tools. Between the pill and Tabs, once a second tab was shown,
+  the previous tab's own icon with a swap mark shows it in one tap, and a
+  second tap flips back (2026-12-19, as Ctrl+` on the desktop); its icon
+  turns over like a coin and the pill slides in, with no motion where the
+  phone asks for less. Holding the pill, or Tools' Reload, reloads the shown
   tab's page; an app tab gets a new page that reopens its view
   (2026-12-19). The pill fills while held, then shows a spinner and
   "Reloading" with a line along the bar's top; an app tab shows a faded
@@ -51,8 +55,11 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   list by last use with the shown tab at the bottom. A New tab toggle beside
   the open search replaces Ctrl.
   Tools holds Record, Back, Forward, VPN and Reload at its foot, and the
-  workspace menu above. Not built: swipes on the bar, an unread dot on
-  Chat, Close all. **Full screen** in Tools →
+  workspace menu above as tiles four to a row, without group labels, filled
+  from the bottom row up, so every pick stays in the lower half of the
+  screen; Appearance and Tabs open their settings in the tiles' place
+  (2026-12-19). Not built: swipes on the bar, an unread dot on Chat, Close
+  all. **Full screen** in Tools →
   Appearance, saved on the phone, hides the status bar only; the navigation bar
   stays. The window hides the bar itself (`StatusBar.kt`): Android ignores
   Flutter's `SystemChrome` modes in an app that targets SDK 36. The page then
@@ -103,6 +110,12 @@ is a sheet over the page (R01). It changes R01's deferral of phone work.
   pages into it. On Android each shown page now draws the part on screen into
   the screenshot (`PageSnapshot.kt`), as on the Mac. Area capture, which uses
   the same pictures, stays off.
+- **Touch notes in bug recordings** (2026-12-19, after the user's report that
+  the coding app's tab stopped scrolling until it was reopened). The
+  recording showed each touch reaching the page but not whether its moves
+  did. Each page's web view now notes every touch sequence it receives
+  (`PageTouches.kt`), so a report tells a touch Relay broke off from a swipe
+  the page got and did not scroll.
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
   web view drew each page into a texture that Flutter copied into its own
@@ -223,4 +236,11 @@ together are unchecked on a phone.
     or Research) and check that it opens a Browser tab beside its opener,
     and that a Browser page's own links stay in Relay. Only unit tests have
     checked this.
-12. Then decide with the user which gaps to close first.
+12. With the next APK, record a swipe, a tap and a two-finger pinch on an
+    app tab, a swipe on a Browser tab and one on a tab opened during the
+    recording, and check one **Page touch** note each in the report: moves
+    and `dy` for swipes, `dx` and `dy` near 0 for the tap, 2 fingers for
+    the pinch, the right tab titles and `unfinished` 0. Only
+    `flutter analyze` and the build have checked this. When the coding tab stops scrolling again,
+    record it: the notes say whether its web view got the swipes.
+13. Then decide with the user which gaps to close first.

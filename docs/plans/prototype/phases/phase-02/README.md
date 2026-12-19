@@ -101,9 +101,9 @@ listed both apps and opened the saved backtest. All 81 Relay tests passed.
 
 No physical Android or second-device network test was performed. Live provider
 checks used synthetic Room/Research data. Production Research answer quality and
-Android keyboard behavior remain unverified. The broader Phase 02 exits
-(live stock-app trials, cross-app sourced answers and split views) remain open.
+Android keyboard behavior remain unverified. Live stock-app trials, cross-app
+sourced answers and split views remain open: see the master plan's Next.
 
 ## Next
 
-Follow the master plan’s provider, deployment and device checks.
+Follow the [master plan's Next](../../master-plan.md#next).

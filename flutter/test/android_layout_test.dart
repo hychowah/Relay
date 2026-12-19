@@ -98,7 +98,9 @@ void main() {
     tester.testTextInput.enterText('Room');
     await tester.pumpAndSettle();
     final list = find.byType(ToolbarSearchList);
-    final best = tester.getRect(find.text('Switch to tab'));
+    // Enter's row is last, nearest the field; the tab's own row also
+    // switches.
+    final best = tester.getRect(find.text('Switch to tab').last);
     final tabs = tester.getRect(
       find.descendant(of: list, matching: find.text('Tabs')),
     );
@@ -259,9 +261,12 @@ void main() {
     await tester.pumpAndSettle();
     tester.testTextInput.enterText(browser.title);
     await tester.pumpAndSettle();
+    expect(find.text('Switch to tab'), findsWidgets);
     await tester.tap(find.text('New tab'));
     await tester.pumpAndSettle();
     expect(find.byType(ToolbarSearchInput), findsOneWidget);
+    // Picked now, the tab's page opens anew, so no row says it switches.
+    expect(find.text('Switch to tab'), findsNothing);
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
@@ -318,6 +323,76 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(f.w.tabs, hasLength(3));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the previous-tab button shows the tab shown before, flips '
+      'back on a second tap, and is gone with one tab', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back to ${browser.title}'), findsNothing);
+
+    final room = await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back to ${browser.title}'));
+    await tester.pumpAndSettle();
+    expect(f.w.active, browser);
+    await tester.tap(find.byTooltip('Back to ${room.title}'));
+    await tester.pumpAndSettle();
+    expect(f.w.active, room);
+
+    f.w.closeTab(browser);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back to ${browser.title}'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a tab closed from the tab list goes at once, and its row '
+      'slides away before the row above takes its place', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final research = await f.w.openApp(f.w.apps[2]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tabs'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    Finder row(WorkspaceTab tab) =>
+        find.descendant(of: sheet, matching: find.text(tab.title));
+    Rect tile(WorkspaceTab tab) => tester.getRect(
+      find.ancestor(of: row(tab), matching: find.byType(ListTile)),
+    );
+    final roomPlace = tile(room);
+
+    await tester.tap(find.byTooltip('Close ${room.title}'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(f.w.tabs, [browser, research]);
+    expect(tile(room).left, greaterThan(roomPlace.left));
+
+    await tester.pumpAndSettle();
+    expect(row(room), findsNothing);
+    expect(tile(browser).bottom, roomPlace.bottom);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('where the phone asks for less motion, a closed row goes at '
+      'once', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tabs'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Close ${browser.title}'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byTooltip('Close ${browser.title}'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -395,6 +470,67 @@ void main() {
           .isLabelVisible,
       isTrue,
     );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Tools keeps every pick in the lower half of the screen, and '
+      'Appearance opens its settings there too', (tester) async {
+    final f = await shown(tester);
+    await tester.tap(find.byTooltip('Tools'));
+    await tester.pumpAndSettle();
+    Finder inSheet(String label) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(label),
+    );
+    void inReach(List<String> labels) {
+      for (final label in labels) {
+        expect(
+          tester.getRect(inSheet(label)).top,
+          greaterThan(844 / 2),
+          reason: label,
+        );
+      }
+    }
+
+    inReach([
+      'App library',
+      'Bots',
+      'Memory',
+      'App servers',
+      'Shared folders',
+      'Provider and model',
+      'Reconnect',
+      'Chat only',
+      'Appearance',
+      'Tabs',
+      'Stored data',
+      'Reports',
+      'Record',
+      'Reload',
+    ]);
+    // The first entry sits in the bottom row, nearest the thumb.
+    expect(
+      tester.getRect(inSheet('App library')).top,
+      greaterThan(tester.getRect(inSheet('Reports')).top),
+    );
+
+    await tester.tap(inSheet('Appearance'));
+    await tester.pumpAndSettle();
+    expect(inSheet('App library'), findsNothing);
+    inReach(['Appearance', 'System', 'Light', 'Dark']);
+    await tester.tap(inSheet('Appearance'));
+    await tester.pumpAndSettle();
+    expect(inSheet('App library'), findsOneWidget);
+
+    // A setting picked in a submenu closes the sheet and takes effect.
+    expect(f.w.newestTabFirst, isFalse);
+    await tester.tap(inSheet('Tabs'));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('Newest tab first'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(f.w.newestTabFirst, isTrue);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -115,6 +115,11 @@ abstract class PageSurface {
   /// app tab's frame scrolls.
   void watchScroll(ValueChanged<double>? onScroll) {}
 
+  /// Android only. For the page's whole life, notes in [recorder], while it
+  /// records, each touch sequence the page's web view receives
+  /// (`recordTouchesOnAndroid`).
+  void recordTouches(BugRecorder recorder) {}
+
   /// Sends private evidence only through a dedicated report form's origin-bound host.
   Future<void> sendReport(Json data) =>
       throw UnsupportedError('No report form.');

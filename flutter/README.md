@@ -24,7 +24,10 @@ works.
 Devices share one server. The conversation last opened on any device opens on
 each device when it starts or comes back to the front, unless that device chose
 or sent in a chat meanwhile. A new chat is not saved until its first message, so
-it stays open on its device but a restart opens the last saved one.
+it stays open on its device but a restart opens the last saved one. Opening
+chat on a conversation with no message, and not chosen on this device, for an
+hour, and no reply running, starts a new one with the same bot; the draft
+stays.
 
 **Workspace menu → Appearance** sets Relay's own screens to System (the
 default), Light or Dark, saved per device. System follows the device's
@@ -36,16 +39,23 @@ up to the camera, to the page; the back and home buttons stay.
 
 On Android one bar sits at the bottom of the screen, in reach of the right
 thumb. The shown tab is a pill on its left: a tap opens the search box with its
-address. Then come **Tabs**, with the number of open tabs, **Chat** and
-**Tools**. Lists open upward with the likeliest pick nearest the thumb: the
-search box's best match sits right above it, and **Tabs** lists the open tabs
-by last use, the shown one at the bottom and the one before it just above,
-each with a close button.
-Beside the open search box, **New tab** opens the pick in a new tab, as Ctrl
-does on a keyboard. **Tools** holds the page's own Record, Back, Forward, VPN
-and Reload at the foot, with the workspace menu above them. Android's back
-gesture closes chat when it is open, then goes back to the Browser page before;
-with no page before it, it leaves Relay as usual.
+address, and holding it reloads the page. While you hold, the pill fills; while
+the page reloads, a spinner and a thin line along the top of the bar show it,
+and an app keeps a faded picture of its screen until it is back. If the reload
+fails, the pill says so and the page offers Try again. Once a second tab was
+shown, a button beside the pill shows the icon of the tab shown before; a tap
+shows that tab, and a second tap goes back. Then come **Tabs**, with the number
+of open tabs, **Chat** and **Tools**. Lists open upward with the likeliest pick
+nearest the thumb: the search box's best match sits right above it, and
+**Tabs** lists the open tabs by last use, the shown one at the bottom and the
+one before it just above, each with a close button. A closed tab's row slides
+away and folds shut, so you see it go. Beside the open search box, **New tab**
+opens the pick in a new tab, as Ctrl does on a keyboard. **Tools** holds the
+page's own Record, Back, Forward, VPN and Reload at the foot, with the
+workspace menu above them as tiles that all sit in the lower half of the
+screen; Appearance and Tabs open their settings inside the sheet. Android's
+back gesture closes chat when it is open, then goes back to the Browser page
+before; with no page before it, it leaves Relay as usual.
 
 ## Tabs
 
@@ -279,8 +289,8 @@ and local tabs share WebKit's persistent website data, which keeps cookies
 between starts.
 
 On macOS and Windows, a page that the computer running the Relay backend serves
-on its own localhost, such as a preview at `localhost:9766`, opens in a **local
-tab**: type its address, or click a link to it in chat, in an app's tab or in
+on its own localhost (`localhost` or `127.0.0.1`), such as a preview at
+`localhost:9766`, opens in a **local tab**: type its address, or click a link to it in chat, in an app's tab or in
 another local tab. The tab shows it as `relay.localhost:9766`, and a page that
 sends it to plain `localhost`, by a full link or a redirect, is refused there.
 A public page's link to a local address stays refused, and the agent cannot
