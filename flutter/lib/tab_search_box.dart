@@ -244,7 +244,7 @@ bool hangsAbove(BuildContext context, OverlayChildLayoutInfo layout) =>
   );
   // A lower split pane's field still has room below. The on-screen keyboard
   // covers the window's foot, so it is no room; it is read from the view,
-  // since the Scaffold hides it from its body.
+  // since the shell changes it for its body (Scaffold, KeyboardOverPage).
   final keyboard = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
   final below = layout.overlaySize.height - keyboard - field.bottom;
   final above = field.top;

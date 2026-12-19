@@ -156,7 +156,6 @@ Found by reading the code; none is tested on a phone.
   too and does not name the site that asks. A page needs the user's tap to
   raise it, so this takes a tap followed at once by a tab switch.
 - **Touch.** Tab dragging, the split view and menus were built for a mouse.
-  The on-screen keyboard over chat is unchecked.
 
 ## Evidence
 
@@ -196,8 +195,8 @@ together are unchecked on a phone.
 ## Next
 
 1. On the phone, with Tailscale on, check the progress line while the agent
-   works, that chat sends and replies, that Room and Research open in tabs,
-   and how the chat sheet and keyboard behave.
+   works, that chat sends and replies, and that Room and Research open in
+   tabs.
 2. On the phone, check that a page's file input opens the picker and the
    page receives the picked file, and several files where the page allows
    it. Only `flutter analyze` and the build have checked this; the APK of
@@ -268,4 +267,6 @@ together are unchecked on a phone.
     sign-in popup behave as the decision above says, with the setting on
     and off. Only `flutter analyze`
     and the build have checked this.
-14. Then decide with the user which gaps to close first.
+14. With the next APK, check that the keyboard slides smoothly over a page
+    and chat, and whether a page's field near its foot stays visible.
+15. Then decide with the user which gaps to close first.

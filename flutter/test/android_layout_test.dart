@@ -125,6 +125,46 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the keyboard slides over the page, which keeps its size, and '
+      'the bar and chat rise above it', (tester) async {
+    final f = Fixture();
+    await f.w.start();
+    final browser = await f.w.openApp(f.w.apps[0]);
+    phone(tester);
+    // A gesture bar at the foot, which the keyboard covers.
+    tester.view.padding = const FakeViewPadding(bottom: 20);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 20);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        saveDraft: (_) async {},
+        phoneBar: PhoneBarHiding(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = find.byKey(ValueKey('page-${browser.id}'));
+    final panel = find.byKey(const ValueKey('conversation-panel'));
+    final bar = find.byType(PhoneBar);
+    final shown = tester.getRect(page);
+
+    const keyboard = 300.0;
+    tester.view.padding = FakeViewPadding.zero;
+    tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(page), shown);
+    expect(tester.getRect(bar).bottom, 844 - keyboard);
+    expect(tester.getRect(panel).bottom, tester.getRect(bar).top);
+
+    // The risen bar still takes taps.
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToolbarSearchInput), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets("a tap on a VPN tab's tag opens the search like the rest of the "
       'pill', (tester) async {
     final f = await shown(tester);

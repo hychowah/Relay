@@ -159,7 +159,11 @@ class ChatDock extends StatelessWidget {
         final expand = (value - 1).clamp(0.0, 1.0);
         final gutter = desktop ? 6 * (1 - expand) : 0.0;
         final width = panelWidth + (size.maxWidth - panelWidth) * expand;
-        final height = size.maxHeight * (desktop ? 1 : .72 + .28 * expand);
+        // On a phone the keyboard covers the page's foot (KeyboardOverPage),
+        // and chat rises above it.
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        final height =
+            (size.maxHeight - keyboard) * (desktop ? 1 : .72 + .28 * expand);
         return Stack(
           children: [
             Positioned.fill(
@@ -173,7 +177,7 @@ class ChatDock extends StatelessWidget {
               Positioned(
                 left: 12,
                 right: 12,
-                bottom: 12,
+                bottom: 12 + keyboard,
                 child: ExcludeFocus(
                   excluding: layout.open,
                   child: IgnorePointer(
@@ -189,7 +193,9 @@ class ChatDock extends StatelessWidget {
               Positioned(
                 key: const ValueKey('conversation-panel'),
                 right: desktop ? -(width + gutter) * (1 - reveal) : 0,
-                bottom: desktop ? 0 : -height * (1 - reveal),
+                bottom: desktop
+                    ? keyboard
+                    : keyboard * reveal - height * (1 - reveal),
                 width: width + gutter,
                 height: height,
                 child: Offstage(
