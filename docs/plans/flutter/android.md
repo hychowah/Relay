@@ -124,7 +124,12 @@ is a sheet over the page (R01).
   recording showed each touch reaching the page but not whether its moves
   did. Each page's web view now notes every touch sequence it receives
   (`PageTouches.kt`), so a report tells a touch Relay broke off from a swipe
-  the page got and did not scroll.
+  the page got and did not scroll. In the next report (2026-12-19 08:50 UTC,
+  "swipe to right didn't trigger side bar") the coding tab's web view got
+  eight full swipes, but its app reported no press at all. Each note now
+  says how fast the page's script answered after the touch, and how many
+  presses an app tab's host page got outside the app's frame, to tell a
+  stalled page from presses that missed the app.
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
   web view drew each page into a texture that Flutter copied into its own
@@ -151,7 +156,6 @@ Found by reading the code; none is tested on a phone.
   too and does not name the site that asks. A page needs the user's tap to
   raise it, so this takes a tap followed at once by a tab switch.
 - **Touch.** Tab dragging, the split view and menus were built for a mouse.
-  The on-screen keyboard over chat is unchecked.
 
 ## Evidence
 
@@ -191,8 +195,8 @@ together are unchecked on a phone.
 ## Next
 
 1. On the phone, with Tailscale on, check the progress line while the agent
-   works, that chat sends and replies, that Room and Research open in tabs,
-   and how the chat sheet and keyboard behave.
+   works, that chat sends and replies, and that Room and Research open in
+   tabs.
 2. On the phone, check that a page's file input opens the picker and the
    page receives the picked file, and several files where the page allows
    it. Only `flutter analyze` and the build have checked this; the APK of
@@ -251,8 +255,11 @@ together are unchecked on a phone.
     recording, and check one **Page touch** note each in the report: moves
     and `dy` for swipes, `dx` and `dy` near 0 for the tap, 2 fingers for
     the pinch, the right tab titles and `unfinished` 0. Only
-    `flutter analyze` and the build have checked this. When the coding tab stops scrolling again,
-    record it: the notes say whether its web view got the swipes.
+    `flutter analyze` and the build have checked this. When an app tab
+    stops taking touches again, record it with the backend deployed: no
+    `answerMs` means the page's script stalled; quick answers with a rising
+    `hostPresses` mean presses missed the app's frame; quick answers alone,
+    that the web view did not pass them on.
 13. With the next APK, turn on **Address switching (experimental)**, then
     type an open tab's address, tap a page's link to it, and follow it from
     chat: each should bring back that tab. Check that a link to a new address
@@ -260,4 +267,6 @@ together are unchecked on a phone.
     sign-in popup behave as the decision above says, with the setting on
     and off. Only `flutter analyze`
     and the build have checked this.
-14. Then decide with the user which gaps to close first.
+14. With the next APK, check that the keyboard slides smoothly over a page
+    and chat, and whether a page's field near its foot stays visible.
+15. Then decide with the user which gaps to close first.

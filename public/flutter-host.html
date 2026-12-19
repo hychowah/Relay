@@ -25,6 +25,9 @@
       window.RelayHost.postMessage(JSON.stringify(event.data));
   });
   window.relayPresent = data => frame.contentWindow.postMessage({...data,version,token}, view.origin);
+  // Presses on this page itself, outside the app's frame, for Android's touch notes in bug recordings.
+  window.relayHostPresses = 0;
+  window.addEventListener('pointerdown', () => window.relayHostPresses++, true);
   frame.src = site.href;
   window.addEventListener('DOMContentLoaded', () => document.body.append(frame));
 </script>

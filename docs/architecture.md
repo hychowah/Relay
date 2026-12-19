@@ -205,6 +205,7 @@ has its own module:
 | `phone_tab_list.dart` | `TabListSheet` (Android only): the open tabs by last use with Close on each, a closed tab's row sliding away, the search and a new tab at the foot |
 | `phone_tools_sheet.dart` | `ToolsSheet` (Android only): the workspace menu as tiles in the right thumb's reach, a submenu's settings in their place, and the shown tab's actions at the foot |
 | `phone_reload.dart` | `PhoneReload` (Android only): the phone's reload of the shown tab, the old page's picture that stands in for an app tab while it reloads, and the state the pill, the bar's line and the page show |
+| `phone_keyboard.dart` | `KeyboardOverPage` and `KeyboardLift` (Android only): the on-screen keyboard slides over the page, which keeps its size, and the phone bar and chat sheet rise with it for Relay's own fields |
 | `phone_bar_hiding.dart` | `PhoneBarHiding` (Android only): the phone's bar sliding away while the shown page scrolls down, and back on a scroll up, at the page's top, on another tab or with chat alone |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the desktop bar sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |

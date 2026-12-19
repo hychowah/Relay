@@ -125,6 +125,73 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the keyboard slides over the page, which keeps its size; the '
+      "bar and chat rise above it only for Relay's own fields", (tester) async {
+    final f = Fixture();
+    await f.w.start();
+    final browser = await f.w.openApp(f.w.apps[0]);
+    phone(tester);
+    // A gesture bar at the foot, which the keyboard covers.
+    tester.view.padding = const FakeViewPadding(bottom: 20);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 20);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        initialChatOpen: false,
+        saveDraft: (_) async {},
+        phoneBar: PhoneBarHiding(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = find.byKey(ValueKey('page-${browser.id}'));
+    final bar = find.byType(PhoneBar);
+    final shown = tester.getRect(page);
+    final resting = tester.getRect(bar);
+    const keyboard = 300.0;
+    Future<void> showKeyboard(bool shown) async {
+      tester.view.padding = FakeViewPadding(bottom: shown ? 0 : 20);
+      tester.view.viewInsets = FakeViewPadding(bottom: shown ? keyboard : 0);
+      await tester.pumpAndSettle();
+    }
+
+    addTearDown(tester.view.resetViewInsets);
+
+    // A field in the page has the keyboard: nothing of Relay's covers the
+    // page above it.
+    await showKeyboard(true);
+    expect(tester.getRect(page), shown);
+    expect(tester.getRect(bar), resting);
+    await showKeyboard(false);
+
+    // The bar's search rises with the keyboard and still takes taps.
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    await showKeyboard(true);
+    expect(tester.getRect(page), shown);
+    expect(tester.getRect(bar).bottom, 844 - keyboard);
+    await tester.tap(find.text('New tab'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(find.byType(FilterChip)).selected, true);
+    await showKeyboard(false);
+
+    // Chat's own field lifts the sheet above the bar on the keyboard.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Toggle chat'));
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('conversation-panel'));
+    await tester.tap(
+      find.descendant(of: panel, matching: find.byType(TextField)),
+    );
+    await showKeyboard(true);
+    expect(tester.getRect(page), shown);
+    expect(tester.getRect(bar).bottom, 844 - keyboard);
+    expect(tester.getRect(panel).bottom, tester.getRect(bar).top);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets("a tap on a VPN tab's tag opens the search like the rest of the "
       'pill', (tester) async {
     final f = await shown(tester);

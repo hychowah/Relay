@@ -21,6 +21,7 @@ import 'page_stack.dart';
 import 'previous_tab.dart';
 import 'phone_bar.dart';
 import 'phone_bar_hiding.dart';
+import 'phone_keyboard.dart';
 import 'phone_reload.dart';
 import 'browser_connection.dart';
 import 'browser_ad_block.dart';
@@ -577,44 +578,49 @@ class _RelayShellState extends State<RelayShell> {
       w,
       layout,
       child: Scaffold(
+        // On a phone the keyboard slides over the page (see KeyboardOverPage).
+        resizeToAvoidBottomInset: widget.app.phoneBar == null,
         // Full screen gives the page the status bar's place, under the
         // camera's cutout too.
-        body: SafeArea(
-          top: widget.app.fullScreen?.on != true,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              TweenAnimationBuilder(
-                tween: Tween<double>(
-                  end:
-                      (widget.app.topBar?.shown ??
-                              widget.app.phoneBar?.shown) ==
-                          false
-                      ? 0
-                      : 1,
+        body: KeyboardOverPage(
+          child: SafeArea(
+            top: widget.app.fullScreen?.on != true,
+            maintainBottomViewPadding: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                TweenAnimationBuilder(
+                  tween: Tween<double>(
+                    end:
+                        (widget.app.topBar?.shown ??
+                                widget.app.phoneBar?.shown) ==
+                            false
+                        ? 0
+                        : 1,
+                  ),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  curve: Curves.easeInOut,
+                  builder: (context, barShown, _) => _shell(screen, barShown),
                 ),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
-                curve: Curves.easeInOut,
-                builder: (context, barShown, _) => _shell(screen, barShown),
-              ),
-              if (widget.app.tabKeys?.holdFeedback case final hold?
-                  when !screen && ModalRoute.isCurrentOf(context) != false)
-                Positioned(
-                  bottom: 24,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: ShortcutHoldRing(
-                      key: ObjectKey(hold.clock),
-                      clock: hold.clock,
-                      number: hold.number,
-                      unbind: hold.unbind,
+                if (widget.app.tabKeys?.holdFeedback case final hold?
+                    when !screen && ModalRoute.isCurrentOf(context) != false)
+                  Positioned(
+                    bottom: 24,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: ShortcutHoldRing(
+                        key: ObjectKey(hold.clock),
+                        clock: hold.clock,
+                        number: hold.number,
+                        unbind: hold.unbind,
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -687,19 +693,21 @@ class _RelayShellState extends State<RelayShell> {
         ),
       ),
       if (!screen && widget.app.phoneBar != null)
-        // The bar slides down out of view.
-        ClipRect(
-          child: Align(
-            alignment: Alignment.topCenter,
-            heightFactor: barShown,
-            child: PhoneBar(
-              w,
-              layout,
-              search,
-              actions,
-              menu: _menu,
-              previous: _previous,
-              reload: reload,
+        // The bar slides down out of view, and up with the keyboard.
+        KeyboardLift(
+          child: ClipRect(
+            child: Align(
+              alignment: Alignment.topCenter,
+              heightFactor: barShown,
+              child: PhoneBar(
+                w,
+                layout,
+                search,
+                actions,
+                menu: _menu,
+                previous: _previous,
+                reload: reload,
+              ),
             ),
           ),
         ),
