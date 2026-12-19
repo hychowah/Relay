@@ -95,7 +95,9 @@ void main() {
     tester.testTextInput.enterText('Room');
     await tester.pumpAndSettle();
     final list = find.byType(ToolbarSearchList);
-    final best = tester.getRect(find.text('Switch to tab'));
+    // Enter's row is last, nearest the field; the tab's own row also
+    // switches.
+    final best = tester.getRect(find.text('Switch to tab').last);
     final tabs = tester.getRect(
       find.descendant(of: list, matching: find.text('Tabs')),
     );
@@ -169,9 +171,12 @@ void main() {
     await tester.pumpAndSettle();
     tester.testTextInput.enterText(browser.title);
     await tester.pumpAndSettle();
+    expect(find.text('Switch to tab'), findsWidgets);
     await tester.tap(find.text('New tab'));
     await tester.pumpAndSettle();
     expect(find.byType(ToolbarSearchInput), findsOneWidget);
+    // Picked now, the tab's page opens anew, so no row says it switches.
+    expect(find.text('Switch to tab'), findsNothing);
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();

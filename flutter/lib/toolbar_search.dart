@@ -345,12 +345,15 @@ class ToolbarSearch extends ChangeNotifier {
   /// Switches to [tab], or while [newTab] opens its page in a new Browser
   /// tab. A tab with no web page, such as an app's, still switches.
   void openTab(WorkspaceTab tab) {
-    final address = tab.isBrowser ? tab.address : null;
-    if (newTab && address != null) {
-      return _openTyped(address, newTab: true, from: tab);
+    if (!switches(tab)) {
+      return _openTyped(tab.address!, newTab: true, from: tab);
     }
     switchTo(tab);
   }
+
+  /// Whether [openTab] switches to [tab] rather than opening its page anew.
+  bool switches(WorkspaceTab tab) =>
+      !(newTab && tab.isBrowser && tab.address != null);
 
   /// Shows [tab] in place of the selected tab, its page with the keyboard.
   void switchTo(WorkspaceTab tab) {

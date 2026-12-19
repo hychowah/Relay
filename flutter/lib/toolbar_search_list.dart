@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'browser_route.dart';
 import 'split_layout.dart';
 import 'tab_icon.dart';
+import 'workspace.dart';
 import 'workspace_style.dart';
 import 'tab_search_box.dart';
 import 'toolbar_search.dart';
@@ -14,8 +15,11 @@ import 'toolbar_search.dart';
 /// by side when the list is at least [sideBySide] wide and tabs above pages
 /// otherwise, then why only words match the tabs, if they do. [upward], for a list above its field, turns that order over so
 /// it reads outward from the field, best nearest. A column with no rows is
-/// left out. While Alt (Option on the Mac) is held, each row shows the key
-/// that opens it. A pick opens in a new tab while [ToolbarSearch.newTab].
+/// left out. Rows that do something other than visit a page say what at
+/// their end, so the typed address, an open tab and a visited page tell
+/// apart at a glance; while Alt (Option on the Mac) is held, each row below
+/// the top one shows the key that opens it instead. A pick opens in a new tab while
+/// [ToolbarSearch.newTab].
 class ToolbarSearchList extends StatelessWidget {
   const ToolbarSearchList(this.search, {super.key, this.upward = false});
   final ToolbarSearch search;
@@ -56,7 +60,7 @@ class ToolbarSearchList extends StatelessWidget {
                     ),
                   ],
                 )
-              : key('${row + 1}'),
+              : key('${row + 1}') ?? _switchLabel(tab, small),
         ),
       for (final (row, app) in search.appRows.indexed)
         ListTile(
@@ -101,7 +105,7 @@ class ToolbarSearchList extends StatelessWidget {
       builder: (context, size) {
         final parts = [
           if (!search.showingOpenPages) ...[
-            _top(selected: at == null),
+            _top(selected: at == null, small: small),
             if (columns.isNotEmpty) const Divider(height: 9),
           ],
           if (columns.length == 2 && size.maxWidth >= sideBySide)
@@ -139,28 +143,32 @@ class ToolbarSearchList extends StatelessWidget {
 
   /// What Enter does while no row is highlighted: switch to the open tab it
   /// names, or else open the field's text, an address or a search.
-  Widget _top({required bool selected}) {
+  Widget _top({required bool selected, required TextStyle small}) {
     final tab = search.enterTab, text = search.controller.text;
+    final address = namedAddress(text) != null;
     return ListTile(
       dense: true,
       selected: selected,
       shape: _rowShape,
       leading: tab != null
           ? TabIcon(tab, size: 16)
-          : Icon(
-              namedAddress(text) == null ? Icons.search : Icons.public,
-              size: 16,
-            ),
+          : Icon(address ? Icons.public : Icons.search, size: 16),
       minLeadingWidth: 16,
       title: Text(
         tab?.title ?? text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: tab == null ? null : const Text('Switch to tab'),
+      trailing: tab != null
+          ? _switchLabel(tab, small)
+          : Text(address ? 'Go to address' : 'Search', style: small),
       onTap: search.openTop,
     );
   }
+
+  /// Says a pick switches to [tab], unless it opens the tab's page anew.
+  Widget? _switchLabel(WorkspaceTab tab, TextStyle style) =>
+      search.switches(tab) ? Text('Switch to tab', style: style) : null;
 
   /// A column's [title] above its rows, best first, or best last when
   /// [upward].
