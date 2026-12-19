@@ -48,7 +48,9 @@ by last use, the shown one at the bottom and the one before it just above,
 each with a close button.
 Beside the open search box, **New tab** opens the pick in a new tab, as Ctrl
 does on a keyboard. **Tools** holds the page's own Record, Back, Forward, VPN
-and Reload at the foot, with the workspace menu above them. Android's back
+and Reload at the foot, with the workspace menu above them as tiles that all
+sit in the lower half of the screen; Appearance and Tabs open their settings
+inside the sheet. Android's back
 gesture closes chat when it is open, then goes back to the Browser page before;
 with no page before it, it leaves Relay as usual.
 
