@@ -258,6 +258,54 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a tab closed from the tab list goes at once, and its row '
+      'slides away before the row above takes its place', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final research = await f.w.openApp(f.w.apps[2]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tabs'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    Finder row(WorkspaceTab tab) =>
+        find.descendant(of: sheet, matching: find.text(tab.title));
+    Rect tile(WorkspaceTab tab) => tester.getRect(
+      find.ancestor(of: row(tab), matching: find.byType(ListTile)),
+    );
+    final roomPlace = tile(room);
+
+    await tester.tap(find.byTooltip('Close ${room.title}'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(f.w.tabs, [browser, research]);
+    expect(tile(room).left, greaterThan(roomPlace.left));
+
+    await tester.pumpAndSettle();
+    expect(row(room), findsNothing);
+    expect(tile(browser).bottom, roomPlace.bottom);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('where the phone asks for less motion, a closed row goes at '
+      'once', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tabs'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Close ${browser.title}'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byTooltip('Close ${browser.title}'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the tab list closes the shown tab, even the only one, and '
       'stays open', (tester) async {
     final f = await shown(tester);
