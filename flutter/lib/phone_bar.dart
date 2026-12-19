@@ -7,12 +7,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'chat_dock.dart';
 import 'page_surface.dart';
+import 'phone_tab_list.dart';
 import 'phone_tools_sheet.dart';
 import 'previous_tab.dart';
 import 'tab_icon.dart';
 import 'tab_overflow.dart';
 import 'tab_pill.dart';
-import 'tab_search_box.dart';
 import 'toolbar_search.dart';
 import 'toolbar_search_input.dart';
 import 'workspace.dart';
@@ -74,7 +74,10 @@ class PhoneBar extends StatelessWidget {
                   const SizedBox(width: 4),
                   IconButton(
                     tooltip: 'Tabs',
-                    onPressed: () => _sheet(context, _tabList),
+                    onPressed: () => _sheet(
+                      context,
+                      (_) => TabListSheet(w, actions, search, previous),
+                    ),
                     icon: TabCount(w.tabs.length),
                   ),
                   IconButton(
@@ -153,94 +156,6 @@ class PhoneBar extends StatelessWidget {
       ),
     ),
   );
-
-  /// The open tabs by last use, the shown one at the bottom and the one
-  /// before it just above, each with Close, the shown one too; at the foot,
-  /// the search and a new tab. A pick is the work the sheet hands back.
-  Widget _tabList(BuildContext context) {
-    void choose(VoidCallback work) => Navigator.pop(context, work);
-    return ListenableBuilder(
-      listenable: w,
-      builder: (context, _) {
-        final shown = w.active;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                reverse: true,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Column(
-                  children: [
-                    for (final tab in previous.byLastUse.reversed)
-                      TabResultTile(
-                        tab,
-                        selected: tab == shown,
-                        onTap: () => choose(() => actions.showTab(tab)),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (tab == shown) const Text('Shown'),
-                            IconButton(
-                              tooltip: 'Close ${tab.title}',
-                              icon: const Icon(Icons.close, size: 18),
-                              onPressed: () => w.closeTab(tab),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const Divider(height: 9),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 4, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Material(
-                      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                      shape: const StadiumBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => choose(search.open),
-                        child: const SizedBox(
-                          height: 46,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 14),
-                            child: Row(
-                              children: [
-                                Icon(Icons.search, size: 18),
-                                SizedBox(width: 10),
-                                Flexible(
-                                  child: Text(
-                                    'Search tabs and pages',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'New tab',
-                    onPressed: () => choose(actions.newTab),
-                    icon: const Icon(Icons.add),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
 
   /// The Tools sheet: the workspace menu and the shown tab's own actions.
   Future<void> _tools(BuildContext context) async {

@@ -201,7 +201,8 @@ has its own module:
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
 | `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries as `MenuEntry` data that the dropdown and the phone's Tools sheet each draw, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
-| `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its previous-tab button, tab list and the Tools sheet it opens |
+| `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its previous-tab button, and the tab list and Tools sheets it opens |
+| `phone_tab_list.dart` | `TabListSheet` (Android only): the open tabs by last use with Close on each, the search and a new tab at the foot |
 | `phone_tools_sheet.dart` | `ToolsSheet` (Android only): the workspace menu as tiles in the right thumb's reach, a submenu's settings in their place, and the shown tab's actions at the foot |
 | `phone_bar_hiding.dart` | `PhoneBarHiding` (Android only): the phone's bar sliding away while the shown page scrolls down, and back on a scroll up, at the page's top, on another tab or with chat alone |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the desktop bar sliding out of view |
