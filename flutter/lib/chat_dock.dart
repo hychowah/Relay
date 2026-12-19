@@ -159,8 +159,8 @@ class ChatDock extends StatelessWidget {
         final expand = (value - 1).clamp(0.0, 1.0);
         final gutter = desktop ? 6 * (1 - expand) : 0.0;
         final width = panelWidth + (size.maxWidth - panelWidth) * expand;
-        // On a phone the keyboard covers the page's foot (KeyboardOverPage),
-        // and chat rises above it.
+        // On a phone the keyboard covers the page's foot, and chat rises
+        // above it for Relay's own fields (KeyboardOverPage).
         final keyboard = MediaQuery.viewInsetsOf(context).bottom;
         final height =
             (size.maxHeight - keyboard) * (desktop ? 1 : .72 + .28 * expand);
