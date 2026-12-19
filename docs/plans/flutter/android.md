@@ -203,21 +203,21 @@ together are unchecked on a phone.
    2026-12-01 has it and has not been reported run.
 3. With the next APK, check that VPN tabs and normal tabs both show and
    scroll smoothly with pages as native layers.
-4. With the next APK, check the one bar with the right thumb: the pill
-   opens the search, which rises above the on-screen keyboard with its
-   best match next to the field; New tab keeps the search open and opens
-   the pick in a new tab; hiding the keyboard with back closes the search;
-   the tab list and Tools sheets take taps over a page shown as a native
-   layer, and Tools' Back, Forward, VPN and Reload act on the page. Check
-   too that Full screen keeps the status bar hidden after the app returns
-   to the front and lets the page reach the top of the screen with no
-   empty band, and that the back gesture closes chat, goes back in a page
-   and then leaves the app. Check the reload feedback too: the pill's fill,
-   the line, the faded picture over a reloading app (how long the picture
-   delays the reload, and that it shows the app's own frame), and that a
-   Browser reload ends its line for a normal page, a cached one and one with
-   the network off, and that the offline one says "Didn't reload". Only
-   widget tests have checked these.
+4. With the next APK, check the one bar with the right thumb: the pill opens
+   the search, which rises above the on-screen keyboard with its best match
+   next to the field; New tab keeps the search open and opens the pick in a
+   new tab; Copy copies the address; hiding the keyboard with back closes
+   the search; the tab list and Tools sheets take taps over a page shown as
+   a native layer, and Tools' Back, Forward, VPN and Reload act on the page.
+   Check too that Full screen keeps the status bar hidden after the app
+   returns to the front and lets the page reach the top of the screen with
+   no empty band, and that the back gesture closes chat, goes back in a page
+   and then leaves the app. Reload feedback: the pill's fill, the line, the
+   faded picture over a reloading app (how long the picture delays the
+   reload, and that it shows the app's own frame), and that a Browser reload
+   ends its line for a normal page, a cached one and one with the network
+   off, and that the offline one says "Didn't reload". Only widget tests
+   checked these.
 5. With the next APK, check that a Browser tab left hidden and silent for
    30 minutes, and the oldest tab past a **Tab limits…** count, unload and
    load again at their address when shown. Only widget tests check the
