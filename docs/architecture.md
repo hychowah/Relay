@@ -184,7 +184,7 @@ has its own module:
 |---|---|
 | `address_switching.dart` | The desktop address-switching experiment's device setting and exact open-page match on a network, which typed addresses and links opened in a new tab go to; tells the Browser's native pages to open a person's link clicks as new tabs |
 | `desktop_bar.dart` | `DesktopBar` and `ToolbarSearchField` (desktop only): the one bar above the page, with Back, Forward and Reload, the shown tab's pill and its page actions, the tab strip or tab count, and the shell's buttons; the toolbar search opens in the pill's place |
-| `tab_pill.dart` | `TabPill` and `VpnTag`: the shown tab's pill, with its icon, title and site, shared by the desktop bar and the phone bar |
+| `tab_pill.dart` | `TabPill` and `VpnTag`: the shown tab's pill, with its icon, title and site, shared by the desktop bar and the phone bar; on the phone, the hold that reloads and the reload's state |
 | `toolbar_search.dart` | `ToolbarSearch`: the one search for open tabs, apps not open, visited pages and typed addresses; fill-in, the list's rows and keys |
 | `toolbar_search_input.dart` | `ToolbarSearchInput`: the toolbar search's open field and the list hung from it, shared by the desktop bar and the phone bar |
 | `toolbar_search_list.dart` | `ToolbarSearchList`: the toolbar search's list of open tabs, apps not open and visited pages, with what Enter does above them, or below them when the list hangs above its field |
@@ -202,6 +202,7 @@ has its own module:
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
 | `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
 | `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its tab list and Tools sheets |
+| `phone_reload.dart` | `PhoneReload` (Android only): the phone's reload of the shown tab, the old page's picture that stands in for an app tab while it reloads, and the state the pill, the bar's line and the page show |
 | `phone_bar_hiding.dart` | `PhoneBarHiding` (Android only): the phone's bar sliding away while the shown page scrolls down, and back on a scroll up, at the page's top, on another tab or with chat alone |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the desktop bar sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |

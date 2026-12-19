@@ -20,6 +20,10 @@ const _uuid = Uuid();
 /// How long a failed poll's error stays in the banner.
 const pollErrorShown = Duration(seconds: 3);
 
+/// Desktop only. How a failed reload is retried on the desktop: showing the
+/// tab again.
+const reloadRetryHint = 'Click the tab to try again.';
+
 class WorkspaceTab {
   WorkspaceTab({
     String? id,
@@ -50,6 +54,10 @@ class WorkspaceTab {
 
   /// The reload of an unloaded tab under way.
   Future<void>? reloading;
+
+  /// The tab's page did not load again: it keeps what reloading needs, and
+  /// showing the tab or reloading it tries again.
+  bool get reloadFailed => unloaded != null && error != null;
 
   // Whether the tab's page is still loading, so it may not unload yet.
   bool _loading = false;
@@ -444,8 +452,10 @@ class Workspace extends ChangeNotifier {
   /// Loads an unloaded tab's page again; every caller waits for the same
   /// reload.
   Future<void> _reload(WorkspaceTab tab) =>
-      tab.reloading ??= _reloadPage(tab)
-          .whenComplete(() => tab.reloading = null);
+      tab.reloading ??= _reloadPage(tab).whenComplete(() {
+        tab.reloading = null;
+        changed();
+      });
 
   /// Loads [tab] again if it is unloaded, for an operation that needs its
   /// page; a failed reload throws the tab's own error.
@@ -485,10 +495,8 @@ class Workspace extends ChangeNotifier {
       tab.dropPage();
       tab.error =
           'Could not load ${tab.isBrowser ? unloaded.url : unloaded.title} '
-          'again: $e\n'
-          'Click the tab to try again.';
+          'again: $e';
     }
-    changed();
   }
 
   /// Shows an app tab's saved [view] on its loaded page. When the app cannot

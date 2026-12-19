@@ -21,6 +21,10 @@ class FakePage extends PageSurface with BrowserSurface {
   @override
   PageBlocking? blocking;
   final navigated = <String>[];
+
+  /// The page's load as a test sets it.
+  @override
+  final ValueNotifier<double?> loadProgress = ValueNotifier(null);
   @override
   Widget get widget => SizedBox.expand(
     key: ValueKey('page-${spec.id}'),

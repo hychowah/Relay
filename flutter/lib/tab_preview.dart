@@ -76,8 +76,9 @@ class _TabPreviewState extends State<TabPreview> {
             Text(
               widget.tab.reloading != null
                   ? 'Loading…'
-                  : widget.tab.error ??
-                        'Not loaded, to save memory; click to load it.',
+                  : widget.tab.reloadFailed
+                  ? '${widget.tab.error}\n$reloadRetryHint'
+                  : 'Not loaded, to save memory; click to load it.',
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: small,

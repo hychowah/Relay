@@ -1,5 +1,6 @@
 // The shown tab as a pill, which the phone's bar and the desktop bar both
 // show, and the VPN mark they share.
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'browser_route.dart';
@@ -8,25 +9,37 @@ import 'tab_icon.dart';
 import 'toolbar_search_input.dart';
 import 'workspace.dart';
 
+/// A tab's reload as its pill shows it.
+enum ReloadState { none, reloading, failed }
+
 /// The shown [tab] as a pill: its icon, title and, for a Browser tab, its
 /// site, then [badge]; [end] at its right end, whose buttons take their own
-/// clicks. A click elsewhere runs [onTap], and a long press [onLongPress];
-/// [tooltip] shows over the icon, text and badge, except on a long press
-/// when [onLongPress] takes it. With no tab, the search's icon and hint. It
-/// fills the height its parent gives.
+/// clicks. A click elsewhere runs [onTap]; [tooltip] shows over the icon,
+/// text and badge, except on a long press when [onReload] takes it. With no
+/// tab, the search's icon and hint. It fills the height its parent gives.
 class TabPill extends StatelessWidget {
   const TabPill(
     this.tab, {
     super.key,
     required this.onTap,
     required this.tooltip,
-    this.onLongPress,
+    this.onReload,
+    this.reload = ReloadState.none,
     this.badge,
     this.end,
   });
   final WorkspaceTab? tab;
   final VoidCallback onTap;
-  final VoidCallback? onLongPress;
+
+  /// Phone only. Holding the pill reloads: after a moment it fills from its
+  /// start and its icon becomes a reload arrow, full at the long press, which
+  /// runs this. A tap never fills it; sliding off cancels.
+  final VoidCallback? onReload;
+
+  /// The tab's reload: a small spinner and "Reloading" (with the site, for a
+  /// Browser tab) while it runs; an error icon and "Didn't reload" in the
+  /// error colour after it failed.
+  final ReloadState reload;
   final String tooltip;
   final Widget? badge, end;
 
@@ -39,6 +52,75 @@ class TabPill extends StatelessWidget {
         ? null
         : Uri.tryParse(address)?.host;
     final end = this.end;
+    final onReload = this.onReload;
+    final muted = TextStyle(fontSize: 11, color: colors.onSurfaceVariant);
+    Widget content(bool holding) {
+      final (Widget icon, String? note, TextStyle noteStyle) = switch (reload) {
+        _ when holding => (
+          Icon(Icons.refresh, size: 18, color: colors.primary),
+          'Hold to reload',
+          muted,
+        ),
+        ReloadState.reloading => (
+          const SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              semanticsLabel: 'Reloading',
+            ),
+          ),
+          site == null || site.isEmpty ? 'Reloading…' : 'Reloading · $site',
+          muted,
+        ),
+        ReloadState.failed => (
+          Icon(Icons.error_outline, size: 18, color: colors.error),
+          "Didn't reload",
+          muted.copyWith(color: colors.error),
+        ),
+        ReloadState.none => (
+          tab == null
+              ? Icon(Icons.search, size: 18, color: colors.onSurfaceVariant)
+              : TabIcon(tab, size: 18),
+          site == null || site.isEmpty ? null : site,
+          muted,
+        ),
+      };
+      return InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.only(left: 14, right: end == null ? 14 : 8),
+          child: Row(
+            children: [
+              icon,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tab?.title ?? toolbarSearchHint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    if (note != null)
+                      Text(
+                        note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: noteStyle,
+                      ),
+                  ],
+                ),
+              ),
+              if (badge case final badge?) ...[const SizedBox(width: 8), badge],
+            ],
+          ),
+        ),
+      );
+    }
+
     return Material(
       color: colors.surfaceContainerHigh,
       shape: const StadiumBorder(),
@@ -49,64 +131,81 @@ class TabPill extends StatelessWidget {
           Expanded(
             child: Tooltip(
               message: tooltip,
-              triggerMode: onLongPress == null
-                  ? null
-                  : TooltipTriggerMode.manual,
-              child: InkWell(
-                onTap: onTap,
-                onLongPress: onLongPress,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: 14,
-                    right: end == null ? 14 : 8,
-                  ),
-                  child: Row(
-                    children: [
-                      if (tab == null)
-                        Icon(
-                          Icons.search,
-                          size: 18,
-                          color: colors.onSurfaceVariant,
-                        )
-                      else
-                        TabIcon(tab, size: 18),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tab?.title ?? toolbarSearchHint,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            if (site != null && site.isNotEmpty)
-                              Text(
-                                site,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (badge case final badge?) ...[
-                        const SizedBox(width: 8),
-                        badge,
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+              triggerMode: onReload == null ? null : TooltipTriggerMode.manual,
+              child: onReload == null
+                  ? content(false)
+                  : _Hold(onReload: onReload, builder: content),
             ),
           ),
           if (end != null) ...[Center(child: end), const SizedBox(width: 4)],
         ],
+      ),
+    );
+  }
+}
+
+/// The pill's hold: a tint that fills it from its start, beginning a moment
+/// after the press so a tap never shows it, and full at the long press.
+class _Hold extends StatefulWidget {
+  const _Hold({required this.onReload, required this.builder});
+  final VoidCallback onReload;
+
+  /// The pill's content, told whether the fill shows.
+  final Widget Function(bool holding) builder;
+
+  @override
+  State<_Hold> createState() => _HoldState();
+}
+
+class _HoldState extends State<_Hold> with SingleTickerProviderStateMixin {
+  late final _press = AnimationController(
+    vsync: this,
+    duration: kLongPressTimeout,
+    // Kept whole with reduced motion, which would otherwise shorten it so
+    // much that a tap shows the fill.
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  late final _fill = CurvedAnimation(
+    parent: _press,
+    curve: const Interval(.3, 1),
+  );
+
+  @override
+  void dispose() {
+    _fill.dispose();
+    _press.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = Theme.of(context).colorScheme.primary.withValues(alpha: .25);
+    final still = MediaQuery.disableAnimationsOf(context);
+    return GestureDetector(
+      onLongPressDown: (_) => _press.forward(from: 0),
+      onLongPressCancel: _press.reset,
+      onLongPress: () {
+        _press.reset();
+        Feedback.forLongPress(context);
+        widget.onReload();
+      },
+      child: AnimatedBuilder(
+        animation: _fill,
+        builder: (context, _) {
+          final holding = _fill.value > 0;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                // With reduced motion the fill shows whole, without growing.
+                widthFactor: still ? (holding ? 1 : 0) : _fill.value,
+                child: ColoredBox(color: tint),
+              ),
+              widget.builder(holding),
+            ],
+          );
+        },
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'area_capture.dart';
 import 'chat_dock.dart';
 import 'conversation_view.dart';
 import 'new_tab_page.dart';
+import 'phone_reload.dart';
 import 'region_capture.dart';
 import 'relay_records.dart';
 import 'split_layout.dart';
@@ -31,6 +32,7 @@ class PageStack extends StatefulWidget {
     super.key,
     this.search,
     this.pictures,
+    this.reload,
   });
   final Workspace workspace;
 
@@ -55,6 +57,11 @@ class PageStack extends StatefulWidget {
   /// Desktop only. Pictures of tabs for a pane's search. While one shows
   /// anywhere, in a search or a tab's hover card, the shown pages dim.
   final TabPictures? pictures;
+
+  /// Android only. The phone's reload: a reloading app tab shows its old
+  /// page's picture, faded under a spinner, in its place; a page that failed
+  /// to reload offers Try again.
+  final PhoneReload? reload;
   @override
   State<PageStack> createState() => _PageStackState();
 }
@@ -191,6 +198,15 @@ class _PageStackState extends State<PageStack> {
       ),
     );
 
+    // A failed reload is retried with Try again on the phone, and by showing
+    // the tab again on the desktop.
+    final reload = widget.reload;
+    String failure(WorkspaceTab tab) => tab.reloadFailed && reload == null
+        ? '${tab.error}\n$reloadRetryHint'
+        : tab.error!;
+    VoidCallback? retry(WorkspaceTab tab) =>
+        tab.reloadFailed ? reload?.reload : null;
+
     return Stack(
       children: [
         for (final tab in w.tabs)
@@ -293,7 +309,7 @@ class _PageStackState extends State<PageStack> {
               key: ValueKey('report-${tab.id}'),
               SavedReport(
                 report: tab.report!,
-                error: tab.error,
+                error: tab.error == null ? null : failure(tab),
                 onServers: tab.isBrowser ? null : widget.onServers,
               ),
             ),
@@ -306,7 +322,13 @@ class _PageStackState extends State<PageStack> {
                   mainAxisSize: MainAxisSize.min,
                   spacing: 16,
                   children: [
-                    Text(tab.error!),
+                    Text(failure(tab)),
+                    if (retry(tab) case final retry?)
+                      FilledButton.icon(
+                        onPressed: retry,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Try again'),
+                      ),
                     // The app's server may be stopped.
                     if (!tab.isBrowser)
                       OutlinedButton.icon(
@@ -321,11 +343,18 @@ class _PageStackState extends State<PageStack> {
           if (tab.appId != null &&
               tab.page == null &&
               tab.report == null &&
-              tab.error == null)
+              tab.error == null &&
+              reload?.pictureOf(tab) == null)
             below(
               tab,
               key: ValueKey('loading-${tab.id}'),
               const Center(child: CircularProgressIndicator()),
+            ),
+          if (reload?.pictureOf(tab) case final picture?)
+            below(
+              tab,
+              key: ValueKey('reload-${tab.id}'),
+              _ReloadCover(picture),
             ),
           if (widget.pictures case final pictures?)
             below(tab, key: ValueKey('dim-${tab.id}'), _Dim(pictures.showing)),
@@ -573,5 +602,32 @@ class _PaneSearch extends StatelessWidget {
             ),
           )
         : const SizedBox(),
+  );
+}
+
+/// Android only. A reloading app tab's old page, faded under a spinner, in
+/// the page's place until the tab is back on the screen it was on.
+class _ReloadCover extends StatelessWidget {
+  const _ReloadCover(this.picture);
+  final Uint8List picture;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).colorScheme.surface,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Opacity(
+          opacity: .45,
+          child: Image.memory(
+            picture,
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+            gaplessPlayback: true,
+          ),
+        ),
+        const Center(child: CircularProgressIndicator()),
+      ],
+    ),
   );
 }

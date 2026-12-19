@@ -171,6 +171,8 @@ Future<Json> fillReadForm(
   return result;
 }
 
+final _noLoad = ValueNotifier<double?>(null);
+
 mixin BrowserSurface {
   Future<Json> read();
 
@@ -204,6 +206,11 @@ mixin BrowserSurface {
   /// The site's own icon as a small PNG, for the tab's listings; null while
   /// none has loaded for the site shown.
   Uint8List? get icon => null;
+
+  /// How far the page's current load has come, 0 to 1; null while no load
+  /// is under way. Every load ends at null: finished, failed, kept on the old
+  /// page, or with the page closed. Only the phone listens.
+  ValueListenable<double?> get loadProgress => _noLoad;
 
   /// A [restoring] load reopens a saved tab; its page is not a new visit.
   Future<void> navigate(String text, {bool restoring = false});
