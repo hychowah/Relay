@@ -70,11 +70,12 @@ conversation, the draft and the chat panel as it was left; the Mac window keeps
 its size and position. Only the last active tab loads, with every pane of its
 split; the other tabs keep their names (a website without a saved title shows
 its site, such as github.com) and load when shown or when the agent needs
-them, so a start with many tabs costs no more than one. A tab that fails
-to load stays with the error, and clicking it tries again. A tab whose app is
-not registered is reported; **Reconnect** retries it during that run. A start
-that cannot reach the backend, as when a phone opens before its network is up,
-tries again every second.
+them, so a start with many tabs costs no more than one. A tab you pick
+while the tabs reopen stays selected, and the conversation does not wait for
+the tabs. A tab that fails to load stays with the error, and clicking it tries
+again. A tab whose app is not registered is reported; **Reconnect** retries it
+during that run. A start that cannot reach the backend, as when a phone opens
+before its network is up, tries again every second.
 
 Each device keeps its own tabs and saves them on the server; the new tab page
 lists the other devices, and **Open ⟨device⟩'s tabs here** opens a copy beside
