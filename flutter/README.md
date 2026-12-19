@@ -39,16 +39,23 @@ up to the camera, to the page; the back and home buttons stay.
 
 On Android one bar sits at the bottom of the screen, in reach of the right
 thumb. The shown tab is a pill on its left: a tap opens the search box with its
-address. Then come **Tabs**, with the number of open tabs, **Chat** and
-**Tools**. Lists open upward with the likeliest pick nearest the thumb: the
-search box's best match sits right above it, and **Tabs** lists the open tabs
-by last use, the shown one at the bottom and the one before it just above,
-each with a close button.
-Beside the open search box, **New tab** opens the pick in a new tab, as Ctrl
-does on a keyboard. **Tools** holds the page's own Record, Back, Forward, VPN
-and Reload at the foot, with the workspace menu above them. Android's back
-gesture closes chat when it is open, then goes back to the Browser page before;
-with no page before it, it leaves Relay as usual.
+address, and holding it reloads the page. While you hold, the pill fills; while
+the page reloads, a spinner and a thin line along the top of the bar show it,
+and an app keeps a faded picture of its screen until it is back. If the reload
+fails, the pill says so, and an app's page offers Try again. Once a second tab
+was shown, a button beside the pill shows the icon of the tab shown before; a
+tap shows that tab, and a second tap goes back. Then come **Tabs**, with the
+number of open tabs, **Chat** and **Tools**. Lists open upward with the
+likeliest pick nearest the thumb: the search box's best match sits right above
+it, and **Tabs** lists the open tabs by last use, the shown one at the bottom
+and the one before it just above, each with a close button. A closed tab's row
+slides away and folds shut, so you see it go. Beside the open search box, **New
+tab** opens the pick in a new tab, as Ctrl does on a keyboard. **Tools** holds
+the page's own Record, Back, Forward, VPN and Reload at the foot, with the
+workspace menu above them as tiles that all sit in the lower half of the
+screen; Appearance and Tabs open their settings inside the sheet. Android's
+back gesture closes chat when it is open, then goes back to the Browser page
+before; with no page before it, it leaves Relay as usual.
 
 ## Tabs
 
@@ -63,11 +70,12 @@ conversation, the draft and the chat panel as it was left; the Mac window keeps
 its size and position. Only the last active tab loads, with every pane of its
 split; the other tabs keep their names (a website without a saved title shows
 its site, such as github.com) and load when shown or when the agent needs
-them, so a start with many tabs costs no more than one. A tab that fails
-to load stays with the error, and clicking it tries again. A tab whose app is
-not registered is reported; **Reconnect** retries it during that run. A start
-that cannot reach the backend, as when a phone opens before its network is up,
-tries again every second.
+them, so a start with many tabs costs no more than one. A tab you pick
+while the tabs reopen stays selected, and the conversation does not wait for
+the tabs. A tab that fails to load stays with the error, and clicking it tries
+again. A tab whose app is not registered is reported; **Reconnect** retries it
+during that run. A start that cannot reach the backend, as when a phone opens
+before its network is up, tries again every second.
 
 Each device keeps its own tabs and saves them on the server; the new tab page
 lists the other devices, and **Open ⟨device⟩'s tabs here** opens a copy beside
@@ -155,13 +163,13 @@ or saved with your tabs.
 
 ### Experimental address switching
 
-On Mac and Windows, turn on **Workspace menu → Tabs → Address switching
-(experimental)** to switch pages by address or by clicking a tab.
+On Mac, Windows and Android, turn on **Workspace menu → Tabs → Address
+switching (experimental)** to switch pages by address or by clicking a tab.
 Click the shown tab's pill to see open pages, including splits, or type a
 title or address. In a wide window,
 **Open beside current page** puts a second page alongside the first. Every
 address opens in a tab of its own: a typed one, a link from chat or an app,
-and a click on a page's link that leaves the page. An exact address brings
+and a click or tap on a page's link that leaves the page. An exact address brings
 back its open page on the same network, and a link opened in the background,
 as by middle-click, then opens nothing. A jump within the page, a form, and
 the page's own scripts and redirects stay in the tab.
@@ -282,8 +290,8 @@ and local tabs share WebKit's persistent website data, which keeps cookies
 between starts.
 
 On macOS and Windows, a page that the computer running the Relay backend serves
-on its own localhost, such as a preview at `localhost:9766`, opens in a **local
-tab**: type its address, or click a link to it in chat, in an app's tab or in
+on its own localhost (`localhost` or `127.0.0.1`), such as a preview at
+`localhost:9766`, opens in a **local tab**: type its address, or click a link to it in chat, in an app's tab or in
 another local tab. The tab shows it as `relay.localhost:9766`, and a page that
 sends it to plain `localhost`, by a full link or a redirect, is refused there.
 A public page's link to a local address stays refused, and the agent cannot

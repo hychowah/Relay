@@ -21,6 +21,7 @@ import 'page_stack.dart';
 import 'previous_tab.dart';
 import 'phone_bar.dart';
 import 'phone_bar_hiding.dart';
+import 'phone_reload.dart';
 import 'browser_connection.dart';
 import 'browser_ad_block.dart';
 import 'browser_downloads.dart';
@@ -83,23 +84,25 @@ Future<void> main() async {
   final vpnSites = vpnTabsOpen ? (VpnSites(api, prefs)..refresh()) : null;
   late final Workspace workspace;
   late final TabIcons tabIcons;
-  final addressSwitching = desktop
-      ? AddressSwitching(prefs, setLinksOpenTabs)
-      : null;
+  final addressSwitching = AddressSwitching(prefs, setLinksOpenTabs);
   workspace = Workspace(
     api: api,
     deviceId: device,
-    pages: (spec, changed) => createWebPage(
-      spec,
-      changed,
-      history: api,
-      records: desktop ? api : null,
-      appRecorder: api.recorder,
-      downloads: downloads,
-      adBlock: adBlock,
-      onRead: tabSearch.pageRead,
-      openInNewTab: workspace.openInNewTab,
-    ),
+    pages: (spec, changed) {
+      final page = createWebPage(
+        spec,
+        changed,
+        history: api,
+        records: desktop ? api : null,
+        appRecorder: api.recorder,
+        downloads: downloads,
+        adBlock: adBlock,
+        onRead: tabSearch.pageRead,
+        openInNewTab: workspace.openInNewTab,
+      );
+      if (Platform.isAndroid) page.recordTouches(workspace.recorder);
+      return page;
+    },
     conversationId: prefs.getString('conversation'),
     pendingSession: session == null ? null : jsonDecode(session) as Json,
     // Asked only by the restore, which starts after tabIcons opens.
@@ -122,9 +125,8 @@ Future<void> main() async {
       await prefs.setBool('newestTabFirst', value);
     },
     vpnSites: vpnSites,
-    openTabShowing: addressSwitching == null
-        ? null
-        : (url, route) => addressSwitching.tabShowing(workspace, url, route),
+    openTabShowing: (url, route) =>
+        addressSwitching.tabShowing(workspace, url, route),
   );
   final support = (await getApplicationSupportDirectory()).path;
   tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
@@ -255,7 +257,7 @@ class RelayApp extends StatefulWidget implements MenuOwners {
   /// without it the chat has no Save.
   final BrowserDownloads? downloads;
 
-  /// Desktop only. Device-local experimental address switching.
+  /// Device-local experimental address switching.
   @override
   final AddressSwitching? addressSwitching;
 
@@ -393,6 +395,10 @@ class _RelayShellState extends State<RelayShell> {
   late final AppLifecycleListener _lifecycle;
   late final PreviousTab _previous;
 
+  /// Android only. The phone's reloads, with what they show; unused while
+  /// the phone bar is off.
+  late final reload = PhoneReload(w);
+
   @override
   void initState() {
     super.initState();
@@ -424,6 +430,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.topBar?.addListener(_redraw);
     widget.app.phoneBar?.addListener(_redraw);
     widget.app.fullScreen?.addListener(_redraw);
+    reload.addListener(_redraw);
     // Hidden bars come out while the toolbar's search is open.
     search.addListener(_holdBars);
   }
@@ -475,6 +482,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.topBar?.removeListener(_redraw);
     widget.app.phoneBar?.removeListener(_redraw);
     widget.app.fullScreen?.removeListener(_redraw);
+    reload.dispose();
     _lifecycle.dispose();
     widget.app.tabMemory?.dispose();
     chat.dispose();
@@ -656,6 +664,7 @@ class _RelayShellState extends State<RelayShell> {
               _redraw,
               search: widget.app.tabSearch,
               pictures: widget.app.tabPictures,
+              reload: widget.app.phoneBar == null ? null : reload,
             );
             return ChatDock(
               layout,
@@ -690,6 +699,7 @@ class _RelayShellState extends State<RelayShell> {
               actions,
               menu: _menu,
               previous: _previous,
+              reload: reload,
             ),
           ),
         ),

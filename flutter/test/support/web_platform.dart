@@ -101,6 +101,8 @@ class TestNavigationDelegate extends PlatformNavigationDelegate {
   @override
   Future<void> setOnPageStarted(PageEventCallback callback) async {}
   @override
+  Future<void> setOnProgress(ProgressCallback onProgress) async {}
+  @override
   Future<void> setOnPageFinished(PageEventCallback callback) async =>
       finished = callback;
   @override

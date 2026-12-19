@@ -3,7 +3,7 @@
 Status: active
 
 This phase covers native app interaction and the prioritized bot/memory slice.
-See the [master plan](../../master-plan.md) for requirements and exits, and the
+See the [master plan](../../master-plan.md) for requirements, and the
 [README](../../../../../README.md) for operation.
 
 OpenCode supplies the [model/tool loop](decisions/0001-agent-runtime.md);
@@ -102,9 +102,8 @@ archived facts.
 
 Docker Compose configuration validates, but the image, container recreation and
 resource restrictions remain untested: Docker Desktop's Linux engine and WSL
-integration were unavailable. Access from a second tailnet device and live
-Analysis Web remain unverified, keeping Phase 01 active. The Android hardware
-trial is deferred.
+integration were unavailable. On 2026-12-19 the user dropped that check and
+the second-device check as exits. Live Analysis Web remains unverified.
 
 ## Next
 
