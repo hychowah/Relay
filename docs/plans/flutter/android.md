@@ -56,9 +56,7 @@ is a sheet over the page (R01).
   until the page's next load (the user's choice, 2026-12-19). Lists that
   open upward read from the bottom: the search's best match next to its
   field, the tab list by last use with the shown tab at the bottom. A New
-  tab toggle beside the open search replaces Ctrl, and a Copy button at
-  the field's end copies its text, such as the shown tab's address
-  (2026-12-19).
+  tab toggle beside the open search replaces Ctrl.
   Tools holds Record, Back, Forward, VPN and Reload at its foot, and the
   workspace menu above as tiles four to a row, without group labels, filled
   from the bottom row up, so every pick stays in the lower half of the

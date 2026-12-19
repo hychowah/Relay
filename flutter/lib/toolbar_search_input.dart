@@ -84,6 +84,12 @@ class _ToolbarSearchInputState extends State<ToolbarSearchInput> {
       prefixIcon: const Icon(Icons.search, size: 18),
       prefixIconConstraints: const BoxConstraints(minWidth: 34),
       suffixIcon: _copyButton(),
+      // The button fits the dense field, so the field keeps its height
+      // whether the button shows or not.
+      suffixIconConstraints: const BoxConstraints.tightFor(
+        width: 40,
+        height: 40,
+      ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
     ),
   );
@@ -97,6 +103,11 @@ class _ToolbarSearchInputState extends State<ToolbarSearchInput> {
     return ExcludeFocus(
       child: IconButton(
         tooltip: copied ? 'Copied' : 'Copy',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
         icon: Icon(copied ? Icons.check : Icons.copy, size: 18),
         onPressed: () async {
           await Clipboard.setData(ClipboardData(text: text));

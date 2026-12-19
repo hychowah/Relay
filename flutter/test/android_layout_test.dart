@@ -163,6 +163,7 @@ void main() {
     );
     await tester.tap(find.byTooltip(toolbarSearchHint));
     await tester.pumpAndSettle();
+    final withText = tester.getRect(toolbarField);
     await tester.tap(find.byTooltip('Copy'));
     await tester.pumpAndSettle();
     expect(copied, browser.address);
@@ -180,6 +181,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Copy'), findsNothing);
     expect(find.byTooltip('Copied'), findsNothing);
+    expect(tester.getRect(toolbarField), withText);
     await tester.pumpWidget(const SizedBox());
   });
 
