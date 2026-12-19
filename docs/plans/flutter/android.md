@@ -47,8 +47,11 @@ is a sheet over the page (R01).
   best match next to its field, the tab list by last use with the shown tab
   at the bottom. A New tab toggle beside the open search replaces Ctrl.
   Tools holds Record, Back, Forward, VPN and Reload at its foot, and the
-  workspace menu above. Not built: swipes on the bar, an unread dot on
-  Chat, Close all. **Full screen** in Tools →
+  workspace menu above as tiles four to a row, without group labels, filled
+  from the bottom row up, so every pick stays in the lower half of the
+  screen; Appearance and Tabs open their settings in the tiles' place
+  (2026-12-19). Not built: swipes on the bar, an unread dot on Chat, Close
+  all. **Full screen** in Tools →
   Appearance, saved on the phone, hides the status bar only; the navigation bar
   stays. The window hides the bar itself (`StatusBar.kt`): Android ignores
   Flutter's `SystemChrome` modes in an app that targets SDK 36. The page then

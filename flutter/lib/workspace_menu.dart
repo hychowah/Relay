@@ -351,10 +351,86 @@ abstract interface class MenuOwners {
   FullScreen? get fullScreen;
 }
 
+/// One entry of the workspace menu, which the toolbar's dropdown and the
+/// phone's Tools sheet each draw in their own way.
+sealed class MenuEntry {
+  const MenuEntry(this.label, this.icon);
+  final String label;
+  final IconData? icon;
+}
+
+/// An entry that runs [run], with a dot while [badge], as for a ready update.
+final class MenuAction extends MenuEntry {
+  const MenuAction(super.label, super.icon, this.run, {this.badge = false});
+  final VoidCallback run;
+  final bool badge;
+}
+
+/// One of a set of choices, such as a theme; [selected] marks the current
+/// one.
+final class MenuChoice extends MenuEntry {
+  const MenuChoice(String label, this.selected, this.run) : super(label, null);
+  final bool selected;
+  final VoidCallback run;
+}
+
+/// A setting turned on or off. [value] is read whenever the entry is drawn,
+/// and while it is null the entry is left out, as Search tabs by meaning is
+/// before Relay has it set up.
+final class MenuToggle extends MenuEntry {
+  const MenuToggle(
+    String label,
+    this.value,
+    this.turn, {
+    this.listenable,
+    this.shortcut,
+  }) : super(label, null);
+  final bool? Function() value;
+  final ValueChanged<bool> turn;
+
+  /// What changes [value] from elsewhere, so a shown entry follows it.
+  final Listenable? listenable;
+  final MenuSerializableShortcut? shortcut;
+}
+
+/// Settings of one kind, opened from the menu: [parts], each set apart.
+final class MenuSubmenu extends MenuEntry {
+  const MenuSubmenu(super.label, super.icon, this.parts);
+  final List<List<MenuEntry>> parts;
+}
+
+/// Draws [entry] with [builder] as it stands: again when its listenable
+/// changes and after a turn, and not at all while its value is unknown.
+class MenuToggleView extends StatefulWidget {
+  const MenuToggleView(this.entry, this.builder, {super.key});
+  final MenuToggle entry;
+  final Widget Function(bool on, ValueChanged<bool> turn) builder;
+
+  @override
+  State<MenuToggleView> createState() => _MenuToggleViewState();
+}
+
+class _MenuToggleViewState extends State<MenuToggleView> {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([?widget.entry.listenable]),
+    builder: (context, _) {
+      final on = widget.entry.value();
+      if (on == null) return const SizedBox.shrink();
+      // A turn that notifies nothing, such as Show tab memory, still
+      // redraws while the entry shows.
+      return widget.builder(on, (on) {
+        widget.entry.turn(on);
+        if (mounted) setState(() {});
+      });
+    },
+  );
+}
+
 /// The workspace menu's entries in groups, most used first, each with its
-/// label: the toolbar's dropdown ([WorkspaceMenu]) and, read bottom-up, the
-/// phone's Tools sheet. Settings of one kind go in a submenu, so the menu
-/// itself stays short.
+/// label: the toolbar's dropdown ([WorkspaceMenu]) and, as tiles without
+/// the labels, the phone's Tools sheet. Settings of one kind go in a
+/// submenu, so the menu itself stays short.
 class WorkspaceMenuItems {
   WorkspaceMenuItems(
     this.actions,
@@ -381,23 +457,10 @@ class WorkspaceMenuItems {
   /// The menu has closed.
   void closed() => owners.topBar?.hold(WorkspaceMenu, false);
 
-  /// The entries in groups. Each entry hands its work to [choose], which
-  /// runs it at once unless given: the Tools sheet closes itself first.
-  List<({String? label, List<Widget> items})> groups({
-    void Function(VoidCallback work) choose = _now,
-  }) {
-    Widget action(WorkspaceAction action, String label, IconData icon) =>
-        MenuItemButton(
-          leadingIcon: Icon(icon, size: 17),
-          onPressed: () => choose(() => actions.run(action)),
-          child: Text(label),
-        );
-    Widget check(bool value, ValueChanged<bool> turn, String label) =>
-        CheckboxMenuButton(
-          value: value,
-          onChanged: (value) => choose(() => turn(value!)),
-          child: Text(label),
-        );
+  /// The entries in groups, as the workspace stands now.
+  List<({String? label, List<MenuEntry> items})> groups() {
+    MenuEntry action(WorkspaceAction action, String label, IconData icon) =>
+        MenuAction(label, icon, () => actions.run(action));
     return [
       (
         label: 'WORKSPACE',
@@ -442,66 +505,54 @@ class WorkspaceMenuItems {
             'Chat only',
             Icons.chat_bubble_outline_rounded,
           ),
-          SubmenuButton(
-            leadingIcon: const Icon(Icons.contrast_rounded, size: 17),
-            menuChildren: [
+          MenuSubmenu('Appearance', Icons.contrast_rounded, [
+            [
               for (final (mode, label) in const [
                 (ThemeMode.system, 'System'),
                 (ThemeMode.light, 'Light'),
                 (ThemeMode.dark, 'Dark'),
               ])
-                MenuItemButton(
-                  leadingIcon: Icon(
-                    themeMode == mode ? Icons.check : null,
-                    size: 16,
-                  ),
-                  onPressed: () => choose(() => onThemeMode(mode)),
-                  child: Text(label),
-                ),
-              if (owners.topBar case final topBar?) ...[
-                const Divider(),
-                ListenableBuilder(
-                  listenable: topBar,
-                  builder: (_, _) => CheckboxMenuButton(
-                    value: topBar.on,
-                    onChanged: (value) => choose(() => topBar.turn(value!)),
-                    shortcut: RelayKey.hideTopBar.activator,
-                    child: const Text('Hide top bar'),
-                  ),
-                ),
-              ],
-              if (owners.fullScreen case final fullScreen?) ...[
-                const Divider(),
-                ListenableBuilder(
-                  listenable: fullScreen,
-                  builder: (_, _) =>
-                      check(fullScreen.on, fullScreen.turn, 'Full screen'),
-                ),
-              ],
+                MenuChoice(label, themeMode == mode, () => onThemeMode(mode)),
             ],
-            child: const Text('Appearance'),
-          ),
-          SubmenuButton(
-            leadingIcon: const Icon(Icons.tab_outlined, size: 17),
-            menuChildren: [
-              check(w.newestTabFirst, w.setNewestTabFirst, 'Newest tab first'),
+            if (owners.topBar case final topBar?)
+              [
+                MenuToggle(
+                  'Hide top bar',
+                  () => topBar.on,
+                  topBar.turn,
+                  listenable: topBar,
+                  shortcut: RelayKey.hideTopBar.activator,
+                ),
+              ],
+            if (owners.fullScreen case final fullScreen?)
+              [
+                MenuToggle(
+                  'Full screen',
+                  () => fullScreen.on,
+                  fullScreen.turn,
+                  listenable: fullScreen,
+                ),
+              ],
+          ]),
+          MenuSubmenu('Tabs', Icons.tab_outlined, [
+            [
+              MenuToggle(
+                'Newest tab first',
+                () => w.newestTabFirst,
+                w.setNewestTabFirst,
+              ),
               if (owners.addressSwitching case final experiment?)
-                check(
-                  experiment.on,
-                  experiment.turn,
+                MenuToggle(
                   'Address switching (experimental)',
+                  () => experiment.on,
+                  experiment.turn,
                 ),
               if (owners.tabSearch case final search?)
-                ListenableBuilder(
+                MenuToggle(
+                  'Search tabs by meaning',
+                  () => search.meaningOn,
+                  search.turnMeaning,
                   listenable: search,
-                  builder: (_, _) => switch (search.meaningOn) {
-                    final on? => check(
-                      on,
-                      search.turnMeaning,
-                      'Search tabs by meaning',
-                    ),
-                    null => const SizedBox.shrink(),
-                  },
                 ),
               if (actions.tabUnloading != null)
                 action(
@@ -510,18 +561,14 @@ class WorkspaceMenuItems {
                   Icons.memory_rounded,
                 ),
             ],
-            child: const Text('Tabs'),
-          ),
+          ]),
           action(WorkspaceAction.stored, 'Stored data', Icons.storage_rounded),
           if (owners.updates case final updates?)
-            MenuItemButton(
-              leadingIcon: Badge(
-                isLabelVisible: updates.ready,
-                child: const Icon(Icons.system_update_alt_rounded, size: 17),
-              ),
-              onPressed: () =>
-                  choose(() => actions.run(WorkspaceAction.updates)),
-              child: Text(updates.ready ? 'Update ready' : 'Updates'),
+            MenuAction(
+              updates.ready ? 'Update ready' : 'Updates',
+              Icons.system_update_alt_rounded,
+              () => actions.run(WorkspaceAction.updates),
+              badge: updates.ready,
             ),
         ],
       ),
@@ -530,20 +577,11 @@ class WorkspaceMenuItems {
         items: [
           action(WorkspaceAction.reports, 'Reports', Icons.bug_report_outlined),
           if (owners.tabMemory case final tabMemory?)
-            // Redraws its own check mark while the menu still shows it: a
-            // menu item acts after the frame that closes the menu.
-            StatefulBuilder(
-              builder: (context, setState) => check(tabMemory.on, (on) {
-                tabMemory.show(on);
-                if (context.mounted) setState(() {});
-              }, 'Show tab memory'),
-            ),
+            MenuToggle('Show tab memory', () => tabMemory.on, tabMemory.show),
         ],
       ),
     ];
   }
-
-  static void _now(VoidCallback work) => work();
 }
 
 /// The toolbar's workspace menu: [items] in a dropdown, groups apart, with
@@ -574,10 +612,43 @@ class WorkspaceMenu extends StatelessWidget {
             child: Divider(),
           ),
         if (group.label case final label?) MenuLabel(label),
-        ...group.items,
+        ...group.items.map(_item),
       ],
     ],
   );
+
+  static Widget _item(MenuEntry entry) => switch (entry) {
+    MenuAction(:final label, :final icon, :final run, :final badge) =>
+      MenuItemButton(
+        leadingIcon: Badge(isLabelVisible: badge, child: Icon(icon, size: 17)),
+        onPressed: run,
+        child: Text(label),
+      ),
+    MenuChoice(:final label, :final selected, :final run) => MenuItemButton(
+      leadingIcon: Icon(selected ? Icons.check : null, size: 16),
+      onPressed: run,
+      child: Text(label),
+    ),
+    MenuToggle() => MenuToggleView(
+      entry,
+      (on, turn) => CheckboxMenuButton(
+        value: on,
+        onChanged: (value) => turn(value!),
+        shortcut: entry.shortcut,
+        child: Text(entry.label),
+      ),
+    ),
+    MenuSubmenu(:final label, :final icon, :final parts) => SubmenuButton(
+      leadingIcon: Icon(icon, size: 17),
+      menuChildren: [
+        for (final (index, part) in parts.indexed) ...[
+          if (index > 0) const Divider(),
+          ...part.map(_item),
+        ],
+      ],
+      child: Text(label),
+    ),
+  };
 }
 
 /// A menu item that runs [action], disabled unless [enabled].

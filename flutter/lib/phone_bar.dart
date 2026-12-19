@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'chat_dock.dart';
 import 'page_surface.dart';
+import 'phone_tools_sheet.dart';
 import 'previous_tab.dart';
 import 'tab_overflow.dart';
 import 'tab_pill.dart';
@@ -12,14 +13,13 @@ import 'toolbar_search.dart';
 import 'toolbar_search_input.dart';
 import 'workspace.dart';
 import 'workspace_menu.dart';
-import 'workspace_style.dart';
 
 /// The phone's one bar below the page, in place of the desktop's top bar:
 /// the shown tab as a pill that opens [search] with its address, then Tabs
 /// (the tab list), Chat and Tools (the page's own actions and the workspace
 /// menu). While the search is open the bar is its
-/// field, with a New tab toggle in place of Ctrl. Every list it opens reads
-/// from the bottom up, so the likeliest pick sits nearest the thumb.
+/// field, with a New tab toggle in place of Ctrl. Every sheet it opens puts
+/// the likeliest pick at the bottom, nearest the thumb.
 class PhoneBar extends StatelessWidget {
   const PhoneBar(
     this.workspace,
@@ -214,125 +214,11 @@ class PhoneBar extends StatelessWidget {
     );
   }
 
-  /// The workspace menu read from the bottom up, and at the foot the shown
-  /// tab's own actions as large buttons: Record, Back, Forward, VPN and
-  /// Reload, those that do not apply to the tab turned off.
+  /// The Tools sheet: the workspace menu and the shown tab's own actions.
   Future<void> _tools(BuildContext context) async {
     menu.opened();
-    // The foot follows the tab and the recording while the sheet is open, as
-    // a page that finishes loading can go back.
-    await _sheet(
-      context,
-      (context) => ListenableBuilder(
-        listenable: Listenable.merge([w, w.recorder]),
-        builder: (context, _) => _toolsSheet(context),
-      ),
-    );
+    await _sheet(context, (_) => ToolsSheet(w, actions, menu));
     menu.closed();
-  }
-
-  /// The Tools sheet as the workspace and the recording stand now.
-  Widget _toolsSheet(BuildContext context) {
-    void choose(VoidCallback work) => Navigator.pop(context, work);
-    final tab = w.active;
-    final browser = tab?.page?.browser;
-    Widget button(
-      String label,
-      IconData icon,
-      VoidCallback? work, {
-      bool on = false,
-    }) {
-      final make = on ? FilledButton.new : FilledButton.tonal;
-      return Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: make(
-            onPressed: work == null ? null : () => choose(work),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 64),
-              padding: EdgeInsets.zero,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 20),
-                const SizedBox(height: 4),
-                Text(label, style: const TextStyle(fontSize: 11)),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    final groups = menu.groups(choose: choose);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            reverse: true,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, group) in groups.reversed.indexed) ...[
-                  if (index > 0) const Divider(height: 9),
-                  if (group.label case final label?) MenuLabel(label),
-                  ...group.items.reversed,
-                ],
-              ],
-            ),
-          ),
-        ),
-        const Divider(height: 9),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(7, 4, 7, 10),
-          child: Row(
-            children: [
-              button(
-                w.recorder.recording ? 'Stop' : 'Record',
-                Icons.fiber_manual_record_outlined,
-                () => actions.run(WorkspaceAction.record),
-                on: w.recorder.recording,
-              ),
-              button(
-                'Back',
-                Icons.arrow_back,
-                browser?.canGoBack == true
-                    ? () => w.browserAction('back')
-                    : null,
-              ),
-              button(
-                'Forward',
-                Icons.arrow_forward,
-                browser?.canGoForward == true
-                    ? () => w.browserAction('forward')
-                    : null,
-              ),
-              button(
-                'VPN',
-                Icons.vpn_lock_outlined,
-                tab != null && vpnSwitchable(tab) ? w.toggleVpn : null,
-                on: tab?.vpn == true,
-              ),
-              // As holding the pill does; a new tab has no page to reload.
-              button(
-                'Reload',
-                Icons.refresh,
-                tab == null || (tab.page == null && tab.unloaded == null)
-                    ? null
-                    : w.reload,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
   }
 
   /// Shows a sheet from [builder] and, once it has slid away, runs the work

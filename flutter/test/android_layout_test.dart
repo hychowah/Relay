@@ -313,6 +313,67 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Tools keeps every pick in the lower half of the screen, and '
+      'Appearance opens its settings there too', (tester) async {
+    final f = await shown(tester);
+    await tester.tap(find.byTooltip('Tools'));
+    await tester.pumpAndSettle();
+    Finder inSheet(String label) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(label),
+    );
+    void inReach(List<String> labels) {
+      for (final label in labels) {
+        expect(
+          tester.getRect(inSheet(label)).top,
+          greaterThan(844 / 2),
+          reason: label,
+        );
+      }
+    }
+
+    inReach([
+      'App library',
+      'Bots',
+      'Memory',
+      'App servers',
+      'Shared folders',
+      'Provider and model',
+      'Reconnect',
+      'Chat only',
+      'Appearance',
+      'Tabs',
+      'Stored data',
+      'Reports',
+      'Record',
+      'Reload',
+    ]);
+    // The first entry sits in the bottom row, nearest the thumb.
+    expect(
+      tester.getRect(inSheet('App library')).top,
+      greaterThan(tester.getRect(inSheet('Reports')).top),
+    );
+
+    await tester.tap(inSheet('Appearance'));
+    await tester.pumpAndSettle();
+    expect(inSheet('App library'), findsNothing);
+    inReach(['Appearance', 'System', 'Light', 'Dark']);
+    await tester.tap(inSheet('Appearance'));
+    await tester.pumpAndSettle();
+    expect(inSheet('App library'), findsOneWidget);
+
+    // A setting picked in a submenu closes the sheet and takes effect.
+    expect(f.w.newestTabFirst, isFalse);
+    await tester.tap(inSheet('Tabs'));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('Newest tab first'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(f.w.newestTabFirst, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the back gesture closes chat, then goes back in the page, then '
       'leaves the app', (tester) async {
     final left = <String>[];
