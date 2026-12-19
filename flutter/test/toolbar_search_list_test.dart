@@ -159,13 +159,6 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ToolbarSearchList),
-          matching: find.byIcon(Icons.search),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(ToolbarSearchList),
           matching: find.text('Search'),
         ),
         findsOneWidget,

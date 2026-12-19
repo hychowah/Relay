@@ -331,18 +331,22 @@ class TabResultTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.trailing,
+    this.leading,
   });
   final WorkspaceTab tab;
   final bool selected;
   final VoidCallback onTap;
   final Widget? trailing;
 
+  /// In place of the tab's icon.
+  final Widget? leading;
+
   @override
   Widget build(BuildContext context) => ListTile(
     dense: true,
     selected: selected,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
-    leading: TabIcon(tab, size: 16),
+    leading: leading ?? TabIcon(tab, size: 16),
     minLeadingWidth: 16,
     title: Text(tab.title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: tab.isBrowser && tab.address != null

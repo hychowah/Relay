@@ -236,6 +236,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the previous-tab button shows the tab shown before, flips '
+      'back on a second tap, and is gone with one tab', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back to ${browser.title}'), findsNothing);
+
+    final room = await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back to ${browser.title}'));
+    await tester.pumpAndSettle();
+    expect(f.w.active, browser);
+    await tester.tap(find.byTooltip('Back to ${room.title}'));
+    await tester.pumpAndSettle();
+    expect(f.w.active, room);
+
+    f.w.closeTab(browser);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back to ${browser.title}'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the tab list closes the shown tab, even the only one, and '
       'stays open', (tester) async {
     final f = await shown(tester);
