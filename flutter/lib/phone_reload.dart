@@ -1,0 +1,104 @@
+// Android only. The phone's reload of the shown tab, and what the phone shows
+// while it runs.
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'tab_pill.dart';
+import 'workspace.dart';
+
+/// Android only. The phone's reload of the shown tab, and what the phone
+/// shows while it runs. Holding the pill, Tools → Reload and a failed page's
+/// Try again all call [reload]. An app tab's page is pictured just before the
+/// reload drops it; the picture stands in for the page until the tab is back
+/// on the screen it was on. The picture stays in memory, is never saved, sent
+/// or recorded, and goes when the reload ends.
+class PhoneReload extends ChangeNotifier {
+  PhoneReload(this.workspace);
+  final Workspace workspace;
+  final _reloads = <WorkspaceTab>{};
+  final _pictures = <WorkspaceTab, Uint8List>{};
+  var _disposed = false;
+
+  /// Reloads the shown tab ([Workspace.reload]); ends when it is back: an app
+  /// tab with its view restored, a Browser page when its next load ends. A
+  /// reload asked while one runs on the same tab returns at once, as does
+  /// one for a tab with nothing to reload ([canReload]).
+  Future<void> reload() async {
+    final tab = workspace.active;
+    if (!canReload(tab) || !_reloads.add(tab!)) return;
+    notifyListeners();
+    try {
+      final page = tab.loadedPage;
+      if (!tab.isBrowser && page != null && page.canCapture) {
+        try {
+          _pictures[tab] = await page.snapshot();
+        } catch (_) {
+          // Without a picture the page shows the plain spinner.
+        }
+      }
+      // The tab may have changed while the picture was taken.
+      if (workspace.active != tab) return;
+      final load = tab.isBrowser ? page?.browser?.loadProgress : null;
+      await (load == null ? workspace.reload() : _reloadPage(load));
+    } finally {
+      _reloads.remove(tab);
+      _pictures.remove(tab);
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// Whether [tab] has a page to reload: a new tab has none.
+  bool canReload(WorkspaceTab? tab) =>
+      tab != null && (tab.page != null || tab.unloaded != null);
+
+  /// [tab]'s reload as the phone shows it: reloading from the ask to the end,
+  /// including a restored or unloaded tab loading again when shown; failed
+  /// while [WorkspaceTab.reloadFailed].
+  ReloadState stateOf(WorkspaceTab tab) =>
+      _reloads.contains(tab) || tab.reloading != null
+      ? ReloadState.reloading
+      : tab.reloadFailed
+      ? ReloadState.failed
+      : ReloadState.none;
+
+  /// The picture of [tab]'s old page while its reload runs; null otherwise.
+  Uint8List? pictureOf(WorkspaceTab tab) => _pictures[tab];
+
+  // Reloads the shown Browser page and waits for [load]'s next load to
+  // end. A reload refused before any load starts, such as a VPN tab whose
+  // route failed, or one whose load never starts, ends without it.
+  Future<void> _reloadPage(ValueListenable<double?> load) async {
+    final started = Completer<void>(), ended = Completer<void>();
+    void follow() {
+      if (load.value != null) {
+        if (!started.isCompleted) started.complete();
+      } else if (started.isCompleted && !ended.isCompleted) {
+        ended.complete();
+      }
+    }
+
+    follow();
+    load.addListener(follow);
+    try {
+      final error = workspace.error;
+      await workspace.reload();
+      if (!started.isCompleted) {
+        if (workspace.error != error) return;
+        await started.future.timeout(_startWait, onTimeout: () {});
+        if (!started.isCompleted) return;
+      }
+      await ended.future;
+    } finally {
+      load.removeListener(follow);
+    }
+  }
+
+  static const _startWait = Duration(seconds: 10);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

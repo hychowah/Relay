@@ -15,6 +15,7 @@ import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/window_capture.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 
+import 'support/fake_page.dart';
 import 'support/fixture.dart';
 
 void main() {
@@ -368,6 +369,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('The page failed.'), findsOneWidget);
     expect(find.text('App servers'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a failed reload says on the desktop to click the tab again', (
+    tester,
+  ) async {
+    final f = Fixture();
+    await f.w.start();
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
+    final reading = await f.w.openApp(f.w.apps[0]);
+    await f.w.openApp(f.w.apps[1]);
+    f.w.unload(reading);
+    FakePage.navigateError = StateError('No network');
+    addTearDown(() => FakePage.navigateError = null);
+    f.w.select(reading);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Could not load https://example.com/desk again: Bad state: No network'
+        '\nClick the tab to try again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Try again'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

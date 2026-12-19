@@ -47,9 +47,13 @@ is a sheet over the page (R01).
   turns over like a coin and the pill slides in, with no motion where the
   phone asks for less. Holding the pill, or Tools' Reload, reloads the shown
   tab's page; an app tab gets a new page that reopens its view
-  (2026-12-19). Lists that open upward read from the bottom: the search's
-  best match next to its field, the tab list by last use with the shown tab
-  at the bottom. A New tab toggle beside the open search replaces Ctrl.
+  (2026-12-19). The pill fills while held, then shows a spinner and
+  "Reloading" with a line along the bar's top; an app tab shows a faded
+  picture of its old page until it is back, and a failed reload offers Try
+  again (the user's choice of option B, 2026-12-19). Lists that open upward
+  read from the bottom: the search's best match next to its field, the tab
+  list by last use with the shown tab at the bottom. A New tab toggle beside
+  the open search replaces Ctrl.
   Tools holds Record, Back, Forward, VPN and Reload at its foot, and the
   workspace menu above as tiles four to a row, without group labels, filled
   from the bottom row up, so every pick stays in the lower half of the
@@ -201,8 +205,11 @@ together are unchecked on a phone.
    too that Full screen keeps the status bar hidden after the app returns
    to the front and lets the page reach the top of the screen with no
    empty band, and that the back gesture closes chat, goes back in a page
-   and then leaves the app. Only widget
-   tests have checked these.
+   and then leaves the app. Check the reload feedback too: the pill's fill,
+   the line, the faded picture over a reloading app (how long the picture
+   delays the reload, and that it shows the app's own frame), and that a
+   Browser reload ends its line for a normal page, a cached one and one with
+   the network off. Only widget tests have checked these.
 5. With the next APK, check that a Browser tab left hidden and silent for
    30 minutes, and the oldest tab past a **Tab limits…** count, unload and
    load again at their address when shown. Only widget tests check the

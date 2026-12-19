@@ -210,6 +210,11 @@ mixin BrowserSurface {
   /// none has loaded for the site shown.
   Uint8List? get icon => null;
 
+  /// How far the page's current load has come, 0 to 1; null while no load
+  /// is under way. Every load ends at null: finished, failed, kept on the old
+  /// page, or with the page closed. The page sets it; only the phone listens.
+  final loadProgress = ValueNotifier<double?>(null);
+
   /// A [restoring] load reopens a saved tab; its page is not a new visit.
   Future<void> navigate(String text, {bool restoring = false});
   bool get canGoBack => false;

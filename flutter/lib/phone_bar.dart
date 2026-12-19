@@ -2,17 +2,19 @@
 // reach, with the tab list and Tools sheets it opens.
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_dock.dart';
 import 'page_surface.dart';
+import 'phone_reload.dart';
+import 'phone_tab_list.dart';
 import 'phone_tools_sheet.dart';
 import 'previous_tab.dart';
 import 'tab_icon.dart';
 import 'tab_overflow.dart';
 import 'tab_pill.dart';
-import 'tab_search_box.dart';
 import 'toolbar_search.dart';
 import 'toolbar_search_input.dart';
 import 'workspace.dart';
@@ -34,6 +36,7 @@ class PhoneBar extends StatelessWidget {
     super.key,
     required this.menu,
     required this.previous,
+    required this.reload,
   });
 
   static const height = 60.0;
@@ -47,12 +50,16 @@ class PhoneBar extends StatelessWidget {
   /// The order tabs were shown in, which the tab list and the previous-tab
   /// button follow.
   final PreviousTab previous;
+
+  /// Every reload the bar asks for, and what it shows while one runs.
+  final PhoneReload reload;
   Workspace get w => workspace;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
+    final tab = w.active;
+    final bar = Container(
       height: height,
       padding: const EdgeInsets.only(left: 8, right: 4),
       decoration: BoxDecoration(
@@ -74,7 +81,10 @@ class PhoneBar extends StatelessWidget {
                   const SizedBox(width: 4),
                   IconButton(
                     tooltip: 'Tabs',
-                    onPressed: () => _sheet(context, _tabList),
+                    onPressed: () => _sheet(
+                      context,
+                      (_) => TabListSheet(w, actions, search, previous),
+                    ),
                     icon: TabCount(w.tabs.length),
                   ),
                   IconButton(
@@ -99,11 +109,27 @@ class PhoneBar extends StatelessWidget {
         ),
       ),
     );
+    if (tab == null) return bar;
+    return Stack(
+      children: [
+        bar,
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: _ReloadLine(
+            reload.stateOf(tab),
+            tab.page?.browser?.loadProgress,
+            key: ValueKey(tab.id),
+          ),
+        ),
+      ],
+    );
   }
 
   /// The shown tab, with a VPN tag while it goes through the VPN. A tap
   /// opens the search with its address selected, so typing replaces it; a
-  /// long press reloads the page, an app tab's too. Another tab's pill
+  /// hold reloads it ([PhoneReload]). Another tab's pill
   /// slides in from the right, where the previous-tab button sits, over the
   /// old one fading out.
   Widget _pill(BuildContext context) {
@@ -131,7 +157,8 @@ class PhoneBar extends StatelessWidget {
           key: ObjectKey(tab),
           tab,
           onTap: search.editAddress,
-          onLongPress: w.reload,
+          onReload: reload.canReload(tab) ? reload.reload : null,
+          reload: tab == null ? ReloadState.none : reload.stateOf(tab),
           tooltip: toolbarSearchHint,
           badge: tab != null && tab.vpn && vpnTabsOpen ? const VpnTag() : null,
         ),
@@ -154,98 +181,10 @@ class PhoneBar extends StatelessWidget {
     ),
   );
 
-  /// The open tabs by last use, the shown one at the bottom and the one
-  /// before it just above, each with Close, the shown one too; at the foot,
-  /// the search and a new tab. A pick is the work the sheet hands back.
-  Widget _tabList(BuildContext context) {
-    void choose(VoidCallback work) => Navigator.pop(context, work);
-    return ListenableBuilder(
-      listenable: w,
-      builder: (context, _) {
-        final shown = w.active;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                reverse: true,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Column(
-                  children: [
-                    for (final tab in previous.byLastUse.reversed)
-                      TabResultTile(
-                        tab,
-                        selected: tab == shown,
-                        onTap: () => choose(() => actions.showTab(tab)),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (tab == shown) const Text('Shown'),
-                            IconButton(
-                              tooltip: 'Close ${tab.title}',
-                              icon: const Icon(Icons.close, size: 18),
-                              onPressed: () => w.closeTab(tab),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const Divider(height: 9),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 4, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Material(
-                      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                      shape: const StadiumBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => choose(search.open),
-                        child: const SizedBox(
-                          height: 46,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 14),
-                            child: Row(
-                              children: [
-                                Icon(Icons.search, size: 18),
-                                SizedBox(width: 10),
-                                Flexible(
-                                  child: Text(
-                                    'Search tabs and pages',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'New tab',
-                    onPressed: () => choose(actions.newTab),
-                    icon: const Icon(Icons.add),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   /// The Tools sheet: the workspace menu and the shown tab's own actions.
   Future<void> _tools(BuildContext context) async {
     menu.opened();
-    await _sheet(context, (_) => ToolsSheet(w, actions, menu));
+    await _sheet(context, (_) => ToolsSheet(w, actions, menu, reload));
     menu.closed();
   }
 
@@ -262,6 +201,71 @@ class PhoneBar extends StatelessWidget {
     final work = await Navigator.of(context).push(route);
     await route.completed;
     work?.call();
+  }
+}
+
+// An app tab's reload, which reports no progress.
+final _noProgress = ValueNotifier<double?>(null);
+
+/// The line along the bar's top edge while the shown tab reloads: moving, or
+/// filling with a Browser page's [progress] once the page reports it. A
+/// reload that ends runs it to the end and fades it; one that fails takes it
+/// away. Keyed by tab, so showing another tab never plays the ending.
+class _ReloadLine extends StatefulWidget {
+  const _ReloadLine(this.state, this.progress, {super.key});
+  final ReloadState state;
+  final ValueListenable<double?>? progress;
+
+  @override
+  State<_ReloadLine> createState() => _ReloadLineState();
+}
+
+class _ReloadLineState extends State<_ReloadLine>
+    with SingleTickerProviderStateMixin {
+  late final _ending = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+
+  @override
+  void didUpdateWidget(_ReloadLine old) {
+    super.didUpdateWidget(old);
+    if (widget.state == ReloadState.reloading) {
+      _ending.reset();
+    } else if (old.state == ReloadState.reloading &&
+        widget.state == ReloadState.none) {
+      _ending.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ending.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    Widget line(double? value) => LinearProgressIndicator(
+      value: value,
+      minHeight: 3,
+      backgroundColor: Colors.transparent,
+    );
+    if (widget.state == ReloadState.reloading) {
+      return ValueListenableBuilder(
+        valueListenable: widget.progress ?? _noProgress,
+        // With reduced motion the line holds still.
+        builder: (context, progress, _) =>
+            line(progress ?? (still ? .3 : null)),
+      );
+    }
+    return AnimatedBuilder(
+      animation: _ending,
+      builder: (context, _) => _ending.isAnimating
+          ? Opacity(opacity: 1 - _ending.value, child: line(1))
+          : const SizedBox.shrink(),
+    );
   }
 }
 

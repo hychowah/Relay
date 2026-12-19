@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'phone_reload.dart';
 import 'tab_pill.dart';
 import 'workspace.dart';
 import 'workspace_menu.dart';
@@ -17,10 +18,17 @@ import 'workspace_menu.dart';
 /// not apply to the tab turned off. A pick closes the sheet and hands back
 /// its work.
 class ToolsSheet extends StatefulWidget {
-  const ToolsSheet(this.workspace, this.actions, this.menu, {super.key});
+  const ToolsSheet(
+    this.workspace,
+    this.actions,
+    this.menu,
+    this.reload, {
+    super.key,
+  });
   final Workspace workspace;
   final ShellActions actions;
   final WorkspaceMenuItems menu;
+  final PhoneReload reload;
 
   @override
   State<ToolsSheet> createState() => _ToolsSheetState();
@@ -240,9 +248,7 @@ class _ToolsSheetState extends State<ToolsSheet> {
           button(
             'Reload',
             Icons.refresh,
-            tab == null || (tab.page == null && tab.unloaded == null)
-                ? null
-                : w.reload,
+            widget.reload.canReload(tab) ? widget.reload.reload : null,
           ),
         ],
       ),

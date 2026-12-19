@@ -231,7 +231,9 @@ void main() {
     await hover('Failed');
     expect(find.byType(Image), findsNothing, reason: 'None was kept.');
     expect(
-      find.text('Could not load https://example.org again: offline'),
+      find.text(
+        'Could not load https://example.org again: offline\n$reloadRetryHint',
+      ),
       findsOneWidget,
     );
   });
