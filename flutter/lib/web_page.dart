@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -376,9 +375,6 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // A restored tab's first page is not a new visit; counting it on every
   // launch would keep tabs left open at the top of the history.
   bool _restoring = false;
-  final _progress = ValueNotifier<double?>(null);
-  @override
-  ValueListenable<double?> get loadProgress => _progress;
   // The address rule refused a main-frame address during the current load.
   bool _refused = false;
   int _generation = 0;
@@ -551,16 +547,15 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           _refused = true;
           return NavigationDecision.prevent;
         },
-        onProgress: (p) {
-          if (!_disposed && _progress.value != null) _progress.value = p / 100;
-        },
+        onProgress: (p) =>
+            loadProgress.value = loadProgress.value == null ? null : p / 100,
         onPageStarted: (url) {
           if (_disposed) return;
           _refused = false;
           _nativeSelection = null;
           _menu = null;
           _url = url;
-          _progress.value = 0;
+          loadProgress.value = 0;
           final wasFullScreen = _fullScreen.reset();
           if (_presentationId == null) {
             _comment = null;
@@ -582,7 +577,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             final opening = _pdfOpening = _openPdf();
             final read = await _readDocument();
             unawaited(opening.then((_) => _showHighlights()));
-            _progress.value = null;
+            loadProgress.value = null;
             _visit(_title);
             if (!_disposed) _onRead?.call(spec.id, spec.vpn, read);
             canGoBack = await controller.canGoBack();
@@ -605,7 +600,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           // another origin here is a redirect of a load still under way.
           final before = Uri.tryParse(_url), after = Uri.tryParse(url);
           final inPage =
-              _progress.value == null &&
+              loadProgress.value == null &&
               before?.scheme == after?.scheme &&
               before?.authority == after?.authority;
           _url = url;
@@ -1064,7 +1059,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   @override
   void _fail(Object error) {
     super._fail(error);
-    _progress.value = null;
+    loadProgress.value = null;
     if (_navigation?.isCompleted == false) _navigation!.completeError(error);
   }
 
@@ -1074,7 +1069,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     final url = await controller.currentUrl();
     if (_disposed) return;
     if (url != null) _url = url;
-    _progress.value = null;
+    loadProgress.value = null;
     if (_navigation?.isCompleted == false) _navigation!.complete();
     changed(false);
   }
@@ -1104,7 +1099,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     super.dispose();
     _trace.dispose();
     blocking?.dispose();
-    _progress.value = null;
+    loadProgress.value = null;
     // A load the user has moved past, such as a tab switched to the other
     // network, ends quietly.
     if (_navigation?.isCompleted == false) _navigation!.complete();
