@@ -4,16 +4,64 @@ import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/address_switching.dart';
 import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/phone_bar_hiding.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/toolbar_search_input.dart';
 import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
+import 'support/phone.dart';
 import 'support/toolbar_search.dart';
 
 void main() {
+  testWidgets('the phone address field puts recently shown tabs nearest it '
+      'before typing and after clearing', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final mode = AddressSwitching(await SharedPreferences.getInstance())
+      ..turn(true);
+    final f = Fixture();
+    await f.w.start();
+    phone(tester);
+    await tester.pumpWidget(
+      RelayApp(
+        workspace: f.w,
+        initialChatOpen: false,
+        saveDraft: (_) async {},
+        phoneBar: PhoneBarHiding(),
+        addressSwitching: mode,
+        tabSearch: TabSearch(f.w.api),
+      ),
+    );
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final research = await f.w.openApp(f.w.apps[2]);
+    f.w.select(browser);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+
+    final list = find.byType(ToolbarSearchList);
+    Finder row(String title) =>
+        find.descendant(of: list, matching: find.text(title));
+    double y(String title) => tester.getCenter(row(title)).dy;
+    expect(y(browser.title), greaterThan(y(research.title)));
+    expect(y(research.title), greaterThan(y(room.title)));
+
+    await tester.enterText(toolbarField, room.title);
+    await tester.pumpAndSettle();
+    expect(row(research.title), findsNothing);
+    await tester.enterText(toolbarField, '');
+    await tester.pumpAndSettle();
+    expect(y(research.title), greaterThan(y(room.title)));
+    await tester.tap(row(research.title));
+    await tester.pumpAndSettle();
+    expect(f.w.active, research);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'address switching keeps tabs clickable while opening, reusing and closing pages',
     (tester) async {

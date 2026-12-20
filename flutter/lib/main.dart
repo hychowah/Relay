@@ -360,6 +360,7 @@ class _RelayShellState extends State<RelayShell> {
     w,
     tabs: widget.app.tabSearch,
     experiment: widget.app.addressSwitching,
+    previous: _previous,
     showPage: layout.showPage,
     onSwitch: (tab) => actions.showTab(tab),
     onOpenApp: _choose,

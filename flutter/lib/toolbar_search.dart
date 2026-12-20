@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'address_switching.dart';
 import 'browser_route.dart';
+import 'previous_tab.dart';
 import 'relay_records.dart';
 import 'split_layout.dart';
 import 'tab_search.dart';
@@ -37,6 +38,7 @@ class ToolbarSearch extends ChangeNotifier {
     required this.onOpenApp,
     this.tabs,
     this.experiment,
+    this.previous,
     this.showPage,
   }) {
     _focus.addListener(_focusChanged);
@@ -44,6 +46,7 @@ class ToolbarSearch extends ChangeNotifier {
   }
   final Workspace workspace;
   final AddressSwitching? experiment;
+  final PreviousTab? previous;
   final VoidCallback? showPage;
   bool get addressMode => experiment?.on == true;
   bool get showingOpenPages => addressMode && _query.isEmpty;
@@ -61,7 +64,7 @@ class ToolbarSearch extends ChangeNotifier {
   final _focus = FocusNode();
   bool _open = false;
 
-  /// The tab selected when the box opened, which the list leaves out.
+  /// The tab selected when the box opened, omitted from typed matches.
   WorkspaceTab? _selected;
 
   /// The text the box opened with, which asks for nothing until edited.
@@ -99,9 +102,9 @@ class ToolbarSearch extends ChangeNotifier {
   /// is typed or the experiment lists open pages.
   bool get listed => _focus.hasFocus && (_query.isNotEmpty || addressMode);
 
-  /// The open pages before typing in the experiment, otherwise ranked matches.
+  /// Open pages by last use before typing in the experiment, otherwise ranked matches.
   List<WorkspaceTab> get tabRows {
-    if (showingOpenPages) return List.of(w.tabs);
+    if (showingOpenPages) return previous?.byLastUse ?? List.of(w.tabs);
     return _matched?.results ?? const [];
   }
 

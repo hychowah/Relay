@@ -166,8 +166,10 @@ or saved with your tabs.
 
 On Mac, Windows and Android, turn on **Workspace menu → Tabs → Address
 switching (experimental)** to switch pages by address or by clicking a tab.
-Click the shown tab's pill to see open pages, including splits, or type a
-title or address. In a wide window,
+Click the shown tab's pill to see open pages, including splits, in order of
+last use. The current tab sits nearest the field, followed by the tab you
+just left. Tabs you haven't shown since starting Relay come last. Type a
+title or address to search. In a wide window,
 **Open beside current page** puts a second page alongside the first. Every
 address opens in a tab of its own: a typed one, a link from chat or an app,
 and a click or tap on a page's link that leaves the page. An exact address brings
