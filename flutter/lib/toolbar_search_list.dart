@@ -18,10 +18,10 @@ import 'toolbar_search.dart';
 /// nearest. A column with no rows is left out. Each kind of row has its own
 /// mark, so they tell apart at a glance, even without colour: the typed text's
 /// are filled, an open tab's outlined, a visited page's bare. Rows that do
-/// something other than visit a page also end in a label with an icon, filled
+/// something other than visit a page also show a label with an icon, filled
 /// or outlined to match; while Alt (Option on the Mac) is held, each row below
-/// the top one shows the key that opens it instead. A pick opens in a new tab
-/// while [ToolbarSearch.newTab].
+/// the top one shows the key that opens it instead. Each listed tab has a
+/// close button. A pick opens in a new tab while [ToolbarSearch.newTab].
 class ToolbarSearchList extends StatelessWidget {
   const ToolbarSearchList(this.search, {super.key, this.upward = false});
   final ToolbarSearch search;
@@ -43,27 +43,27 @@ class ToolbarSearchList extends StatelessWidget {
           leading: _TabMark(tab),
           selected: at == (pages: false, row: row),
           onTap: () => search.openTab(tab),
-          trailing: search.showingOpenPages
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (MediaQuery.sizeOf(context).width >= wideWorkspace &&
-                        tab is! SplitTab &&
-                        tab != search.w.active &&
-                        search.w.active != null)
-                      IconButton(
-                        tooltip: 'Open beside current page',
-                        icon: const Icon(Icons.vertical_split, size: 17),
-                        onPressed: () => search.openBeside(tab),
-                      ),
-                    IconButton(
-                      tooltip: 'Close ${tab.title}',
-                      icon: const Icon(Icons.close, size: 17),
-                      onPressed: () => search.w.closeTab(tab),
-                    ),
-                  ],
-                )
-              : key('${row + 1}') ?? _switchLabel(tab),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!search.showingOpenPages)
+                ?(key('${row + 1}') ?? _switchLabel(tab))
+              else if (MediaQuery.sizeOf(context).width >= wideWorkspace &&
+                  tab is! SplitTab &&
+                  tab != search.w.active &&
+                  search.w.active != null)
+                IconButton(
+                  tooltip: 'Open beside current page',
+                  icon: const Icon(Icons.vertical_split, size: 17),
+                  onPressed: () => search.openBeside(tab),
+                ),
+              IconButton(
+                tooltip: 'Close ${tab.title}',
+                icon: const Icon(Icons.close, size: 17),
+                onPressed: () => search.w.closeTab(tab),
+              ),
+            ],
+          ),
         ),
       for (final (row, app) in search.appRows.indexed)
         ListTile(

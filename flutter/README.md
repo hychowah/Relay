@@ -183,7 +183,8 @@ ago as new ones open. An unloaded Browser page reopens at its saved address.
 Ctrl+Shift+F (Cmd+Shift+F on the Mac) opens the toolbar's search box in place
 of the shown tab's pill. It searches this device's open tabs and also takes a
 web address ([Browser](#browser)); a click on the pill opens it with the tab's
-address. The ranked list omits the current tab.
+address. The ranked list omits the current tab. Tap **×** beside a matching
+tab to close it and keep searching.
 The box forgets what you typed when it closes. Words match as you type: a tab is
 listed when every word is in its title, its address or its page's text. A word
 of three letters or more also matches when its letters come in order within
