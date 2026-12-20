@@ -38,35 +38,34 @@ is a sheet over the page (R01).
   over one switch for the whole app). How they work, and what is unverified,
   is in the [Browser VPN plan](../browser-vpn/master-plan.md) (phase A).
 - **One bar for the right thumb, optional full screen** (the user's choice
-  on 2026-12-17, after a design sample; it replaced the toolbar and
-  Browser bar at the bottom of 2026-12-05). One 60 px bar below the page
+  on 2026-12-17, after a design sample; it replaced the toolbar and Browser
+  bar at the bottom of 2026-12-05). One 60 px bar below the page
   (`PhoneBar`): the shown tab as a pill that opens the search, then Tabs,
-  Chat and Tools. Between the pill and Tabs, once a second tab was shown,
-  the previous tab's own icon with a swap mark shows it in one tap, and a
-  second tap flips back (2026-12-19, as Ctrl+` on the desktop); its icon
-  turns over like a coin and the pill slides in, with no motion where the
-  phone asks for less. Holding the pill, or Tools' Reload, reloads the shown
-  tab's page; an app tab gets a new page that reopens its view
-  (2026-12-19). The pill fills while held, then shows a spinner and
-  "Reloading" with a line along the bar's top; an app tab shows a faded
-  picture of its old page until it is back, and an app tab's failed reload
-  offers Try again (the user's choice of option B, 2026-12-19). A failed
-  reload shows "Didn't reload" on the pill. A loaded Browser page whose
-  reload fails keeps the web view's own error page, and its pill says so
-  until the page's next load (the user's choice, 2026-12-19). Lists that
-  open upward read from the bottom: the search's best match next to its
-  field, the tab list by last use with the shown tab at the bottom. A New
-  tab toggle beside the open search replaces Ctrl.
-  Tools holds Record, Back, Forward, VPN and Reload at its foot, and the
-  workspace menu above as tiles four to a row, without group labels, filled
-  from the bottom row up, so every pick stays in the lower half of the
-  screen; Appearance and Tabs open their settings in the tiles' place
+  Chat and Tools. Beside the pill, the previous tab's icon shows that tab in
+  one tap, and again flips back (2026-12-19, as Ctrl+`). On a switch the
+  icon turns like a coin, and the pill and page slide in from the right
+  (2026-12-21, `PageSwitch`); no motion where the phone asks for less.
+  Holding the pill, or Tools' Reload, reloads the shown tab's page; an app
+  tab gets a new page that reopens its view (2026-12-19). The pill fills
+  while held, then shows a spinner and "Reloading" with a line along the
+  bar's top; an app tab shows a faded picture of its old page until it is
+  back, and an app tab's failed reload offers Try again (the user's choice
+  of option B, 2026-12-19). A failed reload shows "Didn't reload" on the
+  pill. A loaded Browser page whose reload fails keeps the web view's own
+  error page, and its pill says so until the page's next load (the user's
+  choice, 2026-12-19). Lists that open upward read from the bottom: the
+  search's best match next to its field, the tab list by last use with the
+  shown tab at the bottom. A New tab toggle beside the open search replaces
+  Ctrl. Tools holds Record, Back, Forward, VPN and Reload at its foot, and
+  the workspace menu above as tiles four to a row, without group labels,
+  filled from the bottom row up, so every pick stays in the lower half of
+  the screen; Appearance and Tabs open their settings in the tiles' place
   (2026-12-19). Not built: swipes on the bar, an unread dot on Chat, Close
-  all. **Full screen** in Tools →
-  Appearance, saved on the phone, hides the status bar only; the navigation bar
-  stays. The window hides the bar itself (`StatusBar.kt`): Android ignores
-  Flutter's `SystemChrome` modes in an app that targets SDK 36. The page then
-  takes the bar's place, under the camera's cutout too.
+  all. **Full screen** in Tools → Appearance, saved on the phone, hides the
+  status bar only; the navigation bar stays. The window hides the bar itself
+  (`StatusBar.kt`): Android ignores Flutter's `SystemChrome` modes in an app
+  that targets SDK 36. The page then takes the bar's place, under the
+  camera's cutout too.
 - **The bar hides while reading** (the user's request on 2026-12-19, after
   Chrome and Edge). A scroll down of the shown page slides the bar out of
   view and the page takes its place; a scroll up, the page's top, another
