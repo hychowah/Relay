@@ -2,7 +2,8 @@
 
 A standalone SVG room viewer implementing [Relay v2](../../docs/integration.md).
 It has one read-only operation, `layout.inspect`, and semantic furniture targets.
-It has no Report, search endpoint or Relay-specific core code.
+It has no Report, search endpoint or Relay-specific core code. Its manifest
+names `icon.png`, which Relay shows on its tabs.
 
 From the Relay repository root, start the app:
 

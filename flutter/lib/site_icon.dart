@@ -72,7 +72,7 @@ class SiteIcon {
     }
     for (final url in urls) {
       final bytes = await fetch(url);
-      final image = bytes == null ? null : await _shrink(bytes);
+      final image = bytes == null ? null : await shrink(bytes);
       if (report != _reports) return;
       if (image != null) {
         _shown = (site: site, icons: icons, image: image);
@@ -99,9 +99,9 @@ class SiteIcon {
 
   /// [bytes] as a PNG at most 64 px wide, or null when Flutter cannot
   /// decode them (SVG, an HTML error page) or they say they are larger than
-  /// any site icon: the codec decodes at full size before it scales, so a
-  /// small file claiming 20,000 px a side would take gigabytes.
-  static Future<Uint8List?> _shrink(Uint8List bytes) async {
+  /// any site or app icon: the codec decodes at full size before it scales,
+  /// so a small file claiming 20,000 px a side would take gigabytes.
+  static Future<Uint8List?> shrink(Uint8List bytes) async {
     const largest = 2048;
     ui.ImmutableBuffer? buffer;
     ui.ImageDescriptor? descriptor;

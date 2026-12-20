@@ -4,9 +4,10 @@ import 'dart:typed_data';
 
 import 'workspace.dart';
 
-/// Keeps each tab's site icon as a PNG in [folder], so a tab restored at start
-/// shows its icon before its page loads ([kept]). A loaded tab's file follows
-/// its icon: written when the icon changes, deleted when the tab shows none.
+/// Keeps each tab's site or app icon as a PNG in [folder], so a tab restored
+/// at start shows its icon before its page loads ([kept]). A loaded tab's file
+/// follows its icon: written when the icon changes, deleted when the tab shows
+/// none.
 /// A file goes when its tab leaves the session (see
 /// [WorkspaceSession.sessionTabIds]). Icons stay in [folder]: never in the
 /// saved session, never sent. Unlike tab pictures, a VPN tab's icon and a

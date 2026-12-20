@@ -33,6 +33,7 @@ export interface AppIntegration {
   // Request cancellation disconnects upstream work without asserting remote completion.
   call?(operation: string, args: Record<string, unknown>, options: { signal?: AbortSignal; onProgress?: (progress: OperationProgress) => void }): Promise<OperationResult & { file?: ResultFile }>;
   open?(token: string, parentOrigin: string): Promise<AppView>;
+  icon?(): Promise<Uint8Array | undefined>;
   view?(
     report: Report,
     token: string,
@@ -49,6 +50,8 @@ export interface RegisteredApp {
   protocolVersion?: 2;
   capabilities?: Record<string, boolean>;
   reportHandler?: boolean;
+  /** Whether the app's last manifest named a valid icon. */
+  icon?: boolean;
   integration: AppIntegration;
 }
 
@@ -400,7 +403,7 @@ export function createWorkspace(
   app.get("/api/config", (c) =>
     c.json({
       provider: {...provider, supportsImageInput: supportsImageInput(provider.mode), effortChoices: effortChoices(provider.mode, provider.model), supportsReasoningEffort: supportsReasoningEffort(provider.mode, provider.model)},
-      apps: apps().map(({ id, name, description, resourceId, protocolVersion, capabilities, reportHandler, integration }) => ({
+      apps: apps().map(({ id, name, description, resourceId, protocolVersion, capabilities, reportHandler, icon, integration }) => ({
         id,
         name,
         description,
@@ -409,6 +412,7 @@ export function createWorkspace(
         capabilities, reportHandler,
         // An app without a view, such as Files, has no tab of its own to open.
         hasView: Boolean(integration.open || integration.view),
+        ...(icon ? { icon: true } : {}),
       })),
     }),
   );
@@ -694,6 +698,13 @@ export function createWorkspace(
       ),
     ),
   );
+  // The bytes pass through Relay, so a client never fetches from an address a
+  // manifest names. Read from the app each time, as its manifest is.
+  app.get("/api/apps/:id/icon", async (c) => {
+    const icon = await integration(c.req.param("id")).icon?.();
+    if (!icon) throw new HTTPException(404, { message: "This app has no icon." });
+    return c.body(new Uint8Array(icon), 200, { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff" });
+  });
   app.get("/api/apps/:id/view", async (c) => {
     const id = c.req.param("id");
     const adapter = integration(id);

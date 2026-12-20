@@ -1,7 +1,7 @@
 import type { AppView, Operation, OperationProgress, OperationResult, Report, Resource, Source } from "../../shared/types.ts";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { RegisteredApp } from "../app.ts";
-import { operationImage } from "./operation-image.ts";
+import { isPng, operationImage } from "./operation-image.ts";
 
 export interface AppRegistration {
   id: string;
@@ -20,6 +20,19 @@ export interface Manifest {
   instructions?: string;
   capabilities?: Record<string, boolean>;
   view: { path: string; resourceId?: string };
+  icon?: { path: string };
+}
+
+const MAX_ICON_BYTES = 256 * 1024;
+
+// A v2 icon is a plain path on the app's own server, so a manifest cannot send
+// Relay to another host: no scheme, `//`, backslash, query, `%` or dot segment.
+// A bad one is dropped, leaving the app as it was without one.
+function iconPath(value: unknown): { path: string } | undefined {
+  if (!object(value) || typeof value.path !== "string" || value.path.length > 256 ||
+    !/^\/(?!\/)[A-Za-z0-9\-._~/]*$/.test(value.path) ||
+    value.path.split("/").some((part) => part === "." || part === "..")) return;
+  return { path: value.path };
 }
 
 function origin(value: string): URL {
@@ -70,6 +83,7 @@ export class HttpIntegration {
       get instructions() { return integration.contract?.instructions; },
       get resourceId() { return integration.contract?.view.resourceId; },
       get capabilities() { return integration.contract?.capabilities; },
+      get icon() { return integration.contract?.icon !== undefined; },
       // Both clients choose the home view for v2. Let that first open retry an unknown manifest.
       get protocolVersion(): 2 | undefined { return integration.contract?.version === 1 ? undefined : 2; },
     };
@@ -113,7 +127,35 @@ export class HttpIntegration {
       !object(manifest.view) || manifest.view.path !== "/_relay/view" ||
       (manifest.view.resourceId !== undefined && (typeof manifest.view.resourceId !== "string" || !manifest.view.resourceId.trim())))
       return protocol("The app does not provide the expected Relay v1 or v2 interface.");
-    return this.contract = manifest as unknown as Manifest;
+    return this.contract = { ...manifest, icon: manifest.version === 2 ? iconPath(manifest.icon) : undefined } as unknown as Manifest;
+  }
+
+  // Fetched from the app on each request, with no credentials and no redirect,
+  // so a redeployed app's icon shows at a client's next read. Undefined when
+  // the app names none, or answers with an error or anything but a PNG.
+  async icon(): Promise<Buffer | undefined> {
+    const path = (await this.manifest()).icon?.path;
+    if (!path) return;
+    let response: Response;
+    try { response = await this.request(path, { headers: { Accept: "image/png" } }, AbortSignal.timeout(this.timeoutMs)); }
+    catch (error) {
+      if (error instanceof AppRequestError && error.kind === "app") return;
+      throw error;
+    }
+    if (!response.body) return;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      // Leaving the loop early cancels the rest of a file over the cap.
+      for await (const chunk of response.body) {
+        if ((size += chunk.length) > MAX_ICON_BYTES) return;
+        chunks.push(chunk);
+      }
+    } catch {
+      throw new AppRequestError(`${this.registration.name} response connection was lost.`, 502);
+    }
+    const bytes = Buffer.concat(chunks);
+    return isPng(bytes) ? bytes : undefined;
   }
 
   private source<T extends Resource>(source: T): T {

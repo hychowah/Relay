@@ -241,7 +241,7 @@ export interface WorkspaceConfig {
     supportsReasoningEffort?: boolean;
     effortChoices?: readonly ReasoningEffort[];
   };
-  apps: Array<{ id: string; name: string; description: string; resourceId?: string; protocolVersion?: 2; capabilities?: Record<string, boolean>; hasView?: boolean }>;
+  apps: Array<{ id: string; name: string; description: string; resourceId?: string; protocolVersion?: 2; capabilities?: Record<string, boolean>; hasView?: boolean; icon?: boolean }>;
 }
 
 export interface ProviderModel { id: string; name: string; supportsReasoningEffort?: boolean; effortChoices?: readonly ReasoningEffort[]; }

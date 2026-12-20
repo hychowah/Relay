@@ -121,7 +121,8 @@ and for a site whose icon Relay cannot draw (such as one that has only an SVG
 icon), it shows the globe. An unloaded tab keeps its icon, and so does a tab
 not yet loaded after a restart: each tab's icon is kept as a small file on
 this device, deleted when the tab closes, and never sent or saved with your
-tabs.
+tabs. An app that publishes an icon shows it on its tabs, in the new tab page
+and in the toolbar search; other apps show the grid.
 
 Tabs share the strip like a browser's: they narrow as more open. Once they
 reach their narrowest, the strip shows the tabs that fit, always with the

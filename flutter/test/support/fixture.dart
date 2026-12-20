@@ -69,6 +69,11 @@ class Fixture {
         if (path == '/api/bug-reports' && request.method == 'GET') {
           return reply([]);
         }
+        if (path.endsWith('/icon')) {
+          if (iconsDown) return http.Response('App down', 502);
+          final icon = appIcons[request.url.pathSegments[2]];
+          return http.Response.bytes(icon ?? [], icon == null ? 404 : 200);
+        }
         if (path.contains('/view')) await holdView?.future;
         if (path.contains('/view') && appDown) {
           return http.Response(jsonEncode({'error': 'App is down.'}), 502);
@@ -190,6 +195,10 @@ class Fixture {
   bool desktopBusy = false, desktopUnreachable = false;
   List<Json> memories = [];
   List<Json> configApps = [...apps];
+  // The icon the service answers with for each app id, and whether it cannot
+  // reach the apps now.
+  Map<String, List<int>> appIcons = {};
+  bool iconsDown = false;
   late Workspace w;
   final pages = <FakePage>[];
   final acks = <Json>[];
