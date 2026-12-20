@@ -83,7 +83,6 @@ export class HttpIntegration {
       get instructions() { return integration.contract?.instructions; },
       get resourceId() { return integration.contract?.view.resourceId; },
       get capabilities() { return integration.contract?.capabilities; },
-      get icon() { return integration.contract?.icon !== undefined; },
       // Both clients choose the home view for v2. Let that first open retry an unknown manifest.
       get protocolVersion(): 2 | undefined { return integration.contract?.version === 1 ? undefined : 2; },
     };
@@ -131,15 +130,21 @@ export class HttpIntegration {
   }
 
   // Fetched from the app on each request, with no credentials and no redirect,
-  // so a redeployed app's icon shows at a client's next read. Undefined when
-  // the app names none, or answers with an error or anything but a PNG.
+  // so a redeployed app's icon shows at a client's next read. Undefined only
+  // when the manifest, as read now, names none or the app's own answer refuses
+  // it or is not a PNG; clients take that as no icon. A manifest that cannot
+  // be read, or a passing error, throws instead, so clients keep what they had.
   async icon(): Promise<Buffer | undefined> {
-    const path = (await this.manifest()).icon?.path;
+    const manifest = await this.manifest().catch((error) => {
+      throw error instanceof AppRequestError && error.status < 500
+        ? new AppRequestError(`${this.registration.name} is unavailable.`, 502) : error;
+    });
+    const path = manifest.icon?.path;
     if (!path) return;
     let response: Response;
     try { response = await this.request(path, { headers: { Accept: "image/png" } }, AbortSignal.timeout(this.timeoutMs)); }
     catch (error) {
-      if (error instanceof AppRequestError && error.kind === "app") return;
+      if (error instanceof AppRequestError && error.kind === "app" && error.status < 500 && error.status !== 429) return;
       throw error;
     }
     if (!response.body) return;

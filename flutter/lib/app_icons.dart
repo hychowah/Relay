@@ -32,14 +32,16 @@ class AppIcons {
   /// while it cannot be read and had none.
   bool known(String? id) => _known.contains(id);
 
-  /// Reads the icons of [apps]. An app that names none, or whose icon does not
+  /// Reads the icon of each v2 app in [apps] with a view, the Browser aside,
+  /// asking the service every time, since only it knows whether an app's
+  /// manifest names one. An app that names none, or whose icon does not
   /// decode, loses its icon; one that cannot be read now keeps the one it had.
   /// A newer read replaces one still under way.
   Future<void> follow(List<WorkspaceApp> apps) async {
     final read = ++_reads;
     final ids = [
       for (final app in apps)
-        if (app.hasIcon) app.id,
+        if (app.protocolVersion == 2 && app.hasView && !app.isBrowser) app.id,
     ];
     final unread = <String>{};
     final found = await Future.wait([
@@ -62,8 +64,8 @@ class AppIcons {
     }
     if (read != _reads) return;
     final known = {
-      for (final app in apps)
-        if (!unread.contains(app.id) || icons.containsKey(app.id)) app.id,
+      for (final id in ids)
+        if (!unread.contains(id) || icons.containsKey(id)) id,
     };
     final changed =
         !setEquals(known, _known) ||

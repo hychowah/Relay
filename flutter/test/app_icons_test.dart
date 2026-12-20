@@ -33,10 +33,6 @@ void main() {
         ],
       },
     );
-    f.configApps = [
-      for (final app in apps)
-        {...app, if (app['id'] == 'room-layout') 'icon': true},
-    ];
     f.appIcons = {'room-layout': _png, 'research': _png};
     addTearDown(f.w.dispose);
     await f.w.start();
@@ -51,7 +47,7 @@ void main() {
     expect(
       f.w.appIcons.of('research'),
       isNull,
-      reason: 'Its entry names none.',
+      reason: 'A v1 app is not asked.',
     );
     expect(f.w.tabs.first.icon, isNull, reason: 'The Browser has none.');
 
@@ -73,10 +69,16 @@ void main() {
     );
     expect(room.icon, isNull, reason: 'Nor the icon kept from before.');
 
-    // Without an answer, the kept icon stands in.
+    // Without an answer, as while the app is still starting, the kept icon
+    // stands in, until the service says the app has none.
     f.iconsDown = true;
     await f.w.appIcons.follow(f.w.apps);
     expect(room.icon, same(kept));
+    f
+      ..iconsDown = false
+      ..appIcons = {};
+    await f.w.appIcons.follow(f.w.apps);
+    expect(room.icon, isNull);
   });
 
   testWidgets('an app\'s icon shows untinted on its tab and in the new tab '

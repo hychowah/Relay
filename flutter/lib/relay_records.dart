@@ -8,7 +8,6 @@ class WorkspaceApp {
       protocolVersion = json['protocolVersion'],
       reportHandler = json['reportHandler'] == true,
       hasView = json['hasView'] != false,
-      hasIcon = json['icon'] == true,
       canSearch =
           json['capabilities']?['search'] == true ||
           json['protocolVersion'] != 2;
@@ -19,9 +18,6 @@ class WorkspaceApp {
 
   /// False for an app with no tab of its own to open, such as Files.
   final bool hasView;
-
-  /// Whether the app names its own icon, which [RelayApi.appIcon] reads.
-  final bool hasIcon;
   static const browserId = 'browser';
   bool get isBrowser => id == browserId;
   bool get opensInLibrary => !isBrowser && protocolVersion != 2;
