@@ -18,7 +18,7 @@ export function createRoomLayoutApp(parentOrigins: string[]) {
     version: 2, id: "room-layout", name: "Room layout",
     description: "A small interactive room plan with furniture and work/rest zones.",
     instructions: "Use layout.inspect to inspect the room or a zone. Measurements are synthetic centimetres. Present its returned presentation intent to show the matching furniture. app_present supports an optional explanation (plain text, at most 600 characters), shown beside the first target or room view. Use it to explain the dimensions you are showing. This app has no document search or read API.",
-    view: { path: "/_relay/view" },
+    view: { path: "/_relay/view" }, icon: { path: "/icon.png" },
   }));
   app.get("/_relay/operations", (c) => c.json({ operations: [{
     name: "layout.inspect", description: "Inspect furniture in the whole room or a work/rest zone.",
@@ -44,6 +44,8 @@ export function createRoomLayoutApp(parentOrigins: string[]) {
   });
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   app.get("/", (c) => c.html(html));
+  const icon = readFileSync(new URL("./icon.png", import.meta.url));
+  app.get("/icon.png", (c) => c.body(new Uint8Array(icon), 200, { "Content-Type": "image/png" }));
   app.get("/_relay/view", (c) => {
     const parent = c.req.query("parentOrigin");
     if (!parent || !parentOrigins.includes(parent) || !c.req.query("token"))

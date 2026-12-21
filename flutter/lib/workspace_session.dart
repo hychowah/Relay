@@ -196,7 +196,7 @@ extension WorkspaceSession on Workspace {
               source: source,
               view: item['context'] as Json?,
             );
-      tabs.add(restored[index] = tab);
+      tabs.add(restored[index] = _showAppIcon(tab));
     }
     // An unavailable tab leaves no pane, and a split left with fewer than two
     // is retried on reconnect.

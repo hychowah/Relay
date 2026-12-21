@@ -275,6 +275,7 @@ class _PageStackState extends State<PageStack> {
           Positioned.fill(
             child: NewTabPage(
               apps: w.allowedApps,
+              appIcon: w.appIcons.of,
               onChoose: widget.onChoose,
               onShow: w.refreshApps,
               devices: w.otherDevices,
@@ -297,6 +298,7 @@ class _PageStackState extends State<PageStack> {
               key: ValueKey('new-${tab.id}'),
               NewTabPage(
                 apps: w.allowedApps,
+                appIcon: w.appIcons.of,
                 onChoose: widget.onChoose,
                 onShow: w.refreshApps,
                 devices: w.otherDevices,

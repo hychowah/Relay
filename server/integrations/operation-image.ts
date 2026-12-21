@@ -13,10 +13,15 @@ export function operationImage(value: unknown): OperationImage | undefined {
       base64.length > Math.ceil(MAX_BYTES / 3) * 4 || base64.length % 4 ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return;
   const bytes = Buffer.from(base64, "base64");
-  if (bytes.length < 33 || bytes.length > MAX_BYTES ||
-      !bytes.subarray(0, 8).equals(PNG_SIGNATURE) || bytes.readUInt32BE(8) !== 13 || bytes.toString("ascii", 12, 16) !== "IHDR") return;
+  if (bytes.length <= MAX_BYTES && isPng(bytes)) return { mimeType, base64 };
+}
+
+/** Whether [bytes] are one whole PNG, at most 2048 pixels a side. */
+export function isPng(bytes: Buffer) {
+  if (bytes.length < 33 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE) ||
+      bytes.readUInt32BE(8) !== 13 || bytes.toString("ascii", 12, 16) !== "IHDR") return false;
   const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
-  if (width && height && width <= MAX_SIDE && height <= MAX_SIDE && hasImageData(bytes)) return { mimeType, base64 };
+  return Boolean(width && height && width <= MAX_SIDE && height <= MAX_SIDE && hasImageData(bytes));
 }
 
 function hasImageData(png: Buffer) {

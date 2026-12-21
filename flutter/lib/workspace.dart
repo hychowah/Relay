@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import 'app_icons.dart';
 import 'browser_route.dart';
 import 'page_surface.dart';
 import 'relay_api.dart';
@@ -66,7 +67,14 @@ class WorkspaceTab {
   /// split) or read by the agent. Only compares with other tabs' stamps.
   int used = 0;
   String get title => unloaded?.title ?? page?.title ?? name;
-  Uint8List? get icon => unloaded?.icon ?? page?.browser?.icon;
+
+  /// The app's own icon ([Workspace.appIcons]); until it is [_appIconKnown],
+  /// an unloaded app tab shows the icon kept from before.
+  Uint8List? appIcon;
+  bool _appIconKnown = false;
+  Uint8List? get icon => isBrowser
+      ? unloaded?.icon ?? page?.browser?.icon
+      : appIcon ?? (_appIconKnown ? null : unloaded?.icon);
 
   /// Where the tab is: the address an unloaded tab keeps, else its page's.
   String? get address => _switchingAddress ?? unloaded?.url ?? page?.url;
@@ -110,8 +118,8 @@ class Workspace extends ChangeNotifier {
   /// tabs are the record.
   Json? pendingSession;
 
-  /// The site icon this device kept for the saved tab with this id, shown
-  /// until the restored tab loads.
+  /// The site or app icon this device kept for the saved tab with this id,
+  /// shown until the restored tab loads.
   final Uint8List? Function(String id)? keptIcon;
   final Future<void> Function(Json)? storeSession;
   // Saving waits for the first restore attempt, so a start that is offline or
@@ -149,6 +157,15 @@ class Workspace extends ChangeNotifier {
   final String windowId = _uuid.v4(), browserSessionId = _uuid.v4();
   final tabs = <WorkspaceTab>[];
   List<WorkspaceApp> apps = [];
+
+  /// Each app's own icon, read again with [apps]; its tabs show it.
+  late final AppIcons appIcons = AppIcons(api.appIcon, () {
+    tabs.forEach(_showAppIcon);
+    changed();
+  });
+  WorkspaceTab _showAppIcon(WorkspaceTab tab) => tab
+    ..appIcon = appIcons.of(tab.appId)
+    .._appIconKnown = appIcons.known(tab.appId);
   ConversationSnapshot? snapshot;
   List<ChatMessage> get messages => snapshot?.messages ?? const [];
   Json provider = {};
@@ -310,6 +327,7 @@ class Workspace extends ChangeNotifier {
   Future<void> loadConfig() async {
     final config = await api.config();
     apps = config.apps;
+    unawaited(appIcons.follow(apps));
     provider = config.provider;
     if (conversationId == null) draftEffort = effort;
     await loadBots();
@@ -322,6 +340,7 @@ class Workspace extends ChangeNotifier {
   Future<void> refreshApps() async {
     try {
       apps = (await api.config()).apps;
+      unawaited(appIcons.follow(apps));
       changed();
     } catch (_) {}
   }
@@ -882,6 +901,7 @@ class Workspace extends ChangeNotifier {
   /// changed after [revision] while the app view was requested.
   Future<bool> _loadPage(WorkspaceTab tab, {int? revision}) async {
     final appId = tab.appId!;
+    _showAppIcon(tab);
     final report = tab.report;
     final view = tab.isBrowser
         ? null

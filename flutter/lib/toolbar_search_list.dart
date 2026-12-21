@@ -70,7 +70,15 @@ class ToolbarSearchList extends StatelessWidget {
           dense: true,
           selected: at == (pages: false, row: search.tabRows.length + row),
           shape: _rowShape,
-          leading: const _BareMark(Icons.grid_view_rounded),
+          leading: SizedBox(
+            width: _markSize,
+            child: OwnIcon(
+              search.w.appIcons.of(app.id),
+              size: 16,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fallback: Icons.grid_view_rounded,
+            ),
+          ),
           minLeadingWidth: 16,
           title: Text(app.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing:

@@ -1,12 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRoomLayoutApp } from "../examples/room-layout/server.ts";
+import { isPng } from "../server/integrations/operation-image.ts";
 
 test("room layout exposes operations and a native view without document APIs", async () => {
   const app = createRoomLayoutApp(["https://relay.test"]);
   const manifest = await (await app.request("/_relay/manifest")).json();
   assert.equal(manifest.version, 2);
   assert.equal(manifest.id, "room-layout");
+  const icon = await app.request(manifest.icon.path);
+  assert.equal(icon.headers.get("content-type"), "image/png");
+  assert.ok(isPng(Buffer.from(await icon.arrayBuffer())));
   assert.equal((await app.request("/_relay/search")).status, 404);
   const { operations } = await (await app.request("/_relay/operations")).json();
   const response = await app.request("/_relay/call", {

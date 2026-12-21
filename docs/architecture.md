@@ -89,6 +89,11 @@ client and the web page from the same records.
   Tab icons (`flutter/lib/tab_icons.dart`) likewise stay in the app's support
   folder on each device, and go when their tab closes, but unlike pictures an
   icon is kept for a VPN tab and for a page with a password field.
+- Not checked by a rule: an app's own icon (`flutter/lib/app_icons.dart`)
+  reaches a client only through the service (`GET /api/apps/<id>/icon`),
+  which fetches its manifest's path from the app's `serverUrl` without
+  credentials or redirects and passes on only a PNG; clients never fetch it
+  from the app ([App icon](integration.md#app-icon)).
 - Not checked by a rule: the agent copies an image (`browser.copyImage`,
   `flutter/lib/page_image_copy.dart`) only from the Browser tab shown on
   screen, on the Mac or Windows, and never from a page with a password field

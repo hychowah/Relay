@@ -61,7 +61,8 @@ branch. Running v1 installations remain supported until refreshed.
   "name": "Room layout",
   "description": "Inspect a studio's furniture and zones.",
   "instructions": "Use layout.inspect, then present its returned intent.",
-  "view": { "path": "/_relay/view" }
+  "view": { "path": "/_relay/view" },
+  "icon": { "path": "/icon.png" }
 }
 ```
 
@@ -119,6 +120,27 @@ automatic replay. Transport failures, malformed responses and app errors remain
 distinct in tool results. Relay waits ten seconds for call response headers and up to
 60 seconds between complete events. Apps should report progress at least once every
 60 seconds while work continues.
+
+### App icon
+
+The optional `icon` is `{path}`: a path on the app's own server (its
+registration's `serverUrl`) that serves a square PNG. The path starts with
+one `/` and holds only letters, digits, `-`, `.`, `_`, `~` and `/`, with no
+`.` or `..` segment, so no address, query or other host. Relay ignores any
+other value, and an icon in a v1 manifest. The service fetches the file
+from the app without credentials or redirects whenever a client asks for it
+(`GET /api/apps/<id>/icon`), and passes on only a whole PNG of at most
+256 KiB and 2048 pixels a side; clients never fetch from the app. Clients
+ask for each v2 app's icon whenever they read the app list, so a new or
+changed icon shows at the next read, with no client update or use of the app
+first.
+
+Use 128 × 128 pixels; Relay keeps at most 64 pixels of it and draws it 15 to
+22 pixels wide, in its own colours with no tint or frame. A transparent background is
+fine. Let the shape fill most of the square, with a pixel or two of margin,
+so it stays readable that small. An app without an icon, or whose icon is
+refused or does not decode, shows Relay's grid and works as before. While
+the app cannot be reached, a client keeps the icon it last showed.
 
 ### Images in arguments
 

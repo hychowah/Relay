@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { crc32 } from "node:zlib";
 import {
   HttpIntegration,
   AppRequestError,
@@ -22,6 +23,9 @@ async function nativeFixture() {
     } as Record<string, unknown>,
     readMode: "exact" as "exact" | "mismatch" | "unavailable",
     sourceUrl: "/records/seed-ledger",
+    icon: { status: 200, body: Buffer.alloc(0) },
+    // A status every request gets while the app is not serving, or 0.
+    down: 0,
   };
   const requests: URL[] = [];
   const server = createServer((request, response) => {
@@ -37,7 +41,10 @@ async function nativeFixture() {
       title: "Seasonal seed ledger",
       sourceUrl: state.sourceUrl,
     };
-    if (url.pathname === "/_relay/manifest") json(state.manifest);
+    if (state.down) json({ error: "Starting" }, state.down);
+    else if (url.pathname === "/_relay/manifest") json(state.manifest);
+    else if (url.pathname.startsWith("/icons/"))
+      response.writeHead(state.icon.status, { "Content-Type": "image/png" }).end(state.icon.body);
     else if (url.pathname === "/_relay/search") json({ resources: [source] });
     else if (url.pathname === "/_relay/read") {
       if (state.readMode === "unavailable") {
@@ -288,5 +295,64 @@ test("v2 home views and saved v1 evidence use their respective browser bridges",
     assert.equal(savedUrl.searchParams.get("resourceId"), "seed-ledger");
     assert.equal(savedUrl.searchParams.get("revision"), "publication-7");
     assert.equal((await (await workspace.app.request("/api/config")).json()).apps[0].capabilities.search, true);
+  } finally { await workspace.close(); store.close(); await fixture.close(); }
+});
+
+// [png] with a text chunk of [size] bytes before its end: a whole PNG, only larger.
+function withText(png: Buffer, size: number) {
+  const chunk = Buffer.alloc(size + 12);
+  chunk.writeUInt32BE(size);
+  chunk.write("tEXt", 4, "ascii");
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, size + 8)), size + 8);
+  return Buffer.concat([png.subarray(0, png.length - 12), chunk, png.subarray(png.length - 12)]);
+}
+
+test("a v2 manifest's icon is a PNG at a path on the app's own server, and a bad one leaves the app working without it", async () => {
+  const fixture = await nativeFixture();
+  // A 1-pixel PNG.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  const valid = { ...fixture.state.manifest, version: 2, capabilities: undefined };
+  fixture.state.manifest = { ...valid, icon: { path: "/icons/garden.png" } };
+  fixture.state.icon.body = png;
+  // The app is still starting when Relay registers it.
+  fixture.state.down = 503;
+  const store = new Store(":memory:");
+  const registered = HttpIntegration.register({ id: "garden", name: "Garden ledger", serverUrl: fixture.origin });
+  const workspace = createWorkspace(store, () => [registered], { mode: "fixture", model: "scripted" });
+  const icon = async () => {
+    const response = await workspace.app.request("/api/apps/garden/icon");
+    return { status: response.status, type: response.headers.get("content-type"), bytes: Buffer.from(await response.arrayBuffer()) };
+  };
+  try {
+    assert.equal((await icon()).status, 503, "not read: clients keep what they had");
+    fixture.state.down = 404;
+    assert.equal((await icon()).status, 502, "not the app yet: still not read");
+    fixture.state.down = 0;
+    assert.deepEqual(await icon(), { status: 200, type: "image/png", bytes: png }, "read once the app is up");
+
+    fixture.state.manifest = valid;
+    assert.equal((await icon()).status, 404, "a manifest without an icon");
+
+    const fetched = fixture.requests.length;
+    for (const path of ["https://elsewhere.test/icons/garden.png", "//elsewhere.test/icons/garden.png",
+      "\\\\elsewhere.test\\icons\\garden.png", "icons/garden.png", "/icons/../garden.png",
+      "/icons/%2e%2e/garden.png", "/icons/garden.png?size=64", "/icons/garden.png#top", 7]) {
+      fixture.state.manifest = { ...valid, icon: { path } };
+      assert.equal((await icon()).status, 404, String(path));
+    }
+    assert.ok(fixture.requests.slice(fetched).every((url) => url.pathname === "/_relay/manifest"),
+      "a refused path is never fetched");
+
+    fixture.state.manifest = { ...valid, version: 1, capabilities: { search: true, read: true }, icon: { path: "/icons/garden.png" } };
+    assert.equal((await icon()).status, 404, "v1 is unchanged");
+
+    fixture.state.manifest = { ...valid, icon: { path: "/icons/garden.png" } };
+    for (const [status, body] of [[200, Buffer.from("<!doctype html>Not an image")], [404, png],
+      [200, withText(png, 256 * 1024)]] as const) {
+      fixture.state.icon = { status, body };
+      assert.equal((await icon()).status, 404, "the app's bad answer leaves the grid");
+    }
+    fixture.state.icon = { status: 503, body: png };
+    assert.equal((await icon()).status, 503, "a passing error: clients keep what they had");
   } finally { await workspace.close(); store.close(); await fixture.close(); }
 });

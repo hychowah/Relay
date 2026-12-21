@@ -120,6 +120,20 @@ class RelayApi {
     );
   }
 
+  /// App [id]'s own icon as the service fetched it from the app, a PNG; null
+  /// when the app has none or a bad one. Throws when it cannot be read now.
+  /// Kept out of bug reports, which hold text.
+  Future<Uint8List?> appIcon(String id) async {
+    final response = await _client
+        .get(origin.resolve('/api/apps/${Uri.encodeComponent(id)}/icon'))
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw RelayApiException(response.statusCode, 'No app icon now.');
+    }
+    return response.bodyBytes;
+  }
+
   /// Desktop only. The Browser's ad blocking rules as JSON text, with their
   /// version, for [body] `webkit` (the Mac's), `rules` (Relay's own request
   /// matcher) or `pages` (the page rules), or null while [version] is still

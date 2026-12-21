@@ -1,20 +1,26 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'relay_api.dart';
+import 'tab_icon.dart';
 import 'workspace_style.dart';
 
 class NewTabPage extends StatefulWidget {
   const NewTabPage({
     super.key,
     required this.apps,
+    required this.appIcon,
     required this.onChoose,
     required this.onShow,
     required this.devices,
     required this.onOpenDevice,
   });
   final List<WorkspaceApp> apps;
+
+  /// An app's own icon; null shows the grid.
+  final Uint8List? Function(String id) appIcon;
   final Future<void> Function(WorkspaceApp) onChoose;
   final Future<void> Function() onShow;
 
@@ -230,12 +236,14 @@ class _NewTabPageState extends State<NewTabPage> {
                                   color: colors.primaryContainer,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: Icon(
-                                  app.isBrowser
-                                      ? Icons.language_rounded
-                                      : Icons.grid_view_rounded,
+                                alignment: Alignment.center,
+                                child: OwnIcon(
+                                  widget.appIcon(app.id),
                                   size: 20,
                                   color: colors.primary,
+                                  fallback: app.isBrowser
+                                      ? Icons.language_rounded
+                                      : Icons.grid_view_rounded,
                                 ),
                               ),
                               const SizedBox(width: 16),

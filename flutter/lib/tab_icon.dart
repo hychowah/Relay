@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
@@ -5,10 +6,10 @@ import 'split_layout.dart';
 import 'workspace.dart';
 
 /// The icon that stands for [tab] wherever it is listed: a Browser tab's site
-/// icon once loaded, else the globe; an app's grid; a new tab's plus. A VPN
-/// tab carries a small lock in its corner where [vpnTabsOpen]; elsewhere a
-/// VPN tab loads as a normal one. A site icon keeps its own colours; the others
-/// follow [selected].
+/// icon once loaded, else the globe; an app's own icon, else the grid; a new
+/// tab's plus. A VPN tab carries a small lock in its corner where
+/// [vpnTabsOpen]; elsewhere a VPN tab loads as a normal one. A site or app
+/// icon keeps its own colours; the others follow [selected].
 class TabIcon extends StatelessWidget {
   const TabIcon(
     this.tab, {
@@ -23,25 +24,16 @@ class TabIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final color = selected ? colors.primary : colors.onSurfaceVariant;
-    Widget symbol(IconData icon) => Icon(icon, size: size, color: color);
-    final image = tab.isBrowser ? tab.icon : null;
-    final icon = image != null
-        ? Image.memory(
-            image,
-            width: size,
-            height: size,
-            filterQuality: FilterQuality.medium,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => symbol(Icons.language),
-          )
-        : symbol(
-            tab.isBrowser
-                ? Icons.language
-                : tab.appId == null
-                ? Icons.add
-                : Icons.grid_view_rounded,
-          );
+    final icon = OwnIcon(
+      tab.icon,
+      size: size,
+      color: selected ? colors.primary : colors.onSurfaceVariant,
+      fallback: tab.isBrowser
+          ? Icons.language
+          : tab.appId == null
+          ? Icons.add
+          : Icons.grid_view_rounded,
+    );
     if (!tab.isBrowser || !tab.vpn || !vpnTabsOpen) {
       return icon;
     }
@@ -75,6 +67,38 @@ class TabIcon extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// [image], a site or app icon in its own colours, or [fallback] in [color]
+/// while there is none or it cannot be drawn.
+class OwnIcon extends StatelessWidget {
+  const OwnIcon(
+    this.image, {
+    super.key,
+    required this.size,
+    required this.color,
+    required this.fallback,
+  });
+  final Uint8List? image;
+  final double size;
+  final Color color;
+  final IconData fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final symbol = Icon(fallback, size: size, color: color);
+    return switch (image) {
+      final image? => Image.memory(
+        image,
+        width: size,
+        height: size,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => symbol,
+      ),
+      null => symbol,
+    };
   }
 }
 
