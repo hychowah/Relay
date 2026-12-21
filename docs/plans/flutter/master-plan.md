@@ -65,7 +65,7 @@ line here only when it is a new decision or an open check.
   every one-second poll causes a visible frame wait. Native tests render
   frames in an occluded window, so they do not judge smoothness.
 - The native workflow test last passed before Stable 0.0.8 and has not been
-  rerun on 0.0.20 to 0.0.28.
+  rerun on 0.0.20 to 0.0.29.
 - The Mac replacement helper and the Dart installer passed only on an
   isolated signed fixture app; the updater's leftover removal has only a WSL
   test.
@@ -75,7 +75,7 @@ line here only when it is a new decision or an open check.
 
 ## What the user has tried
 
-Stable 0.0.28 was published on 2026-12-17 at the user's request. On
+Stable 0.0.29 was published on 2026-12-21 at the user's request. On
 2026-11-26 the user tested Stable 0.0.21 on the Mac and reported no problems
 with restoring the window, tabs and chat, the split tab, night mode, the
 YouTube transcript pane and Reports. Asked about hidden tabs finishing within
