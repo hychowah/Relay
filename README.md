@@ -1,95 +1,110 @@
 # Relay
 
-**A personal workspace where one AI agent works across the apps you build.**
+**A self-hosted AI workspace for your browser, files and the apps you build.**
 
-“Is this desk wider than the one I have?” With a product page open in
-Relay’s browser and your current desk in a room layout app, you can ask
-once. The agent can compare the measurements in chat and highlight your
-desk on the floor plan so you can check the answer.
+Select a passage in a paper and ask the agent to compare it with your
+notes. It can show you where the two sources disagree. Chat stays
+beside your tabs, so you can check the answer in the original app and
+ask a follow-up about whatever you select next.
 
-You choose which apps to connect. Each app defines what the agent can do.
-The longer-term goal is to let you change the apps themselves through that
-same conversation.
+If the app itself needs a change, you can turn that discussion into a
+coding request with [Relay Coding](#build-with-relay-coding).
 
-![Relay’s start page with a list of connected apps and chat on the right](docs/images/workspace.png)
+![Relay comparing two desks in chat beside a floor plan with the current desk and lamp highlighted](docs/images/workspace.png)
 
-*The apps shown here belong to one workspace. Relay includes Browser, Files
-and a Room layout example.*
+*An example conversation using sample data. The standing desk comes from a
+browser tab. The floor plan comes from Room layout, the example app included
+with Relay.*
 
-## Why connect your apps?
+## Work alongside your agent
 
-When a question spans two apps, you often end up copying information into
-chat and then searching both apps again to check the answer. In Relay, the
-agent can cite a record and open it right where the answer came from. You
-can use the app’s own controls to explore further.
+Suppose you're choosing a motor. On the Mac, select a torque rating in
+the supplier's PDF. Then ask about it in chat.
 
-You can add an app without changing Relay. Each app keeps its own
-data, interface and choice of technology. You can still use it on its own.
+> The datasheet says 12 N·m. My notes say 4 N·m. Is one the peak rating
+> and the other the continuous rating? Show me the wording in both.
 
-## What you can do today
+With page context on, Relay includes the selection with your question.
+The agent can search the folders you've shared. Open the file it finds
+beside the datasheet to check what each rating measures.
 
-- Ask about a report and have the agent open the relevant section. Switch
-  to another app to compare its results without starting a new conversation.
-- In the Mac app, put two tabs side by side. Ask about selected text in a
-  PDF, a YouTube transcript or notes in a folder you share. The agent has
-  read-only access to shared folders.
-- Reopen your tabs, split views and chat after a restart. With
-  [search by meaning](docs/running.md#tab-search-by-meaning) set up, typing
-  “apple” can find a Japanese web page about りんご.
+You can also highlight passages to revisit later or put a lecture beside
+the paper and ask about the YouTube transcript as it follows the video.
+If you lose track of a tab, search by title, address or page text. With
+[search by meaning](docs/running.md#tab-search-by-meaning) configured on
+the host's NVIDIA GPU, a search for “apple” can find a Japanese page
+about りんご.
 
-## How it works
+## A workspace that remembers
 
-An app joins by address through a [small HTTP protocol](docs/integration.md).
-Relay reads the app’s name and description when you connect it. When the
-agent needs the app, it asks for the list of operations it can call.
+Reopen Relay and pick up your tabs, split views and unfinished message.
+Devices connected to the same server share conversations, while each
+keeps its own tabs and layout.
 
-In the included Room layout app, for example, the agent can ask what’s in
-the work area. The app returns the dimensions of the desk and lamp along
-with instructions for showing them. The agent can then ask the app to
-highlight both objects on its own floor plan.
+You can use Claude, OpenAI or DeepSeek and create bots for different
+tasks. You choose which apps each bot can use. A research bot, for
+example, might have access only to Browser and Files.
 
-## Try the scripted demo
+When the agent remembers a preference, you can see what it saved and
+undo it. You can also review, edit or delete memories later.
 
-Relay is a prototype in daily use. The main client runs on macOS 14 or
-later. You can try chat and connected apps in a web browser, including on
-Windows. The Windows desktop client is in testing and Android is in early
-testing.
+## Extend your workspace
 
-Use Node.js 24.x (24.9 or newer) and Bash (WSL on Windows). Follow the [setup steps](docs/development.md#run-the-backend)
-through `npm run build`. From the repository root, start the example app
-in one terminal.
+Browser and Files are built in. You can connect an app you already use
+through a [small HTTP protocol](docs/integration.md). The app keeps its
+own interface, data and choice of technology. It tells Relay what you're
+looking at and which operations the agent can use.
 
-```sh
-node examples/room-layout/server.ts
-```
+In Room layout, for example, the agent can ask what's in the work area.
+The app returns the measurements and tells Relay which objects to highlight.
+Click the lamp yourself and ask “How wide is this one?” The app sends your
+selection with the question. If you change views while the agent is working,
+your choice takes precedence.
 
-In a second terminal at the repository root, start Relay.
+## Build with Relay Coding
 
-```sh
-RELAY_APPS_FILE=examples/room-layout/apps.json npm start
-```
+[Relay Coding](https://github.com/hychowah/relay-coding) is a separate app
+you can connect to Relay. Suppose your motor catalogue has just one field
+for torque. Once you've connected the catalogue's repository to Relay
+Coding, you can ask for a change in the same chat.
 
-Open [Relay](http://127.0.0.1:3250), choose **Open your apps → Room layout**
-and send “Show me the furniture.” The script highlights all four items
-on the plan regardless of what you ask. It needs no API key.
+> Draft a request for Codex to split torque into peak and continuous
+> ratings. Flag entries for review when the source doesn't say which
+> rating it gives.
 
-For open-ended questions, [connect Claude, OpenAI or DeepSeek](docs/running.md#use-a-real-model).
-Relay stores conversations and memory on your computer. Your model provider
-receives the content the agent uses to answer. Relay has **no login**.
+Review the request, edit it and press **Start** when you're ready. The
+session opens in a tab where you can answer questions, approve actions
+and inspect changes. Relay Coding supports Claude Code, Codex and
+Antigravity.
+
+![Relay Coding showing a sample coding session that adds pinned notes to a notes app](https://raw.githubusercontent.com/hychowah/relay-coding/61d567a5b6e2d5103d38b453e9a1ee99f21c25e6/docs/images/desktop.png)
+
+## Privacy and current limits
+
+Relay stores conversations and memory on the computer running the
+Relay server. Your model provider receives the content the agent uses to
+answer, including text it reads from shared folders. The Files app can
+read those folders but cannot change them.
+
+**Relay has no login.** By default, only the host computer can reach it.
 If you [enable access over Tailscale](docs/running.md#open-it-from-another-device),
 any device on that private network can use your workspace.
 
+Relay is a prototype in daily use. The main client runs on macOS 14 or
+later. The Windows desktop client is in testing and Android is in early
+testing. A web client supports chat and connected apps.
+
 ## Where Relay is heading
 
-Imagine asking for a new tool to compare furniture layouts, trying it in a
-tab and asking for changes as you work. The goal is to let you create apps,
-fix bugs and customize Relay itself this way. Relay can already start and
-stop registered app servers. Running new code in isolation and letting you
-review each change before it goes live are still ahead.
+Imagine asking for a comparison view in your catalogue, trying it in a
+tab and refining it with the datasheet and your notes still open.
+The goal is to let you build apps and customize Relay itself this way.
+Running new code in isolation and reviewing each change before it goes
+live are still ahead.
 
 ## Documentation
 
-- [Using the Flutter client](flutter/README.md) covers tabs, browsing and shared files.
-- [Running Relay](docs/running.md) covers setup, backups and app servers.
-- [Connecting an app](docs/integration.md) walks through the protocol.
-- [Architecture](docs/architecture.md) and [development](docs/development.md) explain how Relay is built.
+- [Using the desktop and mobile apps](flutter/README.md)
+- [Running Relay](docs/running.md)
+- [Connecting an app](docs/integration.md)
+- [Architecture](docs/architecture.md) and [development](docs/development.md)

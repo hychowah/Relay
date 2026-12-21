@@ -333,7 +333,8 @@ package gains them.
 
 The Node.js service in `server/index.ts` uses OpenCode to run the agent
 and SQLite to store records for both the Flutter app and the web page.
-From the repository root, install the dependencies and build the web page:
+Use Node.js 24.x (24.9 or newer) and Bash (WSL on Windows). From the
+repository root, install the dependencies and build the web page.
 
 ```sh
 npm ci --ignore-scripts
@@ -341,8 +342,23 @@ npm rebuild @opencode/cli
 npm run build
 ```
 
-For the [Room layout demo](../README.md#try-the-scripted-demo), return to
-the demo instructions now. To start Relay on its own, run `npm start`.
+To start Relay on its own, run `npm start`. To include the Room layout
+example, start the app in one terminal at the repository root.
+
+```sh
+node examples/room-layout/server.ts
+```
+
+In a second terminal at the repository root, start Relay with the example
+registered.
+
+```sh
+RELAY_APPS_FILE=examples/room-layout/apps.json npm start
+```
+
+Open [Relay](http://127.0.0.1:3250), choose **Open your apps → Room layout**
+and send “Show me the furniture.” In scripted mode, any question highlights
+all four items. This needs no API key.
 
 The web page is the built `dist/`. Run `npm run build` again after a change
 under `web/`. The Flutter app needs no build of it.
