@@ -11,8 +11,7 @@ const _requests = {'read', 'transcript', 'form', 'fill', 'copyImage'};
 // 10 MiB file and its 2 MiB PNG, both in base64.
 const _largestReply = 24 * 1024 * 1024;
 
-/// The desktop Browser's link to Relay: only scoped page reads, video
-/// transcript pages, form fills and image copies travel this socket.
+/// The window answers screen requests and the Browser answers tab requests.
 class BrowserConnection {
   BrowserConnection(
     this.origin,
@@ -20,10 +19,13 @@ class BrowserConnection {
     this.browser,
     this.shownBrowser,
     this.changed, {
+    required this.windowId,
+    required this.screen,
     this.pingInterval = const Duration(seconds: 30),
   });
   final Uri origin;
-  final String sessionId;
+  final String sessionId, windowId;
+  final Future<String> Function(String appId, String viewToken) screen;
   final Future<BrowserSurface> Function(String tabId) browser;
 
   /// Form reads, fills and image copies reach only a tab on screen.
@@ -46,7 +48,7 @@ class BrowserConnection {
           .resolve('/desktop/connect')
           .replace(
             scheme: origin.scheme == 'https' ? 'wss' : 'ws',
-            queryParameters: {'session': sessionId},
+            queryParameters: {'session': sessionId, 'window': windowId},
           );
       final socket = await WebSocket.connect(url.toString())
           .timeout(const Duration(seconds: 8));
@@ -61,30 +63,20 @@ class BrowserConnection {
           Json? request;
           try {
             request = jsonDecode(raw as String) as Json;
-            if (!_requests.contains(request['type']) ||
-                request['id'] is! String ||
-                request['tabId'] is! String) {
-              return;
+            if (request['id'] is! String) return;
+            final Object data;
+            if (request['type'] == 'screen') {
+              data = await screen(
+                request['appId'] as String,
+                request['viewToken'] as String,
+              );
+            } else {
+              if (!_requests.contains(request['type']) ||
+                  request['tabId'] is! String) {
+                return;
+              }
+              data = await _browserRequest(request);
             }
-            final tabId = request['tabId'] as String;
-            final tab = ['form', 'fill', 'copyImage'].contains(request['type'])
-                ? await shownBrowser(tabId)
-                : await browser(tabId);
-            final data = switch (request['type']) {
-              'read' => await tab.read(),
-              'form' => await tab.readForm(),
-              'copyImage' => await tab.copyImage(
-                request['imageId'] as String? ?? '',
-              ),
-              'fill' => await tab.fillForm(
-                request['token'] as String? ?? '',
-                request['fields'] as List? ?? [],
-              ),
-              _ => transcriptPage(
-                await tab.loadTranscript(),
-                (request['offset'] as num?)?.toInt() ?? 0,
-              ),
-            };
             final reply = jsonEncode({'id': request['id'], 'data': data});
             // Relay's end closes the socket, and every request waiting on
             // it, for a larger one.
@@ -118,6 +110,26 @@ class BrowserConnection {
     } catch (_) {
       _disconnected();
     }
+  }
+
+  Future<Json> _browserRequest(Json request) async {
+    final tabId = request['tabId'] as String;
+    final tab = ['form', 'fill', 'copyImage'].contains(request['type'])
+        ? await shownBrowser(tabId)
+        : await browser(tabId);
+    return switch (request['type']) {
+      'read' => await tab.read(),
+      'form' => await tab.readForm(),
+      'copyImage' => await tab.copyImage(request['imageId'] as String? ?? ''),
+      'fill' => await tab.fillForm(
+        request['token'] as String? ?? '',
+        request['fields'] as List? ?? [],
+      ),
+      _ => transcriptPage(
+        await tab.loadTranscript(),
+        (request['offset'] as num?)?.toInt() ?? 0,
+      ),
+    };
   }
 
   void _disconnected() {

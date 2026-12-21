@@ -70,6 +70,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await f.w.openApp(f.w.apps[1]);
+    f.w.provider = {'supportsImageInput': true};
     final page = f.pages.last;
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
@@ -86,7 +87,9 @@ void main() {
     expect(find.text('“the desk”'), findsOneWidget);
 
     await tester.tap(
-      find.byTooltip('Current page included. Click to exclude.'),
+      find.byTooltip(
+        'The agent can see this page when needed. Click to exclude.',
+      ),
     );
     await tester.pumpAndSettle();
     await tapField();

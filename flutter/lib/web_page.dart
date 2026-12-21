@@ -9,7 +9,6 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:uuid/uuid.dart';
 
 import 'android_file_chooser.dart';
-import 'android_page_snapshot.dart';
 import 'android_page_touches.dart';
 import 'android_popups.dart';
 import 'android_vpn.dart';
@@ -298,16 +297,13 @@ abstract class _WebPage extends PageSurface {
   bool get canCapture => Platform.isMacOS || Platform.isAndroid;
 
   @override
-  Future<Uint8List> snapshot() async {
-    if (Platform.isAndroid) return pageSnapshotOnAndroid(controller);
-    final webKit = controller.platform as WebKitWebViewController;
-    final bytes = await _browserChannel.invokeMethod<Uint8List>(
-      'snapshot',
-      webKit.webViewIdentifier,
-    );
-    if (bytes == null) throw StateError('The page could not be captured.');
-    return bytes;
-  }
+  Future<Uint8List> snapshot() => pageSnapshot(controller, _browserChannel);
+
+  late final _frameCheck = FrameScreenCheck(controller);
+  @override
+  Future<bool> screenAllowed() async => spec.browser
+      ? !await pageHasPassword(controller, requireAllFrames: true)
+      : _frameCheck.allowed();
 
   @override
   Future<PagePicture?> preview() async =>
@@ -1390,6 +1386,9 @@ abstract class _HostedPage extends _WebPage {
         if (_disposed) return;
         final data = jsonDecode(message.message) as Json;
         if (data['token'] != spec.id || !_acceptsVersion(data)) return;
+        if (data['type'] == 'relay.screenChecked') {
+          return _frameCheck.answer(data);
+        }
         if (data['type'] == 'relay.activity') {
           recorder?.appActivity(
             spec.appId,

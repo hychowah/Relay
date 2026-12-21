@@ -401,7 +401,9 @@ class ChatPanel extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
                 child: Tooltip(
                   message: w.includeContext
-                      ? 'Current page included. Click to exclude.'
+                      ? w.provider['supportsImageInput'] == true
+                            ? 'The agent can see this page when needed. Click to exclude.'
+                            : 'Current page included. Click to exclude.'
                       : 'Current page excluded. Click to include.',
                   child: InkWell(
                     borderRadius: BorderRadius.circular(6),
@@ -541,8 +543,7 @@ class ChatPanel extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Area capture stays off on Android, as its plan says;
-                  // there page pictures serve only reports' screenshots.
+                  // Manual area capture stays off on Android.
                   if (!Platform.isAndroid &&
                       w.active?.page?.canCapture == true &&
                       w.allowedApps.any((app) => app.id == w.active?.appId))

@@ -98,6 +98,10 @@ abstract class PageSurface {
   Future<void> get ready;
   BrowserSurface? get browser => null;
   Future<void> refreshSelection() async {}
+
+  /// A fresh check of the page for password fields. Only agent captures
+  /// require this check. A page that cannot answer stays private.
+  Future<bool> screenAllowed() async => false;
   bool get canCapture => false;
   Future<Uint8List> snapshot() =>
       throw UnsupportedError('Page capture is unavailable.');

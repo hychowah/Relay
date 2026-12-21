@@ -16,7 +16,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, pages' pictures for reports' screenshots; `PageTouches.kt`, the touches pages' web views receive, for bug recordings; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `PageTouches.kt`, the touches pages' web views receive, for bug recordings; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -94,6 +94,16 @@ client and the web page from the same records.
   which fetches its manifest's path from the app's `serverUrl` without
   credentials or redirects and passes on only a PNG; clients never fetch it
   from the app ([App icon](integration.md#app-icon)).
+- `app_screen` takes no arguments. The service routes it over the Flutter
+  socket to the window in the run's `tabId`, for the shared view or the
+  agent's acknowledged replacement. The run must start with page context,
+  the provider must accept images and the bot must have access to the app.
+  `flutter/lib/agent_screen.dart` checks the focused pane and view token
+  around a fresh page snapshot. Browser checks run in the page, and hosted
+  apps use the [bridge check](integration.md#native-presentation). Neither
+  can see a closed shadow root or guarantee detection of transient fields.
+  The PNG goes to OpenCode and can persist in its session. Relay records
+  the app and image type without a transferable file.
 - Not checked by a rule: the agent copies an image (`browser.copyImage`,
   `flutter/lib/page_image_copy.dart`) only from the Browser tab shown on
   screen, on the Mac or Windows, and never from a page with a password field

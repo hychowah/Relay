@@ -453,9 +453,11 @@ page keeps the page's own viewer.
 On the desktop only, ask the agent to fill in a form on the page in a Browser
 tab, for example with details from files you shared with it. Only a tab shown
 on screen, alone or in a split, can be filled, and not while the conversation
-is expanded over it. The agent sees the fields Relay finds you can see: their
-labels, their choices and which one is picked, and for a text field only
-whether it is empty, not what you typed. That test is best effort: a page built
+is expanded over it. The form tool (`browser.form`) reports visible fields,
+their labels, choices and selections. For a text field it reports only whether
+it is empty. With page context included, a vision model can also see visible
+entries in a [screen image](#ask-about-what-you-see).
+The form tool's visibility check is best effort. A page built
 to trick it can still hide a field from you that the agent sees, and Relay
 leaves out some fields you can see, such as one under a cover it cannot tell
 apart from decoration; the agent tells you how many it left out, so you can
@@ -490,8 +492,8 @@ the page: it shows wherever that text is on a page with that address, and only
 while it is there. A page that redraws itself, or changes its content under one
 address as single-page apps do, keeps its highlights on the right text, and a
 view without that text shows none. Text inside a frame, such as an embedded
-document, cannot be highlighted. Like browsing history, highlights are never
-given to the agent or to app integrations. A page's own scripts can read the
+document, cannot be highlighted. The saved list is private, though
+a screen image can show the highlights visible on the page. A page's own scripts can read the
 highlights kept for that page's address, since they are shown in the page; they
 never get another address's.
 
@@ -506,6 +508,17 @@ question's selection in place of the page's, until newer text is selected on
 the page or the pane is clicked or closed. While the video plays, the pane
 highlights the paragraph being spoken and scrolls to it, except during ads.
 Scrolling or selecting in the pane stops the scrolling until **Follow video**.
+
+With page context included, Claude and OpenAI can look at the active app
+or Browser page when a question needs visual detail, such as a chart or a
+layout. Each look sends the model a fresh image of that pane, including any
+visible text and form values. Chat, other panes and the desktop stay outside
+it. The image can remain in the agent session. To keep the page private,
+click the page name above the message field to exclude it before sending.
+
+Relay skips a changed or hidden view, a page where it detects a password
+field and a page it cannot check, including unreadable embedded frames.
+The check cannot see inside closed shadow roots. Older apps without the screen check can still share text.
 
 Use **Capture an area** beside the model picker, then drag over the active tab
 itself; chat stays open on desktop. Releasing the drag flashes the area like a

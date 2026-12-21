@@ -19,7 +19,7 @@ mkdirSync(dataDir, { recursive: true });
 const browser = createBrowser();
 const files = createFiles(dataDir);
 const apps = appRegistry(process.env.RELAY_APPS_FILE, [browser.app, files.app]);
-const workspace = await startWorkspace(dataDir, apps);
+const workspace = await startWorkspace(dataDir, apps, browser.readScreen);
 workspace.app.route("/", flutterReleases(resolve(dataDir, "releases")));
 files.addRoutes(workspace.app);
 addAppServers(workspace.app, process.env.RELAY_SERVERS_FILE);

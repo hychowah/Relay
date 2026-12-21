@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'agent_screen.dart';
 import 'address_switching.dart';
 import 'android_full_screen.dart';
 import 'area_capture.dart';
@@ -160,6 +161,8 @@ Future<void> main() async {
     workspace.browserTab,
     workspace.shownBrowserTab,
     (_) => workspace.changed(),
+    windowId: workspace.windowId,
+    screen: workspace.agentScreen,
   );
   unawaited(connection.connect());
   final updates = await AppUpdates.create(

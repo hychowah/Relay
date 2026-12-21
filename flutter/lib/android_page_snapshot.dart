@@ -1,4 +1,4 @@
-// Android only. A picture of a page for a report's screenshot (`PageSnapshot.kt`).
+// Android only. A picture of a page for a report or the agent (`PageSnapshot.kt`).
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';

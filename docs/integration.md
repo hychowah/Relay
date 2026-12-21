@@ -199,6 +199,14 @@ const bridge = RelayApp.connect({
 bridge.updateContext({ viewId: "room", state: { zone: "work" } });
 ```
 
+For a Flutter agent screen request the helper answers `relay.checkScreen`
+with `relay.screenChecked`, echoing the request's `id` and setting `allowed`
+only when the view is settled and the frame check finds no password field.
+These v2 messages use the same source, origin and token checks as presentation.
+Relay checks before and after taking a native picture. An inaccessible nested
+frame or a missing reply prevents sharing. Apps using the helper, including
+Room, need no callback. The app never receives the picture.
+
 `ViewIntent` is `{viewId,state?:object,targetIds?:string[],source?:Source,explanation?:string}`.
 Targets are stable app-owned identifiers, not selectors or executable code.
 Context adds optional `selection`; the helper owns numeric `generation`.
@@ -238,6 +246,8 @@ The shared helper checks parent window, origin and token. All messages carry
 | `relay.present` | Relay → app | `commandId`, `expectedGeneration`, `intent` |
 | `relay.presented` | App → Relay | `commandId`, `status`, resulting `context`, optional `error` |
 | `relay.cancel` | Relay → app | `commandId` |
+| `relay.checkScreen` | Relay → app | `id` (one check of the current frame) |
+| `relay.screenChecked` | App → Relay | `id`, `allowed` (boolean) |
 | `relay.recording` | Relay → app | `recording` (boolean, see Bug recordings) |
 | `relay.activity` | App → Relay | `name`, `phase`, optional `target` and `code` |
 | `relay.theme` | Relay → app | `theme` (see Theme) |

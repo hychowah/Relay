@@ -45,10 +45,11 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     final peer = Completer<WebSocket>();
-    server.listen(
-      (request) async =>
-          peer.complete(await WebSocketTransformer.upgrade(request)),
-    );
+    late Map<String, String> registration;
+    server.listen((request) async {
+      registration = request.uri.queryParameters;
+      peer.complete(await WebSocketTransformer.upgrade(request));
+    });
     final connection = BrowserConnection(
       Uri.parse('http://127.0.0.1:${server.port}'),
       'session',
@@ -59,10 +60,13 @@ void main() {
           ? FakeBrowser()
           : throw StateError('Show that tab on screen first.'),
       (_) {},
+      windowId: 'window',
+      screen: (app, token) async => '$app/$token',
     );
     addTearDown(connection.close);
     await connection.connect();
     final socket = await peer.future;
+    expect(registration, {'session': 'session', 'window': 'window'});
     final replies = StreamIterator(
       socket.map((raw) => jsonDecode(raw as String) as Map),
     );
@@ -72,6 +76,15 @@ void main() {
       return replies.current;
     }
 
+    expect(
+      await ask({
+        'type': 'screen',
+        'id': '0',
+        'appId': 'room',
+        'viewToken': 'initial',
+      }),
+      {'id': '0', 'data': 'room/initial'},
+    );
     expect(await ask({'type': 'read', 'id': '1', 'tabId': 'tab'}), {
       'id': '1',
       'data': {'text': 'Page text'},
@@ -181,6 +194,8 @@ void main() {
       (_) async => FakeBrowser(),
       (_) async => FakeBrowser(),
       linked.add,
+      windowId: 'window',
+      screen: (_, _) async => throw StateError('Unavailable'),
       pingInterval: const Duration(milliseconds: 100),
     );
     addTearDown(connection.close);

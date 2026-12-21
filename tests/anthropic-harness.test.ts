@@ -26,6 +26,12 @@ test("Claude's native Messages adapter receives a Relay tool image without DeepS
     event("content_block_start",{index:0,content_block:first?{type:"tool_use",id:"tool_discover",name:tool.name,input:{}}:{type:"text",text:""}});
     event("content_block_delta",{index:0,delta:first?{type:"input_json_delta",partial_json:'{"appId":"research","operation":"sample.frame","arguments":{}}'}:{type:"text_delta",text:"Claude tool round trip completed."}});
     event("content_block_stop",{index:0});
+    if (first) {
+      const screen = body.tools.find((item: any) => item.name.endsWith("app_screen"));
+      event("content_block_start", {index:1, content_block:{type:"tool_use", id:"screen", name:screen.name, input:{}}});
+      event("content_block_delta", {index:1, delta:{type:"input_json_delta", partial_json:"{}"}});
+      event("content_block_stop", {index:1});
+    }
     event("message_delta",{delta:{stop_reason:first?"tool_use":"end_turn",stop_sequence:null},usage:{output_tokens:12}});
     event("message_stop",{});
     res.end();
@@ -65,7 +71,7 @@ test("Claude's native Messages adapter receives a Relay tool image without DeepS
       state=await harness.inspect(session);
     }
     assert.equal(state.status,"idle",state.error);
-    assert.deepEqual(calls,["app_call"]);
+    assert.deepEqual(calls.sort(),["app_call", "app_screen"]);
     assert.ok(JSON.stringify(requests[0].body.messages).includes("Hello from the previous provider."));
     assert.equal(requests.length,2);
     for(const request of requests) {
@@ -80,8 +86,11 @@ test("Claude's native Messages adapter receives a Relay tool image without DeepS
       message.content.some((part: any) => part.type === "image" && part.source.media_type === "image/png" && part.source.data === png)));
     assert.ok(JSON.stringify(requests[0].body.messages).includes('<relay_screenshot>{\\"relayFile\\":\\"screenshot-1\\"}</relay_screenshot>'),
       "The model learns the screenshot's relayFile id");
-    const output = requests[1].body.messages.flatMap((message: any) => message.content)
-      .find((part: any) => part.type === "tool_result").content;
+    const results = requests[1].body.messages.flatMap((message: any) => message.content)
+      .filter((part: any) => part.type === "tool_result");
+    const screen = results.find((part: any) => part.tool_use_id === "screen").content;
+    assert.ok(screen.some((part: any) => part.type === "image" && part.source.data === png));
+    const output = results.find((part: any) => part.tool_use_id === "tool_discover").content;
     assert.ok(Array.isArray(output));
     assert.ok(output.some((part: any) => part.type === "image" && part.source.media_type === "image/png" && part.source.data === png));
     assert.ok(output.some((part: any) => part.type === "text" && part.text.includes("Synthetic frame") && !part.text.includes(png)));
