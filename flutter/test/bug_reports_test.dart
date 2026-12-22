@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/bug_reports.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/report_pictures.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
@@ -182,11 +183,15 @@ void main() {
                 'phase': 'failed',
                 'code': 'unknown-zone',
               },
+              {'type': 'picture', 'picture': 2, 'tab': 'Desk'},
             ],
           },
           _ => null,
         };
-        if (request.url.path == '/api/bug-reports/$id/screenshot') {
+        if ([
+          '/api/bug-reports/$id/screenshot',
+          '/api/bug-reports/$id/pictures/2',
+        ].contains(request.url.path)) {
           return http.Response.bytes(base64Decode(pixel), 200);
         }
         return reply == null
@@ -201,7 +206,7 @@ void main() {
     await tester.tap(find.text('Stop did nothing'));
     await tester.pumpAndSettle();
     expect(find.textContaining('bug-reports/$id.json'), findsOneWidget);
-    expect(find.text('Events (4)'), findsOneWidget);
+    expect(find.text('Events (5)'), findsOneWidget);
     expect(
       find.text('room · zone.select · failed · unknown-zone'),
       findsOneWidget,
@@ -228,6 +233,24 @@ void main() {
     await tester.tap(find.byTooltip('Close').last);
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsNothing);
+
+    // A page picture loads once its event is opened.
+    final event = find.text('Picture · Desk');
+    await tester.dragUntilVisible(
+      event,
+      find.byType(ListView),
+      const Offset(0, -100),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(event);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(ReportPicture),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('All reports'));
     await tester.pumpAndSettle();

@@ -108,6 +108,18 @@ and 2,000 events in all, a few minutes with the mouse moving over a page; the
 report counts the events it let go. A **stop pressed** action marks the end of
 the reproduction.
 
+The recording also takes small pictures of the pages on screen: at the start,
+after another tab shows, when its page has loaded or failed to, every five
+seconds while a Browser page is still loading, and after an error, at most
+about one a second.
+Each is a JPEG at most 1,000 pixels wide (on Android, 1,000 on its longer
+side), usually some tens of KB, of the page alone, without Relay's own bars
+or chat. A picture the same as the tab's last is left out, and past 20 the
+recording keeps the first and the newest. A page with a password field is not
+pictured, but the check cannot see a field in another site's frame, such as an
+app's in its tab; the screenshot at the end still shows whatever was on
+screen. A **picture** event marks when each was taken and names its file.
+
 The recording also notes how far each Browser page's load gets: **load
 started**, then **load finished**, **load failed**, or **load cut off** when
 the page closed first, as when a reload reaches its 30-second limit. Every
@@ -146,7 +158,8 @@ on its current page, the first 100 refused addresses without their query or
 fragment. Pages often break while they load, before recording starts, so the
 list covers the whole page, not only the recording.
 
-The service saves it as `bug-reports/<time>-<id>.json` (with a `.png`)
+The service saves it as `bug-reports/<time>-<id>.json` (with a `.png`, and
+`<time>-<id>-<number>.jpg` for each page picture)
 in `RELAY_DATA_DIR`, adds its own record of the conversation and replaces API
 keys and other secret fields with `[redacted]`. Reports contain conversation
 text, so they stay with the runtime data, outside the repository. Choose
@@ -157,7 +170,7 @@ and a timeline of events that expand to their full details.
 The chips above the list show all reports or one category; the chip under a
 report's description moves it to another category. Mark a report solved with
 the circle beside it (click again to reopen it); the header counts open and
-solved reports. The bin button deletes the report and its screenshot. The
+solved reports. The bin button deletes the report and its pictures. The
 report file saves `status` (`open` or `solved`) and `category` (`bug` or
 `request`; older reports without one are bugs).
 

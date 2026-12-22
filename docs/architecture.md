@@ -88,7 +88,11 @@ client and the web page from the same records.
   with a password field, and a tab's picture is deleted when the tab closes.
   Tab icons (`flutter/lib/tab_icons.dart`) likewise stay in the app's support
   folder on each device, and go when their tab closes, but unlike pictures an
-  icon is kept for a VPN tab and for a page with a password field.
+  icon is kept for a VPN tab and for a page with a password field. A bug
+  recording, which the user starts, sends its page pictures
+  (`flutter/lib/report_pictures.dart`), a VPN tab's too, to the server with
+  the report. None is taken of a page whose password field the same check
+  sees, which leaves out a field in an app tab's own frame.
 - Not checked by a rule: an app's own icon (`flutter/lib/app_icons.dart`)
   reaches a client only through the service (`GET /api/apps/<id>/icon`),
   which fetches its manifest's path from the app's `serverUrl` without
@@ -209,6 +213,7 @@ has its own module:
 | `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the toolbar's open pages, the previous-tab key, the phone bar's previous-tab button and the phone's tab list |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
+| `report_pictures.dart` | `ReportPictures`, which pictures the shown pages while a bug is recorded, and `ReportPicture`, one in a saved report |
 | `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries as `MenuEntry` data that the dropdown and the phone's Tools sheet each draw, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
 | `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its previous-tab button, and the tab list and Tools sheets it opens |
 | `phone_tab_list.dart` | `TabListSheet` (Android only): the open tabs by last use with Close on each, a closed tab's row sliding away, the search and a new tab at the foot |

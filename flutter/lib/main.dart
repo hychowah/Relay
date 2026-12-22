@@ -29,6 +29,7 @@ import 'browser_ad_block.dart';
 import 'browser_downloads.dart';
 import 'relay_api.dart';
 import 'relay_keys.dart';
+import 'report_pictures.dart';
 import 'web_page.dart';
 import 'windows_web_view.dart';
 import 'workspace.dart';
@@ -164,6 +165,7 @@ Future<void> main() async {
   );
   unawaited(connection.connect());
   final agentCues = AgentCues(workspace);
+  ReportPictures(workspace);
   final updates = await AppUpdates.create(
     Uri.parse(
       const String.fromEnvironment(

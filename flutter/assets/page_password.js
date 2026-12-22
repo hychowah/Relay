@@ -1,6 +1,6 @@
 // Whether the page has a password field: the tab search never shares such a
-// page's text (tab_search.dart), and Relay never keeps its picture
-// (tab_pictures.dart). Relay runs this file as one expression: (script)().
+// page's text (tab_search.dart), and Relay never keeps or reports its
+// picture (tab_pictures.dart, report_pictures.dart). Relay runs this file as one expression: (script)().
 //
 // It looks through the page, its open shadow roots and its frames from the
 // same site, hidden fields too. A field in another site's frame or in a

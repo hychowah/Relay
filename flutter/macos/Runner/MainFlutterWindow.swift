@@ -337,8 +337,9 @@ class MainFlutterWindow: NSWindow {
         BrowserFetch.fetch(url, largest: largest, redirects: redirects, for: view, result: result)
         return
       }
-      // A preview is the picture of a tab's page (tab_pictures.dart), at the
-      // width and JPEG quality page_picture.dart gives with the view. A PDF in
+      // A preview is the picture of a tab's page (tab_pictures.dart,
+      // report_pictures.dart), at the width and JPEG quality
+      // page_picture.dart gives with the view. A PDF in
       // Relay's viewer gives none, rather than a picture of the whole PDF.
       if call.method == "snapshot" || call.method == "selection" || call.method == "preview" {
         let picture = call.arguments as? [String: Any]

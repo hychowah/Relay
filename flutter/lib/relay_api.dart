@@ -317,12 +317,17 @@ class RelayApi {
       _request('/api/bug-reports/${Uri.encodeComponent(id)}', changes, 'PATCH');
   Future<void> deleteBugReport(String id) =>
       _request('/api/bug-reports/${Uri.encodeComponent(id)}', null, 'DELETE');
-  Future<Uint8List> bugReportScreenshot(String id) async {
+  Future<Uint8List> bugReportScreenshot(String id) =>
+      _reportImage(id, 'screenshot');
+
+  /// The page picture an event of the report numbers.
+  Future<Uint8List> bugReportPicture(String id, int number) =>
+      _reportImage(id, 'pictures/$number');
+
+  Future<Uint8List> _reportImage(String id, String image) async {
     final response = await _client
         .get(
-          origin.resolve(
-            '/api/bug-reports/${Uri.encodeComponent(id)}/screenshot',
-          ),
+          origin.resolve('/api/bug-reports/${Uri.encodeComponent(id)}/$image'),
         )
         .timeout(const Duration(seconds: 20));
     if (response.statusCode >= 400) {

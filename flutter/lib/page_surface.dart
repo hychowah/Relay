@@ -84,8 +84,8 @@ typedef OpenInNewTab = void Function(
 
 typedef MessageContext = ({Json fields, Json? savedSource, bool anchorsView});
 
-/// A page picture: a JPEG of the visible page, 1000 pixels wide, or the
-/// page's own pixel width if narrower (never scaled up), and whether the page
+/// A page picture: a JPEG of the visible page, 1000 pixels wide (on Android
+/// its longer side), or the page's own size if smaller, and whether the page
 /// had a password field when it was taken (assets/page_password.js).
 typedef PagePicture = ({Uint8List jpeg, bool password});
 
@@ -102,8 +102,8 @@ abstract class PageSurface {
   Future<Uint8List> snapshot() =>
       throw UnsupportedError('Page capture is unavailable.');
 
-  /// Desktop only. A picture of the page as it is now; null where there is
-  /// none (a PDF in Relay's viewer on the Mac, another platform).
+  /// A picture of the page as it is now; null where there is none (a PDF in
+  /// Relay's viewer on the Mac).
   Future<PagePicture?> preview() async => null;
 
   /// Desktop only (macOS). Gives the page the keyboard, as a click on it does.

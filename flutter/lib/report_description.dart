@@ -8,10 +8,11 @@ class ReportDescription extends StatefulWidget {
     required this.eventCount,
     required this.hasScreenshot,
     required this.hasConversation,
+    required this.pictures,
     required this.onChanged,
   });
   final bool request, hasScreenshot, hasConversation;
-  final int eventCount;
+  final int eventCount, pictures;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -33,6 +34,12 @@ class _ReportDescriptionState extends State<ReportDescription> {
         count == 1 ? '1 event' : '$count events',
         'the recorded events',
       ),
+      if (widget.pictures case final pages when pages > 0)
+        (
+          Icons.burst_mode_outlined,
+          pages == 1 ? '1 page picture' : '$pages page pictures',
+          'pictures of the pages shown while recording',
+        ),
       if (widget.hasScreenshot)
         (Icons.image_outlined, 'Screenshot', 'a screenshot of this window'),
       if (widget.hasConversation)

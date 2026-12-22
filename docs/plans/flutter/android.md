@@ -248,5 +248,8 @@ checked them.
     says, with the setting on and off.
 18. The keyboard slides smoothly over a page and chat; whether a page's
     field near its foot stays visible.
+19. A recording that switches tabs and opens a page saves readable page
+    pictures in the report (`PageSnapshot.kt` `preview`), with no stutter as
+    each is taken.
 
 Then decide with the user which gaps to close first.
