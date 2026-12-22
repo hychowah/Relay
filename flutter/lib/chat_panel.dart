@@ -40,6 +40,7 @@ class ChatInput extends ChangeNotifier {
   final Future<void> Function(String) _saveDraft;
   final TextEditingController _draft;
   final _messagesScroll = ScrollController();
+  final _composer = FocusNode();
   Timer? _saveTimer;
   ({String pane, String text, String page})? _transcriptSelection;
   bool _transcriptShown = false;
@@ -50,6 +51,14 @@ class ChatInput extends ChangeNotifier {
 
   /// The message being written.
   TextEditingController get draft => _draft;
+
+  /// The message box's keyboard focus.
+  FocusNode get composer => _composer;
+
+  /// Puts the cursor in the message box once chat, just opened, shows it.
+  void write() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!_disposed) _composer.requestFocus();
+  });
 
   /// The conversation's messages; a sent message scrolls them to the newest.
   ScrollController get messages => _messagesScroll;
@@ -157,6 +166,7 @@ class ChatInput extends ChangeNotifier {
     unawaited(_saveDraft(_draft.text));
     _draft.dispose();
     _messagesScroll.dispose();
+    _composer.dispose();
     super.dispose();
   }
 }
@@ -507,6 +517,7 @@ class ChatPanel extends StatelessWidget {
               },
               child: TextField(
                 controller: input.draft,
+                focusNode: input.composer,
                 onTap: input.refreshSelection,
                 minLines: 2,
                 maxLines: 5,

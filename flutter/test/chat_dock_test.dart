@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,41 @@ import 'support/fake_page.dart';
 import 'support/fixture.dart';
 
 void main() {
+  for (final (name, size, bar) in [
+    ('desktop', const Size(1280, 800), null),
+    ('phone', const Size(390, 844), PhoneBarHiding()),
+  ]) {
+    testWidgets("an app's Ask button opens chat ready to type on a $name", (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final f = Fixture();
+      final asks = StreamController<void>.broadcast();
+      addTearDown(asks.close);
+      await tester.pumpWidget(
+        RelayApp(
+          workspace: f.w,
+          saveDraft: (_) async {},
+          initialChatOpen: false,
+          phoneBar: bar,
+          asks: asks.stream,
+        ),
+      );
+      final box = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.hintText == 'Ask Relay about your workspace…',
+      );
+      expect(box, findsNothing);
+      asks.add(null);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(box).focusNode!.hasFocus, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets(
     'chat can reverse mid-slide and reduced motion closes immediately',
     (tester) async {
