@@ -55,8 +55,8 @@ button at the box's end copies its text, such as the page's address. **Tools** h
 the page's own Record, Back, Forward, VPN and Reload at the foot, with the
 workspace menu above them as tiles that all sit in the lower half of the
 screen; Appearance and Tabs open their settings inside the sheet. Android's
-back gesture closes chat when it is open, then goes back to the Browser page
-before; with no page before it, it leaves Relay as usual.
+back gesture closes the tab search or chat when one is open, then goes back
+to the Browser page before; with no page before it, it leaves Relay as usual.
 
 ## Tabs
 
@@ -167,8 +167,10 @@ or saved with your tabs.
 
 On Mac, Windows and Android, turn on **Workspace menu → Tabs → Address
 switching (experimental)** to switch pages by address or by clicking a tab.
-Click the shown tab's pill to see open pages, including splits, or type a
-title or address. In a wide window,
+Click the shown tab's pill to see open pages, including splits, in order of
+last use. The current tab sits nearest the field, followed by the tab you
+just left. Tabs you haven't shown since starting Relay come last. Type a
+title or address to search. In a wide window,
 **Open beside current page** puts a second page alongside the first. Every
 address opens in a tab of its own: a typed one, a link from chat or an app,
 and a click or tap on a page's link that leaves the page. An exact address brings
@@ -204,8 +206,9 @@ first. In the toolbar's box the other tabs keep the order words give them, and
 a tab found only by meaning is added below them, so a row keeps its number. A
 split pane's **Show another tab here** searches the open tabs only, for that
 pane, and ranks the other word and meaning matches together, so a page close
-in meaning can come before a weak word match. Arrow keys move through the
-list, Enter or a click shows the tab, and Esc closes the search.
+in meaning can come before a weak word match. Arrow keys or the mouse move the
+highlight through the list, Enter or a click shows the tab, and Esc closes the
+search.
 
 To match by meaning, each Browser page's title and text go to the Relay
 service as the page loads, where a model on its computer's GPU reads them;
@@ -230,10 +233,14 @@ Press the shortcut from another tab to switch back. If you closed the tab,
 the shortcut reopens it. A website reopens at its last address with its
 saved VPN setting. Shortcuts stay on this device across restarts.
 
-Tap the shortcut on its own tab to clear the number. To keep it from
-clearing, hold the shortcut until the ring fills (0.6 seconds), then
-release. A lock appears beside the number. Hold and release again to
-remove the shortcut.
+Tap the shortcut on its own tab to unbind the number. To keep it from
+unbinding, hold the shortcut until the ring fills (0.6 seconds), then
+release to lock it. A locked tab takes no other number. Hold and release
+again to unbind it.
+
+When a press changes the shown tab's number, or its lock refuses the press, a
+card near the top of the window says so: bound, locked, unbound or still
+locked. The tab shows its number in a frame, solid with a lock when locked.
 
 ## Split view
 
@@ -324,8 +331,9 @@ The list's top row says what Enter does: switch to the open tab that shows the
 filled-in page, or, with nothing filled in, to the tab whose title is or starts
 with what you typed; otherwise open what the field shows. Down moves into the
 list, Up and Down move within a column, Left and Right between the tabs and the
-pages, and Enter or a click opens the highlighted row: a tab switches to it, a
-page opens as a typed address does. With Ctrl (Cmd on the Mac) held, Enter or
+pages, and moving the mouse over a row highlights it too. Enter or a click
+opens the highlighted row: a tab switches to it, a page opens as a typed
+address does. With Ctrl (Cmd on the Mac) held, Enter or
 a click opens the typed text, a page or a Browser tab's page in a new tab
 instead; an app's tab still switches. On the desktop, Alt+1–9 (Option on the
 Mac) opens that tab or app and Alt+Shift+1–9 that page; the numbers show while Alt is
@@ -346,9 +354,11 @@ a VPN tab opens is a VPN tab. The new tab loads the address on its own, so
 the page that opened it cannot reach it. On macOS, a form that a page sends to
 a new tab loads in that page's own tab instead, so its data is kept.
 
-On macOS only, a page in a Browser tab that opens a sized window on a user
+On macOS, a page in a Browser tab that opens a sized window on a user
 action (`window.open` with a width or height), as **Continue with Google**
 does, gets its own popup window titled with the site's host, beside its tab.
+On Android the popup shows over the app, under a bar that names its site and
+has Close.
 The page and its popup can talk to each other and share sign-in. The popup
 closes when its page closes it, when the user closes it, or when its tab or the
 main window closes. Popup pages follow the Browser's address rule, and windows
@@ -356,10 +366,9 @@ that pages open without a user action stay blocked. On Windows, a sized window
 loads in the same tab, and the link menu has only **Open link in new tab**.
 A page dialog or file chooser raised inside a popup window is not shown.
 
-On macOS and Windows, a web link in chat, or one in an app's view that leaves
-the app's own site, opens in a new Relay tab that is shown at once. On
-Android it opens in the phone's browser, and a mail link opens the mail app
-everywhere.
+A web link in chat, or one in an app's view that leaves the app's own site,
+opens in a new Relay tab that is shown at once. A mail link opens the mail
+app.
 
 ### Downloads
 
@@ -446,14 +455,35 @@ rule. If the PDF cannot be fetched again for the viewer, or needs a password,
 WebKit's own view stays, without these features. A PDF embedded inside a web
 page keeps the page's own viewer.
 
+### Seeing the agent work
+
+While the agent works on a page in a Browser tab, the page shows it. Relay's
+own dark green pointer, apart from your mouse, carries a small icon and a few
+words for what the agent does, and the edge of the page glows softly. As it
+reads the page a band runs down it; a ring marks the image it copies; it goes
+from field to field over a form it fills. In between the pointer waits in the
+corner and shows that the agent is thinking, searching the web or working
+elsewhere. It all goes when the reply ends or you press Stop.
+
+Each movement stands for something the agent really did, a moment before: it
+works faster than you could follow. The pointer and glow disappear while
+the agent takes a screen image. You can
+click, type and scroll as usual meanwhile. The pointer appears once the agent
+first uses the tab, only for the conversation on screen, and not over a PDF in
+the Mac's viewer. A website can tell that Relay's pointer is there, but nothing
+from your chat is in it. With reduced motion set on your device, nothing
+travels or pulses.
+
 ### Filling forms
 
 On the desktop only, ask the agent to fill in a form on the page in a Browser
 tab, for example with details from files you shared with it. Only a tab shown
 on screen, alone or in a split, can be filled, and not while the conversation
-is expanded over it. The agent sees the fields Relay finds you can see: their
-labels, their choices and which one is picked, and for a text field only
-whether it is empty, not what you typed. That test is best effort: a page built
+is expanded over it. The form tool (`browser.form`) reports visible fields,
+their labels, choices and selections. For a text field it reports only whether
+it is empty. With page context included, a vision model can also see visible
+entries in a [screen image](#ask-about-what-you-see).
+The form tool's visibility check is best effort. A page built
 to trick it can still hide a field from you that the agent sees, and Relay
 leaves out some fields you can see, such as one under a cover it cannot tell
 apart from decoration; the agent tells you how many it left out, so you can
@@ -488,8 +518,8 @@ the page: it shows wherever that text is on a page with that address, and only
 while it is there. A page that redraws itself, or changes its content under one
 address as single-page apps do, keeps its highlights on the right text, and a
 view without that text shows none. Text inside a frame, such as an embedded
-document, cannot be highlighted. Like browsing history, highlights are never
-given to the agent or to app integrations. A page's own scripts can read the
+document, cannot be highlighted. The saved list is private, though
+a screen image can show the highlights visible on the page. A page's own scripts can read the
 highlights kept for that page's address, since they are shown in the page; they
 never get another address's.
 
@@ -504,6 +534,17 @@ question's selection in place of the page's, until newer text is selected on
 the page or the pane is clicked or closed. While the video plays, the pane
 highlights the paragraph being spoken and scrolls to it, except during ads.
 Scrolling or selecting in the pane stops the scrolling until **Follow video**.
+
+With page context included, Claude and OpenAI can look at the active app
+or Browser page when a question needs visual detail, such as a chart or a
+layout. Each look sends the model a fresh image of that pane, including any
+visible text and form values. Chat, other panes and the desktop stay outside
+it. The image can remain in the agent session. To keep the page private,
+click the page name above the message field to exclude it before sending.
+
+Relay skips a changed or hidden view, a page where it detects a password
+field and a page it cannot check, including unreadable embedded frames.
+The check cannot see inside closed shadow roots. Older apps without the screen check can still share text.
 
 Use **Capture an area** beside the model picker, then drag over the active tab
 itself; chat stays open on desktop. Releasing the drag flashes the area like a

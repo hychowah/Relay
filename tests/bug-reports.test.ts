@@ -21,15 +21,17 @@ test("bug reports save the recording with the server's conversation and without 
       description: "Stop did nothing",
       conversationId: conversation.id,
       screenshot: Buffer.from("png bytes").toString("base64"),
+      pictures: { 3: Buffer.from("jpeg bytes").toString("base64") },
       events: [
         { type: "action", name: "send" },
         { type: "request", method: "POST", path: "/api/settings/provider", body: { mode: "deepseek", apiKey: "sk-private" } },
+        { type: "picture", picture: 3, tab: "Desk" },
       ],
     });
     assert.equal(response.status, 201);
     const { id, file } = await response.json() as { id: string; file: string };
     assert.equal(file, `bug-reports/${id}.json`);
-    assert.deepEqual((await readdir(dir)).sort(), [`${id}.json`, `${id}.png`]);
+    assert.deepEqual((await readdir(dir)).sort(), [`${id}-3.jpg`, `${id}.json`, `${id}.png`]);
     const text = await readFile(join(dir, `${id}.json`), "utf8");
     assert.doesNotMatch(text, /sk-private/);
     const report = JSON.parse(text);
@@ -38,12 +40,18 @@ test("bug reports save the recording with the server's conversation and without 
     assert.equal(report.screenshot, `${id}.png`);
     assert.equal(report.serverConversation.conversation.title, "Desk question");
     assert.equal(await readFile(join(dir, `${id}.png`), "utf8"), "png bytes");
+    assert.equal(report.pictures, undefined);
+    assert.deepEqual(report.events[2], { type: "picture", picture: 3, tab: "Desk", file: `${id}-3.jpg` });
+    const jpeg = await workspace.app.request(`/api/bug-reports/${id}/pictures/3`);
+    assert.equal(jpeg.headers.get("content-type"), "image/jpeg");
+    assert.equal(await jpeg.text(), "jpeg bytes");
+    assert.equal((await workspace.app.request(`/api/bug-reports/${id}/pictures/4`)).status, 404);
 
     assert.equal((await post({ events: [] })).status, 400);
     assert.equal((await post({ description: "x", category: "idea", events: [] })).status, 400);
 
     const list = await (await workspace.app.request("/api/bug-reports")).json();
-    assert.deepEqual(list, [{ id, savedAt: report.savedAt, description: "Stop did nothing", category: "bug", status: "open", events: 2, screenshot: true }]);
+    assert.deepEqual(list, [{ id, savedAt: report.savedAt, description: "Stop did nothing", category: "bug", status: "open", events: 3, screenshot: true }]);
     const saved = await workspace.app.request(`/api/bug-reports/${id}`);
     assert.equal((await saved.json()).events[1].body.apiKey, "[redacted]");
     const picture = await workspace.app.request(`/api/bug-reports/${id}/screenshot`);
@@ -72,7 +80,7 @@ test("bug reports save the recording with the server's conversation and without 
     assert.equal(solved.status, "solved");
     assert.equal(solved.category, "request");
     const kept = JSON.parse(await readFile(join(dir, `${id}.json`), "utf8"));
-    assert.equal(kept.events.length, 2);
+    assert.equal(kept.events.length, 3);
 
     assert.equal((await workspace.app.request(`/api/bug-reports/${id}`, { method: "DELETE" })).status, 204);
     assert.deepEqual(await readdir(dir), []);

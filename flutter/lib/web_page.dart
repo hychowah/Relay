@@ -9,7 +9,6 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:uuid/uuid.dart';
 
 import 'android_file_chooser.dart';
-import 'android_page_snapshot.dart';
 import 'android_page_touches.dart';
 import 'android_popups.dart';
 import 'android_vpn.dart';
@@ -20,11 +19,14 @@ import 'browser_downloads.dart';
 import 'browser_transcript.dart';
 import 'highlight_menu.dart';
 import 'links.dart';
+import 'page_cue.dart';
 import 'page_fullscreen.dart';
 import 'page_image_copy.dart';
 import 'page_keyboard.dart';
+import 'page_load_trace.dart';
 import 'page_memory.dart';
 import 'page_picture.dart';
+import 'page_script.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
 import 'phone_bar_hiding.dart';
@@ -168,7 +170,8 @@ Future<MemoryReading> readMemory(Iterable<PageSurface> pages) =>
 /// page trace through [records] (desktop only), when each is given, save
 /// their downloads through [downloads], block ads through [adBlock],
 /// hand the read of each page they finish loading to [onRead] and the links
-/// their pages open in new tabs to [openInNewTab].
+/// their pages open in new tabs to [openInNewTab]. An app whose user presses
+/// its Ask button calls [onAsk].
 PageSurface createWebPage(
   PageSpec spec,
   void Function(bool) changed, {
@@ -179,6 +182,7 @@ PageSurface createWebPage(
   BrowserAdBlock? adBlock,
   PageRead? onRead,
   OpenInNewTab? openInNewTab,
+  VoidCallback? onAsk,
 }) {
   if (spec.report != null) return _ReportPage(spec, changed, openInNewTab);
   if (spec.browser) {
@@ -193,7 +197,7 @@ PageSurface createWebPage(
       openInNewTab,
     );
   }
-  return _AppPage(spec, changed, openInNewTab, appRecorder);
+  return _AppPage(spec, changed, openInNewTab, appRecorder, onAsk);
 }
 
 abstract class _WebPage extends PageSurface {
@@ -298,16 +302,13 @@ abstract class _WebPage extends PageSurface {
   bool get canCapture => Platform.isMacOS || Platform.isAndroid;
 
   @override
-  Future<Uint8List> snapshot() async {
-    if (Platform.isAndroid) return pageSnapshotOnAndroid(controller);
-    final webKit = controller.platform as WebKitWebViewController;
-    final bytes = await _browserChannel.invokeMethod<Uint8List>(
-      'snapshot',
-      webKit.webViewIdentifier,
-    );
-    if (bytes == null) throw StateError('The page could not be captured.');
-    return bytes;
-  }
+  Future<Uint8List> snapshot() => pageSnapshot(controller, _browserChannel);
+
+  late final _frameCheck = FrameScreenCheck(controller);
+  @override
+  Future<bool> screenAllowed() async => spec.browser
+      ? !await pageHasPassword(controller, requireAllFrames: true)
+      : _frameCheck.allowed();
 
   @override
   Future<PagePicture?> preview() async =>
@@ -348,6 +349,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     this._openInNewTabs,
   ) : super(spec, changed, routedController(spec.route, spec.relayOrigin)) {
     _trace = PageTrace(controller, _records, () => title);
+    PageLoadTrace(this, controller, _records ?? _history);
     _fullScreen = PageFullScreen(
       controller,
       view: () => _webViewId,
@@ -915,13 +917,12 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     } else {
       // The page's selection is gone with the highlight; the page observer
       // keeps the last one while the page is out of focus.
-      final raw = await controller.runJavaScriptReturningResult(
+      final data = await pageJson(
+        controller,
         '(() => { const change = $_documentSite === ${jsonEncode(_highlightsSite)}'
         ' ? window.__relayHighlights?.add(${jsonEncode(id)}, ${jsonEncode(color)}) ?? null : null;'
         " if (change) window.__relaySelection = ''; return JSON.stringify(change); })()",
       );
-      dynamic data = raw is String ? jsonDecode(raw) : raw;
-      if (data is String) data = jsonDecode(data);
       added = data is Map ? data['added'] : null;
       if (added != null) _message('selection:');
     }
@@ -1105,7 +1106,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     super.dispose();
     _trace.dispose();
     blocking?.dispose();
-    endLoad();
+    endLoad(closed: true);
     // A load the user has moved past, such as a tab switched to the other
     // network, ends quietly.
     if (_navigation?.isCompleted == false) _navigation!.complete();
@@ -1141,18 +1142,15 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   }
 
   Future<Json> _readDocument() async {
-    final raw = await controller
-        .runJavaScriptReturningResult(
-          _readPage(
-            await passwordCheck(),
-            Platform.isMacOS || Platform.isWindows
-                ? await pageImagesScript()
-                : null,
-          ),
-        )
-        .timeout(const Duration(seconds: 20));
-    dynamic data = raw is String ? jsonDecode(raw) : raw;
-    if (data is String) data = jsonDecode(data);
+    final data = await pageJson(
+      controller,
+      _readPage(
+        await passwordCheck(),
+        Platform.isMacOS || Platform.isWindows
+            ? await pageImagesScript()
+            : null,
+      ),
+    ).timeout(const Duration(seconds: 20));
     final result = Map<String, dynamic>.from(data as Map);
     await refreshSelection();
     if (_nativeSelection != null) result['selection'] = _nativeSelection;
@@ -1220,6 +1218,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     );
   }
 
+  @override
+  Future<void> showAgent(PageCue? cue) => drawPageCue(controller, cue, this);
+
   static String? _formsScript;
 
   // Desktop only; see assets/page_forms.js.
@@ -1238,14 +1239,11 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       throw StateError('This tab shows a PDF, which has no form fields.');
     }
     _formsScript ??= await rootBundle.loadString('assets/page_forms.js');
-    final raw = await controller
-        .runJavaScriptReturningResult(
-          'JSON.stringify(($_formsScript)'
-          '(${jsonEncode(action)}, ${jsonEncode(request)}))',
-        )
-        .timeout(const Duration(seconds: 6));
-    dynamic data = raw is String ? jsonDecode(raw) : raw;
-    if (data is String) data = jsonDecode(data);
+    final data = await pageJson(
+      controller,
+      'JSON.stringify(($_formsScript)'
+      '(${jsonEncode(action)}, ${jsonEncode(request)}))',
+    ).timeout(const Duration(seconds: 6));
     return Map<String, dynamic>.from(data as Map);
   }
 
@@ -1390,6 +1388,9 @@ abstract class _HostedPage extends _WebPage {
         if (_disposed) return;
         final data = jsonDecode(message.message) as Json;
         if (data['token'] != spec.id || !_acceptsVersion(data)) return;
+        if (data['type'] == 'relay.screenChecked') {
+          return _frameCheck.answer(data);
+        }
         if (data['type'] == 'relay.activity') {
           recorder?.appActivity(
             spec.appId,
@@ -1399,6 +1400,7 @@ abstract class _HostedPage extends _WebPage {
           );
           return;
         }
+        if (data['type'] == 'relay.ask') return _asked();
         final result = [
           'relay.presented',
           'relay.navigation',
@@ -1425,6 +1427,7 @@ abstract class _HostedPage extends _WebPage {
   bool _acceptsVersion(Json data);
   bool _updateContext(Json data);
   void _readied() {}
+  void _asked() {}
   Json _bridgeCommand(Json command);
 
   @override
@@ -1459,7 +1462,13 @@ abstract class _HostedPage extends _WebPage {
 }
 
 class _AppPage extends _HostedPage {
-  _AppPage(super.spec, super.changed, super._openInNewTabs, super.recorder) {
+  _AppPage(
+    super.spec,
+    super.changed,
+    super._openInNewTabs,
+    super.recorder,
+    this._onAsk,
+  ) {
     recorder?.addListener(_sendRecording);
     _initialize();
   }
@@ -1489,6 +1498,10 @@ class _AppPage extends _HostedPage {
     recorder?.removeListener(_sendRecording);
     super.dispose();
   }
+
+  final VoidCallback? _onAsk;
+  @override
+  void _asked() => _onAsk?.call();
 
   String? _theme, _sentTheme;
 

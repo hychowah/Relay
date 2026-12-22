@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -597,7 +598,8 @@ void main() {
 
   testWidgets(
     'the picture of the tab Enter or the highlight would show stands beside '
-    'the list, on the side with more room',
+    'the list, on the side with more room, and the highlight follows the keys '
+    'and the moving mouse',
     (tester) async {
       final tabs = TabSearch(
         TabSearchRelay().api,
@@ -677,6 +679,45 @@ void main() {
         await tester.pump();
         await rest();
         expect(shown(), [listed.indexOf(tabs.results.first)]);
+
+        Finder row(String title) => find.descendant(
+          of: find.byType(ToolbarSearchList),
+          matching: find.widgetWithText(ListTile, title),
+        );
+        List<String> highlighted() => [
+          for (final tile in tester.widgetList<ListTile>(find.byType(ListTile)))
+            if (tile.selected) (tile.title! as Text).data!,
+        ];
+        final [first, second] = tabs.results;
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(row(second.title)));
+        await tester.pump();
+        await rest();
+        expect(highlighted(), [second.title]);
+        expect(shown(), [listed.indexOf(second)]);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+        await rest();
+        expect(highlighted(), [first.title], reason: 'The mouse lies still.');
+        expect(shown(), [listed.indexOf(first)]);
+        await mouse.moveTo(tester.getCenter(row('curry')));
+        await tester.pump();
+        await rest();
+        expect(highlighted(), ['curry']);
+        expect(shown(), isNull);
+
+        await mouse.moveTo(tester.getCenter(row(second.title)));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        await openToolbarSearch(tester);
+        await tester.enterText(toolbarField, 'curry');
+        await tester.pump();
+        await rest();
+        expect(highlighted(), [
+          'curry',
+        ], reason: 'A list that opens under the still mouse keeps Enter.');
+        await mouse.removePointer();
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
       }

@@ -56,6 +56,7 @@ export default Plugin.define({
     await ctx.tool.transform((editor) => {
       for (const tool of editor.list()) editor.remove(tool.id);
       for (const [name, { input, description }] of Object.entries(agentTools)) {
+        if (name === "app_screen" && !options.imageInput) continue;
         editor.add({
           name,
           input,
@@ -78,7 +79,7 @@ export default Plugin.define({
             if (!response.ok)
               throw new Error(`App tool failed (${response.status})`);
             const result = await response.json();
-            return { content: name === "app_call" ? operationToolContent(result, options.imageInput) : JSON.stringify(result) };
+            return { content: (name === "app_call" || name === "app_screen") ? operationToolContent(result, options.imageInput) : JSON.stringify(result) };
           },
         });
       }

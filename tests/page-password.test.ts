@@ -10,6 +10,7 @@ const script = await readFile(new URL("../flutter/assets/page_password.js", impo
 const pages: Record<string, string> = {
   "https://site.test/plain": `<p>News</p><input name="q">`,
   "https://site.test/top": `<form><input type="password"></form>`,
+  "https://site.test/object": '<object data="/sign-in" type="text/html"></object>',
   "https://site.test/frame": `<iframe src="https://site.test/sign-in"></iframe>`,
   "https://site.test/sign-in": `<input type="password">`,
   "https://site.test/shadow": `<div id="host"></div><script>
@@ -38,6 +39,9 @@ test("the password check finds fields in the page, same-site frames and open sha
     assert.equal(await check("https://site.test/shadow"), true);
     // Out of reach, as the script says: another site's frame and a closed shadow root.
     assert.equal(await check("https://site.test/other"), false);
+    assert.equal(await page.evaluate(`(${script})(true)`), true, "Agent screenshots require every frame to be checked");
+    await check("https://site.test/object");
+    assert.equal(await page.evaluate(`(${script})(true)`), true, "An embedded HTML login prevents an agent screenshot");
     assert.equal(await check("https://site.test/closed"), false);
   } finally {
     await browser.close();

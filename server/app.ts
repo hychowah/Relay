@@ -99,11 +99,15 @@ const publicReport = ({ source, sections }: Report): Report => ({
   sections,
 });
 
+/** The window that sent the question is run.tabId. Only that window can supply its view. */
+export type ReadScreen = (windowId: string, appId: string, viewToken: string, signal?: AbortSignal) => Promise<OperationResult>;
+
 export function createWorkspace(
   store: Store,
   apps: () => RegisteredApp[],
   provider: WorkspaceConfig["provider"],
   providerControls?: ProviderControls,
+  readScreen?: ReadScreen,
 ) {
   const app = new Hono();
   let trashCleanup: Promise<void> | undefined;
@@ -278,6 +282,16 @@ export function createWorkspace(
     checkpoint_save({ run, input }) {
       return store.saveCheckpoint(run.conversationId, textField(input.content, "content").slice(0, 4000));
     },
+    app_screen({ run, signal }) {
+      if (!supportsImageInput(provider.mode)) throw new Error("The active provider cannot view images.");
+      const original = run.appContext?.appId ?? run.context?.source.appId;
+      const token = run.appContext?.viewToken ?? run.context?.viewToken;
+      if (!original || !token) throw new Error("No app view was shared with this question.");
+      const appId = run.navigationSurface?.appId ?? original;
+      allowedApp(run.conversationId, appId);
+      if (!readScreen) throw new Error("Screen capture is unavailable.");
+      return readScreen(run.tabId, appId, run.navigationViewToken ?? token, signal);
+    },
     app_discover: appTool(({ adapter, signal }) => {
       if (!adapter.discover) throw new Error("This app uses Relay v1 tools.");
       return adapter.discover(signal);
@@ -364,7 +378,7 @@ export function createWorkspace(
       };
     }
     if (name !== "app_call") {
-      store.finishTool(tool.id, output);
+      store.finishTool(tool.id, name === "app_screen" ? operationToolResult(output).output : output);
       return output;
     }
     // A kept file stays in the conversation; the model gets only its relayFile id.

@@ -5,10 +5,10 @@ import 'relay_keys.dart';
 import 'workspace.dart';
 
 /// The order tabs and splits were shown in, remembered for this run only,
-/// for the phone's tab list, the phone bar's previous-tab button and Ctrl+`
-/// (Cmd+` on the Mac), which show the tab or split shown just before the
-/// current one, so pressing again flips back. A tab that was closed is
-/// skipped.
+/// for the toolbar's open pages and the phone's tab list. The phone bar's
+/// previous-tab button and Ctrl+` (Cmd+` on the Mac) show the tab or split
+/// shown just before the current one, so pressing again flips back. A tab
+/// that was closed is skipped.
 class PreviousTab {
   PreviousTab(this._w) {
     _w.addListener(_note);

@@ -26,7 +26,7 @@ behavior is described there and gets a row only when it is a new rule.
 | R04 | A conversation can span apps and remain open when the user switches apps. An answer that draws on several apps keeps each source's identity; the desktop can show the apps' views side by side, and the phone layout gives equivalent access. |
 | R05 | Include an API-key-based agent with configurable provider and model connections (Claude, OpenAI, DeepSeek). Keys stay in key-gate (the default) or private backend files, outside Git and the agent; never request keys in chat or print them. |
 | R06 | Provide a proper harness: tool execution, context management, persistent conversations, searchable logs, and recovery of recorded state. OpenCode, unforked, supplies the model/tool loop and compaction; reopen its [runtime decision](phases/phase-01/decisions/0001-agent-runtime.md) only for a demonstrated need. Compaction keeps the recorded original. Logs hold model usage and timing, never secrets. Records survive restarts in explicit storage, with documented backup, export and recovery ([Keep your data](../../running.md#keep-your-data)); user records are never engineering scratch. |
-| R07 | Automatically provide the active app, document/result identity, filters, and selected content as question context, captured from the originating device and tab with the request. Retrieve further content when needed. |
+| R07 | Automatically provide the active app, document/result identity, filters, and selected content as question context, captured from the originating device and tab with the request. Retrieve further content when needed. With context included, a vision model can [inspect the active pane](../../../flutter/README.md#ask-about-what-you-see) on demand in Flutter. |
 | R08 | Read/search app information and open or adjust app views. Navigation applies only to the device that initiated the request. A view command reports success or failure: a requested navigation alone is not success, and one made stale by the user changing views is handled, not applied to an unrelated selection. |
 | R09 | Share personal preferences across projects and maintain separate project memory. Automatically remember useful preferences and decisions. Changing app facts are refreshed from the app, not kept as permanent truth. |
 | R10 | Provide in-app memory inspection (item, scope, source conversation, updates), editing and deletion, plus access to conversations and logs: messages, supplied app context, tool requests and results, references and outputs. Support explicit remember/forget requests; a forgotten item is never silently re-created from the same old conversation. |
@@ -89,6 +89,10 @@ and report the gap.
 Open items only.
 
 - Mac: vision-model PNG feedback.
+- Mac, Windows and Android: verify agent screen images of Room and a Browser page on device.
+- Mac, Windows, Android: the
+  [agent's pointer](../../../flutter/README.md#seeing-the-agent-work) on a page
+  during a real reply; clicks or taps, hover and selection under it.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
   find, a typo, Cmd+Shift+F's dialog and full-screen guards.
 - Mac: **Search tabs by meaning** turns off and on, and shows on the
@@ -105,9 +109,9 @@ Open items only.
 - Mac, Windows: trial local tabs (R25), image copies (R26), shared-file
   links (R28).
 - Mac: set both conversation limits, confirm a deletion, pin and unpin (R27).
-- Mac, Stable 0.0.28: Browser link after sleep, app tab whose view
+- Mac, Stable 0.0.29: Browser link after sleep, app tab whose view
   fails, chat selection while scrolling.
-- Mac, Stable 0.0.28: a bug recording shows a 304 poll, kept once,
+- Mac, Stable 0.0.29: a bug recording shows a 304 poll, kept once,
   for an unchanged chat.
 - Android: long-press copy menu on a reply; poll banner hides.
 - Windows: public pages in normal tabs can fetch this PC's loopback; refusing

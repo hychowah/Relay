@@ -13,6 +13,8 @@ const statuses = ["open", "solved"];
 // A report records a bug or asks for a new feature or a change to an existing one.
 const categories = ["bug", "request"];
 
+const pictureFile = (id: string, number: number | string) => `${id}-${number}.jpg`;
+
 // Recordings include request bodies, such as provider settings with an API key.
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
@@ -21,7 +23,8 @@ function redact(value: unknown): unknown {
     [key, secretName.test(key) && item ? "[redacted]" : redact(item)]));
 }
 
-/** Saves and serves development reports (bugs and requests): one JSON file each, plus an optional PNG. */
+/** Saves and serves development reports (bugs and requests): one JSON file each, plus an optional PNG of the
+ * window and a small JPEG per picture event, `<id>-<number>.jpg`. */
 export function addBugReports(app: Hono, dir: string, store: Store) {
   function reportFile(id: string, extension: "json" | "png") {
     const path = join(dir, `${id}.${extension}`);
@@ -41,6 +44,12 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
     c.body(readFileSync(reportFile(c.req.param("id"), "json"), "utf8"), 200, { "Content-Type": "application/json" }));
   app.get("/api/bug-reports/:id/screenshot", (c) =>
     c.body(readFileSync(reportFile(c.req.param("id"), "png")), 200, { "Content-Type": "image/png" }));
+  app.get("/api/bug-reports/:id/pictures/:number{[0-9]+}", (c) => {
+    reportFile(c.req.param("id"), "json");
+    const path = join(dir, pictureFile(c.req.param("id"), c.req.param("number")));
+    if (!existsSync(path)) throw new HTTPException(404, { message: "Picture not found." });
+    return c.body(readFileSync(path), 200, { "Content-Type": "image/jpeg" });
+  });
   app.patch("/api/bug-reports/:id", async (c) => {
     const path = reportFile(c.req.param("id"), "json");
     const { status, category, attempt } = await c.req.json();
@@ -75,6 +84,7 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
     const path = reportFile(c.req.param("id"), "json");
     rmSync(path);
     rmSync(join(dir, `${c.req.param("id")}.png`), { force: true });
+    for (const name of readdirSync(dir)) if (name.startsWith(`${c.req.param("id")}-`)) rmSync(join(dir, name));
     return c.body(null, 204);
   });
 
@@ -82,7 +92,7 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
     const text = await c.req.text();
     if (text.length > maxReportCharacters)
       throw new HTTPException(413, { message: "The recording is too large to save." });
-    const { screenshot, ...body } = JSON.parse(text) as Record<string, unknown>;
+    const { screenshot, pictures, ...body } = JSON.parse(text) as Record<string, unknown>;
     if (typeof body.description !== "string" || !Array.isArray(body.events))
       throw new HTTPException(400, { message: "Send a description and the recorded events." });
     delete body.attempts;
@@ -97,6 +107,14 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
     mkdirSync(dir, { recursive: true });
     if (typeof screenshot === "string" && screenshot)
       writeFileSync(join(dir, `${id}.png`), Buffer.from(screenshot, "base64"), { mode: 0o600 });
+    // Each picture event names its file, for a reader of the folder.
+    for (const event of body.events) {
+      const jpeg = event?.type === "picture" && Number.isInteger(event.picture)
+        ? (pictures as Record<string, unknown> | undefined)?.[event.picture] : undefined;
+      if (typeof jpeg !== "string") continue;
+      event.file = pictureFile(id, event.picture);
+      writeFileSync(join(dir, event.file), Buffer.from(jpeg, "base64"), { mode: 0o600 });
+    }
     const report = {
       id, savedAt, ...(redact(body) as object), category, status: "open",
       screenshot: typeof screenshot === "string" && screenshot ? `${id}.png` : null,

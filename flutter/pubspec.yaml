@@ -2,7 +2,7 @@ name: relay_flutter
 description: "Relay macOS, Windows and Android client experiment."
 publish_to: 'none'
 
-version: 0.0.28+28
+version: 0.0.29+29
 
 environment:
   sdk: ^3.14.0
@@ -29,7 +29,7 @@ dependencies:
   package_info_plus: ^10.2.2
   markdown: ^7.3.1
 
-# Adds a named website data store for Browser VPN tabs and a macOS file chooser; see docs/development.md.
+# Adds a named website data store for Browser VPN tabs, a macOS file chooser and the PDF viewer's place in front; see docs/development.md.
 dependency_overrides:
   webview_flutter_wkwebview:
     path: packages/webview_flutter_wkwebview
@@ -50,10 +50,12 @@ flutter:
   assets:
     - assets/replace.sh
     - assets/page_ad_hiding.js
+    - assets/page_cue.js
     - assets/page_forms.js
     - assets/page_fullscreen.js
     - assets/page_highlights.js
     - assets/page_icons.js
     - assets/page_images.js
+    - assets/page_load.js
     - assets/page_password.js
     - assets/page_trace.js

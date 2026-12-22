@@ -36,6 +36,18 @@ test("selected words are included in app context until the next page interaction
   assert.equal(app.sent.at(-1)!.context.selection, undefined);
 });
 
+test("an app's Ask button sends the current context with its selection, and nothing after disposal", async () => {
+  const app = await setup(undefined, () => ({ viewId: "reader", selection: "a passage" }));
+  app.bridge.ask();
+  const sent = app.sent.at(-1)!;
+  assert.deepEqual([sent.type, sent.version, sent.token, sent.context.selection], ["relay.ask", 2, "secret", "a passage"]);
+  assert.equal(sent.context.generation, app.sent.at(-2)!.context.generation);
+  app.bridge.dispose();
+  const count = app.sent.length;
+  app.bridge.ask();
+  assert.equal(app.sent.length, count);
+});
+
 test("bridge authenticates messages and rejects stale generations before calling the app", async () => {
   let calls = 0;
   const app = await setup(async (intent) => { calls++; return intent; });

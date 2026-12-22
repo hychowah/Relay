@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:relay_flutter/agent_screen.dart';
 import 'package:relay_flutter/browser_connection.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/relay_api.dart';
@@ -33,6 +34,8 @@ void main() {
       workspace.browserTab,
       workspace.shownBrowserTab,
       (_) {},
+      windowId: workspace.windowId,
+      screen: workspace.agentScreen,
     );
     // SSH-launched tests can be occluded; still render the native test surfaces.
     Future<void> frame() async {
@@ -109,6 +112,12 @@ void main() {
     );
     expect(presented['status'], 'applied');
     debugPrint('Native app presentation passed');
+    if (!research) {
+      expect(
+        await complete(workspace.agentScreen(targetApp, targetTab.token)),
+        startsWith('iVBOR'),
+      );
+    }
     final browser = await complete(
       workspace.openApp(
         workspace.apps.firstWhere((app) => app.id == 'browser'),
@@ -124,6 +133,12 @@ void main() {
     expect(workspace.error, isNull);
     final page = await complete(browser.page!.browser!.read());
     debugPrint('Browser page read passed');
+    if (!research) {
+      expect(
+        await complete(workspace.agentScreen('browser', browser.token)),
+        startsWith('iVBOR'),
+      );
+    }
     expect(
       page['title'],
       research

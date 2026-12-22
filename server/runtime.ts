@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { Store } from "./store.ts";
-import { createWorkspace, type RegisteredApp } from "./app.ts";
+import { createWorkspace, type ReadScreen, type RegisteredApp } from "./app.ts";
 import { addBugReports } from "./bug-reports.ts";
 import { addBrowserHistory, browserHistoryData } from "./browser-history.ts";
 import { addHighlights, highlightsData } from "./highlights.ts";
@@ -28,7 +28,7 @@ export function providerConnection(dataDir: string) {
   }
 }
 
-export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[]) {
+export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[], readScreen?: ReadScreen) {
   const settings = new ProviderSettingsStore(dataDir);
   const connection = providerConnection(dataDir);
   let configuration = settings.status();
@@ -55,6 +55,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
         return listProviderModels(input.mode, connection, signal);
       },
     },
+    readScreen,
   );
   addBugReports(workspace.app, resolve(dataDir, "bug-reports"), store);
   addBrowserHistory(workspace.app, store);

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'address_switching.dart';
 import 'browser_route.dart';
+import 'previous_tab.dart';
 import 'relay_records.dart';
 import 'split_layout.dart';
 import 'tab_search.dart';
@@ -37,6 +38,7 @@ class ToolbarSearch extends ChangeNotifier {
     required this.onOpenApp,
     this.tabs,
     this.experiment,
+    this.previous,
     this.showPage,
   }) {
     _focus.addListener(_focusChanged);
@@ -44,6 +46,7 @@ class ToolbarSearch extends ChangeNotifier {
   }
   final Workspace workspace;
   final AddressSwitching? experiment;
+  final PreviousTab? previous;
   final VoidCallback? showPage;
   bool get addressMode => experiment?.on == true;
   bool get showingOpenPages => addressMode && _query.isEmpty;
@@ -61,7 +64,7 @@ class ToolbarSearch extends ChangeNotifier {
   final _focus = FocusNode();
   bool _open = false;
 
-  /// The tab selected when the box opened, which the list leaves out.
+  /// The tab selected when the box opened, omitted from typed matches.
   WorkspaceTab? _selected;
 
   /// The text the box opened with, which asks for nothing until edited.
@@ -81,7 +84,7 @@ class ToolbarSearch extends ChangeNotifier {
   /// The visited pages last answered, listed until the next answer.
   List<VisitedPage> _visited = const [];
 
-  /// The row the keys are on; null while they are in the text.
+  /// The row the keys or the mouse chose; null for the text.
   ({bool pages, int row})? _highlight;
   bool _numbered = false;
   bool _newTabOn = false;
@@ -99,9 +102,9 @@ class ToolbarSearch extends ChangeNotifier {
   /// is typed or the experiment lists open pages.
   bool get listed => _focus.hasFocus && (_query.isNotEmpty || addressMode);
 
-  /// The open pages before typing in the experiment, otherwise ranked matches.
+  /// Open pages by last use before typing in the experiment, otherwise ranked matches.
   List<WorkspaceTab> get tabRows {
-    if (showingOpenPages) return List.of(w.tabs);
+    if (showingOpenPages) return previous?.byLastUse ?? List.of(w.tabs);
     return _matched?.results ?? const [];
   }
 
@@ -163,11 +166,19 @@ class ToolbarSearch extends ChangeNotifier {
   }
 
   /// The highlighted row: a visited page's when [pages], else an open tab's;
-  /// null while the keys are in the text.
+  /// null while the text is, which the top row stands for.
   ({bool pages, int row})? get highlighted {
     final at = _highlight;
     final rows = at == null || !listed ? 0 : _rows(at.pages);
     return rows == 0 ? null : (pages: at!.pages, row: min(at.row, rows - 1));
+  }
+
+  /// Highlights the row under the mouse, null for the top row. The keys move
+  /// on from there.
+  void highlight(({bool pages, int row})? row) {
+    if (row == highlighted) return;
+    _highlight = row;
+    notifyListeners();
   }
 
   /// Desktop only. Alt (Option on the Mac) is held, so each row shows the key
@@ -223,6 +234,8 @@ class ToolbarSearch extends ChangeNotifier {
     );
     tabs?.show(InToolbar(_selected));
     notifyListeners();
+    // An app may have been registered since the list was last read.
+    unawaited(w.refreshApps());
   }
 
   /// Releases the field's text and focus; a list answer or an opening that
@@ -322,14 +335,14 @@ class ToolbarSearch extends ChangeNotifier {
 
   /// Opens [app], which no tab shows, in a tab of its own.
   void openApp(WorkspaceApp app) {
-    _close();
+    close();
     onOpenApp(app);
   }
 
   /// The top row: opens [enterTab], or else the field's text, the filled-in
   /// page's own URL while it is filled in; in a new tab while [newTab].
   void openTop() {
-    if (addressMode && _text.text.trim().isEmpty) return _close();
+    if (addressMode && _text.text.trim().isEmpty) return close();
     final tab = enterTab;
     if (tab != null) return openTab(tab);
     _openTyped(_destination, newTab: newTab);
@@ -358,7 +371,7 @@ class ToolbarSearch extends ChangeNotifier {
   /// Shows [tab] in place of the selected tab, its page with the keyboard.
   void switchTo(WorkspaceTab tab) {
     tabs?.pick(tab);
-    _close();
+    close();
     onSwitch(tab);
     giveKeyboardOnceShown(tab);
   }
@@ -371,7 +384,7 @@ class ToolbarSearch extends ChangeNotifier {
   void openBeside(WorkspaceTab tab) {
     final target = w.active;
     if (target == null) return;
-    _close();
+    close();
     showPage?.call();
     w.dropInSplit(tab, target, SplitSide.right);
   }
@@ -391,7 +404,7 @@ class ToolbarSearch extends ChangeNotifier {
         !browser.canGoBack &&
         !browser.canGoForward;
     if (addressMode) showPage?.call();
-    _close();
+    close();
     unawaited(
       w
           .openTyped(
@@ -502,11 +515,11 @@ class ToolbarSearch extends ChangeNotifier {
 
   /// Leaving the field closes the box.
   void _focusChanged() {
-    _focus.hasFocus ? notifyListeners() : _close();
+    _focus.hasFocus ? notifyListeners() : close();
   }
 
   /// Closes the box and forgets what was typed.
-  void _close() {
+  void close() {
     if (!_open) return;
     _open = false;
     _fill = null;
@@ -529,7 +542,7 @@ class ToolbarSearch extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    _close();
+    close();
     if (w.active case final tab?) giveKeyboardOnceShown(tab);
   }
 

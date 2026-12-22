@@ -44,6 +44,12 @@ class MainActivity : FlutterActivity() {
                 }
                 "watchTouches" -> touches.watch(call.argument<Number>("view")!!.toLong(), result)
                 "snapshot" -> snapshots.snapshot(call.argument<Number>("view")!!.toLong(), result)
+                "preview" -> snapshots.preview(
+                    call.argument<Number>("view")!!.toLong(),
+                    call.argument<Int>("side")!!,
+                    call.argument<Int>("quality")!!,
+                    result,
+                )
                 "vpnPage" -> vpnTabs.vpnPage(
                     call.argument<Number>("view")!!.toLong(),
                     call.argument<String>("script")!!,

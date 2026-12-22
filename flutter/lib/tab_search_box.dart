@@ -1,6 +1,7 @@
 // A split pane's tab search, over the TabSearch model in tab_search.dart,
 // and what the toolbar's one search box (toolbar_search.dart) shares with
-// it: the tab row, the keyboard hand-over and the list's placement.
+// it: the tab row, the highlight under the mouse, the keyboard hand-over and
+// the list's placement.
 import 'dart:async';
 import 'dart:math';
 
@@ -14,10 +15,10 @@ import 'workspace.dart';
 
 /// A split pane's open search, a field that fits the pane's title row, with
 /// its tabs listed below it: before anything is typed every tab the pane can
-/// show, then the matches; then [footer]. Arrow keys move through them, Enter
-/// or a click picks one for [onPick], and Esc or a click elsewhere closes the
-/// search. It takes the keyboard when it opens, even from a field that has
-/// it, such as the chat box.
+/// show, then the matches; then [footer]. Arrow keys and the mouse move the
+/// highlight through them, Enter or a click picks one for [onPick], and Esc or
+/// a click elsewhere closes the search. It takes the keyboard when it opens,
+/// even from a field that has it, such as the chat box.
 class TabSearchBox extends StatefulWidget {
   const TabSearchBox(
     this.search, {
@@ -103,12 +104,18 @@ class _TabSearchBoxState extends State<TabSearchBox> {
     _highlighted = kept < 0 ? 0 : kept;
   }
 
-  void _move(int by) {
-    final results = search.results;
+  void _highlight(int index) {
+    final id = search.results[index].id;
+    if (index == _highlighted && id == _chosen) return;
     setState(() {
-      _highlighted = (_highlighted + by + results.length) % results.length;
-      _chosen = results[_highlighted].id;
+      _highlighted = index;
+      _chosen = id;
     });
+  }
+
+  void _move(int by) {
+    final count = search.results.length;
+    _highlight((_highlighted + by + count) % count);
     // A pane's search can list more tabs than fit.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_highlightedTile.currentContext case final tile?) {
@@ -201,11 +208,14 @@ class _TabSearchBoxState extends State<TabSearchBox> {
         padding: const EdgeInsets.all(6),
         children: [
           for (final (index, tab) in results.indexed)
-            TabResultTile(
-              tab,
-              key: index == _highlighted ? _highlightedTile : null,
-              selected: index == _highlighted,
-              onTap: () => _pick(tab),
+            HighlightOnHover(
+              onHover: () => _highlight(index),
+              child: TabResultTile(
+                tab,
+                key: index == _highlighted ? _highlightedTile : null,
+                selected: index == _highlighted,
+                onTap: () => _pick(tab),
+              ),
             ),
           if (results.isEmpty && search.query.isNotEmpty)
             const ListTile(dense: true, title: Text('No tab matches')),
@@ -319,6 +329,29 @@ Widget hangFromField(
           ),
         ),
     ],
+  );
+}
+
+/// A search list's row, [child], which the moving mouse highlights through
+/// [onHover] in place of a hover colour of its own, so the list never marks
+/// two rows. A row that comes under a still mouse, as the list opens or
+/// scrolls, is not highlighted: Enter keeps what the keys chose.
+class HighlightOnHover extends StatelessWidget {
+  const HighlightOnHover({
+    super.key,
+    required this.onHover,
+    required this.child,
+  });
+  final VoidCallback onHover;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onHover: (_) => onHover(),
+    child: Theme(
+      data: Theme.of(context).copyWith(hoverColor: Colors.transparent),
+      child: child,
+    ),
   );
 }
 

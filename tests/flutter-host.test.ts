@@ -60,3 +60,35 @@ test("the app host page counts only presses on itself, not in the app's frame", 
   await page.evaluate("document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
   assert.equal(await page.evaluate("relayHostPresses"), 1);
 });
+
+test("the hosted Room bridge checks inside its own frame before allowing a screen image", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const host = "https://relay.test";
+  const app = "https://room.test";
+  await page.route(`${host}/flutter-host.html`, route => route.fulfill({ path: "public/flutter-host.html" }));
+  await page.route(`${host}/app-bridge.js`, route => route.fulfill({ path: "public/app-bridge.js" }));
+  await page.route(`${app}/_relay/view?**`, route => route.fulfill({ path: "examples/room-layout/index.html" }));
+  await page.route(`${app}/login`, route => route.fulfill({ contentType: "text/html", body: '<input type="password">' }));
+  await page.addInitScript(`window.RelayHost = {postMessage: raw => window.lastReply = JSON.parse(raw)}`);
+  const view = { url: `${app}/_relay/view?token=t&parentOrigin=${host}`, origin: app, protocolVersion: 2 };
+  await page.goto(`${host}/flutter-host.html#${encodeURIComponent(JSON.stringify(view))}`);
+  await page.waitForFunction("window.lastReply?.type === 'relay.ready'", undefined, { timeout: 3000 });
+  const check = async (id: string) => {
+    await page.evaluate(`relayPresent({type:'relay.checkScreen', id:'${id}'})`);
+    await page.waitForFunction(`window.lastReply?.id === '${id}'`, undefined, { timeout: 3000 });
+    return page.evaluate("lastReply");
+  };
+  assert.deepEqual(await check("first"), { type: "relay.screenChecked", version: 2, token: "t", id: "first", allowed: true });
+  await page.frames()[1].evaluate("document.body.appendChild(document.createElement('input')).type = 'password'");
+  assert.equal((await check("second") as { allowed: boolean }).allowed, false);
+  await page.frames()[1].evaluate(`new Promise(resolve => {
+    const child = document.createElement('object');
+    child.type = 'text/html';
+    child.data = '/login';
+    child.onload = () => resolve(true);
+    document.querySelector('input').replaceWith(child);
+  })`);
+  assert.equal((await check("embedded") as { allowed: boolean }).allowed, false);
+});

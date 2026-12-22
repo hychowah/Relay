@@ -16,7 +16,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, pages' pictures for reports' screenshots; `PageTouches.kt`, the touches pages' web views receive, for bug recordings; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `PageTouches.kt`, the touches pages' web views receive, for bug recordings; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -88,12 +88,26 @@ client and the web page from the same records.
   with a password field, and a tab's picture is deleted when the tab closes.
   Tab icons (`flutter/lib/tab_icons.dart`) likewise stay in the app's support
   folder on each device, and go when their tab closes, but unlike pictures an
-  icon is kept for a VPN tab and for a page with a password field.
+  icon is kept for a VPN tab and for a page with a password field. A bug
+  recording, which the user starts, sends its page pictures
+  (`flutter/lib/report_pictures.dart`), a VPN tab's too, to the server with
+  the report. None is taken of a page whose password field the same check
+  sees, which leaves out a field in an app tab's own frame.
 - Not checked by a rule: an app's own icon (`flutter/lib/app_icons.dart`)
   reaches a client only through the service (`GET /api/apps/<id>/icon`),
   which fetches its manifest's path from the app's `serverUrl` without
   credentials or redirects and passes on only a PNG; clients never fetch it
   from the app ([App icon](integration.md#app-icon)).
+- `app_screen` takes no arguments. The service routes it over the Flutter
+  socket to the window in the run's `tabId`, for the shared view or the
+  agent's acknowledged replacement. The run must start with page context,
+  the provider must accept images and the bot must have access to the app.
+  `flutter/lib/agent_screen.dart` checks the focused pane and view token
+  around a fresh page snapshot. Browser checks run in the page, and hosted
+  apps use the [bridge check](integration.md#native-presentation). Neither
+  can see a closed shadow root or guarantee detection of transient fields.
+  The PNG goes to OpenCode and can persist in its session. Relay records
+  the app and image type without a transferable file.
 - Not checked by a rule: the agent copies an image (`browser.copyImage`,
   `flutter/lib/page_image_copy.dart`) only from the Browser tab shown on
   screen, on the Mac or Windows, and never from a page with a password field
@@ -105,6 +119,10 @@ client and the web page from the same records.
   a side and 2 MB. The agent can send that file, an app's result image or a
   screenshot to an app the chat may use, by its `relayFile` id in `app_call`
   arguments, only within its own conversation (`server/relay-files.ts`).
+- Not checked by a rule: the cue that shows the agent's work inside a Browser
+  page (`PageCue`, `flutter/lib/agent_cues.dart`) can be seen by the page's
+  scripts, so it holds only fixed words and the page's own field and image ids,
+  never text from the chat, a query or a value.
 - Not checked by a rule: provider requests, the agent's model calls
   (`server/provider-gateway.ts`) and the model lists
   (`server/provider-models.ts`), use one connection selected at startup.
@@ -166,16 +184,19 @@ of two things follows, and size alone decides neither:
   reach into, or fixes the arrangement caused. The move names what it hides
   or which repeated decision it removes. A file or `part` made only to pass
   the count is not such a move.
-- **Raise the recorded size** when the changes each land in one place. Only
-  the user decides a raise, one file at a time. Its commit records the file's
-  size and a dated row below: what the look found, and what would change it.
+- **Raise the recorded size** when the changes each land in one place. The
+  orchestrator or the user decides a raise, one file at a time, and the
+  orchestrator tells the user of each raise it makes. Its commit records the
+  file's size and a dated row below: what the look found, and what would
+  change it.
   Weigh that evidence against the code as it is now; an earlier raise or
   move is not a reason for the next one.
 
 | File | Recorded | Looked at | What the look found, and what would change it |
 |---|---|---|---|
-| `flutter/lib/web_page.dart` | 1,567 | 2026-12-12 | Stays whole. The changes after `907364c` each added one capability, most in `_load`, and none repeats a decision; the user raised it to 1,530 for the image copy, and to 1,567 after app activity in bug recordings (`_HostedPage` and `_AppPage`, one change) and four edits of one to four lines. Platform code leaves by feature, every platform inside (`routed_web_view.dart`, `page_picture.dart`, `page_memory.dart`); what stays has Mac and Windows side by side in one member (`_fetch`, `playing`), so a `mac_browser.dart` would split those features. Revisit if a Mac-only fix edits several Mac parts. Highlights (own state, desktop only): move to `page_highlights.dart` when they next change, choosing there once between PDF viewer and page (`_draw`, `_highlight`, `_changeShown`). `_HostedPage` is a real boundary, as `hosted_page.dart`, without a cost yet |
-| `flutter/lib/workspace.dart` | 1,440 | 2026-12-18 | Stays whole. Of the 45 changes from `fecc77d` on, 32 edited one to three members, and after 2026-11-24 tab and chat edits met only in `_present`, the agent's view command. The user raised it to 1,328 on 2026-12-12 when VPN sites reached the limit, to 1,380 for a failed start's retry, which edits only `start`, and to 1,440 on 2026-12-18 for address switching's links, one hook in `openInNewTab`: the six changes after 1,380 each added one capability, five in one to three members and reply effort in five small edits. The three changes between 1,328 and 1,380 (VPN sites twice, address switching) each added one capability in 14 to 27 lines, and none touched the page-replacement steps below. A `conversation_state.dart` first needs an interface for that command and `send`. Replacing a tab's page (wait for `reloading`, drop, clear `unloaded`, clear `error`) is written in five places, in orders that differ on purpose; the fixes after 2026-12-04 each edited one or two of them. Give the tab those steps when a change has to edit two or more. Saving and restoring tabs is `workspace_session.dart`, a `part` |
+| `flutter/lib/main.dart` | 802 | 2026-12-22 | Stays whole. The user recorded it when an app's Ask button took it from 787 to 802: one stream created, passed to the shell, heard and cancelled. Of the changes since 2026-12-12, most edit one region or add one owner and its listener; the two that brought in the phone bar and its hiding (`a0e1cc1`, `71985d3`) edited the shell in 15 and 10 places. Sending Ask through the workspace's change count would only move the lines to `workspace.dart`, also at its limit. Revisit when another change has to edit the shell in many places for one decision |
+| `flutter/lib/web_page.dart` | 1,630 | 2026-12-22 | Stays whole. The user raised it to 1,630 for an app's Ask button: one parameter, one branch in `_HostedPage` and one callback in `_AppPage`; the changes since 2026-12-12 each added one capability and none repeats a decision. The changes after `907364c` each added one capability, most in `_load`, and none repeats a decision; the user raised it to 1,530 for the image copy, and to 1,567 after app activity in bug recordings (`_HostedPage` and `_AppPage`, one change) and four edits of one to four lines. Platform code leaves by feature, every platform inside (`routed_web_view.dart`, `page_picture.dart`, `page_memory.dart`); what stays has Mac and Windows side by side in one member (`_fetch`, `playing`), so a `mac_browser.dart` would split those features. Revisit if a Mac-only fix edits several Mac parts. Highlights (own state, desktop only): move to `page_highlights.dart` when they next change, choosing there once between PDF viewer and page (`_draw`, `_highlight`, `_changeShown`). `_HostedPage` is a real boundary, as `hosted_page.dart`, without a cost yet |
+| `flutter/lib/workspace.dart` | 1,505 | 2026-12-22 | Stays whole. Recent view command changes touched `_present`, and app icons touched the tab, `loadConfig`, `refreshApps` and `_loadPage`. On 2026-12-22 the user raised the recorded size to 1,505 for the app timeout fix. The fix belongs in one place, the wait for page readiness in `WorkspaceTab._attachPage`. Two of the five places that replace a page now share `WorkspaceTab._replaceApp`. The three reload paths still differ on purpose. Revisit if one change needs to edit several of them. Moving conversation state out first needs an interface for `_present` and `send`. Saving and restoring tabs stays in `workspace_session.dart`, a `part` |
 | `server/store.ts` | 929 | 2026-12-08 | Stays whole. Its ten changes each added one table or column with its own methods, in two to four places beside that table's code, and none repeated a decision; the conversation limits and pins did the same. Raised to 929 by the orchestrator, to whom the user left the decision. Browser history with highlights is the one group with tables of its own that a `store-browser.ts` would hide: move it when a change to those tables has to read the rest of the file to be made |
 | `web/App.tsx`, `web/style.css` | 1,875, 2,305 | | Maintained fallback, not split |
 
@@ -199,12 +220,14 @@ has its own module:
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
 | `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar search or a split pane, and in the toolbar search of apps not open, by name |
-| `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
+| `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the highlight under the mouse (`HighlightOnHover`), the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
-| `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split |
-| `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the previous-tab key, the phone bar's previous-tab button and the phone's tab list |
+| `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split, and what the last press did |
+| `tab_key_feedback.dart` | `TabKeyNotice` and `TabNumberBadge` (desktop only): how number shortcuts look, in the card that shows a hold and then what the press did, and in the number on a tab |
+| `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the toolbar's open pages, the previous-tab key, the phone bar's previous-tab button and the phone's tab list |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
+| `report_pictures.dart` | `ReportPictures`, which pictures the shown pages while a bug is recorded, and `ReportPicture`, one in a saved report |
 | `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries as `MenuEntry` data that the dropdown and the phone's Tools sheet each draw, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
 | `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its previous-tab button, and the tab list and Tools sheets it opens |
 | `phone_tab_list.dart` | `TabListSheet` (Android only): the open tabs by last use with Close on each, a closed tab's row sliding away, the search and a new tab at the foot |
@@ -215,7 +238,7 @@ has its own module:
 | `phone_bar_hiding.dart` | `PhoneBarHiding` (Android only): the phone's bar sliding away while the shown page scrolls down, and back on a scroll up, at the page's top, on another tab or with chat alone |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the desktop bar sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
-| `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes a phone's chat, then goes back in the page |
+| `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes the open toolbar search, then a phone's chat, then goes back in the page |
 
 On Android the shell shows `PhoneBar` below the page in place of the desktop
 bar, and its hiding (`phoneBar`, a `PhoneBarHiding`).

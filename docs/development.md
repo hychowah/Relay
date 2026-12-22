@@ -39,7 +39,7 @@ boundaries in the [architecture map](architecture.md). A broken boundary is
 fixed by moving code where the map says. A size failure asks for a look at
 what the file's changes cost; the map's
 [Large files](architecture.md#large-files) says when code moves and when the
-user raises the recorded size. `python3 tools/check_structure.py --report`
+orchestrator or the user raises the recorded size. `python3 tools/check_structure.py --report`
 lists the large and the recorded files and how much each may still grow. After
 a change shrinks a large file, run `python3 tools/check_structure.py --update`:
 it only lowers or removes recorded sizes, and the result is committed with the
@@ -108,6 +108,33 @@ and 2,000 events in all, a few minutes with the mouse moving over a page; the
 report counts the events it let go. A **stop pressed** action marks the end of
 the reproduction.
 
+The recording also takes small pictures of the pages on screen: at the start,
+after another tab shows, when its page has loaded or failed to, every five
+seconds while a Browser page is still loading, and after an error, at most
+about one a second.
+Each is a JPEG at most 1,000 pixels wide (on Android, 1,000 on its longer
+side), usually some tens of KB, of the page alone, without Relay's own bars
+or chat. A picture the same as the tab's last is left out, and past 20 the
+recording keeps the first and the newest. A page with a password field is not
+pictured, but the check cannot see a field in another site's frame, such as an
+app's in its tab; the screenshot at the end still shows whatever was on
+screen. A **picture** event marks when each was taken and names its file.
+
+The recording also notes how far each Browser page's load gets: **load
+started**, then **load finished**, **load failed**, or **load cut off** when
+the page closed first, as when a reload reaches its 30-second limit. Every
+five seconds in between, **load waiting** gives the time so far, the web
+view's own percentage, and what the document on screen answers: its address,
+its state, when its site answered (`answeredMs`), and how many files have come
+and which have not (`waitingFor`, the first 10, without query or fragment). An
+address of `about:` or the page before means the site's page has not arrived;
+the new address with files waiting means it is there and those files hold up
+its finish; `no answer` means the document's scripts were stalled. A reload in
+place keeps the address: there the old page still answers while its state is
+`complete`. The list is a hint: see `flutter/assets/page_load.js` for what it
+cannot see. Each of these notes also keeps the tab's full address, query
+included.
+
 On Android the recording holds a **Page touch** note for each touch sequence
 (first finger down to lift or cancel) that a page's web view receives: where
 it began, how far the first finger moved (`dx`, `dy`), its moves, time and
@@ -131,7 +158,8 @@ on its current page, the first 100 refused addresses without their query or
 fragment. Pages often break while they load, before recording starts, so the
 list covers the whole page, not only the recording.
 
-The service saves it as `bug-reports/<time>-<id>.json` (with a `.png`)
+The service saves it as `bug-reports/<time>-<id>.json` (with a `.png`, and
+`<time>-<id>-<number>.jpg` for each page picture)
 in `RELAY_DATA_DIR`, adds its own record of the conversation and replaces API
 keys and other secret fields with `[redacted]`. Reports contain conversation
 text, so they stay with the runtime data, outside the repository. Choose
@@ -142,7 +170,7 @@ and a timeline of events that expand to their full details.
 The chips above the list show all reports or one category; the chip under a
 report's description moves it to another category. Mark a report solved with
 the circle beside it (click again to reopen it); the header counts open and
-solved reports. The bin button deletes the report and its screenshot. The
+solved reports. The bin button deletes the report and its pictures. The
 report file saves `status` (`open` or `solved`) and `category` (`bug` or
 `request`; older reports without one are bugs).
 
@@ -273,15 +301,16 @@ macOS 14 or later, full Xcode and Flutter's macOS plugin toolchain. Android
 needs its SDK and a device.
 
 `flutter/packages/webview_flutter_wkwebview` is a copy of that package's
-3.27.2 release with two additions (`pubspec.yaml` overrides the package with
+3.27.2 release with three additions (`pubspec.yaml` overrides the package with
 it): `websiteDataStoreIdentifier` on `WebKitWebViewControllerCreationParams`, a
-named, persistent WebKit profile, which VPN tabs use; and, on macOS, a file
+named, persistent WebKit profile, which VPN tabs use; on macOS, a file
 chooser for `<input type="file">` in `UIDelegateProxyAPIDelegate.swift`,
-without which WebKit ignores the click (shown only on a visible web view). The
-package's bridge files are generated: change `pigeons/web_kit.dart`, then in
-that folder run `flutter pub get` and `dart run pigeon --input
-pigeons/web_kit.dart` (pigeon is pinned so the output matches the committed
-files), and format the output with `dart format --page-width 100` and Xcode's
+without which WebKit ignores the click (shown only on a visible web view); and,
+on macOS, `addSubview` in `WebViewProxyAPIDelegate.swift`, which keeps
+WebKit's own PDF buttons under Relay's PDF viewer. The package's bridge files
+are generated: change `pigeons/web_kit.dart`, then in that folder run
+`flutter pub get` and `dart run pigeon --input pigeons/web_kit.dart` (pigeon
+is pinned so the output matches the committed files), and format the output with `dart format --page-width 100` and Xcode's
 `swift-format`. On a package upgrade, reapply the additions, or drop the copy
 if the package gains them.
 
@@ -333,7 +362,8 @@ package gains them.
 
 The Node.js service in `server/index.ts` uses OpenCode to run the agent
 and SQLite to store records for both the Flutter app and the web page.
-From the repository root, install the dependencies and build the web page:
+Use Node.js 24.x (24.9 or newer) and Bash (WSL on Windows). From the
+repository root, install the dependencies and build the web page.
 
 ```sh
 npm ci --ignore-scripts
@@ -341,8 +371,23 @@ npm rebuild @opencode/cli
 npm run build
 ```
 
-For the [Room layout demo](../README.md#try-the-scripted-demo), return to
-the demo instructions now. To start Relay on its own, run `npm start`.
+To start Relay on its own, run `npm start`. To include the Room layout
+example, start the app in one terminal at the repository root.
+
+```sh
+node examples/room-layout/server.ts
+```
+
+In a second terminal at the repository root, start Relay with the example
+registered.
+
+```sh
+RELAY_APPS_FILE=examples/room-layout/apps.json npm start
+```
+
+Open [Relay](http://127.0.0.1:3250), choose **Open your apps → Room layout**
+and send “Show me the furniture.” In scripted mode, any question highlights
+all four items. This needs no API key.
 
 The web page is the built `dist/`. Run `npm run build` again after a change
 under `web/`. The Flutter app needs no build of it.
@@ -564,6 +609,14 @@ ms`.
   image the page may read is drawn to a PNG, and another site's image is
   fetched by the tab's cookieless fetch. The file is at most 10 MB, and a
   reply over the socket at most 24 MB.
+- `AgentCues` (`agent_cues.dart`) shows the agent's work on a Browser page. It
+  reads the running reply's tool records and passes `BrowserSurface.showAgent`
+  a cue, which `flutter/assets/page_cue.js` draws (`tests/page-cue.test.ts` checks it in Chromium). A cue lasts 3 seconds
+  and is renewed each second while the reply runs, so a new document gets it
+  and a page Relay lost touch with drops it. A model snapshot removes the
+  cue immediately and suppresses renewals until capture finishes.
+  It is drawn in the page because
+  anything Flutter paints over a native page takes its mouse on macOS.
 - The agent fills forms (desktop only) with `browser.form` and `browser.fill`,
   through `flutter/assets/page_forms.js` (`tests/page-forms.test.ts` checks it
   in Chromium). A read lists the fields it finds a person can see, in the page

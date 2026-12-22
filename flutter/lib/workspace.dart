@@ -86,10 +86,38 @@ class WorkspaceTab {
   /// not yet the tab's: there is none to picture, read or record a visit on.
   PageSurface? get loadedPage => unloaded == null ? page : null;
 
+  void _replaceApp([Json? nextReport]) {
+    dropPage();
+    unloaded = null;
+    report = nextReport;
+    error = null;
+  }
+
+  Future<void> _attachPage(PageSurface next, VoidCallback changed) async {
+    page = next;
+    _loading = true;
+    changed();
+    try {
+      // The timeout ends our wait, but the page can still finish loading.
+      // Only that same page can clear its timeout after a retry.
+      await next.ready
+          .then((_) {
+            if (page == next && !_loading && error != null) {
+              error = null;
+              changed();
+            }
+          })
+          .timeout(const Duration(seconds: 20));
+    } finally {
+      if (page == next) _loading = false;
+    }
+  }
+
   /// Closes the tab's page, if it has one, and leaves the tab without it.
   void dropPage() {
     page?.dispose();
     page = null;
+    _loading = false;
   }
 }
 
@@ -213,6 +241,7 @@ class Workspace extends ChangeNotifier {
   }
 
   WorkspaceTab? get focusedPage => pageShown ? active : null;
+  WorkspaceTab? get screenPage => _commandId == null ? focusedPage : null;
   void _recordFocus() => recorder.focus(focusedPage?.appId, focusedPage?.id);
   String? conversationId, error, status, _commandId;
   bool sending = false, _polling = false, _disposed = false;
@@ -671,7 +700,7 @@ class Workspace extends ChangeNotifier {
       active = null;
     }
     tabs.remove(tab);
-    tab.page?.dispose();
+    tab.dropPage();
     if (active == null && tabs.isNotEmpty) {
       select(
         shownSplit ?? partner ?? tabs[(index - 1).clamp(0, tabs.length - 1)],
@@ -740,10 +769,7 @@ class Workspace extends ChangeNotifier {
       // A load of its saved report would replace the app view.
       await existing.reloading;
       if (!tabs.contains(existing)) throw StateError('The tab was closed.');
-      existing.dropPage();
-      existing.error = null;
-      existing.report = null;
-      existing.unloaded = null;
+      existing._replaceApp();
     }
     final tab =
         existing ??
@@ -866,10 +892,7 @@ class Workspace extends ChangeNotifier {
     if (!tabs.contains(tab) || revision != _manualRevision) {
       throw StateError('View changed while opening the source.');
     }
-    tab.dropPage();
-    tab.unloaded = null;
-    tab.report = report;
-    tab.error = null;
+    tab._replaceApp(report);
     if (manual) presentations++;
     select(tab, manual: false, opened: true);
     try {
@@ -910,7 +933,7 @@ class Workspace extends ChangeNotifier {
         (revision != null && revision != _manualRevision)) {
       return false;
     }
-    tab.page = pages(
+    final page = pages(
       PageSpec(
         id: tab.id,
         appId: appId,
@@ -927,13 +950,7 @@ class Workspace extends ChangeNotifier {
       ),
       (manualChange) => _pageChanged(tab, manualChange),
     );
-    changed();
-    tab._loading = true;
-    try {
-      await tab.page!.ready.timeout(const Duration(seconds: 20));
-    } finally {
-      tab._loading = false;
-    }
+    await tab._attachPage(page, changed);
     // Loaded, it counts toward the tab limits.
     changed();
     return true;
@@ -1399,9 +1416,9 @@ class Workspace extends ChangeNotifier {
     }
     final revision = _manualRevision;
     recorder.add('agent view command', {'command': command.json});
+    _commandId = command.id;
     presentations++;
     changed();
-    _commandId = command.id;
     try {
       if (command.kind == 'navigate') {
         final target = await openSource(command.source!, manual: false);
@@ -1480,7 +1497,7 @@ class Workspace extends ChangeNotifier {
     _poll?.cancel();
     _failingPolls?.cancel();
     for (final tab in tabs) {
-      tab.page?.dispose();
+      tab.dropPage();
     }
     api.close();
     super.dispose();

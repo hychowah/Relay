@@ -57,7 +57,7 @@ function webUrl(value: string) {
 // copied image's 10 MiB file and its 2 MiB PNG, both in base64.
 const largestReply = 24 * 1024 * 1024;
 // How long the client has to answer: a copy may fetch the image again.
-const answerWithin = { read: 8000, transcript: 8000, form: 8000, fill: 8000, copyImage: 30_000 };
+const answerWithin = { screen: 12_000, read: 8000, transcript: 8000, form: 8000, fill: 8000, copyImage: 30_000 };
 
 // The image types a copy may be, told by their first bytes, never by the page.
 const imageTypes = [
@@ -84,26 +84,44 @@ interface PendingRequest {
   socket: WebSocket;
   resolve: (data: unknown) => void;
   reject: (error: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
 }
 
 export function createBrowser(web: PublicWeb = createPublicWeb()) {
   const clients = new Map<string, WebSocket>();
+  const windows = new Map<string, WebSocket>();
   const pending = new Map<string, PendingRequest>();
 
-  function ask(sessionId: string, request: { type: keyof typeof answerWithin; tabId: string; offset?: number; token?: string; fields?: unknown[]; imageId?: string }) {
-    return new Promise<unknown>((resolve, reject) => {
-      const socket = clients.get(sessionId);
-      if (!socket || socket.readyState !== WebSocket.OPEN) {
-        reject(new Error("The app's browser is disconnected: the Relay app is closed, its device is asleep or offline, or it is reconnecting, which takes about a minute."));
-        return;
-      }
-      const id = randomUUID();
-      const timer = setTimeout(() => { pending.delete(id); reject(new Error("The app's browser did not answer in time.")); },
-        answerWithin[request.type]);
-      pending.set(id, { socket, resolve, reject, timer });
-      socket.send(JSON.stringify({ ...request, id }));
-    });
+  async function ask(address: string, request:
+    | { type: "screen"; appId: string; viewToken: string }
+    | { type: Exclude<keyof typeof answerWithin, "screen">; tabId: string; offset?: number; token?: string; fields?: unknown[]; imageId?: string },
+    signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const socket = (request.type === "screen" ? windows : clients).get(address);
+    if (!socket || socket.readyState !== WebSocket.OPEN)
+      throw new Error("The app's browser is disconnected: the Relay app is closed, its device is asleep or offline, or it is reconnecting, which takes about a minute.");
+    const id = randomUUID();
+    const fail = (message: string) => pending.get(id)?.reject(new Error(message));
+    const timer = setTimeout(() => fail("The app's browser did not answer in time."), answerWithin[request.type]);
+    const cancel = () => fail("The request was cancelled.");
+    signal?.addEventListener("abort", cancel);
+    try {
+      return await new Promise<unknown>((resolve, reject) => {
+        pending.set(id, { socket, resolve, reject });
+        socket.send(JSON.stringify({ ...request, id }));
+      });
+    } finally {
+      pending.delete(id);
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  // Separate from browser operations: the model never chooses a window or view.
+  async function readScreen(windowId: string, appId: string, viewToken: string, signal?: AbortSignal) {
+    const png = await ask(windowId, { type: "screen", appId, viewToken }, signal);
+    const image = operationImage({ mimeType: "image/png", base64: png });
+    if (!image) throw new Error("The app did not return a valid screen image.");
+    return { data: { appId }, image };
   }
 
   async function call(operation: string, args: Record<string, unknown>, { signal }: { signal?: AbortSignal } = {}) {
@@ -155,29 +173,28 @@ export function createBrowser(web: PublicWeb = createPublicWeb()) {
       sockets.handleUpgrade(request, socket, head, (peer) => {
         clients.get(sessionId)?.close();
         clients.set(sessionId, peer);
+        const windowId = url.searchParams.get("window");
+        if (windowId) windows.set(windowId, peer);
         peer.on("error", () => {});
         peer.on("message", (raw) => {
           try {
             const result = JSON.parse(raw.toString());
             const task = pending.get(result.id);
             if (!task || task.socket !== peer) return;
-            pending.delete(result.id);
-            clearTimeout(task.timer);
             if (result.error) task.reject(new Error(String(result.error)));
             else task.resolve(result.data);
           } catch { peer.close(1003, "Expected JSON."); }
         });
         peer.on("close", () => {
+          if (windowId && windows.get(windowId) === peer) windows.delete(windowId);
           if (clients.get(sessionId) === peer) clients.delete(sessionId);
-          for (const [id, task] of pending) {
+          for (const task of pending.values()) {
             if (task.socket !== peer) continue;
-            pending.delete(id);
-            clearTimeout(task.timer);
             task.reject(new Error("The app disconnected before the browser answered."));
           }
         });
       });
     });
   }
-  return { app, attach, close() { for (const peer of sockets.clients) peer.terminate(); sockets.close(); } };
+  return { app, attach, readScreen, close() { for (const peer of sockets.clients) peer.terminate(); sockets.close(); } };
 }

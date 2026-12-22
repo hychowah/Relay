@@ -573,8 +573,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the back gesture closes chat, then goes back in the page, then '
-      'leaves the app', (tester) async {
+  testWidgets('the back gesture closes the search, then chat, then goes back '
+      'in the page, then leaves the app', (tester) async {
     final left = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -613,6 +613,12 @@ void main() {
 
     await back();
     expect(panel, findsNothing);
+    expect(page.actions, isEmpty);
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    expect(toolbarField, findsOneWidget);
+    await back();
+    expect(toolbarField, findsNothing);
     expect(page.actions, isEmpty);
     await back();
     expect(page.actions, ['back']);

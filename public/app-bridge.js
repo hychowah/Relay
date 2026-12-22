@@ -1,4 +1,16 @@
 (function () {
+  // A nested frame we cannot inspect may itself contain a password field.
+  function screenAllowed(root) {
+    if (root.querySelector('input[type=password]')) return false;
+    for (const node of root.querySelectorAll('*')) {
+      if (node.shadowRoot && !screenAllowed(node.shadowRoot)) return false;
+      if (node.matches('iframe,frame,object,embed')) {
+        if (!node.contentDocument || !screenAllowed(node.contentDocument)) return false;
+      }
+    }
+    return true;
+  }
+
   function contextValue(value) {
     if (!value || typeof value !== 'object' || typeof value.viewId !== 'string' || !value.viewId) throw new Error('App context requires a viewId.');
     const { generation: ignored, ...context } = value;
@@ -133,6 +145,10 @@
       async function receive(event) {
         const data = event.data;
         if (disposed || event.source !== window.parent || event.origin !== parentOrigin || data?.version !== 2 || data.token !== token) return;
+        if (data.type === 'relay.checkScreen') {
+          send('relay.screenChecked', { id: data.id, allowed: !pending && screenAllowed(document) });
+          return;
+        }
         if (data.type === 'relay.recording') {
           recording = data.recording === true;
           return;
@@ -203,6 +219,13 @@
           invalidate();
           context = { ...withSelection(value), generation: context.generation };
           send('relay.context', { context });
+        },
+        // Call from the user's own press, such as an Ask button beside selected words: Relay opens
+        // its chat, ready to type. The question carries the current context and its selection.
+        ask() {
+          if (disposed) return;
+          manualInteraction();
+          send('relay.ask', { context });
         },
         dispose() {
           if (disposed) return;

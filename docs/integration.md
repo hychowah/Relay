@@ -199,6 +199,20 @@ const bridge = RelayApp.connect({
 bridge.updateContext({ viewId: "room", state: { zone: "work" } });
 ```
 
+An app may offer its own Ask button, for example beside selected words. Call
+`bridge.ask?.()` from the user's press: Relay opens its chat with the cursor in
+the message box. Nothing is sent; the user writes the question, which carries
+the app's current context as any question does, so return the words as
+`selection` from `getContext`. An older Relay has no `ask`.
+
+For a Flutter agent screen request the helper answers `relay.checkScreen`
+with `relay.screenChecked`, echoing the request's `id` and setting `allowed`
+only when the view is settled and the frame check finds no password field.
+These v2 messages use the same source, origin and token checks as presentation.
+Relay checks before and after taking a native picture. An inaccessible nested
+frame or a missing reply prevents sharing. Apps using the helper, including
+Room, need no callback. The app never receives the picture.
+
 `ViewIntent` is `{viewId,state?:object,targetIds?:string[],source?:Source,explanation?:string}`.
 Targets are stable app-owned identifiers, not selectors or executable code.
 Context adds optional `selection`; the helper owns numeric `generation`.
@@ -238,7 +252,10 @@ The shared helper checks parent window, origin and token. All messages carry
 | `relay.present` | Relay → app | `commandId`, `expectedGeneration`, `intent` |
 | `relay.presented` | App → Relay | `commandId`, `status`, resulting `context`, optional `error` |
 | `relay.cancel` | Relay → app | `commandId` |
+| `relay.checkScreen` | Relay → app | `id` (one check of the current frame) |
+| `relay.screenChecked` | App → Relay | `id`, `allowed` (boolean) |
 | `relay.recording` | Relay → app | `recording` (boolean, see Bug recordings) |
+| `relay.ask` | App → Relay | Current `context` (see Ask) |
 | `relay.activity` | App → Relay | `name`, `phase`, optional `target` and `code` |
 | `relay.theme` | Relay → app | `theme` (see Theme) |
 
@@ -430,7 +447,7 @@ presentation commands cannot initiate the exchange.
    `relay.report` with the matching `requestId`, report `id`, `category`,
    `description` and `files`. Each file has `filename`, `mimeType` and base64
    `content`. The JSON excludes attempts and requests for other reports. The
-   PNG is included when available. Consume only the pending response once.
+   PNG is included when available; the page pictures its events name are not. Consume only the pending response once.
 3. Return `state: {requestId, outcome, intent?}` in the same context.
    `started` includes the app's ordinary reopen intent. `failed` means
    nothing started. Use `unknown` for an uncertain result. Never retry
