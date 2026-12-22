@@ -84,7 +84,7 @@ class ToolbarSearch extends ChangeNotifier {
   /// The visited pages last answered, listed until the next answer.
   List<VisitedPage> _visited = const [];
 
-  /// The row the keys are on; null while they are in the text.
+  /// The row the keys or the mouse chose; null for the text.
   ({bool pages, int row})? _highlight;
   bool _numbered = false;
   bool _newTabOn = false;
@@ -166,11 +166,19 @@ class ToolbarSearch extends ChangeNotifier {
   }
 
   /// The highlighted row: a visited page's when [pages], else an open tab's;
-  /// null while the keys are in the text.
+  /// null while the text is, which the top row stands for.
   ({bool pages, int row})? get highlighted {
     final at = _highlight;
     final rows = at == null || !listed ? 0 : _rows(at.pages);
     return rows == 0 ? null : (pages: at!.pages, row: min(at.row, rows - 1));
+  }
+
+  /// Highlights the row under the mouse, null for the top row. The keys move
+  /// on from there.
+  void highlight(({bool pages, int row})? row) {
+    if (row == highlighted) return;
+    _highlight = row;
+    notifyListeners();
   }
 
   /// Desktop only. Alt (Option on the Mac) is held, so each row shows the key
@@ -226,6 +234,8 @@ class ToolbarSearch extends ChangeNotifier {
     );
     tabs?.show(InToolbar(_selected));
     notifyListeners();
+    // An app may have been registered since the list was last read.
+    unawaited(w.refreshApps());
   }
 
   /// Releases the field's text and focus; a list answer or an opening that

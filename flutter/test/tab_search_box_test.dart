@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,9 +69,8 @@ void main() {
     },
   );
 
-  testWidgets("a pane's search shows the highlighted tab's picture", (
-    tester,
-  ) async {
+  testWidgets("a pane's search shows the picture of the tab the keys or the "
+      'mouse highlight', (tester) async {
     final search = TabSearch(
       TabSearchRelay().api,
       pause: const Duration(days: 1),
@@ -96,8 +96,13 @@ void main() {
     ))!;
     addTearDown(pictures.dispose);
     search.show(InPane(_pane, const []));
+    final picked = <String>[];
     await tester.pumpWidget(
-      _paneSearch(search, onPick: (_) {}, pictures: pictures),
+      _paneSearch(
+        search,
+        onPick: (tab) => picked.add(tab.id),
+        pictures: pictures,
+      ),
     );
     List<int>? shown() =>
         switch (tester.widgetList<Image>(find.byType(Image))) {
@@ -117,6 +122,18 @@ void main() {
     await tester.pump();
     expect(shown(), [1]);
     expect([for (final tab in tabs) (tab.page as FakePage).previews], [1, 1]);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('Chicken curry')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(shown(), [0]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(picked, ['a']);
     await tester.pumpWidget(const SizedBox());
   });
 

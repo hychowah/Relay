@@ -21,7 +21,8 @@ import 'toolbar_search.dart';
 /// something other than visit a page also show a label with an icon, filled
 /// or outlined to match; while Alt (Option on the Mac) is held, each row below
 /// the top one shows the key that opens it instead. Each listed tab has a
-/// close button. A pick opens in a new tab while [ToolbarSearch.newTab].
+/// close button. The mouse moves the same highlight as the keys. A pick opens
+/// in a new tab while [ToolbarSearch.newTab].
 class ToolbarSearchList extends StatelessWidget {
   const ToolbarSearchList(this.search, {super.key, this.upward = false});
   final ToolbarSearch search;
@@ -109,14 +110,22 @@ class ToolbarSearchList extends StatelessWidget {
     ];
     final columns = [
       if (tabs.isNotEmpty)
-        _column(search.addressMode ? 'Open pages' : 'Tabs', tabs, small),
-      if (pages.isNotEmpty) _column('History', pages, small),
+        _column(
+          search.addressMode ? 'Open pages' : 'Tabs',
+          _hoverable(tabs, pages: false),
+          small,
+        ),
+      if (pages.isNotEmpty)
+        _column('History', _hoverable(pages, pages: true), small),
     ];
     return LayoutBuilder(
       builder: (context, size) {
         final parts = [
           if (!search.showingOpenPages) ...[
-            _top(selected: at == null),
+            HighlightOnHover(
+              onHover: () => search.highlight(null),
+              child: _top(selected: at == null),
+            ),
             if (columns.isNotEmpty) const Divider(height: 9),
           ],
           if (columns.length == 2 && size.maxWidth >= sideBySide)
@@ -187,6 +196,15 @@ class ToolbarSearchList extends StatelessWidget {
   Widget? _switchLabel(WorkspaceTab tab) => search.switches(tab)
       ? const _ActionLabel(Icons.tab, 'Switch to tab')
       : null;
+
+  /// A column's [rows], each highlighted when the mouse moves over it.
+  List<Widget> _hoverable(List<Widget> rows, {required bool pages}) => [
+    for (final (row, tile) in rows.indexed)
+      HighlightOnHover(
+        onHover: () => search.highlight((pages: pages, row: row)),
+        child: tile,
+      ),
+  ];
 
   /// A column's [title] above its rows, best first, or best last when
   /// [upward].

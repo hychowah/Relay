@@ -4,6 +4,10 @@
 
 import WebKit
 
+#if os(macOS)
+  import PDFKit
+#endif
+
 class WebViewImpl: WKWebView {
   let api: PigeonApiProtocolWKWebView
   unowned let registrar: ProxyAPIRegistrar
@@ -56,6 +60,24 @@ class WebViewImpl: WKWebView {
       #endif
     }
   }
+
+  // Relay addition: each time a hidden page with a PDF shows again, WebKit adds a clear view for
+  // its own PDF buttons (WKPDFHUDView; newer WebKit has two, with the same ending), which covers
+  // the page and sends the mouse to the page. It goes under Relay's PDF viewer (BrowserPDF.swift),
+  // which would otherwise no longer scroll or take clicks. Other views, such as WebKit's warning
+  // about an unsafe site, still go in front.
+  #if os(macOS)
+    override func addSubview(_ view: NSView) {
+      // AppKit places a view that is not added yet by calling this method again.
+      let added = view.superview === self
+      super.addSubview(view)
+      if !added, String(describing: type(of: view)).hasSuffix("PDFHUDView"),
+        let viewer = subviews.first(where: { $0 is PDFView })
+      {
+        super.addSubview(view, positioned: .below, relativeTo: viewer)
+      }
+    }
+  #endif
 }
 
 /// ProxyApi implementation for `WKWebView`.

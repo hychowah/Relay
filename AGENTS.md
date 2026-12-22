@@ -66,9 +66,10 @@ history shows what merged, and the live checkout what is deployed.
 - The pre-commit hook runs the structure check. Its size limit asks for a
   look at what the file's changes cost, not for a split: follow
   [Large files](docs/architecture.md#large-files). Never move code only to
-  pass the count, and never raise a recorded size yourself: a raise is the
-  user's decision alone, one file at a time. Adding an allow entry or
-  changing a rule is the orchestrator's or the user's decision.
+  pass the count, and never raise a recorded size yourself: report what the
+  look found. A raise (one file at a time), an allow entry and a rule change
+  are the orchestrator's or the user's decision; the orchestrator tells the
+  user of each raise it makes.
 - Keep machine paths, addresses and personal details out of tracked files.
   Local machine notes, when present, are in `~/.config/relay/machine.md`,
   outside the repository.

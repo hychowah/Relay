@@ -17,10 +17,10 @@ edit cannot loosen the check. It also compares the staged config with
 HEAD's and fails when the change loosens it: a recorded size added or raised,
 an allow entry added, a rule removed or its files or forbid changed, maxLines
 or growth raised, or fewer files checked (an exclude pattern added or changed,
-an include pattern removed or changed). A recorded size is added or raised on the
-user's decision alone; the other changes are the orchestrator's or the user's.
-Either is committed with STRUCTURE_ALLOW_CONFIG_CHANGE=1 in the environment and
-the reason in the commit message. The size limit asks for a look at what a
+an include pattern removed or changed). Each of these is the orchestrator's or
+the user's decision (recorded sizes one file at a time), and is committed with
+STRUCTURE_ALLOW_CONFIG_CHANGE=1 in the environment and the reason in the
+commit message. The size limit asks for a look at what a
 file's changes cost, as the map's Large files section says; it does not ask
 for a split. A rename of a recorded file (staged, or made with git mv) carries its size.
 --staged also fails when the config is deleted or untracked in the commit while HEAD has it,
@@ -229,8 +229,8 @@ ASK = ('ask the orchestrator or the user; they commit the change with '
 # a move made only to pass the count hides nothing.
 LOOK = ('The limit asks for a look at what this file\'s changes cost, not for a split: follow '
         '"Large files" in {map}. Do not move code only to pass the count, and do not record or '
-        'raise a size yourself: report what the look found, and the user decides.')
-SIZE_ASK = ('Only the user decides this, one file at a time: report what the look at the file found, as '
+        'raise a size yourself: report what the look found, and the orchestrator or the user decides.')
+SIZE_ASK = ('The orchestrator or the user decides this, one file at a time: report what the look at the file found, as '
             '"Large files" in the map says. The decision is committed with '
             'STRUCTURE_ALLOW_CONFIG_CHANGE=1 and the reason.')
 

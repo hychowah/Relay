@@ -99,6 +99,20 @@ final class BrowserPDF: NSObject, PDFViewDelegate {
       case "selectAll":
         shown(on: webView)?.viewer.selectAll(nil)
         result(nil)
+      // The web view's own subviews, back to front, and whether the mouse
+      // reaches the viewer at its middle and at its scroll bar.
+      case "layers":
+        let viewer = shown(on: webView)?.viewer
+        let reached = viewer.map { viewer in
+          [viewer.bounds.midX, viewer.bounds.maxX - 4].allSatisfy { x in
+            let point = viewer.convert(NSPoint(x: x, y: viewer.bounds.midY), to: nil)
+            guard let content = viewer.window?.contentView, let frame = content.superview else { return false }
+            return content.hitTest(frame.convert(point, from: nil))?.isDescendant(of: viewer) == true
+          }
+        }
+        result([
+          "views": webView.subviews.map { String(describing: type(of: $0)) }, "reached": reached ?? false,
+        ] as [String: Any])
     #endif
     default:
       result(nil)

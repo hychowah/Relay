@@ -39,7 +39,7 @@ boundaries in the [architecture map](architecture.md). A broken boundary is
 fixed by moving code where the map says. A size failure asks for a look at
 what the file's changes cost; the map's
 [Large files](architecture.md#large-files) says when code moves and when the
-user raises the recorded size. `python3 tools/check_structure.py --report`
+orchestrator or the user raises the recorded size. `python3 tools/check_structure.py --report`
 lists the large and the recorded files and how much each may still grow. After
 a change shrinks a large file, run `python3 tools/check_structure.py --update`:
 it only lowers or removes recorded sizes, and the result is committed with the
@@ -301,15 +301,16 @@ macOS 14 or later, full Xcode and Flutter's macOS plugin toolchain. Android
 needs its SDK and a device.
 
 `flutter/packages/webview_flutter_wkwebview` is a copy of that package's
-3.27.2 release with two additions (`pubspec.yaml` overrides the package with
+3.27.2 release with three additions (`pubspec.yaml` overrides the package with
 it): `websiteDataStoreIdentifier` on `WebKitWebViewControllerCreationParams`, a
-named, persistent WebKit profile, which VPN tabs use; and, on macOS, a file
+named, persistent WebKit profile, which VPN tabs use; on macOS, a file
 chooser for `<input type="file">` in `UIDelegateProxyAPIDelegate.swift`,
-without which WebKit ignores the click (shown only on a visible web view). The
-package's bridge files are generated: change `pigeons/web_kit.dart`, then in
-that folder run `flutter pub get` and `dart run pigeon --input
-pigeons/web_kit.dart` (pigeon is pinned so the output matches the committed
-files), and format the output with `dart format --page-width 100` and Xcode's
+without which WebKit ignores the click (shown only on a visible web view); and,
+on macOS, `addSubview` in `WebViewProxyAPIDelegate.swift`, which keeps
+WebKit's own PDF buttons under Relay's PDF viewer. The package's bridge files
+are generated: change `pigeons/web_kit.dart`, then in that folder run
+`flutter pub get` and `dart run pigeon --input pigeons/web_kit.dart` (pigeon
+is pinned so the output matches the committed files), and format the output with `dart format --page-width 100` and Xcode's
 `swift-format`. On a package upgrade, reapply the additions, or drop the copy
 if the package gains them.
 

@@ -29,7 +29,7 @@ dependencies:
   package_info_plus: ^10.2.2
   markdown: ^7.3.1
 
-# Adds a named website data store for Browser VPN tabs and a macOS file chooser; see docs/development.md.
+# Adds a named website data store for Browser VPN tabs, a macOS file chooser and the PDF viewer's place in front; see docs/development.md.
 dependency_overrides:
   webview_flutter_wkwebview:
     path: packages/webview_flutter_wkwebview
