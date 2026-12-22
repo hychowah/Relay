@@ -495,11 +495,12 @@ checks a blocked image, a hidden element, the count and a site turned off,
 a redraw of the window leaves a page's hover under the still mouse,
 `page_keyboard_test.dart`, which checks that a click on a page takes the
 keyboard from a Relay text field and the page's own script cannot, and a tab
-search pick hands it to the page, or `page_selection_test.dart`, which drags
+search pick hands it to the page, `report_form_clicks_test.dart`, which clicks
+a made-up form in the Save report dialog, or `page_selection_test.dart`, which drags
 over text in a Browser tab and in an app's tab (behind Relay's own host page
 and bridge, which the tool copies from `public/`), clicks a Relay text field
 and checks that the page keeps the selection and a message would carry it.
-These four use real mouse events (a debug build's runner queues them, and key
+These five use real mouse events (a debug build's runner queues them, and key
 presses too; a moved event also moves the pointer), so the Mac must be
 awake, unlocked and left alone for about half a minute: with its lid closed,
 or another app in front, the app cannot come forward and no click arrives.
@@ -617,6 +618,8 @@ ms`.
   cue immediately and suppresses renewals until capture finishes.
   It is drawn in the page because
   anything Flutter paints over a native page takes its mouse on macOS.
+  A drawing counts by its whole rectangle, so a dialog that holds a web view
+  must paint its outline under its contents, as `ReportDialog` does.
 - The agent fills forms (desktop only) with `browser.form` and `browser.fill`,
   through `flutter/assets/page_forms.js` (`tests/page-forms.test.ts` checks it
   in Chromium). A read lists the fields it finds a person can see, in the page

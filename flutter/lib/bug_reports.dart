@@ -673,123 +673,137 @@ class _ReportDialogState extends State<ReportDialog> {
     final colors = theme.colorScheme;
     final size = MediaQuery.sizeOf(context);
     final pad = size.width < 600 ? 16.0 : 25.0;
+    final shape = theme.dialogTheme.shape! as OutlinedBorder;
     return PopScope(
       canPop: !busy,
+      // A dialog paints its outline over its contents, which on macOS takes every
+      // click from a web view inside it, so this one paints it under them.
       child: Dialog(
         insetPadding: const EdgeInsets.all(10),
         constraints: const BoxConstraints(maxWidth: 610),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(pad, 12, pad - 6, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      existing == null ? 'Save report' : 'Start session',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: busy ? null : () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(pad, 0, pad, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+        shape: shape.copyWith(side: BorderSide.none),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(shape: shape),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(pad, 12, pad - 6, 10),
+                child: Row(
                   children: [
-                    if (existing == null)
-                      editor(source)
-                    else
-                      Text(existing['description'] as String),
-                    if (id != null)
-                      Text('Saved · $id', style: theme.textTheme.bodySmall),
-                    if (handler != null && !savingOnly) ...[
-                      const SizedBox(height: 18),
-                      Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.terminal, color: colors.primary, size: 20),
-                          Expanded(
-                            child: Text(
-                              handler.name,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          ),
-                          if (id == null)
-                            Text('Optional', style: theme.textTheme.bodySmall),
-                        ],
+                    Expanded(
+                      child: Text(
+                        existing == null ? 'Save report' : 'Start session',
+                        style: theme.textTheme.titleLarge,
                       ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        key: ValueKey(handler.id),
-                        height: (size.height - 385).clamp(260.0, 370.0),
-                        child: ReportForm(
-                          workspace: w,
-                          saved: existing != null,
-                          appId: appId,
-                          save: () async {
-                            if (savingOnly) {
-                              throw StateError('Saving without sending.');
-                            }
-                            return save();
-                          },
-                          busy: (value) => setState(() => busy = value),
-                          started: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Session started. Open it in Reports.',
-                                ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: busy ? null : () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(pad, 0, pad, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (existing == null)
+                        editor(source)
+                      else
+                        Text(existing['description'] as String),
+                      if (id != null)
+                        Text('Saved · $id', style: theme.textTheme.bodySmall),
+                      if (handler != null && !savingOnly) ...[
+                        const SizedBox(height: 18),
+                        Row(
+                          spacing: 8,
+                          children: [
+                            Icon(
+                              Icons.terminal,
+                              color: colors.primary,
+                              size: 20,
+                            ),
+                            Expanded(
+                              child: Text(
+                                handler.name,
+                                style: theme.textTheme.titleMedium,
                               ),
-                            );
-                            Navigator.pop(context);
-                          },
+                            ),
+                            if (id == null)
+                              Text(
+                                'Optional',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          key: ValueKey(handler.id),
+                          height: (size.height - 385).clamp(260.0, 370.0),
+                          child: ReportForm(
+                            workspace: w,
+                            saved: existing != null,
+                            appId: appId,
+                            save: () async {
+                              if (savingOnly) {
+                                throw StateError('Saving without sending.');
+                              }
+                              return save();
+                            },
+                            busy: (value) => setState(() => busy = value),
+                            started: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Session started. Open it in Reports.',
+                                  ),
+                                ),
+                              );
+                              Navigator.pop(context);
+                            },
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (busy) const LinearProgressIndicator(),
+              if (id == null) ...[
+                const Divider(),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.error,
+                        ),
+                        onPressed: busy
+                            ? null
+                            : () => Navigator.pop(context, true),
+                        icon: const Icon(Icons.delete_outline, size: 17),
+                        label: const Text('Discard'),
+                      ),
+                      FilledButton(
+                        onPressed: busy ? null : saveOnly,
+                        child: Text(
+                          handler == null ? 'Save on server' : 'Save only',
                         ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ),
-            if (busy) const LinearProgressIndicator(),
-            if (id == null) ...[
-              const Divider(),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: colors.error,
-                      ),
-                      onPressed: busy
-                          ? null
-                          : () => Navigator.pop(context, true),
-                      icon: const Icon(Icons.delete_outline, size: 17),
-                      label: const Text('Discard'),
-                    ),
-                    FilledButton(
-                      onPressed: busy ? null : saveOnly,
-                      child: Text(
-                        handler == null ? 'Save on server' : 'Save only',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

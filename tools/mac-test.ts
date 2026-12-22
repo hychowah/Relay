@@ -5,7 +5,7 @@
 // workflow_test.dart. browser_vpn_test.dart uses the backend's VPN route only,
 // through the app's usual origin (`relay.appUrl`), passed as RELAY_URL.
 // RELAY_PUBLIC is the copy's public/ folder, for tests that serve Relay's
-// host page and bridge (page_selection_test.dart).
+// host page and bridge (such as page_selection_test.dart).
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { flutterScript, mac, withMacCopy } from "./mac-flutter.ts";

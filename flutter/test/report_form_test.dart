@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -8,6 +9,7 @@ import 'package:relay_flutter/bug_reports.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/split_layout.dart';
 import 'package:relay_flutter/workspace.dart';
+import 'package:relay_flutter/workspace_style.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
@@ -64,6 +66,63 @@ void main() {
         'room-layout',
       ],
     );
+  });
+  // On the Mac a click never reaches a page under anything Flutter paints, and
+  // a drawing counts by its whole rectangle, so an outline takes every click
+  // inside it.
+  testWidgets('the dialog paints its outline under the form, not over it', (
+    tester,
+  ) async {
+    final api = RelayApi(
+      Uri.parse('https://relay.test'),
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'reportHandler': true,
+            'url': 'https://app.test/_relay/view?token=x',
+          }),
+          200,
+        ),
+      ),
+    );
+    final w = Workspace(
+      api: api,
+      deviceId: 'test',
+      pages: _Form.new,
+      saveConversation: (_) async {},
+    );
+    addTearDown(w.dispose);
+    w.apps = [
+      WorkspaceApp.fromJson({
+        'id': 'helper',
+        'name': 'Helper',
+        'reportHandler': true,
+      }),
+    ];
+    final theme = workspaceTheme(Brightness.dark);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        home: Scaffold(
+          body: ReportDialog(workspace: w, save: (_, _) async => 'example'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final over = TestRecordingCanvas();
+    RenderObject? box = tester.renderObject(find.text('View Helper'));
+    for (; box != null; box = box.parent) {
+      if (box is RenderCustomPaint) {
+        box.foregroundPainter?.paint(over, box.size);
+      }
+      if (box is RenderDecoratedBox) {
+        expect(box.position, DecorationPosition.background);
+      }
+    }
+    expect(over.invocations, isEmpty);
+    final line = (theme.dialogTheme.shape! as OutlinedBorder).side.color;
+    expect(find.byType(Dialog), paints..drrect(color: line));
   });
   testWidgets(
     'the form receives only saved evidence, records failed and successful attempts, and saves once',
@@ -141,6 +200,7 @@ void main() {
       final saves = <(String, String)>[];
       await tester.pumpWidget(
         MaterialApp(
+          theme: workspaceTheme(Brightness.light),
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
@@ -223,6 +283,7 @@ void main() {
       await tester.binding.setSurfaceSize(null);
       await tester.pumpWidget(
         MaterialApp(
+          theme: workspaceTheme(Brightness.light),
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(

@@ -79,6 +79,7 @@
     }
   ],
   "sizes": {
+    "flutter/lib/bug_reports.dart": 811,
     "flutter/lib/main.dart": 802,
     "flutter/lib/web_page.dart": 1630,
     "flutter/lib/workspace.dart": 1505,

@@ -44,7 +44,7 @@ grep -qx 'PRODUCT_BUNDLE_IDENTIFIER = ${bundleId}' macos/Runner/Configs/AppInfo.
 
 /**
  * Copies the checkout's flutter/ folder, with the app host page and bridge
- * from public/ that page_selection_test.dart serves, to a new Mac folder,
+ * from public/ that some tests serve, to a new Mac folder,
  * runs `use`, then cleans up.
  */
 export async function withMacCopy<T>(root: string, bundleId: string,
