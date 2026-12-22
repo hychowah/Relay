@@ -20,6 +20,7 @@ import 'browser_downloads.dart';
 import 'browser_transcript.dart';
 import 'highlight_menu.dart';
 import 'links.dart';
+import 'page_cue.dart';
 import 'page_fullscreen.dart';
 import 'page_image_copy.dart';
 import 'page_keyboard.dart';
@@ -1216,6 +1217,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       hasPassword: () => pageHasPassword(controller),
     );
   }
+
+  @override
+  Future<void> showAgent(PageCue? cue) => drawPageCue(controller, cue);
 
   static String? _formsScript;
 

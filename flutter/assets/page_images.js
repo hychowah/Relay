@@ -8,6 +8,7 @@
 // 48 px a side. Each keeps its id while the document lasts, in a registry on
 // the page's window; the page can read and change it, as it already decides
 // what it shows. A new document starts with no ids, so an old id is refused.
+// page_cue.js finds the image to point at in the same registry.
 //
 // A copy answers later, through RelayBrowser, as "reply:" and
 // {id: reply, data} or {id: reply, error}. The data is one of:

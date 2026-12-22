@@ -152,6 +152,32 @@ abstract class PageSurface {
   void dispose();
 }
 
+/// What the agent does, as a page shows it; assets/page_cue.js draws one icon
+/// for each, by its name.
+enum AgentActivity {
+  read,
+  transcript,
+  form,
+  fill,
+  copyImage,
+  open,
+  search,
+  work,
+  think,
+}
+
+/// What a Browser page shows of the agent: what it does [now], and the [step]
+/// it just finished on this page, given once so its movement plays once.
+/// [targets] are ids from the page's own form read or image list. The page's
+/// scripts can see a cue, so it holds no text from the chat or the page.
+typedef PageCue = ({
+  AgentActivity now,
+  ({AgentActivity action, List<String> targets})? step,
+});
+
+/// How long a cue stays without being shown again.
+const cueLasts = Duration(seconds: 3);
+
 const pdfZoomActions = ['zoomOut', 'zoomIn', 'zoomFit'];
 
 /// Runs assets/page_forms.js in a page with an action and its request.
@@ -205,6 +231,11 @@ mixin BrowserSurface {
   /// file, png}`, the two images in base64.
   Future<Json> copyImage(String id) async =>
       throw StateError('Only the desktop app copies images.');
+
+  /// Shows the agent at work on this page, for [cueLasts] unless shown again;
+  /// null takes it away. Decoration only: it never throws, and takes no mouse
+  /// or keyboard.
+  Future<void> showAgent(PageCue? cue) async {}
 
   /// The site's own icon as a small PNG, for the tab's listings; null while
   /// none has loaded for the site shown.

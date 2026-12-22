@@ -449,6 +449,24 @@ rule. If the PDF cannot be fetched again for the viewer, or needs a password,
 WebKit's own view stays, without these features. A PDF embedded inside a web
 page keeps the page's own viewer.
 
+### Seeing the agent work
+
+While the agent works on a page in a Browser tab, the page shows it. Relay's
+own dark green pointer, apart from your mouse, carries a small icon and a few
+words for what the agent does, and the edge of the page glows softly. As it
+reads the page a band runs down it; a ring marks the image it copies; it goes
+from field to field over a form it fills. In between the pointer waits in the
+corner and shows that the agent is thinking, searching the web or working
+elsewhere. It all goes when the reply ends or you press Stop.
+
+Each movement stands for something the agent really did, a moment before: it
+works faster than you could follow, and never waits for the pointer. You can
+click, type and scroll as usual meanwhile. The pointer appears once the agent
+first uses the tab, only for the conversation on screen, and not over a PDF in
+the Mac's viewer. A website can tell that Relay's pointer is there, but nothing
+from your chat is in it. With reduced motion set on your device, nothing
+travels or pulses.
+
 ### Filling forms
 
 On the desktop only, ask the agent to fill in a form on the page in a Browser

@@ -580,6 +580,13 @@ ms`.
   image the page may read is drawn to a PNG, and another site's image is
   fetched by the tab's cookieless fetch. The file is at most 10 MB, and a
   reply over the socket at most 24 MB.
+- `AgentCues` (`agent_cues.dart`) shows the agent's work on a Browser page. It
+  reads the running reply's tool records, so an operation knows nothing of it,
+  and passes `BrowserSurface.showAgent` a cue, which `flutter/assets/page_cue.js`
+  draws (`tests/page-cue.test.ts` checks it in Chromium). A cue lasts 3 seconds
+  and is renewed each second while the reply runs, so a new document gets it
+  and a page Relay lost touch with drops it. It is drawn in the page because
+  anything Flutter paints over a native page takes its mouse on macOS.
 - The agent fills forms (desktop only) with `browser.form` and `browser.fill`,
   through `flutter/assets/page_forms.js` (`tests/page-forms.test.ts` checks it
   in Chromium). A read lists the fields it finds a person can see, in the page

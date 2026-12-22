@@ -105,6 +105,10 @@ client and the web page from the same records.
   a side and 2 MB. The agent can send that file, an app's result image or a
   screenshot to an app the chat may use, by its `relayFile` id in `app_call`
   arguments, only within its own conversation (`server/relay-files.ts`).
+- Not checked by a rule: the cue that shows the agent's work inside a Browser
+  page (`PageCue`, `flutter/lib/agent_cues.dart`) can be seen by the page's
+  scripts, so it holds only fixed words and the page's own field and image ids,
+  never text from the chat, a query or a value.
 - Not checked by a rule: provider requests, the agent's model calls
   (`server/provider-gateway.ts`) and the model lists
   (`server/provider-models.ts`), use one connection selected at startup.

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'address_switching.dart';
+import 'agent_cues.dart';
 import 'android_full_screen.dart';
 import 'area_capture.dart';
 import 'back_swipe.dart';
@@ -162,6 +163,7 @@ Future<void> main() async {
     (_) => workspace.changed(),
   );
   unawaited(connection.connect());
+  final agentCues = AgentCues(workspace);
   final updates = await AppUpdates.create(
     Uri.parse(
       const String.fromEnvironment(
@@ -195,7 +197,10 @@ Future<void> main() async {
       saveThemeMode: (mode) async {
         await prefs.setString('themeMode', mode.name);
       },
-      onClose: connection.close,
+      onClose: () {
+        agentCues.dispose();
+        connection.close();
+      },
       messenger: messenger,
       downloads: downloads,
       addressSwitching: addressSwitching,
