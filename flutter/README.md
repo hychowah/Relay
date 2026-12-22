@@ -206,8 +206,9 @@ first. In the toolbar's box the other tabs keep the order words give them, and
 a tab found only by meaning is added below them, so a row keeps its number. A
 split pane's **Show another tab here** searches the open tabs only, for that
 pane, and ranks the other word and meaning matches together, so a page close
-in meaning can come before a weak word match. Arrow keys move through the
-list, Enter or a click shows the tab, and Esc closes the search.
+in meaning can come before a weak word match. Arrow keys or the mouse move the
+highlight through the list, Enter or a click shows the tab, and Esc closes the
+search.
 
 To match by meaning, each Browser page's title and text go to the Relay
 service as the page loads, where a model on its computer's GPU reads them;
@@ -330,8 +331,9 @@ The list's top row says what Enter does: switch to the open tab that shows the
 filled-in page, or, with nothing filled in, to the tab whose title is or starts
 with what you typed; otherwise open what the field shows. Down moves into the
 list, Up and Down move within a column, Left and Right between the tabs and the
-pages, and Enter or a click opens the highlighted row: a tab switches to it, a
-page opens as a typed address does. With Ctrl (Cmd on the Mac) held, Enter or
+pages, and moving the mouse over a row highlights it too. Enter or a click
+opens the highlighted row: a tab switches to it, a page opens as a typed
+address does. With Ctrl (Cmd on the Mac) held, Enter or
 a click opens the typed text, a page or a Browser tab's page in a new tab
 instead; an app's tab still switches. On the desktop, Alt+1–9 (Option on the
 Mac) opens that tab or app and Alt+Shift+1–9 that page; the numbers show while Alt is

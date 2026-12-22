@@ -220,7 +220,7 @@ has its own module:
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
 | `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar search or a split pane, and in the toolbar search of apps not open, by name |
-| `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
+| `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the highlight under the mouse (`HighlightOnHover`), the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
 | `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split, and what the last press did |
 | `tab_key_feedback.dart` | `TabKeyNotice` and `TabNumberBadge` (desktop only): how number shortcuts look, in the card that shows a hold and then what the press did, and in the number on a tab |
