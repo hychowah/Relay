@@ -5,6 +5,7 @@ import 'area_capture.dart';
 import 'chat_dock.dart';
 import 'conversation_view.dart';
 import 'new_tab_page.dart';
+import 'page_switch.dart';
 import 'phone_reload.dart';
 import 'region_capture.dart';
 import 'relay_records.dart';
@@ -33,6 +34,7 @@ class PageStack extends StatefulWidget {
     this.search,
     this.pictures,
     this.reload,
+    this.slideOnSwitch = false,
   });
   final Workspace workspace;
 
@@ -62,13 +64,31 @@ class PageStack extends StatefulWidget {
   /// page's picture, faded under a spinner, in its place; a page that failed
   /// to reload offers Try again.
   final PhoneReload? reload;
+
+  /// Android only. Pages slide across when another tab shows ([PageSwitch]).
+  final bool slideOnSwitch;
   @override
   State<PageStack> createState() => _PageStackState();
 }
 
-class _PageStackState extends State<PageStack> {
+class _PageStackState extends State<PageStack>
+    with SingleTickerProviderStateMixin {
   ColorScheme get colors => Theme.of(context).colorScheme;
   Workspace get w => widget.workspace;
+  // Made at once, so it follows the shown tab before any page exists.
+  late final PageSwitch? switching;
+
+  @override
+  void initState() {
+    super.initState();
+    switching = widget.slideOnSwitch ? PageSwitch(w, this) : null;
+  }
+
+  @override
+  void dispose() {
+    switching?.dispose();
+    super.dispose();
+  }
 
   /// The pane a tab is being dragged over and the side it would take; no
   /// side when it would take the pane itself.
@@ -261,10 +281,19 @@ class _PageStackState extends State<PageStack> {
                         top: frame + title(tab),
                         right: frame,
                         bottom: frame,
-                        child: Offstage(
-                          offstage: !rects.containsKey(tab),
-                          child: PageSlot(page: tab.page!),
-                        ),
+                        child: switch (switching) {
+                          final switching? => switching.place(
+                            context,
+                            tab,
+                            PageSlot(page: tab.page!),
+                            shown: rects.containsKey(tab),
+                            split: split != null,
+                          ),
+                          null => Offstage(
+                            offstage: !rects.containsKey(tab),
+                            child: PageSlot(page: tab.page!),
+                          ),
+                        },
                       ),
                     ],
                   );

@@ -36,7 +36,9 @@ lists, reload and Tools. Here is who chose what, and why.
   of the screen. Not built: swipes on the bar, an unread dot on Chat, Close
   all.
 - **Previous tab and reload** (2026-12-19). The previous-tab button works
-  as Ctrl+` on the desktop, with no motion where the phone asks for less.
+  as Ctrl+` on the desktop. On every tab switch the page slides in from the
+  right with the pill (the user's request, 2026-12-21), with no motion where
+  the phone asks for less.
   A reload gives an app tab a new page that reopens its view. The user
   chose option B of the reload design: the pill's fill, the spinner and the
   line, an app's faded picture, and Try again when an app's reload fails.
@@ -251,5 +253,9 @@ checked them.
 19. A recording that switches tabs and opens a page saves readable page
     pictures in the report (`PageSnapshot.kt` `preview`), with no stutter as
     each is taken.
+20. A tab switch slides the page: the one you leave moves left and fades,
+    the new one comes in from the right, smoothly over pages shown as native
+    layers and with no flash on a quick double tap of the previous-tab
+    button.
 
 Then decide with the user which gaps to close first.

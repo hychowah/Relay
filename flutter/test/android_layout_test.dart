@@ -346,6 +346,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('another tab slides in over the page left behind, which takes '
+      'no touches and goes once the switch ends', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    Finder page(WorkspaceTab tab) => find.byKey(ValueKey('page-${tab.id}'));
+
+    await tester.tap(find.byTooltip('Back to ${browser.title}'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(page(browser), findsOneWidget);
+    expect(page(room), findsOneWidget);
+    expect(page(room).hitTestable(), findsNothing);
+    expect(tester.getTopLeft(page(browser)).dx, greaterThan(0));
+
+    await tester.pumpAndSettle();
+    expect(page(room), findsNothing);
+    expect(tester.getTopLeft(page(browser)).dx, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a double tap on the previous-tab button keeps the page shown, '
+      'never the one between', (tester) async {
+    final f = await shown(tester);
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    await tester.pumpAndSettle();
+    Finder page(WorkspaceTab tab) => find.byKey(ValueKey('page-${tab.id}'));
+
+    await tester.tap(find.byTooltip('Back to ${browser.title}'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byTooltip('Back to ${room.title}'));
+    await tester.pump();
+    expect(f.w.active, room);
+    expect(page(browser), findsNothing);
+    expect(page(room).hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(page(room)).dx, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a tab closed from the tab list goes at once, and its row '
       'slides away before the row above takes its place', (tester) async {
     final f = await shown(tester);

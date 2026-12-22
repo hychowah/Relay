@@ -692,6 +692,7 @@ class _RelayShellState extends State<RelayShell> {
               search: widget.app.tabSearch,
               pictures: widget.app.tabPictures,
               reload: widget.app.phoneBar == null ? null : reload,
+              slideOnSwitch: widget.app.phoneBar != null,
             );
             return ChatDock(
               layout,
