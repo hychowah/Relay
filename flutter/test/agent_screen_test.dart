@@ -19,14 +19,14 @@ class _Page extends FakePage {
   _Page(super.spec, super.changed);
   bool allowed = true;
   int snapshots = 0;
-  VoidCallback? duringCapture;
+  FutureOr<void> Function()? duringCapture;
 
   @override
   Future<bool> screenAllowed() async => allowed;
   @override
   Future<Uint8List> snapshot() async {
     snapshots++;
-    duringCapture?.call();
+    await duringCapture?.call();
     return base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     );
@@ -70,28 +70,63 @@ void main() {
     },
   );
 
-  test('a screen never follows a pending or unconfirmed navigation', () async {
+  test('a refused view leaves the shared screen and a retry usable', () async {
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final f = Fixture();
     final w = f.w;
     addTearDown(w.dispose);
     await w.start();
-    final tab = await w.openApp(w.apps.first);
+    final tab = await w.openApp(w.apps[1]);
     final page = _Page((tab.page as FakePage).spec, (_) {});
     tab.page = page;
-    await w.send('Look at this');
+    await w.send('Show the desk');
     final token = tab.token;
     page.pending = Completer<Json>();
-    f.commands = [f.command('open', 'browser')];
+    f.commands = [f.command('rejected', 'room-layout', token: token)];
     final refresh = w.refresh();
     await Future<void>.delayed(Duration.zero);
-    expect(page.lastCommand?['id'], 'open');
-    await expectLater(w.agentScreen('browser', tab.token), throwsStateError);
-    page.pending!.complete({'status': 'failed'});
-    await refresh;
-    await expectLater(w.agentScreen('browser', token), throwsStateError);
+    expect(page.lastCommand?['id'], 'rejected');
+    await expectLater(
+      w.agentScreen('room-layout', tab.token),
+      throwsStateError,
+    );
     expect(page.snapshots, 0);
+    page.pending!.complete({'status': 'failed', 'error': 'Invalid filter'});
+    await refresh;
+    expect(f.acks.last['status'], 'failed');
+    expect(f.acks.last['viewToken'], isNull);
+    expect(await w.agentScreen('room-layout', token), startsWith('iVBOR'));
+
+    page.pending = null;
+    f.commands = [f.command('corrected', 'room-layout', token: token)];
+    await w.refresh();
+    expect(f.acks.last['status'], 'applied');
+    await expectLater(w.agentScreen('room-layout', token), throwsStateError);
   });
+
+  test(
+    'a command that starts and finishes during capture invalidates the image',
+    () async {
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final f = Fixture();
+      final w = f.w;
+      addTearDown(w.dispose);
+      await w.start();
+      final tab = await w.openApp(w.apps.first);
+      final page = _Page((tab.page as FakePage).spec, (_) {});
+      tab.page = page;
+      await w.send('Look at this');
+      final token = tab.token;
+      page.result = {'status': 'failed'};
+      page.duringCapture = () async {
+        f.commands = [f.command('open', 'browser', token: token)];
+        await w.refresh();
+      };
+      await expectLater(w.agentScreen('browser', token), throwsStateError);
+      expect(f.acks.last['status'], 'failed');
+      expect(page.snapshots, 1);
+    },
+  );
 
   test(
     'only a visible, unchanged, checked pane can supply a fresh screen',
@@ -117,7 +152,9 @@ void main() {
       await expectLater(read(), throwsStateError);
       expect(page.snapshots, 1);
       page.allowed = true;
-      page.duringCapture = () => page.allowed = false;
+      page.duringCapture = () {
+        page.allowed = false;
+      };
       await expectLater(read(), throwsStateError);
       page.allowed = true;
       page.duringCapture = () => w.select(tab);

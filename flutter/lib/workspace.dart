@@ -1400,9 +1400,6 @@ class Workspace extends ChangeNotifier {
     }
     final revision = _manualRevision;
     recorder.add('agent view command', {'command': command.json});
-    // Even a failed presentation can replace the view. Only an acknowledgement
-    // with a resulting view lets the agent use the new token.
-    active?.token = _uuid.v4();
     _commandId = command.id;
     presentations++;
     changed();
@@ -1455,6 +1452,10 @@ class Workspace extends ChangeNotifier {
       if (_manualRevision != revision || active != target) {
         await _ack(command, 'stale');
         return;
+      }
+      if (result['status'] == 'applied' ||
+          (result['status'] == 'failed' && result['context'] != null)) {
+        target.token = _uuid.v4();
       }
       await _ack(
         command,

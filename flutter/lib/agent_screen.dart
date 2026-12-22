@@ -9,12 +9,15 @@ extension AgentScreen on Workspace {
   /// The active pane of the shared view, never a cached picture. A window
   /// or page change during the native snapshot invalidates its pixels.
   Future<String> agentScreen(String appId, String viewToken) async {
+    // A command can start and fail during a snapshot without changing the token.
+    final atStart = presentations;
     final tab = screenPage;
     final page = tab?.loadedPage;
     void checkView() {
       if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
           tab == null ||
           tab != screenPage ||
+          presentations != atStart ||
           tab.appId != appId ||
           tab.token != viewToken ||
           tab.loadedPage != page ||
