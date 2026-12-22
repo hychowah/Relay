@@ -214,7 +214,7 @@ has its own module:
 | `phone_bar_hiding.dart` | `PhoneBarHiding` (Android only): the phone's bar sliding away while the shown page scrolls down, and back on a scroll up, at the page's top, on another tab or with chat alone |
 | `top_bar_hiding.dart` | `TopBarHiding` and `TopBar` (desktop only): Hide top bar, the desktop bar sliding out of view |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
-| `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes a phone's chat, then goes back in the page |
+| `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes the open toolbar search, then a phone's chat, then goes back in the page |
 
 On Android the shell shows `PhoneBar` below the page in place of the desktop
 bar, and its hiding (`phoneBar`, a `PhoneBarHiding`).

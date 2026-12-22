@@ -211,8 +211,8 @@ together are unchecked on a phone.
    a native layer, and Tools' Back, Forward, VPN and Reload act on the page.
    Check too that Full screen keeps the status bar hidden after the app
    returns to the front and lets the page reach the top of the screen with
-   no empty band, and that the back gesture closes chat, goes back in a page
-   and then leaves the app. Reload feedback: the pill's fill, the line, the
+   no empty band, and that the back gesture closes search, then chat, goes
+   back in a page, then leaves the app. Reload feedback: the pill's fill, the line, the
    faded picture over a reloading app (how long the picture delays the
    reload, and that it shows the app's own frame), and that a Browser reload
    ends its line for a normal page, a cached one and one with the network

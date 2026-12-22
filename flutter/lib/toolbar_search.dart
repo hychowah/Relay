@@ -325,14 +325,14 @@ class ToolbarSearch extends ChangeNotifier {
 
   /// Opens [app], which no tab shows, in a tab of its own.
   void openApp(WorkspaceApp app) {
-    _close();
+    close();
     onOpenApp(app);
   }
 
   /// The top row: opens [enterTab], or else the field's text, the filled-in
   /// page's own URL while it is filled in; in a new tab while [newTab].
   void openTop() {
-    if (addressMode && _text.text.trim().isEmpty) return _close();
+    if (addressMode && _text.text.trim().isEmpty) return close();
     final tab = enterTab;
     if (tab != null) return openTab(tab);
     _openTyped(_destination, newTab: newTab);
@@ -361,7 +361,7 @@ class ToolbarSearch extends ChangeNotifier {
   /// Shows [tab] in place of the selected tab, its page with the keyboard.
   void switchTo(WorkspaceTab tab) {
     tabs?.pick(tab);
-    _close();
+    close();
     onSwitch(tab);
     giveKeyboardOnceShown(tab);
   }
@@ -374,7 +374,7 @@ class ToolbarSearch extends ChangeNotifier {
   void openBeside(WorkspaceTab tab) {
     final target = w.active;
     if (target == null) return;
-    _close();
+    close();
     showPage?.call();
     w.dropInSplit(tab, target, SplitSide.right);
   }
@@ -394,7 +394,7 @@ class ToolbarSearch extends ChangeNotifier {
         !browser.canGoBack &&
         !browser.canGoForward;
     if (addressMode) showPage?.call();
-    _close();
+    close();
     unawaited(
       w
           .openTyped(
@@ -505,11 +505,11 @@ class ToolbarSearch extends ChangeNotifier {
 
   /// Leaving the field closes the box.
   void _focusChanged() {
-    _focus.hasFocus ? notifyListeners() : _close();
+    _focus.hasFocus ? notifyListeners() : close();
   }
 
   /// Closes the box and forgets what was typed.
-  void _close() {
+  void close() {
     if (!_open) return;
     _open = false;
     _fill = null;
@@ -532,7 +532,7 @@ class ToolbarSearch extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    _close();
+    close();
     if (w.active case final tab?) giveKeyboardOnceShown(tab);
   }
 

@@ -578,6 +578,7 @@ class _RelayShellState extends State<RelayShell> {
     return BackSwipe(
       w,
       layout,
+      search,
       child: Scaffold(
         // On a phone the keyboard slides over the page (see KeyboardOverPage).
         resizeToAvoidBottomInset: widget.app.phoneBar == null,
