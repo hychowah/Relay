@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_search.dart';
+import 'package:relay_flutter/toolbar_search_input.dart';
 import 'package:relay_flutter/toolbar_search_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
 import 'support/fixture.dart';
+import 'support/phone.dart';
 import 'support/toolbar_search.dart';
 
 void main() {
@@ -232,4 +236,32 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets("an app registered after Relay started is listed by the phone's "
+      'search, also when the app list answers after its name is typed', (
+    tester,
+  ) async {
+    final f = await shown(tester, search: true);
+    await f.w.openApp(f.w.apps[0]);
+    await tester.pumpAndSettle();
+    f.configApps.add({
+      'id': 'reader',
+      'name': 'Reader',
+      'description': 'Books',
+      'protocolVersion': 2,
+    });
+    final config = f.holdConfig = Completer();
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    await tester.enterText(toolbarField, 'reader');
+    await tester.pumpAndSettle();
+    expect(find.text('Open app'), findsNothing);
+
+    config.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open app'));
+    await tester.pumpAndSettle();
+    expect(f.w.active?.appId, 'reader');
+    await tester.pumpWidget(const SizedBox());
+  });
 }
