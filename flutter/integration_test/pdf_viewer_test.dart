@@ -84,11 +84,23 @@ void main() {
       records: RelayApi(Uri.parse('http://127.0.0.1:${server.port}')),
     );
     addTearDown(page.dispose);
+    // Hides the page as the workspace hides a tab that is not shown.
+    final hidden = ValueNotifier(false);
+    addTearDown(hidden.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: SizedBox(width: 900, height: 640, child: page.widget),
+            child: SizedBox(
+              width: 900,
+              height: 640,
+              child: ValueListenableBuilder(
+                valueListenable: hidden,
+                builder: (_, offstage, child) =>
+                    Offstage(offstage: offstage, child: child),
+                child: page.widget,
+              ),
+            ),
           ),
         ),
       ),
@@ -140,6 +152,41 @@ void main() {
     expect((read['pdf'] as Map)['page'], 1);
     expect((read['pdf'] as Map)['pages'], greaterThan(5));
     expect(read['selection'], '');
+
+    // WebKit takes its own clear view for PDF buttons away while the tab is
+    // hidden and adds it again after. The mouse still reaches Relay's viewer.
+    Future<Map> layers() async => (await channel.invokeMethod<Map>('pdf', {
+      'view': viewId,
+      'do': 'layers',
+    }))!;
+    Future<void> untilCovered(bool covered, String reason) async {
+      final deadline = DateTime.now().add(const Duration(seconds: 15));
+      while (((await layers())['views'] as List).any(
+            (view) => '$view'.endsWith('PDFHUDView'),
+          ) !=
+          covered) {
+        expect(
+          DateTime.now().isBefore(deadline),
+          isTrue,
+          reason: '$reason: ${await layers()}',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+      }
+    }
+
+    await untilCovered(true, "WebKit's PDF buttons are not there");
+    expect((await layers())['reached'], isTrue, reason: '${await layers()}');
+    hidden.value = true;
+    await tester.pump();
+    await untilCovered(false, "WebKit's PDF buttons stayed on a hidden tab");
+    hidden.value = false;
+    await tester.pump();
+    await untilCovered(true, "WebKit's PDF buttons did not come back");
+    final again = await layers();
+    printOnFailure('After the tab showed again: $again');
+    expect(again['reached'], isTrue, reason: 'The mouse misses the viewer');
+    expect((again['views'] as List).last, 'PDFView');
 
     // Selected text reaches the page context as it is selected, and a read.
     await selectAll();
