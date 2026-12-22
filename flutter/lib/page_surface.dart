@@ -244,13 +244,17 @@ mixin BrowserSurface {
   /// How far the page's current load has come, 0 to 1; null while no load
   /// is under way. Every load ends at null: finished, failed, kept on the old
   /// page, or with the page closed. The page moves it, and passes it to
-  /// [startLoad] and [endLoad]; only the phone listens.
+  /// [startLoad] and [endLoad]; the phone and [PageLoadTrace] listen.
   final loadProgress = ValueNotifier<double?>(null);
 
   /// Whether the page's last load ended without its page, such as offline;
   /// set as [loadProgress] returns to null, cleared as the next load starts.
   bool get loadFailed => _loadFailed;
   bool _loadFailed = false;
+
+  /// Whether the page was closed during its last load.
+  bool get loadClosed => _loadClosed;
+  bool _loadClosed = false;
 
   /// Starts a load at 0, with no failure yet.
   void startLoad() {
@@ -265,12 +269,13 @@ mixin BrowserSurface {
   }
 
   /// Ends the load under way, if one is; [failed] when it ended without its
-  /// page. A later end of the same load, such as the finish that follows a
-  /// failure, changes nothing; a page that loaded but whose reading then
-  /// failed ends its load first, as loaded.
-  void endLoad({bool failed = false}) {
+  /// page, [closed] when the page closed first. A later end of the same load,
+  /// such as the finish that follows a failure, changes nothing; a page that
+  /// loaded but whose reading then failed ends its load first, as loaded.
+  void endLoad({bool failed = false, bool closed = false}) {
     if (loadProgress.value == null) return;
     _loadFailed = failed;
+    _loadClosed = closed;
     loadProgress.value = null;
   }
 

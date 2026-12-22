@@ -108,6 +108,21 @@ and 2,000 events in all, a few minutes with the mouse moving over a page; the
 report counts the events it let go. A **stop pressed** action marks the end of
 the reproduction.
 
+The recording also notes how far each Browser page's load gets: **load
+started**, then **load finished**, **load failed**, or **load cut off** when
+the page closed first, as when a reload reaches its 30-second limit. Every
+five seconds in between, **load waiting** gives the time so far, the web
+view's own percentage, and what the document on screen answers: its address,
+its state, when its site answered (`answeredMs`), and how many files have come
+and which have not (`waitingFor`, the first 10, without query or fragment). An
+address of `about:` or the page before means the site's page has not arrived;
+the new address with files waiting means it is there and those files hold up
+its finish; `no answer` means the document's scripts were stalled. A reload in
+place keeps the address: there the old page still answers while its state is
+`complete`. The list is a hint: see `flutter/assets/page_load.js` for what it
+cannot see. Each of these notes also keeps the tab's full address, query
+included.
+
 On Android the recording holds a **Page touch** note for each touch sequence
 (first finger down to lift or cancel) that a page's web view receives: where
 it began, how far the first finger moved (`dx`, `dy`), its moves, time and

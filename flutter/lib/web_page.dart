@@ -24,6 +24,7 @@ import 'page_cue.dart';
 import 'page_fullscreen.dart';
 import 'page_image_copy.dart';
 import 'page_keyboard.dart';
+import 'page_load_trace.dart';
 import 'page_memory.dart';
 import 'page_picture.dart';
 import 'page_script.dart';
@@ -350,6 +351,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     this._openInNewTabs,
   ) : super(spec, changed, routedController(spec.route, spec.relayOrigin)) {
     _trace = PageTrace(controller, _records, () => title);
+    PageLoadTrace(this, controller, _records ?? _history);
     _fullScreen = PageFullScreen(
       controller,
       view: () => _webViewId,
@@ -1106,7 +1108,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     super.dispose();
     _trace.dispose();
     blocking?.dispose();
-    endLoad();
+    endLoad(closed: true);
     // A load the user has moved past, such as a tab switched to the other
     // network, ends quietly.
     if (_navigation?.isCompleted == false) _navigation!.complete();

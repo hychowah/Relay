@@ -235,6 +235,12 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
         event['target'],
         event['code'],
       ].nonNulls.join(' · '),
+      // How far a page's load got (see page_load_trace.dart).
+      'page' when '${event['kind']}'.startsWith('load ') => [
+        'Page ${event['kind']}',
+        event['url'],
+        if (event['afterMs'] != null) '${event['afterMs']} ms',
+      ].join(' · '),
       // What a Browser page saw (see assets/page_trace.js).
       'page' => [
         'Page ${event['kind']}',
