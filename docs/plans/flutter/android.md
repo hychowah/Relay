@@ -257,5 +257,9 @@ checked them.
     the new one comes in from the right, smoothly over pages shown as native
     layers and with no flash on a quick double tap of the previous-tab
     button.
+21. In a Browser feed, a video shows its thumbnail or loaded first frame
+    without the stretched play icon. Check that tapping still plays it,
+    including after a reload. Chromium showed the paused first frame and
+    the site's poster with a simulated WebView fallback.
 
 Then decide with the user which gaps to close first.
