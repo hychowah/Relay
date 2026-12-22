@@ -27,10 +27,10 @@ class PhoneReload extends ChangeNotifier {
   /// Reloads the shown tab ([Workspace.reload]); ends when it is back: an app
   /// tab with its view restored, a Browser page when its next load ends. A
   /// reload asked while one runs on the same tab returns at once, as does
-  /// one for a tab with nothing to reload ([canReload]).
+  /// one for a tab with nothing to reload ([WorkspaceTab.canReload]).
   Future<void> reload() async {
     final tab = workspace.active;
-    if (!canReload(tab) || !_reloads.add(tab!)) return;
+    if (tab?.canReload != true || !_reloads.add(tab!)) return;
     _failed[tab] = null;
     notifyListeners();
     try {
@@ -56,10 +56,6 @@ class PhoneReload extends ChangeNotifier {
       if (!_disposed) notifyListeners();
     }
   }
-
-  /// Whether [tab] has a page to reload: a new tab has none.
-  bool canReload(WorkspaceTab? tab) =>
-      tab != null && (tab.page != null || tab.unloaded != null);
 
   /// [tab]'s reload as the phone shows it: reloading from the ask to the end,
   /// including a restored or unloaded tab loading again when shown; failed

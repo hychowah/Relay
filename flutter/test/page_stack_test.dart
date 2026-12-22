@@ -325,7 +325,7 @@ void main() {
 
     await expectLater(f.w.openApp(f.w.apps[1]), throwsA(anything));
     await settle();
-    expect(find.text('App is down.'), findsOneWidget);
+    expect(find.text('App is down.\n$reloadRetryHint'), findsOneWidget);
     await opensServers();
 
     // A tab opened from a cited source shows the saved evidence instead.

@@ -248,7 +248,7 @@ class _ToolsSheetState extends State<ToolsSheet> {
           button(
             'Reload',
             Icons.refresh,
-            widget.reload.canReload(tab) ? widget.reload.reload : null,
+            tab?.canReload == true ? widget.reload.reload : null,
           ),
         ],
       ),

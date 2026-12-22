@@ -157,7 +157,7 @@ class PhoneBar extends StatelessWidget {
           key: ObjectKey(tab),
           tab,
           onTap: search.editAddress,
-          onReload: reload.canReload(tab) ? reload.reload : null,
+          onReload: tab?.canReload == true ? reload.reload : null,
           reload: tab == null ? ReloadState.none : reload.stateOf(tab),
           tooltip: toolbarSearchHint,
           badge: tab != null && tab.vpn && vpnTabsOpen ? const VpnTag() : null,

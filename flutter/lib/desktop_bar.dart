@@ -94,9 +94,7 @@ class DesktopBar extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Reload',
-            onPressed: tab?.isBrowser == true
-                ? () => w.browserAction('reload')
-                : null,
+            onPressed: tab?.canReload == true ? w.reload : null,
             icon: const Icon(Icons.refresh),
           ),
           const SizedBox(width: 6),

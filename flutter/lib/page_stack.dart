@@ -62,7 +62,7 @@ class PageStack extends StatefulWidget {
 
   /// Android only. The phone's reload: a reloading app tab shows its old
   /// page's picture, faded under a spinner, in its place; a page that failed
-  /// to reload offers Try again.
+  /// to load offers Try again.
   final PhoneReload? reload;
 
   /// Android only. Pages slide across when another tab shows ([PageSwitch]).
@@ -218,14 +218,34 @@ class _PageStackState extends State<PageStack>
       ),
     );
 
-    // A failed reload is retried with Try again on the phone, and by showing
-    // the tab again on the desktop.
+    // A failed load is retried with Try again on the phone, and by showing
+    // the tab again or Reload on the desktop. An app page that did not get
+    // ready in time has not failed yet, but offers Try again too.
     final reload = widget.reload;
     String failure(WorkspaceTab tab) => tab.reloadFailed && reload == null
         ? '${tab.error}\n$reloadRetryHint'
         : tab.error!;
     VoidCallback? retry(WorkspaceTab tab) =>
-        tab.reloadFailed ? reload?.reload : null;
+        tab.reloadFailed || !tab.isBrowser ? reload?.reload : null;
+    Widget failureActions(WorkspaceTab tab) => Wrap(
+      spacing: 16,
+      runSpacing: 16,
+      children: [
+        if (retry(tab) case final retry?)
+          FilledButton.icon(
+            onPressed: retry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Try again'),
+          ),
+        // The app's server may be stopped.
+        if (!tab.isBrowser)
+          OutlinedButton.icon(
+            onPressed: widget.onServers,
+            icon: const Icon(Icons.dns_outlined),
+            label: const Text('App servers'),
+          ),
+      ],
+    );
 
     return Stack(
       children: [
@@ -341,7 +361,7 @@ class _PageStackState extends State<PageStack>
               SavedReport(
                 report: tab.report!,
                 error: tab.error == null ? null : failure(tab),
-                onServers: tab.isBrowser ? null : widget.onServers,
+                actions: failureActions(tab),
               ),
             ),
           if (tab.error != null && tab.report == null)
@@ -352,22 +372,7 @@ class _PageStackState extends State<PageStack>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   spacing: 16,
-                  children: [
-                    Text(failure(tab)),
-                    if (retry(tab) case final retry?)
-                      FilledButton.icon(
-                        onPressed: retry,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Try again'),
-                      ),
-                    // The app's server may be stopped.
-                    if (!tab.isBrowser)
-                      OutlinedButton.icon(
-                        onPressed: widget.onServers,
-                        icon: const Icon(Icons.dns_outlined),
-                        label: const Text('App servers'),
-                      ),
-                  ],
+                  children: [Text(failure(tab)), failureActions(tab)],
                 ),
               ),
             ),

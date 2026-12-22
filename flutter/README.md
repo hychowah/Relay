@@ -42,21 +42,22 @@ thumb. The shown tab is a pill on its left: a tap opens the search box with its
 address, and holding it reloads the page. While you hold, the pill fills; while
 the page reloads, a spinner and a thin line along the top of the bar show it,
 and an app keeps a faded picture of its screen until it is back. If the reload
-fails, the pill says so, and an app's page offers Try again. Once a second tab
-was shown, a button beside the pill shows the icon of the tab shown before; a
-tap shows that tab, and a second tap goes back. Then come **Tabs**, with the
-number of open tabs, **Chat** and **Tools**. Lists open upward with the
-likeliest pick nearest the thumb: the search box's best match sits right above
-it, and **Tabs** lists the open tabs by last use, the shown one at the bottom
-and the one before it just above, each with a close button. A closed tab's row
-slides away and folds shut, so you see it go. Beside the open search box, **New
-tab** opens the pick in a new tab, as Ctrl does on a keyboard, and a copy
-button at the box's end copies its text, such as the page's address. **Tools** holds
-the page's own Record, Back, Forward, VPN and Reload at the foot, with the
-workspace menu above them as tiles that all sit in the lower half of the
-screen; Appearance and Tabs open their settings inside the sheet. Android's
-back gesture closes the tab search or chat when one is open, then goes back
-to the Browser page before; with no page before it, it leaves Relay as usual.
+fails, the pill says so, and an app's page offers Try again, as it does when
+the app did not open the first time. Once a second tab was shown, a button
+beside the pill shows the icon of the tab shown before; a tap shows that tab,
+and a second tap goes back. Then come **Tabs**, with the number of open tabs,
+**Chat** and **Tools**. Lists open upward with the likeliest pick nearest the
+thumb: the search box's best match sits right above it, and **Tabs** lists the
+open tabs by last use, the shown one at the bottom and the one before it just
+above, each with a close button. A closed tab's row slides away and folds shut,
+so you see it go. Beside the open search box, **New tab** opens the pick in a
+new tab, as Ctrl does on a keyboard, and a copy button at the box's end copies
+its text, such as the page's address. **Tools** holds the page's own Record,
+Back, Forward, VPN and Reload at the foot, with the workspace menu above them
+as tiles that all sit in the lower half of the screen; Appearance and Tabs open
+their settings inside the sheet. Android's back gesture closes the tab search
+or chat when one is open, then goes back to the Browser page before; with no
+page before it, it leaves Relay as usual.
 
 ## Tabs
 
@@ -73,10 +74,12 @@ split; the other tabs keep their names (a website without a saved title shows
 its site, such as github.com) and load when shown or when the agent needs
 them, so a start with many tabs costs no more than one. A tab you pick
 while the tabs reopen stays selected, and the conversation does not wait for
-the tabs. A tab that fails to load stays with the error, and clicking it tries
-again. A tab whose app is not registered is reported; **Reconnect** retries it
-during that run. A start that cannot reach the backend, as when a phone opens
-before its network is up, tries again every second.
+the tabs. A tab that fails to load stays with the error; clicking it or Reload
+tries again, and when Relay answers again after a lost connection, the tab on
+screen tries by itself while a saved conversation is open. A tab whose app is
+not registered is reported; **Reconnect** retries it during that run. A start
+that cannot reach the backend, as when a phone opens before its network is up,
+tries again every second.
 
 Each device keeps its own tabs and saves them on the server; the new tab page
 lists the other devices, and **Open ⟨device⟩'s tabs here** opens a copy beside

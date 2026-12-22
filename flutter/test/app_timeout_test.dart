@@ -54,4 +54,24 @@ void main() {
     await tester.pump();
     expect(f.w.active!.error, 'App is down.');
   });
+
+  test('the shown tab that failed to load loads again once Relay answers '
+      'after failed polls', () async {
+    final f = Fixture()..current = 'c';
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    f
+      ..appDown = true
+      ..failSnapshot = true;
+    await expectLater(f.w.openApp(f.w.apps[1]), throwsA(anything));
+    final room = f.w.active!;
+    await f.w.refresh();
+    f.appDown = false;
+    await f.w.refresh();
+    expect(room.reloading, isNull);
+    f.failSnapshot = false;
+    await f.w.refresh();
+    await room.reloading;
+    expect((room.page != null, room.error), (true, null));
+  });
 }

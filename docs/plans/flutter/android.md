@@ -45,6 +45,9 @@ lists, reload and Tools. Here is who chose what, and why.
   The user also chose that a loaded Browser page whose reload fails keeps
   the web view's own error page, its pill saying "Didn't reload" until the
   page's next load.
+  An app that did not open the first time offers the same ways to load it,
+  and a failed tab on screen loads by itself once Relay answers again
+  (2026-12-22, after the user's report of a tab stuck on a network failure).
 - **Full screen** (the user's request, 2026-12-05) in Tools → Appearance,
   saved on the phone, hides the
   status bar only; the navigation bar stays. The window hides the bar itself

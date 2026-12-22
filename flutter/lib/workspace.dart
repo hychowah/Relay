@@ -21,8 +21,8 @@ const _uuid = Uuid();
 /// How long a failed poll's error stays in the banner.
 const pollErrorShown = Duration(seconds: 3);
 
-/// Desktop only. How a failed reload is retried on the desktop: showing the
-/// tab again.
+/// Desktop only. How a failed load is retried on the desktop: showing the tab
+/// again, as Reload does too.
 const reloadRetryHint = 'Click the tab to try again.';
 
 class WorkspaceTab {
@@ -50,15 +50,19 @@ class WorkspaceTab {
   String? openerId;
 
   /// A tab without its page, until a reload has loaded it: a restored tab not
-  /// yet shown, or a tab unloaded to free its memory.
+  /// yet shown, a tab unloaded to free its memory, or one whose page did not
+  /// load.
   UnloadedPage? unloaded;
 
   /// The reload of an unloaded tab under way.
   Future<void>? reloading;
 
-  /// The tab's page did not load again: it keeps what reloading needs, and
-  /// showing the tab or reloading it tries again.
+  /// The tab's page did not load, the first time or again: it keeps what
+  /// reloading needs, and showing the tab or reloading it tries again.
   bool get reloadFailed => unloaded != null && error != null;
+
+  /// Whether the tab has a page to reload: a new tab has none.
+  bool get canReload => page != null || unloaded != null;
 
   // Whether the tab's page is still loading, so it may not unload yet.
   bool _loading = false;
@@ -792,7 +796,7 @@ class Workspace extends ChangeNotifier {
     try {
       await _loadPage(tab);
     } catch (e) {
-      tab.error = e.toString();
+      _openFailed(tab, e);
       changed();
       rethrow;
     }
@@ -913,10 +917,17 @@ class Workspace extends ChangeNotifier {
         }
       }
     } catch (e) {
-      tab.error = e.toString();
+      _openFailed(tab, e);
     }
     changed();
     return tab;
+  }
+
+  /// Without a page, [tab] is left as a failed reload leaves it, so the same
+  /// ways load it again. A page that is only slow stays: it can still finish.
+  void _openFailed(WorkspaceTab tab, Object failure) {
+    if (tab.page == null) tab.unloaded = _kept(tab);
+    tab.error = failure.toString();
   }
 
   /// Creates [tab]'s page from its app view and report, and waits for it to
@@ -1337,8 +1348,14 @@ class Workspace extends ChangeNotifier {
     try {
       final text = await api.conversationText(id);
       if (_disposed || revision != _conversationRevision) return;
-      _failingPolls?.cancel();
-      _failingPolls = null;
+      if (_failingPolls != null) {
+        _failingPolls!.cancel();
+        _failingPolls = null;
+        // The connection is back: what it kept from loading on screen loads.
+        for (final tab in shownTabs) {
+          if (tab.reloadFailed) unawaited(_reload(tab));
+        }
+      }
       // An unchanged conversation is not decoded or drawn again: on the Mac
       // each redraw tells a Browser page that the mouse is lower than it is.
       if (text == _snapshotText && pollError == null) return;

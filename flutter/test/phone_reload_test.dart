@@ -8,6 +8,7 @@ import 'package:relay_flutter/toolbar_search_input.dart';
 import 'package:relay_flutter/workspace.dart';
 
 import 'support/fake_page.dart';
+import 'support/fixture.dart';
 import 'support/phone.dart';
 
 void main() {
@@ -133,6 +134,66 @@ void main() {
       'restore https://example.com/desk',
     ]);
     expect(find.text("Didn't reload"), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets("an app whose first load fails offers Try again, and the pill's "
+      'hold loads it too', (tester) async {
+    final f = await shown(tester);
+    f.appDown = true;
+    await expectLater(f.w.openApp(f.w.apps[1]), throwsA(anything));
+    await tester.pumpAndSettle();
+    expect(find.text('App is down.'), findsOneWidget);
+    expect(find.text("Didn't reload"), findsOneWidget);
+
+    // Still down: the tab keeps its way back.
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('App is down.'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+
+    f.appDown = false;
+    await tester.longPress(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    expect(find.text('View Room layout'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an app page that never got ready offers Try again', (
+    tester,
+  ) async {
+    final f = await shown(tester);
+    f.holdPages = Completer<void>();
+    final opening = expectLater(
+      f.w.openApp(f.w.apps[1]),
+      throwsA(isA<TimeoutException>()),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 21));
+    await opening;
+    await tester.pump();
+    f.holdPages = null;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('View Room layout'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a cited source whose app view fails keeps its evidence and '
+      'offers Try again', (tester) async {
+    final f = await shown(tester);
+    f.appDown = true;
+    final tab = await f.w.openSource(deskReport);
+    await tester.pump();
+    expect(find.textContaining('Its app view could not open'), findsOneWidget);
+    f.appDown = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Its app view could not open'), findsNothing);
+    expect(tab.page, isNotNull);
+    expect(tab.report?['source'], deskReport);
     await tester.pumpWidget(const SizedBox());
   });
 }

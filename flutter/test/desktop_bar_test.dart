@@ -32,7 +32,7 @@ void main() {
       tester.widget<IconButton>(button(tooltip)).onPressed != null;
 
   testWidgets('the pill names the shown tab and keeps its place, and Back, '
-      'Forward and Reload follow the page, greyed on an app tab', (
+      'Forward and Reload follow the page; an app tab only reloads', (
     tester,
   ) async {
     final f = Fixture();
@@ -72,7 +72,8 @@ void main() {
     }
     expect(page.actions, ['back', 'forward', 'reload']);
 
-    // An app tab has no site, and nothing to go back to or reload here.
+    // An app tab has no site and nothing to go back to; Reload gives it a
+    // new page.
     f.w.select(room);
     await tester.pumpAndSettle();
     expect(inPill(find.text(room.title)), findsOneWidget);
@@ -83,9 +84,14 @@ void main() {
         enabled(tester, 'Forward'),
         enabled(tester, 'Reload'),
       ),
-      (false, false, false),
+      (false, false, true),
     );
     expect(tester.getRect(find.byType(TabPill)), pill);
+    final old = room.page;
+    await tester.tap(button('Reload'));
+    await tester.pumpAndSettle();
+    expect(room.page, isNot(same(old)));
+    expect(page.actions, ['back', 'forward', 'reload']);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -229,7 +235,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('bar-${browser.id}')), findsNothing);
     expect(inPill(find.text(room.title)), findsOneWidget);
-    expect(enabled(tester, 'Reload'), isFalse);
+    expect(enabled(tester, 'Back'), isFalse);
 
     await tester.tapAt(
       tester.getCenter(find.byKey(ValueKey('page-${browser.id}'))),
