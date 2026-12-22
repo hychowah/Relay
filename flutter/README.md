@@ -348,9 +348,11 @@ a VPN tab opens is a VPN tab. The new tab loads the address on its own, so
 the page that opened it cannot reach it. On macOS, a form that a page sends to
 a new tab loads in that page's own tab instead, so its data is kept.
 
-On macOS only, a page in a Browser tab that opens a sized window on a user
+On macOS, a page in a Browser tab that opens a sized window on a user
 action (`window.open` with a width or height), as **Continue with Google**
 does, gets its own popup window titled with the site's host, beside its tab.
+On Android the popup shows over the app, under a bar that names its site and
+has Close.
 The page and its popup can talk to each other and share sign-in. The popup
 closes when its page closes it, when the user closes it, or when its tab or the
 main window closes. Popup pages follow the Browser's address rule, and windows
@@ -358,10 +360,9 @@ that pages open without a user action stay blocked. On Windows, a sized window
 loads in the same tab, and the link menu has only **Open link in new tab**.
 A page dialog or file chooser raised inside a popup window is not shown.
 
-On macOS and Windows, a web link in chat, or one in an app's view that leaves
-the app's own site, opens in a new Relay tab that is shown at once. On
-Android it opens in the phone's browser, and a mail link opens the mail app
-everywhere.
+A web link in chat, or one in an app's view that leaves the app's own site,
+opens in a new Relay tab that is shown at once. A mail link opens the mail
+app.
 
 ### Downloads
 
