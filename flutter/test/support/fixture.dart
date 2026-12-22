@@ -44,6 +44,7 @@ class Fixture {
         final path = request.url.path;
         if (path == '/api/config') {
           if (offline) return http.Response('Offline', 503);
+          await holdConfig?.future;
           return reply({'apps': configApps});
         }
         if (path == '/api/bots') return reply([]);
@@ -206,7 +207,7 @@ class Fixture {
   List<Json> commands = [], messages = [], runs = [], tools = [];
   // The conversations conversation history lists.
   List<Json> conversations = [];
-  Completer<void>? holdSnapshot, holdPages, holdView;
+  Completer<void>? holdConfig, holdSnapshot, holdPages, holdView;
   Json? sent, bugReport;
   // The server's browsing history: its calls, and pages already ranked;
   // null pages stand for an older backend without history.

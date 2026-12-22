@@ -226,6 +226,8 @@ class ToolbarSearch extends ChangeNotifier {
     );
     tabs?.show(InToolbar(_selected));
     notifyListeners();
+    // An app may have been registered since the list was last read.
+    unawaited(w.refreshApps());
   }
 
   /// Releases the field's text and focus; a list answer or an opening that
