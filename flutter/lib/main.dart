@@ -86,6 +86,8 @@ Future<void> main() async {
       : Platform.operatingSystem;
   final tabSearch = TabSearch(api, picks: TabPicks(prefs));
   final vpnSites = vpnTabsOpen ? (VpnSites(api, prefs)..refresh()) : null;
+  // An app's Ask button, heard by the shell once it is built.
+  final asks = StreamController<void>.broadcast();
   late final Workspace workspace;
   late final TabIcons tabIcons;
   final addressSwitching = AddressSwitching(prefs, setLinksOpenTabs);
@@ -103,6 +105,7 @@ Future<void> main() async {
         adBlock: adBlock,
         onRead: tabSearch.pageRead,
         openInNewTab: workspace.openInNewTab,
+        onAsk: () => asks.add(null),
       );
       if (Platform.isAndroid) page.recordTouches(workspace.recorder);
       return page;
@@ -217,6 +220,7 @@ Future<void> main() async {
       topBar: topBar,
       fullScreen: fullScreen,
       phoneBar: Platform.isAndroid ? PhoneBarHiding() : null,
+      asks: asks.stream,
     ),
   );
   unawaited(workspace.start());
@@ -247,6 +251,7 @@ class RelayApp extends StatefulWidget implements MenuOwners {
     this.topBar,
     this.fullScreen,
     this.phoneBar,
+    this.asks,
   });
   final Workspace workspace;
   final String initialDraft;
@@ -306,6 +311,9 @@ class RelayApp extends StatefulWidget implements MenuOwners {
   /// thumb's reach, in place of the desktop's top bar ([DesktopBar]), and
   /// its hiding while the page scrolls down; null shows the desktop bar.
   final PhoneBarHiding? phoneBar;
+
+  /// The presses of an app's Ask button.
+  final Stream<void>? asks;
   @override
   State<RelayApp> createState() => _RelayAppState();
 }
@@ -405,6 +413,7 @@ class _RelayShellState extends State<RelayShell> {
   BrowserSurface? onScreen;
   // The conversation last opened on another device opens here too.
   late final AppLifecycleListener _lifecycle;
+  StreamSubscription<void>? _asks;
   late final PreviousTab _previous;
 
   /// Android only. The phone's reloads, with what they show; unused while
@@ -422,6 +431,11 @@ class _RelayShellState extends State<RelayShell> {
         unawaited(w.vpnSites?.refresh());
       },
     );
+    // An app's Ask button: chat opens, ready to type.
+    _asks = widget.app.asks?.listen((_) {
+      layout.openChat();
+      chat.write();
+    });
     chat.addListener(_redraw);
     layout.addListener(_redraw);
     capture.addListener(_redraw);
@@ -496,6 +510,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.fullScreen?.removeListener(_redraw);
     reload.dispose();
     _lifecycle.dispose();
+    unawaited(_asks?.cancel());
     widget.app.tabMemory?.dispose();
     chat.dispose();
     search.dispose();

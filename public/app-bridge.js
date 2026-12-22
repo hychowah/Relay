@@ -220,6 +220,13 @@
           context = { ...withSelection(value), generation: context.generation };
           send('relay.context', { context });
         },
+        // Call from the user's own press, such as an Ask button beside selected words: Relay opens
+        // its chat, ready to type. The question carries the current context and its selection.
+        ask() {
+          if (disposed) return;
+          manualInteraction();
+          send('relay.ask', { context });
+        },
         dispose() {
           if (disposed) return;
           invalidate();

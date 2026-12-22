@@ -557,6 +557,8 @@ export default function App() {
           if (!frame.ready || (surfaceRef.current && next.generation <= surfaceRef.current.generation)) return;
           if (commandRef.current) void acknowledge(commandRef.current, "stale");
           updateSurface(next);
+        } else if (data.type === "relay.ask") {
+          if (frame.ready) expandChat();
         } else if (data.type === "relay.presented") {
           const command = commandRef.current;
           if (!command || command.kind !== "present" || command.id !== data.commandId) return;

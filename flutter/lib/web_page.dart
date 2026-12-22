@@ -170,7 +170,8 @@ Future<MemoryReading> readMemory(Iterable<PageSurface> pages) =>
 /// page trace through [records] (desktop only), when each is given, save
 /// their downloads through [downloads], block ads through [adBlock],
 /// hand the read of each page they finish loading to [onRead] and the links
-/// their pages open in new tabs to [openInNewTab].
+/// their pages open in new tabs to [openInNewTab]. An app whose user presses
+/// its Ask button calls [onAsk].
 PageSurface createWebPage(
   PageSpec spec,
   void Function(bool) changed, {
@@ -181,6 +182,7 @@ PageSurface createWebPage(
   BrowserAdBlock? adBlock,
   PageRead? onRead,
   OpenInNewTab? openInNewTab,
+  VoidCallback? onAsk,
 }) {
   if (spec.report != null) return _ReportPage(spec, changed, openInNewTab);
   if (spec.browser) {
@@ -195,7 +197,7 @@ PageSurface createWebPage(
       openInNewTab,
     );
   }
-  return _AppPage(spec, changed, openInNewTab, appRecorder);
+  return _AppPage(spec, changed, openInNewTab, appRecorder, onAsk);
 }
 
 abstract class _WebPage extends PageSurface {
@@ -1398,6 +1400,7 @@ abstract class _HostedPage extends _WebPage {
           );
           return;
         }
+        if (data['type'] == 'relay.ask') return _asked();
         final result = [
           'relay.presented',
           'relay.navigation',
@@ -1424,6 +1427,7 @@ abstract class _HostedPage extends _WebPage {
   bool _acceptsVersion(Json data);
   bool _updateContext(Json data);
   void _readied() {}
+  void _asked() {}
   Json _bridgeCommand(Json command);
 
   @override
@@ -1458,7 +1462,13 @@ abstract class _HostedPage extends _WebPage {
 }
 
 class _AppPage extends _HostedPage {
-  _AppPage(super.spec, super.changed, super._openInNewTabs, super.recorder) {
+  _AppPage(
+    super.spec,
+    super.changed,
+    super._openInNewTabs,
+    super.recorder,
+    this._onAsk,
+  ) {
     recorder?.addListener(_sendRecording);
     _initialize();
   }
@@ -1488,6 +1498,10 @@ class _AppPage extends _HostedPage {
     recorder?.removeListener(_sendRecording);
     super.dispose();
   }
+
+  final VoidCallback? _onAsk;
+  @override
+  void _asked() => _onAsk?.call();
 
   String? _theme, _sentTheme;
 
