@@ -41,8 +41,10 @@ class BrowserPopups(
     private val channel: MethodChannel,
     private val vpnTabs: VpnTabs,
 ) {
-    // Makes the web view [view] open sized windows as popups. Call it once the
-    // plugin has set the web view's clients: it wraps the plugin's.
+    private val videoPreviews = VideoPreviews(activity.assets)
+
+    // Makes the web view [view] show video previews and open sized windows
+    // as popups. Call it once the plugin has set the web view's clients.
     fun install(view: Long, result: MethodChannel.Result) {
         @Suppress("DEPRECATION")
         val webView = WebViewFlutterAndroidExternalApi.getWebView(engine, view)
@@ -50,12 +52,13 @@ class BrowserPopups(
         val inner = WebViewCompat.getWebChromeClient(webView)
         if (inner is WebChromeClientProxyApi.SecureWebChromeClient && inner !is Opener) {
             webView.webChromeClient = Opener(inner)
+            videoPreviews.install(webView)
         }
         result.success(null)
     }
 
     // The plugin's chrome client, which Relay's Dart code answers through,
-    // with every call it answers forwarded; only new windows change. The
+    // with new windows and the default video poster handled here. The
     // plugin's web view refuses any chrome client but its own kind.
     private inner class Opener(private val inner: WebChromeClientProxyApi.SecureWebChromeClient) :
         WebChromeClientProxyApi.SecureWebChromeClient() {
@@ -93,7 +96,7 @@ class BrowserPopups(
         override fun onPermissionRequest(request: PermissionRequest?) = inner.onPermissionRequest(request)
         override fun onPermissionRequestCanceled(request: PermissionRequest?) = inner.onPermissionRequestCanceled(request)
         override fun onConsoleMessage(consoleMessage: ConsoleMessage?) = inner.onConsoleMessage(consoleMessage)
-        override fun getDefaultVideoPoster(): Bitmap? = inner.defaultVideoPoster
+        override fun getDefaultVideoPoster(): Bitmap = videoPreviews.defaultPoster()
         override fun getVideoLoadingProgressView(): View? = inner.videoLoadingProgressView
         override fun getVisitedHistory(callback: ValueCallback<Array<String>>?) = inner.getVisitedHistory(callback)
         override fun onShowFileChooser(

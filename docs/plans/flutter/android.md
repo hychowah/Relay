@@ -251,5 +251,9 @@ checked them.
 19. A recording that switches tabs and opens a page saves readable page
     pictures in the report (`PageSnapshot.kt` `preview`), with no stutter as
     each is taken.
+20. In a Browser feed, a video shows its thumbnail or loaded first frame
+    without the stretched play icon. Check that tapping still plays it,
+    including after a reload. Chromium showed the paused first frame and
+    the site's poster with a simulated WebView fallback.
 
 Then decide with the user which gaps to close first.
