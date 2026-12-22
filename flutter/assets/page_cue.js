@@ -33,6 +33,8 @@
     // Work on this page; for any other the pointer waits in the corner.
     const here = ["read", "transcript", "form", "fill", "copyImage"];
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // The glow stays still: it covers the window, and a pulse there took four
+    // times the drawing of the moving dots, for as long as the agent thinks.
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`
       :host { all: initial !important; position: fixed !important; inset: 0 !important; display: block !important;
@@ -40,8 +42,7 @@
         z-index: 2147483647 !important; background: none !important; transition: opacity .35s !important; }
       :host(.gone) { opacity: 0 !important; }
       * { box-sizing: border-box; pointer-events: none; }
-      .glow { position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #3fb98399, inset 0 0 26px 2px #3fb98366;
-        animation: breathe 2.8s ease-in-out infinite; }
+      .glow { position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #3fb98399, inset 0 0 26px 2px #3fb98366; }
       .band { position: absolute; left: 0; right: 0; top: -140px; height: 140px; opacity: 0;
         background: linear-gradient(#3fb98300, #3fb98333 88%, #3fb983cc 99%, #3fb98300); }
       .ring { position: absolute; left: 0; top: 0; border: 2.5px solid #2fa873; border-radius: 9px;
@@ -58,7 +59,6 @@
       .dots { display: flex; gap: 3px; width: 16px; justify-content: center; }
       .dots i { width: 4px; height: 4px; border-radius: 2px; background: #b9e8cf; animation: dot 1.2s ease-in-out infinite; }
       .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
-      @keyframes breathe { 50% { opacity: .45; } }
       @keyframes dot { 0%, 60%, 100% { transform: none; opacity: .55; } 30% { transform: translateY(-3px); opacity: 1; } }
       @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }`);
 
