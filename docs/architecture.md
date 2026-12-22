@@ -184,9 +184,11 @@ of two things follows, and size alone decides neither:
   reach into, or fixes the arrangement caused. The move names what it hides
   or which repeated decision it removes. A file or `part` made only to pass
   the count is not such a move.
-- **Raise the recorded size** when the changes each land in one place. Only
-  the user decides a raise, one file at a time. Its commit records the file's
-  size and a dated row below: what the look found, and what would change it.
+- **Raise the recorded size** when the changes each land in one place. The
+  orchestrator or the user decides a raise, one file at a time, and the
+  orchestrator tells the user of each raise it makes. Its commit records the
+  file's size and a dated row below: what the look found, and what would
+  change it.
   Weigh that evidence against the code as it is now; an earlier raise or
   move is not a reason for the next one.
 
