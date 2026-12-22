@@ -100,6 +100,10 @@ class FakePage extends PageSurface with BrowserSurface {
     changed(true);
   }
 
+  final cues = <PageCue?>[];
+  @override
+  Future<void> showAgent(PageCue? cue) async => cues.add(cue);
+
   @override
   bool pdf = false;
   @override

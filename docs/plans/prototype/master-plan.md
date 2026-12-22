@@ -90,6 +90,9 @@ Open items only.
 
 - Mac: vision-model PNG feedback.
 - Mac, Windows and Android: verify agent screen images of Room and a Browser page on device.
+- Mac, Windows, Android: the
+  [agent's pointer](../../../flutter/README.md#seeing-the-agent-work) on a page
+  during a real reply; clicks or taps, hover and selection under it.
 - Mac: tab search (R23) with a Japanese input method query, a cross-language
   find, a typo, Cmd+Shift+F's dialog and full-screen guards.
 - Mac: **Search tabs by meaning** turns off and on, and shows on the

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -17,6 +18,16 @@ class BugRecorder extends ChangeNotifier {
   static const maxPageNotes = 1000;
   int _pageNotes = 0;
 
+  /// The most page pictures a report holds, each some tens of KB.
+  static const maxPictures = 20;
+  final _pictures = <int, Uint8List>{};
+  // Each tab's latest picture, while the report holds it.
+  final _lastPicture = <String, Uint8List>{};
+  int _pictured = 0;
+
+  /// Hears each event as it is recorded.
+  void Function(Json event)? onEvent;
+
   /// Invalid Browser trace and app activity notes, counted apart from the
   /// events let go in [dropped].
   int refusedPageNotes = 0;
@@ -25,6 +36,9 @@ class BugRecorder extends ChangeNotifier {
   DateTime? startedAt, endedAt;
   bool recording = false;
   bool _recordKeys = false;
+
+  /// Whether the user is still showing the problem, not yet describing it.
+  bool get reproducing => recording && _recordKeys;
   int dropped = 0;
 
   String? stoppedAppId;
@@ -48,6 +62,9 @@ class BugRecorder extends ChangeNotifier {
     _lastReply.clear();
     dropped = 0;
     _pageNotes = 0;
+    _pictures.clear();
+    _lastPicture.clear();
+    _pictured = 0;
     refusedPageNotes = 0;
     startedAt = DateTime.now().toUtc();
     endedAt = null;
@@ -135,7 +152,37 @@ class BugRecorder extends ChangeNotifier {
     'droppedEvents': dropped,
     if (refusedPageNotes > 0) 'refusedPageNotes': refusedPageNotes,
     'events': List.of(events),
+    if (pictures > 0)
+      'pictures': {
+        for (final MapEntry(:key, :value) in _pictures.entries)
+          '$key': base64Encode(value),
+      },
   };
+
+  /// How many page pictures the recording holds.
+  int get pictures => _pictures.length;
+
+  /// Adds a picture of [tab]'s page, a JPEG taken [at], with an event that
+  /// numbers it. One the same as the tab's last is left out, so a page that
+  /// does not change costs one picture. Past [maxPictures] the recording
+  /// keeps its first, how things were, and its newest.
+  void picture(
+    String tab,
+    Uint8List jpeg,
+    Json details, {
+    required DateTime at,
+  }) {
+    if (!recording || listEquals(_lastPicture[tab], jpeg)) return;
+    _lastPicture[tab] = jpeg;
+    if (_pictures.length >= maxPictures) {
+      final number = _pictures.keys.elementAt(1);
+      final dropped = _pictures.remove(number);
+      _lastPicture.removeWhere((_, last) => identical(last, dropped));
+      events.removeWhere((event) => event['picture'] == number);
+    }
+    _pictures[++_pictured] = jpeg;
+    add('picture', {'picture': _pictured, ...details}, at: at);
+  }
 
   static final _activityId = RegExp(r'^[a-z][a-z0-9._-]{0,63}$');
 
@@ -197,7 +244,9 @@ class BugRecorder extends ChangeNotifier {
   void add(String type, Json details, {DateTime? at}) {
     if (!recording) return;
     if (events.length >= maxEvents) {
-      if (events.removeAt(0)['type'] == 'page') _pageNotes--;
+      // The few pictures keep their events, which name them.
+      final oldest = events.indexWhere((event) => event['type'] != 'picture');
+      if (events.removeAt(oldest)['type'] == 'page') _pageNotes--;
       dropped++;
     }
     final time = (at ?? DateTime.now()).toUtc();
@@ -206,11 +255,13 @@ class BugRecorder extends ChangeNotifier {
         time.isBefore(DateTime.parse(events[index - 1]['at'] as String))) {
       index--;
     }
-    events.insert(index, {
+    final event = {
       'at': time.toIso8601String(),
       'type': type,
       ..._trim(details) as Json,
-    });
+    };
+    events.insert(index, event);
+    onEvent?.call(event);
   }
 
   void action(String name, [Json details = const {}]) =>

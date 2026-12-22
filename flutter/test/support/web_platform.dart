@@ -72,9 +72,13 @@ class TestController extends PlatformWebViewController {
   // The document on screen, when it is not the tab's address: a load that is
   // under way has moved the address on but not replaced the document.
   String? document;
+  // What the page answers about its load; none leaves the ask waiting.
+  Json? load;
   @override
   Future<Object> runJavaScriptReturningResult(String javaScript) async =>
-      javaScript == youtubePlaybackTimeScript
+      javaScript.contains('filesWaiting')
+      ? (load == null ? await Completer<Object>().future : jsonEncode(load))
+      : javaScript == youtubePlaybackTimeScript
       ? playTime
       : javaScript.startsWith('location.href')
       ? '${document ?? location}\n${(document ?? location).split('#').first}'
@@ -96,10 +100,11 @@ class TestNavigationDelegate extends PlatformNavigationDelegate {
   Future<void> setOnNavigationRequest(
     NavigationRequestCallback callback,
   ) async {}
-  late PageEventCallback finished;
+  late PageEventCallback started, finished;
   late UrlChangeCallback urlChange;
   @override
-  Future<void> setOnPageStarted(PageEventCallback callback) async {}
+  Future<void> setOnPageStarted(PageEventCallback callback) async =>
+      started = callback;
   @override
   Future<void> setOnProgress(ProgressCallback onProgress) async {}
   @override

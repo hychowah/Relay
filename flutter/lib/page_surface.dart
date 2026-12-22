@@ -84,8 +84,8 @@ typedef OpenInNewTab = void Function(
 
 typedef MessageContext = ({Json fields, Json? savedSource, bool anchorsView});
 
-/// A page picture: a JPEG of the visible page, 1000 pixels wide, or the
-/// page's own pixel width if narrower (never scaled up), and whether the page
+/// A page picture: a JPEG of the visible page, 1000 pixels wide (on Android
+/// its longer side), or the page's own size if smaller, and whether the page
 /// had a password field when it was taken (assets/page_password.js).
 typedef PagePicture = ({Uint8List jpeg, bool password});
 
@@ -106,8 +106,8 @@ abstract class PageSurface {
   Future<Uint8List> snapshot() =>
       throw UnsupportedError('Page capture is unavailable.');
 
-  /// Desktop only. A picture of the page as it is now; null where there is
-  /// none (a PDF in Relay's viewer on the Mac, another platform).
+  /// A picture of the page as it is now; null where there is none (a PDF in
+  /// Relay's viewer on the Mac).
   Future<PagePicture?> preview() async => null;
 
   /// Desktop only (macOS). Gives the page the keyboard, as a click on it does.
@@ -155,6 +155,32 @@ abstract class PageSurface {
   void cancel(String commandId);
   void dispose();
 }
+
+/// What the agent does, as a page shows it; assets/page_cue.js draws one icon
+/// for each, by its name.
+enum AgentActivity {
+  read,
+  transcript,
+  form,
+  fill,
+  copyImage,
+  open,
+  search,
+  work,
+  think,
+}
+
+/// What a Browser page shows of the agent: what it does [now], and the [step]
+/// it just finished on this page, given once so its movement plays once.
+/// [targets] are ids from the page's own form read or image list. The page's
+/// scripts can see a cue, so it holds no text from the chat or the page.
+typedef PageCue = ({
+  AgentActivity now,
+  ({AgentActivity action, List<String> targets})? step,
+});
+
+/// How long a cue stays without being shown again.
+const cueLasts = Duration(seconds: 3);
 
 const pdfZoomActions = ['zoomOut', 'zoomIn', 'zoomFit'];
 
@@ -210,6 +236,26 @@ mixin BrowserSurface {
   Future<Json> copyImage(String id) async =>
       throw StateError('Only the desktop app copies images.');
 
+  int _captures = 0;
+  bool get capturing => _captures > 0;
+
+  /// Clear the pointer immediately and keep renewals out of a model image,
+  /// even if two screen requests overlap. The next renewal brings it back.
+  Future<Uint8List> withoutAgent(Future<Uint8List> Function() snapshot) async {
+    _captures++;
+    try {
+      await showAgent(null);
+      return await snapshot();
+    } finally {
+      _captures--;
+    }
+  }
+
+  /// Shows the agent at work on this page, for [cueLasts] unless shown again;
+  /// null takes it away. Decoration only: it never throws, and takes no mouse
+  /// or keyboard.
+  Future<void> showAgent(PageCue? cue) async {}
+
   /// The site's own icon as a small PNG, for the tab's listings; null while
   /// none has loaded for the site shown.
   Uint8List? get icon => null;
@@ -217,13 +263,17 @@ mixin BrowserSurface {
   /// How far the page's current load has come, 0 to 1; null while no load
   /// is under way. Every load ends at null: finished, failed, kept on the old
   /// page, or with the page closed. The page moves it, and passes it to
-  /// [startLoad] and [endLoad]; only the phone listens.
+  /// [startLoad] and [endLoad]; the phone and [PageLoadTrace] listen.
   final loadProgress = ValueNotifier<double?>(null);
 
   /// Whether the page's last load ended without its page, such as offline;
   /// set as [loadProgress] returns to null, cleared as the next load starts.
   bool get loadFailed => _loadFailed;
   bool _loadFailed = false;
+
+  /// Whether the page was closed during its last load.
+  bool get loadClosed => _loadClosed;
+  bool _loadClosed = false;
 
   /// Starts a load at 0, with no failure yet.
   void startLoad() {
@@ -238,12 +288,13 @@ mixin BrowserSurface {
   }
 
   /// Ends the load under way, if one is; [failed] when it ended without its
-  /// page. A later end of the same load, such as the finish that follows a
-  /// failure, changes nothing; a page that loaded but whose reading then
-  /// failed ends its load first, as loaded.
-  void endLoad({bool failed = false}) {
+  /// page, [closed] when the page closed first. A later end of the same load,
+  /// such as the finish that follows a failure, changes nothing; a page that
+  /// loaded but whose reading then failed ends its load first, as loaded.
+  void endLoad({bool failed = false, bool closed = false}) {
     if (loadProgress.value == null) return;
     _loadFailed = failed;
+    _loadClosed = closed;
     loadProgress.value = null;
   }
 

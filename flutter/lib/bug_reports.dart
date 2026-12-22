@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'page_surface.dart';
 import 'report_description.dart';
 import 'report_form.dart';
+import 'report_pictures.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
@@ -228,6 +229,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
         '${event['method']} ${event['path']} → '
             '${event['status'] ?? event['failure'] ?? '?'} (${event['ms']} ms)',
       'error' => '${event['message']}',
+      'picture' => 'Picture · ${event['tab']}',
       'page' when event['kind'] == 'app activity' => [
         event['appId'],
         event['name'],
@@ -235,6 +237,12 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
         event['target'],
         event['code'],
       ].nonNulls.join(' · '),
+      // How far a page's load got (see page_load_trace.dart).
+      'page' when '${event['kind']}'.startsWith('load ') => [
+        'Page ${event['kind']}',
+        event['url'],
+        if (event['afterMs'] != null) '${event['afterMs']} ms',
+      ].join(' · '),
       // What a Browser page saw (see assets/page_trace.js).
       'page' => [
         'Page ${event['kind']}',
@@ -303,6 +311,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
             : (Icons.swap_vert, colors.onSurfaceVariant),
       'error' => (Icons.error_outline, Colors.red),
       'page' => (Icons.web_outlined, colors.onSurfaceVariant),
+      'picture' => (Icons.image_outlined, colors.primary),
       _ => (Icons.smart_toy_outlined, colors.onSurface),
     };
     return ExpansionTile(
@@ -314,6 +323,11 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
       expandedAlignment: Alignment.centerLeft,
       childrenPadding: const EdgeInsets.only(left: 40, bottom: 10),
       children: [
+        if (event['picture'] case final int number)
+          ReportPicture(
+            load: () => widget.api.bugReportPicture(report!['id'], number),
+            open: _showScreenshot,
+          ),
         SelectableText(
           _pretty(event),
           style: const TextStyle(fontFamily: 'Menlo', fontSize: 11),
@@ -635,6 +649,7 @@ class _ReportDialogState extends State<ReportDialog> {
         ReportDescription(
           request: category == 'request',
           eventCount: widget.workspace.recorder.events.length,
+          pictures: widget.workspace.recorder.pictures,
           hasScreenshot: widget.hasScreenshot,
           hasConversation:
               widget.workspace.recorder.stoppedConversationId != null,

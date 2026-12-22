@@ -8,8 +8,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import 'agent_screen.dart';
 import 'address_switching.dart';
+import 'agent_cues.dart';
+import 'agent_screen.dart';
 import 'android_full_screen.dart';
 import 'area_capture.dart';
 import 'back_swipe.dart';
@@ -29,6 +30,7 @@ import 'browser_ad_block.dart';
 import 'browser_downloads.dart';
 import 'relay_api.dart';
 import 'relay_keys.dart';
+import 'report_pictures.dart';
 import 'web_page.dart';
 import 'windows_web_view.dart';
 import 'workspace.dart';
@@ -165,6 +167,8 @@ Future<void> main() async {
     screen: workspace.agentScreen,
   );
   unawaited(connection.connect());
+  final agentCues = AgentCues(workspace);
+  ReportPictures(workspace);
   final updates = await AppUpdates.create(
     Uri.parse(
       const String.fromEnvironment(
@@ -198,7 +202,10 @@ Future<void> main() async {
       saveThemeMode: (mode) async {
         await prefs.setString('themeMode', mode.name);
       },
-      onClose: connection.close,
+      onClose: () {
+        agentCues.dispose();
+        connection.close();
+      },
       messenger: messenger,
       downloads: downloads,
       addressSwitching: addressSwitching,
@@ -581,6 +588,7 @@ class _RelayShellState extends State<RelayShell> {
     return BackSwipe(
       w,
       layout,
+      search,
       child: Scaffold(
         // On a phone the keyboard slides over the page (see KeyboardOverPage).
         resizeToAvoidBottomInset: widget.app.phoneBar == null,

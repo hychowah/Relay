@@ -55,8 +55,8 @@ button at the box's end copies its text, such as the page's address. **Tools** h
 the page's own Record, Back, Forward, VPN and Reload at the foot, with the
 workspace menu above them as tiles that all sit in the lower half of the
 screen; Appearance and Tabs open their settings inside the sheet. Android's
-back gesture closes chat when it is open, then goes back to the Browser page
-before; with no page before it, it leaves Relay as usual.
+back gesture closes the tab search or chat when one is open, then goes back
+to the Browser page before; with no page before it, it leaves Relay as usual.
 
 ## Tabs
 
@@ -348,9 +348,11 @@ a VPN tab opens is a VPN tab. The new tab loads the address on its own, so
 the page that opened it cannot reach it. On macOS, a form that a page sends to
 a new tab loads in that page's own tab instead, so its data is kept.
 
-On macOS only, a page in a Browser tab that opens a sized window on a user
+On macOS, a page in a Browser tab that opens a sized window on a user
 action (`window.open` with a width or height), as **Continue with Google**
 does, gets its own popup window titled with the site's host, beside its tab.
+On Android the popup shows over the app, under a bar that names its site and
+has Close.
 The page and its popup can talk to each other and share sign-in. The popup
 closes when its page closes it, when the user closes it, or when its tab or the
 main window closes. Popup pages follow the Browser's address rule, and windows
@@ -358,10 +360,9 @@ that pages open without a user action stay blocked. On Windows, a sized window
 loads in the same tab, and the link menu has only **Open link in new tab**.
 A page dialog or file chooser raised inside a popup window is not shown.
 
-On macOS and Windows, a web link in chat, or one in an app's view that leaves
-the app's own site, opens in a new Relay tab that is shown at once. On
-Android it opens in the phone's browser, and a mail link opens the mail app
-everywhere.
+A web link in chat, or one in an app's view that leaves the app's own site,
+opens in a new Relay tab that is shown at once. A mail link opens the mail
+app.
 
 ### Downloads
 
@@ -447,6 +448,25 @@ page count. A link in the PDF opens in the tab, under the Browser's address
 rule. If the PDF cannot be fetched again for the viewer, or needs a password,
 WebKit's own view stays, without these features. A PDF embedded inside a web
 page keeps the page's own viewer.
+
+### Seeing the agent work
+
+While the agent works on a page in a Browser tab, the page shows it. Relay's
+own dark green pointer, apart from your mouse, carries a small icon and a few
+words for what the agent does, and the edge of the page glows softly. As it
+reads the page a band runs down it; a ring marks the image it copies; it goes
+from field to field over a form it fills. In between the pointer waits in the
+corner and shows that the agent is thinking, searching the web or working
+elsewhere. It all goes when the reply ends or you press Stop.
+
+Each movement stands for something the agent really did, a moment before: it
+works faster than you could follow. The pointer and glow disappear while
+the agent takes a screen image. You can
+click, type and scroll as usual meanwhile. The pointer appears once the agent
+first uses the tab, only for the conversation on screen, and not over a PDF in
+the Mac's viewer. A website can tell that Relay's pointer is there, but nothing
+from your chat is in it. With reduced motion set on your device, nothing
+travels or pulses.
 
 ### Filling forms
 

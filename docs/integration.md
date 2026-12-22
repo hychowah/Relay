@@ -440,7 +440,7 @@ presentation commands cannot initiate the exchange.
    `relay.report` with the matching `requestId`, report `id`, `category`,
    `description` and `files`. Each file has `filename`, `mimeType` and base64
    `content`. The JSON excludes attempts and requests for other reports. The
-   PNG is included when available. Consume only the pending response once.
+   PNG is included when available; the page pictures its events name are not. Consume only the pending response once.
 3. Return `state: {requestId, outcome, intent?}` in the same context.
    `started` includes the app's ordinary reopen intent. `failed` means
    nothing started. Use `unknown` for an uncertain result. Never retry

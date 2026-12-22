@@ -145,7 +145,7 @@ class Fixture {
         final state = {
           'messages': messages,
           'runs': List.of(runs),
-          'tools': [],
+          'tools': tools,
           'commands': commands,
         };
         if (failSnapshot) return http.Response('Snapshot failed', 500);
@@ -203,7 +203,7 @@ class Fixture {
   final pages = <FakePage>[];
   final acks = <Json>[];
   final stored = <Json>[];
-  List<Json> commands = [], messages = [], runs = [];
+  List<Json> commands = [], messages = [], runs = [], tools = [];
   // The conversations conversation history lists.
   List<Json> conversations = [];
   Completer<void>? holdSnapshot, holdPages, holdView;

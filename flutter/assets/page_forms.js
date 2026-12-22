@@ -18,6 +18,8 @@
 // Password and file fields are listed but never filled. Fields inside
 // another site's frame or a closed shadow root cannot be reached; another
 // site's frames are only counted.
+//
+// page_cue.js finds the fields to point at in this read (relay.formRead).
 (action, request) => {
   const readKey = Symbol.for("relay.formRead");
   const textTypes = new Set(["text", "email", "tel", "url", "search", "number",

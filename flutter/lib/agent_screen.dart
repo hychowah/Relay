@@ -37,7 +37,13 @@ extension AgentScreen on Workspace {
 
     try {
       await checkPage();
-      final pixels = await page!.snapshot();
+      final browser = page!.browser;
+      final pixels = browser == null
+          ? await page.snapshot()
+          : await browser.withoutAgent(() {
+              checkView();
+              return page.snapshot();
+            });
       await checkPage();
       final image = await modelPng(pixels);
       checkView();
