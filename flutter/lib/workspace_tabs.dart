@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'split_layout.dart';
 import 'tab_icon.dart';
+import 'tab_key_feedback.dart';
 import 'tab_memory.dart';
 import 'tab_overflow.dart';
 import 'workspace.dart';
@@ -655,28 +656,14 @@ class _WorkspaceTabsState extends State<WorkspaceTabs>
                               ),
                             // Shown even where the strip is narrow, so the
                             // numbers taken can be seen.
-                            if (widget.number?.call(tab)
-                                case final number?) ...[
-                              Padding(
-                                padding: const EdgeInsets.only(left: 4),
-                                child: Text(
-                                  '$number',
-                                  semanticsLabel: 'Key $number',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: colors.primary,
-                                  ),
-                                ),
+                            if (widget.number?.call(tab) case final number
+                                when widget.number != null)
+                              TabNumberBadge(
+                                number,
+                                locked:
+                                    number != null &&
+                                    widget.locked?.call(number) == true,
                               ),
-                              if (widget.locked?.call(number) == true)
-                                Icon(
-                                  Icons.lock,
-                                  size: 10,
-                                  color: colors.primary,
-                                  semanticLabel: 'Locked shortcut',
-                                ),
-                            ],
                             if (inSplit)
                               Padding(
                                 padding: const EdgeInsets.only(left: 4),

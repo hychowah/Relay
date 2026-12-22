@@ -41,6 +41,7 @@ import 'workspace_style.dart';
 import 'workspace_tabs.dart';
 import 'page_surface.dart';
 import 'tab_icons.dart';
+import 'tab_key_feedback.dart';
 import 'tab_keys.dart';
 import 'tab_memory.dart';
 import 'tab_picks.dart';
@@ -631,20 +632,13 @@ class _RelayShellState extends State<RelayShell> {
                   curve: Curves.easeInOut,
                   builder: (context, barShown, _) => _shell(screen, barShown),
                 ),
-                if (widget.app.tabKeys?.holdFeedback case final hold?
+                if (widget.app.tabKeys case final keys?
                     when !screen && ModalRoute.isCurrentOf(context) != false)
                   Positioned(
-                    bottom: 24,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: ShortcutHoldRing(
-                        key: ObjectKey(hold.clock),
-                        clock: hold.clock,
-                        number: hold.number,
-                        unbind: hold.unbind,
-                      ),
-                    ),
+                    top: DesktopBar.height + 12,
+                    left: 16,
+                    right: 16,
+                    child: Center(child: TabKeyNotice(keys)),
                   ),
               ],
             ),

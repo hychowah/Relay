@@ -220,7 +220,8 @@ has its own module:
 | `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar search or a split pane, and in the toolbar search of apps not open, by name |
 | `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |
 | `tab_picks.dart` | `TabPicks`: the tab search's memory, kept on this device only, of the website or app picked for each typed text |
-| `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split |
+| `tab_keys.dart` | `TabKeys` (desktop only): number shortcuts, their locks and their device-local destinations for reopening a closed tab or split, and what the last press did |
+| `tab_key_feedback.dart` | `TabKeyNotice` and `TabNumberBadge` (desktop only): how number shortcuts look, in the card that shows a hold and then what the press did, and in the number on a tab |
 | `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the toolbar's open pages, the previous-tab key, the phone bar's previous-tab button and the phone's tab list |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |

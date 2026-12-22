@@ -3,12 +3,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'relay_api.dart';
 import 'relay_keys.dart';
 import 'workspace.dart';
+
+enum TabKeyResult { bound, locked, unbound, refused }
 
 /// Cmd+digit on the Mac, Ctrl+digit elsewhere. Another tab’s number shows it
 /// on key-down. Only a fresh press on the shown tab can change its binding.
@@ -38,7 +40,16 @@ class TabKeys extends ChangeNotifier {
   final _bindings = <int, Json>{};
   late final AppLifecycleListener _lifecycle;
   String? _saved;
-  ({int number, Duration? start, String? shown, Stopwatch clock})? _press;
+  ({int number, Duration? start, String shown, Stopwatch clock})? _press;
+  ({
+    TabKeyResult result,
+    int number,
+    int? replaced,
+    String title,
+    Stopwatch clock,
+  })?
+  _outcome;
+  String? _outcomeShown;
 
   WorkspaceTab? get _shown =>
       (_w.splitShown ? _w.shownSplit : null) ?? _w.active;
@@ -50,7 +61,9 @@ class TabKeys extends ChangeNotifier {
 
   /// Keep the last destination even after the tab (or split) disappears.
   void _remember() {
-    if (_press != null && _press!.shown != _shown?.id) cancelPress();
+    final shown = _shown?.id;
+    if (_press != null && _press!.shown != shown) cancelPress();
+    if (_outcomeShown != shown) _outcome = null;
     // Registered apps have one tab. When a numbered blank becomes an
     // already bound app, keep the blank’s shortcut available to reopen it.
     for (final binding in _bindings.values) {
@@ -85,22 +98,44 @@ class TabKeys extends ChangeNotifier {
     unawaited(_prefs.setString(_savedKey, saved));
   }
 
-  /// Feedback is shown only for a hold that can actually lock or unbind.
+  /// The hold in progress, which locks or unbinds when it lasts long enough.
   ({int number, bool unbind, Stopwatch clock})? get holdFeedback {
     final press = _press;
     if (press == null || press.shown != _shown?.id) return null;
-    final shown = _shown;
-    final current = shown == null ? null : numberOf(shown);
-    if (_bindings[press.number]?['destination'] == null &&
-        (shown == null || (current != null && locked(current)))) {
-      return null;
-    }
     return (
       number: press.number,
       unbind: locked(press.number),
       clock: press.clock,
     );
   }
+
+  /// What the last press on the shown tab did; null once another tab shows.
+  /// `number` is the tab's number after the press, or the one it lost, and
+  /// `replaced` the number it gave up for this one. `clock` runs from the
+  /// outcome; the view decides how long it shows.
+  ({
+    TabKeyResult result,
+    int number,
+    int? replaced,
+    String title,
+    Stopwatch clock,
+  })?
+  get outcome => _outcome;
+
+  void _report(TabKeyResult result, int number, {int? replaced}) {
+    final shown = _shown!;
+    _outcomeShown = shown.id;
+    _outcome = (
+      result: result,
+      number: number,
+      replaced: replaced,
+      title: shown.title,
+      clock: _startClock(),
+    );
+  }
+
+  Stopwatch _startClock() =>
+      WidgetsBinding.instance.samplingClock.stopwatch()..start();
 
   void _begin(int number, Duration? start, ValueChanged<WorkspaceTab> show) {
     cancelPress();
@@ -118,11 +153,21 @@ class TabKeys extends ChangeNotifier {
       show(opened);
       return;
     }
+    final shown = _shown;
+    if (shown == null) return;
+    // No length of hold moves a locked tab to another number, so it is
+    // refused at once. Every press that starts can therefore act.
+    final current = numberOf(shown);
+    if (current != null && current != number && locked(current)) {
+      _report(TabKeyResult.refused, current);
+      notifyListeners();
+      return;
+    }
     _press = (
       number: number,
       start: start,
-      shown: _shown?.id,
-      clock: WidgetsBinding.instance.samplingClock.stopwatch()..start(),
+      shown: shown.id,
+      clock: _startClock(),
     );
     notifyListeners();
   }
@@ -187,22 +232,25 @@ class TabKeys extends ChangeNotifier {
   }
 
   void _activate(int number, bool held, ValueChanged<WorkspaceTab> show) {
-    final shown = _shown;
-    if (shown == null) return;
-    if (numberOf(shown) == number) {
-      if (held && !locked(number)) {
-        _bindings[number]!['locked'] = true;
-      } else if (!held && locked(number)) {
-        show(shown);
-        return;
-      } else {
-        _bindings.remove(number);
-      }
+    final shown = _shown!;
+    final prior = numberOf(shown);
+    if (prior == number && locked(number) && !held) {
+      _report(TabKeyResult.refused, number);
+      show(shown);
+    } else if (prior == number && held && !locked(number)) {
+      _bindings[number]!['locked'] = true;
+      _report(TabKeyResult.locked, number);
+    } else if (prior == number) {
+      _bindings.remove(number);
+      _report(TabKeyResult.unbound, number);
     } else {
-      final prior = numberOf(shown);
-      if (prior != null && locked(prior)) return;
       _bindings.remove(prior);
       _bindings[number] = {'id': shown.id, if (held) 'locked': true};
+      _report(
+        held ? TabKeyResult.locked : TabKeyResult.bound,
+        number,
+        replaced: prior,
+      );
     }
     _remember();
     notifyListeners();
@@ -213,101 +261,5 @@ class TabKeys extends ChangeNotifier {
     _lifecycle.dispose();
     _w.removeListener(_remember);
     super.dispose();
-  }
-}
-
-/// A hold stays pending until release, even when the ring has filled.
-class ShortcutHoldRing extends StatefulWidget {
-  const ShortcutHoldRing({
-    super.key,
-    required this.number,
-    required this.unbind,
-    required this.clock,
-  });
-  final int number;
-  final bool unbind;
-  final Stopwatch clock;
-
-  @override
-  State<ShortcutHoldRing> createState() => _ShortcutHoldRingState();
-}
-
-class _ShortcutHoldRingState extends State<ShortcutHoldRing>
-    with SingleTickerProviderStateMixin {
-  late final progress =
-      AnimationController(
-        vsync: this,
-        duration: TabKeys.holdDuration,
-        // This measures a physical gesture, including with reduced motion on.
-        animationBehavior: AnimationBehavior.preserve,
-      )..forward(
-        from:
-            (widget.clock.elapsedMicroseconds /
-                    TabKeys.holdDuration.inMicroseconds)
-                .clamp(0.0, 1.0),
-      );
-
-  @override
-  void dispose() {
-    progress.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: progress,
-        builder: (context, _) {
-          // Quick taps should not flash a hold indicator.
-          if (progress.value < .15) return const SizedBox.shrink();
-          final action = widget.unbind ? 'unbind' : 'lock';
-          final label = progress.value >= 1
-              ? 'Release to $action'
-              : 'Hold to $action';
-          return Semantics(
-            label: '$label shortcut ${widget.number}',
-            excludeSemantics: true,
-            child: Material(
-              elevation: 4,
-              color: colors.surface,
-              shape: StadiumBorder(side: BorderSide(color: colors.outline)),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox.square(
-                      dimension: 30,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Positioned.fill(
-                            child: CircularProgressIndicator(
-                              value: progress.value,
-                              strokeWidth: 2.5,
-                              strokeCap: StrokeCap.round,
-                              backgroundColor: colors.outlineVariant,
-                              color: colors.primary,
-                            ),
-                          ),
-                          Text(
-                            '${widget.number}',
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(label, style: Theme.of(context).textTheme.labelLarge),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
   }
 }

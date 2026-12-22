@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/desktop_bar.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/split_layout.dart';
+import 'package:relay_flutter/tab_key_feedback.dart';
 import 'package:relay_flutter/tab_keys.dart';
+import 'package:relay_flutter/tab_overflow.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/tab_search_box.dart';
+import 'package:relay_flutter/workspace_style.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -233,7 +236,7 @@ void main() {
     },
   );
   testWidgets(
-    'the shortcut ring fills before release for locking and unbinding',
+    'the shortcut ring fills while held, then its card says what the press did',
     (tester) async {
       final f = Fixture();
       await f.w.loadConfig();
@@ -245,7 +248,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final ring = find.descendant(
-        of: find.byType(ShortcutHoldRing),
+        of: find.byType(TabKeyNotice),
         matching: find.byType(CircularProgressIndicator),
       );
       double? value() => tester.widget<CircularProgressIndicator>(ring).value;
@@ -272,6 +275,9 @@ void main() {
       await tester.pump();
       expect(keys.locked(4), isTrue);
       expect(ring, findsNothing);
+      expect(find.text('Ctrl+4 locked to ${tab.title}'), findsOneWidget);
+      await tester.pump(TabKeyNotice.lifetime);
+      expect(find.textContaining('Ctrl+4'), findsNothing);
 
       // A Windows page reports down before it knows how long the hold will be.
       void page(int heldMs) => keys.handlePageNumber(4, heldMs, (_) {});
@@ -283,6 +289,11 @@ void main() {
       await tester.pump();
       expect(ring, findsNothing);
       expect(keys.locked(4), isTrue);
+
+      // The lock refuses another number at once, and the card says so.
+      keys.handlePageNumber(5, -1, (_) {});
+      await tester.pump();
+      expect(find.text('Still locked to Ctrl+4'), findsOneWidget);
 
       page(-1);
       // The first paint can land after the entire hold has elapsed.
@@ -310,8 +321,90 @@ void main() {
       page(-1);
       page(600);
       expect(keys.numberOf(tab), isNull);
+      await tester.pump();
+      expect(find.text('Ctrl+4 unbound from ${tab.title}'), findsOneWidget);
+
+      // A dialog hides the card, which does not start over after it.
+      showDialog<void>(
+        context: tester.element(find.byType(DesktopBar)),
+        builder: (_) => const AlertDialog(content: Text('Over the tabs')),
+      );
+      await tester.pump();
+      expect(find.textContaining('unbound'), findsNothing);
+      await tester.pump(TabKeyNotice.lifetime);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(find.textContaining('unbound'), findsNothing);
+      await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
     },
+  );
+
+  testWidgets('with reduced motion an outcome still shows its whole time', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final f = Fixture();
+    await f.w.loadConfig();
+    await f.w.openApp(f.w.apps.first);
+    SharedPreferences.setMockInitialValues({});
+    final keys = TabKeys(f.w, await SharedPreferences.getInstance());
+    await tester.pumpWidget(
+      RelayApp(workspace: f.w, saveDraft: (_) async {}, tabKeys: keys),
+    );
+    await tester.pumpAndSettle();
+    keys.handlePageNumber(4, -1, (_) {});
+    keys.handlePageNumber(4, 40, (_) {});
+    await tester.pump();
+    await tester.pump(
+      TabKeyNotice.lifetime - const Duration(milliseconds: 100),
+    );
+    expect(find.textContaining('Ctrl+4 bound to'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('Ctrl+4 bound to'), findsNothing);
+
+    keys.handlePageNumber(5, -1, (_) {});
+    keys.handlePageNumber(5, 40, (_) {});
+    await tester.pump();
+    expect(find.textContaining('Replaces Ctrl+4.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'a locked number fits the narrowest selected tab',
+    (tester) async {
+      final f = Fixture();
+      await f.w.loadConfig();
+      final tab = await f.w.openApp(f.w.apps[1]);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Center(
+            child: SizedBox(
+              width: TabOverflow.narrowest,
+              height: 40,
+              child: WorkspaceTabs(
+                tabs: [tab],
+                selected: tab,
+                onSelect: (_) {},
+                onClose: (_) {},
+                number: (_) => 8,
+                locked: (_) => true,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('8'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
   );
 
   testWidgets('a click that moves a few pixels still selects the tab', (

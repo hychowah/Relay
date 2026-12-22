@@ -232,10 +232,14 @@ Press the shortcut from another tab to switch back. If you closed the tab,
 the shortcut reopens it. A website reopens at its last address with its
 saved VPN setting. Shortcuts stay on this device across restarts.
 
-Tap the shortcut on its own tab to clear the number. To keep it from
-clearing, hold the shortcut until the ring fills (0.6 seconds), then
-release. A lock appears beside the number. Hold and release again to
-remove the shortcut.
+Tap the shortcut on its own tab to unbind the number. To keep it from
+unbinding, hold the shortcut until the ring fills (0.6 seconds), then
+release to lock it. A locked tab takes no other number. Hold and release
+again to unbind it.
+
+When a press changes the shown tab's number, or its lock refuses the press, a
+card near the top of the window says so: bound, locked, unbound or still
+locked. The tab shows its number in a frame, solid with a lock when locked.
 
 ## Split view
 

@@ -156,6 +156,54 @@ void main() {
     }),
   );
 
+  testWidgets('each press on the shown tab reports what it did', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.loadConfig();
+    final desk = await f.w.openApp(f.w.apps[0]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final (keys, _) = await tabKeys(f);
+    (TabKeyResult, int, int?)? reported() => switch (keys.outcome) {
+      final o? => (o.result, o.number, o.replaced),
+      null => null,
+    };
+
+    await press(tester, LogicalKeyboardKey.digit1);
+    expect(reported(), (TabKeyResult.bound, 1, null));
+    expect(keys.outcome!.title, room.title);
+    await press(tester, LogicalKeyboardKey.digit2);
+    expect(reported(), (TabKeyResult.bound, 2, 1));
+    await press(tester, LogicalKeyboardKey.digit2);
+    expect(reported(), (TabKeyResult.unbound, 2, null));
+    await hold(tester, 3);
+    expect(reported(), (TabKeyResult.locked, 3, null));
+    await press(tester, LogicalKeyboardKey.digit3);
+    expect(reported(), (TabKeyResult.refused, 3, null));
+
+    // Showing another tab says enough by itself, by number too.
+    f.w.select(desk);
+    expect(reported(), isNull);
+    await press(tester, LogicalKeyboardKey.digit3);
+    expect((f.w.active, reported()), (room, null));
+
+    // Another number on a locked tab is refused before the key comes up.
+    await tester.sendKeyDownEvent(_modifier);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.digit4);
+    expect(reported(), (TabKeyResult.refused, 3, null));
+    expect(keys.holdFeedback, isNull);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.digit4);
+    await tester.sendKeyUpEvent(_modifier);
+    expect((keys.numberOf(room), keys.locked(3)), (3, true));
+
+    // A press the page lost did nothing, so it reports nothing.
+    f.w.select(desk);
+    keys.handlePageNumber(5, -1, f.w.select);
+    keys.handlePageNumber(5, -2, f.w.select);
+    expect((reported(), keys.numberOf(desk)), (null, null));
+  });
+
   testWidgets('a Windows page switches on down and ignores a long release', (
     tester,
   ) async {
