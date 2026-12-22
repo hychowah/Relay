@@ -25,6 +25,7 @@ import 'page_image_copy.dart';
 import 'page_keyboard.dart';
 import 'page_memory.dart';
 import 'page_picture.dart';
+import 'page_script.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
 import 'phone_bar_hiding.dart';
@@ -915,13 +916,12 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     } else {
       // The page's selection is gone with the highlight; the page observer
       // keeps the last one while the page is out of focus.
-      final raw = await controller.runJavaScriptReturningResult(
+      final data = await pageJson(
+        controller,
         '(() => { const change = $_documentSite === ${jsonEncode(_highlightsSite)}'
         ' ? window.__relayHighlights?.add(${jsonEncode(id)}, ${jsonEncode(color)}) ?? null : null;'
         " if (change) window.__relaySelection = ''; return JSON.stringify(change); })()",
       );
-      dynamic data = raw is String ? jsonDecode(raw) : raw;
-      if (data is String) data = jsonDecode(data);
       added = data is Map ? data['added'] : null;
       if (added != null) _message('selection:');
     }
@@ -1141,18 +1141,15 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   }
 
   Future<Json> _readDocument() async {
-    final raw = await controller
-        .runJavaScriptReturningResult(
-          _readPage(
-            await passwordCheck(),
-            Platform.isMacOS || Platform.isWindows
-                ? await pageImagesScript()
-                : null,
-          ),
-        )
-        .timeout(const Duration(seconds: 20));
-    dynamic data = raw is String ? jsonDecode(raw) : raw;
-    if (data is String) data = jsonDecode(data);
+    final data = await pageJson(
+      controller,
+      _readPage(
+        await passwordCheck(),
+        Platform.isMacOS || Platform.isWindows
+            ? await pageImagesScript()
+            : null,
+      ),
+    ).timeout(const Duration(seconds: 20));
     final result = Map<String, dynamic>.from(data as Map);
     await refreshSelection();
     if (_nativeSelection != null) result['selection'] = _nativeSelection;
@@ -1238,14 +1235,11 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       throw StateError('This tab shows a PDF, which has no form fields.');
     }
     _formsScript ??= await rootBundle.loadString('assets/page_forms.js');
-    final raw = await controller
-        .runJavaScriptReturningResult(
-          'JSON.stringify(($_formsScript)'
-          '(${jsonEncode(action)}, ${jsonEncode(request)}))',
-        )
-        .timeout(const Duration(seconds: 6));
-    dynamic data = raw is String ? jsonDecode(raw) : raw;
-    if (data is String) data = jsonDecode(data);
+    final data = await pageJson(
+      controller,
+      'JSON.stringify(($_formsScript)'
+      '(${jsonEncode(action)}, ${jsonEncode(request)}))',
+    ).timeout(const Duration(seconds: 6));
     return Map<String, dynamic>.from(data as Map);
   }
 
