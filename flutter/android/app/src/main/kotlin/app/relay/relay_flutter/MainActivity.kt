@@ -19,6 +19,7 @@ class MainActivity : FlutterActivity() {
         val linkTabs = LinkTabs(flutterEngine, channel)
         val snapshots = PageSnapshot(flutterEngine)
         val touches = PageTouches(flutterEngine)
+        val exits = ExitReasons(this)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "chooseFiles" -> {
@@ -43,6 +44,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "watchTouches" -> touches.watch(call.argument<Number>("view")!!.toLong(), result)
+                "exitReasons" -> exits.since(call.argument<Number>("after")!!.toLong(), result)
                 "snapshot" -> snapshots.snapshot(call.argument<Number>("view")!!.toLong(), result)
                 "preview" -> snapshots.preview(
                     call.argument<Number>("view")!!.toLong(),

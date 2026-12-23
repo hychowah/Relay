@@ -16,7 +16,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `VideoPreviews.kt`, Browser video posters and first frames; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `PageTouches.kt`, the touches pages' web views receive, for bug reports; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `VideoPreviews.kt`, Browser video posters and first frames; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `PageTouches.kt`, the touches pages' web views receive, for bug reports; `ExitReasons.kt`, Android's record of how Relay last closed, for crash reports; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools; `test-flutter` runs the Flutter tests under the machine's shared test limits | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -97,6 +97,11 @@ client and the web page from the same records.
   too, page addresses and titles can still show typed words. No picture is
   taken of a page whose password field the same check sees, which leaves out
   a field in an app tab's own frame.
+- Not checked by a rule: on Android a crash report
+  (`flutter/lib/android_crash_reports.dart`) goes to the server by itself at
+  the next start. It holds Android's reason, the crash's message and code
+  trace, and the open tabs, never the crash's memory contents or log, nor
+  the activity kept for a bug report.
 - Not checked by a rule: an app's own icon (`flutter/lib/app_icons.dart`)
   reaches a client only through the service (`GET /api/apps/<id>/icon`),
   which fetches its manifest's path from the app's `serverUrl` without

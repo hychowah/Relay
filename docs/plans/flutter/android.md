@@ -146,6 +146,11 @@ lists, reload and Tools. Here is who chose what, and why.
   got outside the app's frame. The
   [development guide](../../development.md#bug-reports-and-requests) and Next say how
   to read them.
+- **Crash reports** (the user's request, 2026-12-23, after a heavy design
+  page took the whole app down). The next start reports a crash by itself,
+  from Android's own record (`ExitReasons.kt`), so its cause is read, not
+  guessed. How to read one is in the
+  [development guide](../../development.md#crash-reports-on-android).
 
 ## Off on Android
 
@@ -264,5 +269,9 @@ checked them.
     without the stretched play icon. Check that tapping still plays it,
     including after a reload. Chromium showed the paused first frame and
     the site's poster with a simulated WebView fallback.
+22. The first start of a build with crash reports saves one for the crash of
+    2026-12-23 about 22:10, if Android still holds it. Its cause decides the
+    fix: a page's process that ended, which Relay does not handle and so
+    closes, or Relay's own process out of memory.
 
 Then decide with the user which gaps to close first.

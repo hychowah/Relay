@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'address_switching.dart';
 import 'agent_cues.dart';
 import 'agent_screen.dart';
+import 'android_crash_reports.dart';
 import 'android_full_screen.dart';
 import 'area_capture.dart';
 import 'back_swipe.dart';
@@ -228,6 +229,16 @@ Future<void> main() async {
     ),
   );
   unawaited(workspace.start());
+  if (Platform.isAndroid) {
+    unawaited(
+      reportCrashesOnAndroid(
+        api,
+        prefs,
+        deviceId: device,
+        workspace: session == null ? null : jsonDecode(session) as Json,
+      ),
+    );
+  }
 }
 
 class RelayApp extends StatefulWidget implements MenuOwners {

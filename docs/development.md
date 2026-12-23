@@ -105,7 +105,7 @@ recording:
   its size as `leftOut`.
 
 A picture, a page's address or title and an error message can still show words
-you typed, and every saved report gets the server's record of the open
+you typed, and every report you save gets the server's record of the open
 conversation, messages in full. The saved report has `background: true`. The
 rest of this section describes a recording; the background has the same page
 pictures, load notes, touch notes and app activity, within the limits above.
@@ -212,6 +212,35 @@ the selected report. Open it later in **Reports** to revisit each session
 or start another. If a start is unconfirmed, check the app before retrying.
 Marking solved stays manual. Deleting a report removes its links and leaves
 the receiving app's copies and sessions intact.
+
+### Crash reports on Android
+
+When Relay on a phone (Android 11 or later) crashes, stops responding, or is
+killed while on screen, its next start saves a bug report by itself, from
+Android's own record of how the app ended. A crash is an error event with
+Android's `reason` and `status` numbers (`ApplicationExitInfo`), the memory
+last measured (`pssKb`, `rssKb`), and for a native crash its message, signal,
+thread and code trace; a freeze has the start of Android's trace, main thread
+first. The workspace is the tabs saved last when that start began: those of
+the crash, unless an earlier start could not send the report. The last two
+minutes of activity are gone: they were in memory.
+
+To tell a page's fault from Relay's own:
+
+- A crash message about the "Render process", often with an event **A web
+  page's process ended**: a page's process crashed, and WebView then crashed
+  Relay because nothing handled it.
+- Reason 2 with status 9 (killed by a signal) and `tellsMemoryKills` true:
+  most likely a page's process was killed for memory, and WebView then killed
+  Relay. Android does not show Relay that process's end. With
+  `tellsMemoryKills` false, it can also be Relay killed for memory.
+- Reason 3: Android killed Relay itself for memory. WebView draws in Relay's
+  process, so a page's graphics count there.
+- Any other native crash: read its trace.
+
+Android keeps only the last few ends, and the first start of a build with this
+feature reports the crashes it still holds. A report that cannot be saved is
+sent at the next start.
 
 ## Measure the service's performance
 
