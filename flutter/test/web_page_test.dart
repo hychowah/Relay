@@ -625,7 +625,8 @@ void main() {
     });
 
     // A note of another kind is refused, and so is one too long as saved;
-    // one with a time outside the recording is held within it.
+    // one from before the recording is left out, and one with a time to come
+    // is held within it.
     send([
       {'at': now(), 'kind': 'made up'},
       {
@@ -634,14 +635,16 @@ void main() {
         'stack': '\u0001' * 500,
         'url': '\u0001' * 2000,
       },
-      {'at': 0, 'kind': 'pointer'},
+      {'at': 0, 'kind': 'hover', 'target': 'before'},
+      {'at': now() + 60000, 'kind': 'pointer'},
     ]);
     expect(recorder.refusedPageNotes, 2);
     final pointer = recorder.events.firstWhere((e) => e['kind'] == 'pointer');
     expect(
-      DateTime.parse(pointer['at'] as String).isBefore(recorder.startedAt!),
+      DateTime.parse(pointer['at'] as String).isAfter(DateTime.now()),
       isFalse,
     );
+    expect(recorder.events.where((e) => e['target'] == 'before'), isEmpty);
     // A batch takes at most 200 notes. A recording keeps its newest page
     // notes up to its limit and lets the oldest go, keeping Relay's own.
     List<Json> pointers(int count) => [

@@ -1,4 +1,4 @@
-// While a bug is recorded, says how far a Browser tab's page has come when
+// For a bug report, says how far a Browser tab's page has come when
 // its load takes long: which document is there, and the files in it that have
 // not arrived. A web view reports a load as finished only once all of them
 // have, so one that never comes holds up a page that may already work.

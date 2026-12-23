@@ -103,6 +103,9 @@ Open items only.
   style; the Remembered line and its Undo.
 - Mac: Spotify and YouTube video load after a restart or new build.
 - Mac: bug recordings omit keys typed in password fields.
+- Mac, Windows, Android: **Report a bug you just saw** saves the last two
+  minutes, with the page's last notes and no typed text; whether the page
+  pictures taken all the time cause a visible hitch.
 - Flutter: save and reopen a Room recording on a device; verify its
   [sub-app activity](../../integration.md#bug-recordings) in Reports.
 - Mac: client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).

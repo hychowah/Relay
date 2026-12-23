@@ -53,9 +53,9 @@ above, each with a close button. A closed tab's row slides away and folds shut,
 so you see it go. Beside the open search box, **New tab** opens the pick in a
 new tab, as Ctrl does on a keyboard, and a copy button at the box's end copies
 its text, such as the page's address. **Tools** holds the page's own Record,
-Back, Forward, VPN and Reload at the foot, with the workspace menu above them
-as tiles that all sit in the lower half of the screen; Appearance and Tabs open
-their settings inside the sheet. Android's back gesture closes the tab search
+Report, Back, Forward, VPN and Reload at the foot, with the workspace menu
+above them as tiles that all sit in the lower half of the screen; Appearance
+and Tabs open their settings inside the sheet. Android's back gesture closes the tab search
 or chat when one is open, then goes back to the Browser page before; with no
 page before it, it leaves Relay as usual.
 

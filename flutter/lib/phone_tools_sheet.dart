@@ -227,6 +227,11 @@ class _ToolsSheetState extends State<ToolsSheet> {
             on: w.recorder.recording,
           ),
           button(
+            'Report',
+            Icons.flag_outlined,
+            () => widget.actions.run(WorkspaceAction.reportBug),
+          ),
+          button(
             'Back',
             Icons.arrow_back,
             browser?.canGoBack == true ? () => w.browserAction('back') : null,

@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 
-/// While a bug is recorded, takes small pictures of the pages on screen: at
-/// the start, after the shown tab changes, when its page has loaded or failed
+/// Takes small pictures of the pages on screen for a bug report, in the
+/// user's recording and in the background alike: at the start, after the shown tab changes, when its page has loaded or failed
 /// to, every few seconds while a Browser page is still loading
 /// ([PageLoadTrace]), and after an error. They show how the screen came to be
 /// as in the window's own picture, which is taken only at the end.

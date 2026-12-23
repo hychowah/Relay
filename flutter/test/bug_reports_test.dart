@@ -91,6 +91,27 @@ void main() {
       expect(f.w.recorder.events.length, events.length);
     },
   );
+  test('the background counts a sent message and a typed address, and leaves '
+      'out what the page shows', () async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    f.w.recorder.keepRecent();
+    addTearDown(f.w.recorder.stop);
+    final room = await f.w.openApp(f.w.apps[1]);
+    (room.page! as FakePage)
+      ..selection = 'marker'
+      ..changed(true);
+    await f.w.send('marker');
+    await f.w.openTyped('marker');
+    final noted = {
+      for (final event in f.w.recorder.events)
+        if (event['type'] == 'action') event['name']: event,
+    };
+    expect(noted['page changed'], containsPair('context', null));
+    expect(noted['send message']!['text'], 'typed 6 characters');
+    expect(noted['browser navigate']!['address'], 'typed 6 characters');
+  });
   test('a bug report lists the loads each tab\'s ad blocker refused', () async {
     final f = Fixture();
     addTearDown(f.w.dispose);

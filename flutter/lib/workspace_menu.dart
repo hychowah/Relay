@@ -25,10 +25,11 @@ import 'workspace_dialogs.dart';
 import 'workspace_style.dart';
 
 /// What the workspace menu and the shell's other controls run. Bug
-/// recordings name each use by [name] (except `record`), so names never
-/// change.
+/// reports name each use by [name] (except `record` and `reportBug`), so
+/// names never change.
 enum WorkspaceAction {
   record,
+  reportBug,
   reports,
   servers,
   stored,
@@ -130,18 +131,29 @@ class ShellActions {
     );
   }
 
+  // From empty, with the page shown now as the first note.
+  void _startNoting(void Function() start) {
+    start();
+    w.recorder.focus(w.focusedPage?.appId, w.focusedPage?.id, phase: 'start');
+  }
+
   Future<void> _recordBug() async {
-    if (!w.recorder.recording) {
-      w.recorder.start();
-      w.recorder.focus(w.focusedPage?.appId, w.focusedPage?.id, phase: 'start');
-      return;
-    }
+    // While a report is captured or asked about, a start would clear what
+    // that report is about to save.
+    if (w.recorder.recording || _reportingBug) return _reportBug();
+    _startNoting(w.recorder.start);
+  }
+
+  // Reports what the recorder holds: the user's recording, or else what the
+  // background kept.
+  Future<void> _reportBug() async {
     // Another click while a report is captured or asked about does nothing;
     // a second capture would clear the first one's page pictures.
     if (_reportingBug) return;
     _reportingBug = true;
-    // The recording goes on while the user describes the bug; this marks
-    // where the reproduction ended.
+    // Marks where the problem ended. Noting goes on during the capture, for
+    // the pages' last notes, and a recording while the user describes the
+    // bug.
     w.recorder.stopPressed(
       conversationId: w.conversationId,
       appId: w.focusedPage?.appId,
@@ -155,6 +167,7 @@ class ShellActions {
       } catch (_) {
         /* The report is still useful without a picture. */
       }
+      if (!w.recorder.recording) w.recorder.stop();
       if (!_context.mounted) return;
       final size = MediaQuery.sizeOf(_context);
       // Release builds strip Size.toString, so write the numbers out.
@@ -186,11 +199,12 @@ class ShellActions {
         ),
       );
       if (saved case final result?) {
+        _startNoting(w.recorder.keepRecent);
         if (_context.mounted) {
           _showSavedReport(category, result.id, result.file);
         }
       } else if (discard == true) {
-        w.recorder.stop();
+        _startNoting(w.recorder.keepRecent);
       } else {
         w.recorder.resume();
       }
@@ -222,16 +236,19 @@ class ShellActions {
     );
   }
 
-  /// Runs [action], noting it in a bug recording unless it is
-  /// [WorkspaceAction.record]. A failure shows in the workspace's banner.
+  /// Runs [action], noting it for a bug report unless it makes one. A failure
+  /// shows in the workspace's banner.
   Future<void> run(WorkspaceAction action) async {
-    if (action != WorkspaceAction.record) {
+    if (action != WorkspaceAction.record &&
+        action != WorkspaceAction.reportBug) {
       w.recorder.action('menu', {'item': action.name});
     }
     try {
       switch (action) {
         case WorkspaceAction.record:
           await _recordBug();
+        case WorkspaceAction.reportBug:
+          await _reportBug();
         case WorkspaceAction.reports:
           await showDialog<void>(
             context: _context,

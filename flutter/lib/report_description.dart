@@ -9,9 +9,13 @@ class ReportDescription extends StatefulWidget {
     required this.hasScreenshot,
     required this.hasConversation,
     required this.pictures,
+    required this.background,
     required this.onChanged,
   });
   final bool request, hasScreenshot, hasConversation;
+
+  /// Whether the events were kept in the background, not recorded.
+  final bool background;
   final int eventCount, pictures;
   final ValueChanged<String>? onChanged;
 
@@ -31,14 +35,17 @@ class _ReportDescriptionState extends State<ReportDescription> {
     final evidence = [
       (
         Icons.timeline,
-        count == 1 ? '1 event' : '$count events',
-        'the recorded events',
+        '${count == 1 ? '1 event' : '$count events'}'
+            '${widget.background ? ' · Last 2 minutes' : ''}',
+        widget.background
+            ? 'what happened in the last 2 minutes, without the text you typed'
+            : 'the recorded events',
       ),
       if (widget.pictures case final pages when pages > 0)
         (
           Icons.burst_mode_outlined,
           pages == 1 ? '1 page picture' : '$pages page pictures',
-          'pictures of the pages shown while recording',
+          'pictures of the pages shown in that time',
         ),
       if (widget.hasScreenshot)
         (Icons.image_outlined, 'Screenshot', 'a screenshot of this window'),

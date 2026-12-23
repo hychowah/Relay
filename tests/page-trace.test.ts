@@ -13,13 +13,15 @@ const html = `<!doctype html><title>Trace</title>
     <div style="height:400px"></div></nav>
   <input id="field" value="secret words"><input id="pin" type="password"><div id="host"></div>`;
 
-async function open(t: test.TestContext) {
+const run = (full: boolean) => `(${script})(${full})`;
+
+async function open(t: test.TestContext, full = true) {
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.setContent(html);
   await page.evaluate("window.posted = []; window.RelayBrowser = { postMessage: (message) => posted.push(message) }");
-  await page.evaluate(script);
+  await page.evaluate(run(full));
   return page;
 }
 
@@ -27,8 +29,8 @@ async function open(t: test.TestContext) {
  * The notes sent since the last call, once the current batch has gone. A
  * loaded machine's headless window can resize at any time; that is left out.
  */
-async function notes(page: import("playwright").Page) {
-  await page.waitForTimeout(400);
+async function notes(page: import("playwright").Page, batchMs = 400) {
+  await page.waitForTimeout(batchMs);
   const sent: string[] = await page.evaluate(() => (window as any).posted.splice(0));
   return sent.flatMap((message) => {
     assert.ok(message.startsWith("trace:"));
@@ -82,7 +84,7 @@ test("the trace notes the item under the mouse, its loss, jumps and scrolling, n
   await page.evaluate(() => (window as any).__relayTrace.stop());
   await page.mouse.move(10, 10);
   assert.deepEqual(await notes(page), []);
-  await page.evaluate(script);
+  await page.evaluate(run(true));
   assert.deepEqual((await notes(page)).map((note) => note.kind), ["trace start"]);
 });
 
@@ -185,4 +187,47 @@ test("a page whose properties hide the DOM's neither breaks nor stops the trace"
   assert.deepEqual(errors, []);
   assert.ok(first.some((note) => note.kind === "scroll" && note.target === "form#f" && note.top === 40));
   assert.ok(second.some((note) => note.kind === "scroll" && note.top === 80), "later batches still go");
+});
+
+test("the light trace leaves the page's methods alone and notes presses and how much was typed, not what", async (t) => {
+  const page = await open(t, false);
+  const native = () => page.evaluate(() => [
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!, Element.prototype.scrollIntoView, window.scrollTo,
+    HTMLElement.prototype.focus,
+  ].every((method) => method.toString().includes("[native code]")));
+  assert.equal(await native(), true);
+  await notes(page, 1200);
+
+  await page.mouse.move(10, 10);
+  await page.mouse.move(30, 70);
+  await page.mouse.down();
+  await page.mouse.up();
+  const field = page.locator("#field");
+  await field.focus();
+  await page.keyboard.type("hidden");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+Shift+F");
+  await page.keyboard.type("x");
+  await page.locator("#pin").focus();
+  await page.keyboard.type("pin");
+  const noted = (await notes(page, 1200)).filter((note) => note.kind !== "page focus" && note.kind !== "page blur");
+  assert.deepEqual(noted, [
+    { kind: "pointer", x: 10, y: 10, target: 'a "Provide URL"' },
+    { kind: "pointer", x: 30, y: 70, state: "pressed", target: 'a "Explain Flutter"' },
+    { kind: "key", key: "typed 6 characters", target: "input#field" },
+    { kind: "key", key: "Enter", target: "input#field" },
+    { kind: "key", key: "Ctrl+Shift+F", target: "input#field" },
+    { kind: "key", key: "typed 1 character", target: "input#field" },
+  ]);
+
+  // The user starts a recording: the same document goes on in full, once.
+  await page.evaluate(run(true));
+  await page.evaluate(run(true));
+  assert.equal(await native(), false);
+  await field.focus();
+  await page.keyboard.type("a");
+  assert.deepEqual((await notes(page)).filter((note) => ["trace start", "key"].includes(note.kind)).map((note) => note.key ?? note.kind),
+    ["trace start", "A"]);
+  await page.evaluate(run(false));
+  assert.equal(await native(), true);
 });

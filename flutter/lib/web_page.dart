@@ -166,7 +166,7 @@ Future<MemoryReading> readMemory(Iterable<PageSurface> pages) =>
     }, _browserChannel);
 
 /// Browser tabs keep the pages they show in the server's browsing history
-/// through [history], keep the text highlighted on them and a bug recording's
+/// through [history], keep the text highlighted on them and a bug report's
 /// page trace through [records] (desktop only), when each is given, save
 /// their downloads through [downloads], block ads through [adBlock],
 /// hand the read of each page they finish loading to [onRead] and the links
@@ -373,6 +373,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   @override
   PageBlocking? blocking;
   late final PageTrace _trace;
+  @override
+  set shown(bool shown) => _trace.shown = shown;
   late final PageFullScreen _fullScreen;
   // The address this tab last counted as a visit. While a load is under way
   // its address may still pass through redirects; only the finished page counts.
@@ -1480,10 +1482,7 @@ class _AppPage extends _HostedPage {
 
   void _sendRecording() {
     if (!_disposed && _ready.isCompleted && recorder != null) {
-      final data = {
-        'type': 'relay.recording',
-        'recording': recorder!.recording,
-      };
+      final data = {'type': 'relay.recording', 'recording': recorder!.noting};
       // A frame may have gone away. Its next ready resends the current state.
       unawaited(
         controller

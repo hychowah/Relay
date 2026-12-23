@@ -70,10 +70,12 @@ git config --local relay.flutterSdk /absolute/path/to/flutter
 
 ## Bug reports and requests
 
-In the Flutter app, press the record button at the top right, reproduce the
-problem or show the screen in question, then press the red record button again.
-Choose **Bug** or **Request** (something new, or a change to something that
-exists) and describe it. The recording holds your actions, the keys you press
+Relay keeps what happened in the last two minutes, so a problem seen once can
+be reported: press **Report a bug you just saw** (the flag at the top right;
+**Report** under Tools on the phone). To show a problem step by step instead,
+press the record button beside it, reproduce the problem or show the screen in
+question, then press the red record button again. Choose **Bug** or **Request** (something new, or a change to something that
+exists) and describe it. A recording holds your actions, the keys you press
 until you press stop, each server request and reply (a repeated poll reply is kept once; Browser history and highlight
 requests are left out, though addresses typed in the toolbar's search box are
 still recorded as navigation), error messages, the open tabs and a screenshot
@@ -83,6 +85,30 @@ area marked "Page not captured"). Pixels are not redacted, so the picture shows
 whatever was on screen. Each key is named with the modifier keys held, such as
 Ctrl+Shift+F, so text you type can be read back from the report. Keys typed in
 a field that hides its text, such as a password, are left out.
+
+The two minutes before a report are kept in memory only (`BugRecorder`), and
+nothing leaves the device unless you save. Discard and a save start them again
+from empty; closing the dialog goes on. Being always on, they hold less than a
+recording:
+
+- Characters typed are counted (`typed 12 characters`), in Relay and in pages;
+  shortcuts and keys such as Enter keep their names. Chat messages and typed
+  addresses are counted too, and an app's page context is left out.
+- A request keeps its method, path without the query, status, reply size and
+  time, and the reply itself only when it is an error.
+- Only shown Browser tabs are traced, lightly: the mouse at most once a second
+  and at each press (`state: "pressed"`) with the item under it, and no notes
+  of the page's own code scrolling, since its methods are left alone.
+- An Android touch note has no `answerMs`: the page is not asked.
+- At most 2,000 events and the newest 20 page pictures. A text is cut to 500
+  characters, and an event still over 4,000 keeps only its simple fields, with
+  its size as `leftOut`.
+
+A picture, a page's address or title and an error message can still show words
+you typed, and every saved report gets the server's record of the open
+conversation, messages in full. The saved report has `background: true`. The
+rest of this section describes a recording; the background has the same page
+pictures, load notes, touch notes and app activity, within the limits above.
 
 On the desktop the recording also holds a trace of each loaded Browser tab,
 which Relay cannot otherwise see inside: the link or item under the mouse each
@@ -559,7 +585,7 @@ memory is physical footprint; on Windows, each WebView2 environment's
 `GetProcessExtendedInfos` maps a tab's main `FrameId` to its renderer PID and
 memory is private working set (falling back to private commit). A memory limit
 in **Tab limits** reads the same figures every ten seconds while it is set,
-also while Relay is in the background. During a bug recording each such check,
+also while Relay is in the background. For a bug report each such check,
 and each check past a limit, adds a `tab limits` event: the limits, the
 pages' total and what counts against the limit, and every loaded tab with its
 memory and what the check did with it (unloaded, kept, playing, on screen).

@@ -291,7 +291,7 @@ class Workspace extends ChangeNotifier {
       recorder.action('page changed', {
         'tab': tab.title,
         'url': tab.page?.url,
-        'context': tab.page?.context,
+        'context': RecordingOnly(tab.page?.context),
       });
       // A tab loading its address again, or a page loading its start page,
       // is not the user changing the view.
@@ -1015,7 +1015,7 @@ class Workspace extends ChangeNotifier {
     BrowserRoute? newRoute,
   }) async {
     recorder.action('browser navigate', {
-      'address': text,
+      'address': RecordingOnly.typed(text),
       if (newTab) 'newTab': true,
     });
     try {
@@ -1158,7 +1158,7 @@ class Workspace extends ChangeNotifier {
   }) async {
     if (text.trim().isEmpty || busy) return;
     recorder.action('send message', {
-      'text': text,
+      'text': RecordingOnly.typed(text),
       'tab': active?.title,
       'includeContext': includeContext,
       'capture': capture != null,

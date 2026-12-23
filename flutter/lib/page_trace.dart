@@ -6,10 +6,11 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'relay_api.dart';
 
-/// While a bug is recorded, a Browser page notes what it sees of the mouse
-/// and scrolling (assets/page_trace.js); WebKit gets the mouse from macOS
-/// directly, so Relay cannot see this from outside the page. One trace
-/// belongs to one page; [dispose] it with the page.
+/// A Browser page's own notes of the mouse and scrolling
+/// (assets/page_trace.js); WebKit gets the mouse from macOS directly, so
+/// Relay cannot see this from outside the page. While the user records, every
+/// page is traced in full; in the background only a shown tab's is, lightly.
+/// One trace belongs to one page; [dispose] it with the page.
 class PageTrace {
   PageTrace(this._controller, this._records, this._tab) {
     _recorder?.addListener(_changed);
@@ -23,23 +24,34 @@ class PageTrace {
   BugRecorder? get _recorder => _records?.recorder;
   static String? _script;
 
+  bool _shown = false;
+
+  /// Whether the page's tab is shown.
+  set shown(bool shown) {
+    if (shown == _shown) return;
+    _shown = shown;
+    _changed();
+  }
+
   void _changed() {
     if (!_disposed) unawaited(sync());
   }
 
-  /// Starts or stops the page trace to match the bug recording. Each
-  /// finished load does this too: a page loaded during a recording starts
-  /// it, and one WebKit brings back from its back/forward cache stops it.
+  /// Starts or stops the page trace to match the recorder. Each finished
+  /// load does this too: a new document starts it, and one WebKit brings back
+  /// from its back/forward cache may have to stop it.
   Future<void> sync() async {
+    final full = _recorder?.recording ?? false;
+    final light = _shown && (_recorder?.reproducing ?? false);
     try {
-      if (_recorder?.recording != true) {
+      if (!full && !light) {
         await _controller.runJavaScript('window.__relayTrace?.stop()');
         return;
       }
       _script ??= await rootBundle.loadString('assets/page_trace.js');
-      await _controller.runJavaScript(_script!);
+      await _controller.runJavaScript('($_script)($full)');
     } catch (_) {
-      // The recording goes on without the page's own notes.
+      // The report goes without the page's own notes.
     }
   }
 
@@ -70,15 +82,14 @@ class PageTrace {
     'pixelRatio': 0, 'zoom': 0, 'focused': 0, 'key': 40,
   };
 
-  /// Adds a batch of the page trace's notes to the bug recording. Any
-  /// script in the page or its frames can send these while a bug is
-  /// recorded, so only the trace's kinds of note and its fields are taken,
+  /// Adds a batch of the page trace's notes to the recorder. Any script in
+  /// the page or its frames can send these while it notes, so only the trace's kinds of note and its fields are taken,
   /// texts cut to their limits, at most 200 a batch and 6,000 characters a
   /// note as saved; the rest count as refused.
   void note(String batch) {
     final recorder = _recorder;
-    if (recorder == null || !recorder.recording) return;
-    // A real batch covers a quarter second; a huge one is not decoded.
+    if (recorder == null || !recorder.noting) return;
+    // A real batch covers a second at most; a huge one is not decoded.
     if (batch.length > 200000) {
       recorder.refusedPageNotes++;
       return;

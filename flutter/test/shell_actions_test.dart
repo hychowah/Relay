@@ -8,11 +8,82 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/app_library.dart';
 import 'package:relay_flutter/app_updates.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/shown_page_traces.dart';
 import 'package:relay_flutter/workspace_dialogs.dart';
 
 import 'support/fixture.dart';
 
 void main() {
+  testWidgets('Report bug sends what the background kept, only on Save, and '
+      'starts again from empty', (tester) async {
+    final f = Fixture();
+    await f.w.start();
+    ShownPageTraces(f.w);
+    f.w.recorder.keepRecent();
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
+    await tester.pumpAndSettle();
+    final recorder = f.w.recorder;
+    bool seen() => recorder.events.any((event) => event['name'] == 'seen');
+    Future<void> press(String tooltip, {String? then}) async {
+      await tester.tap(find.byTooltip(tooltip));
+      // A press of Record while the window is pictured starts nothing.
+      if (then != null) await tester.tap(find.byTooltip(then));
+      for (
+        var i = 0;
+        i < 100 && find.text('Save report').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    const report = 'Report a bug you just saw';
+    recorder.action('seen');
+    await press(report, then: 'Record a bug or request');
+    expect(find.textContaining('Last 2 minutes'), findsOneWidget);
+    expect((recorder.noting, seen()), (false, true));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect((recorder.noting, recorder.recording, seen()), (true, false, true));
+    expect(f.bugReport, isNull);
+
+    await press(report);
+    await tester.tap(find.text('Save on server'));
+    await tester.pumpAndSettle();
+    expect(f.bugReport!['background'], isTrue);
+    expect(
+      (f.bugReport!['events'] as List).map((event) => event['name']),
+      containsAllInOrder(['seen', 'stop pressed']),
+    );
+    expect((recorder.noting, recorder.recording, seen()), (true, false, false));
+
+    recorder.action('seen');
+    await press(report);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect((recorder.noting, seen()), (true, false));
+
+    // During a recording it stops and reports that recording.
+    await tester.tap(find.byTooltip('Record a bug or request'));
+    await tester.pump();
+    recorder.action('recorded');
+    await press(report);
+    await tester.tap(find.text('Save on server'));
+    await tester.pumpAndSettle();
+    expect(f.bugReport!['background'], isFalse);
+    expect((recorder.noting, recorder.recording), (true, false));
+    recorder.stop();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'closing the report question goes on recording, Discard saves nothing, '
     'a saved report says where it went, and a click copies its id and kind',

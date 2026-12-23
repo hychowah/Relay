@@ -124,6 +124,13 @@ class DesktopBar extends StatelessWidget {
             onPressed: actions.newTab,
             icon: const Icon(Icons.add),
           ),
+          // The bar's other buttons fill a window narrower than this.
+          if (width >= 480)
+            IconButton(
+              tooltip: 'Report a bug you just saw',
+              onPressed: () => actions.run(WorkspaceAction.reportBug),
+              icon: Icon(Icons.flag_outlined, color: colors.onSurfaceVariant),
+            ),
           IconButton(
             tooltip: w.recorder.recording
                 ? 'Recording. Stop and save'

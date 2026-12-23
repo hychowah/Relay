@@ -51,7 +51,7 @@ class RelayApi {
     String? method,
     bool private = false,
     Map<String, String>? headers,
-    void Function(http.Response)? seen,
+    void Function(http.Response, String text)? seen,
   ]) async {
     // A recording can be sent to another app. It must not contain other reports.
     final recorder = private || path.startsWith('/api/bug-reports')
@@ -69,11 +69,14 @@ class RelayApi {
     }
     final watch = Stopwatch()..start();
     final http.Response response;
+    // Read once: each read of `body` decodes the whole reply again.
+    final String text;
     try {
       response = await _client
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 20));
+      text = response.body;
     } catch (error) {
       recorder?.exchange(
         request.method,
@@ -92,12 +95,12 @@ class RelayApi {
       path,
       request.body,
       status: response.statusCode,
-      reply: response.body,
+      reply: text,
       elapsed: watch.elapsed,
     );
-    seen?.call(response);
+    seen?.call(response, text);
     if (response.statusCode >= 400) {
-      var message = response.body;
+      var message = text;
       try {
         final data = jsonDecode(message) as Json;
         message = (data['error'] ?? data['message'] ?? message).toString();
@@ -106,7 +109,7 @@ class RelayApi {
       }
       throw RelayApiException(response.statusCode, message);
     }
-    return response.statusCode == 204 ? null : response.body;
+    return response.statusCode == 204 ? null : text;
   }
 
   Future<({List<WorkspaceApp> apps, Json provider})> config() async {
@@ -233,11 +236,11 @@ class RelayApi {
       null,
       false,
       kept == null ? null : {'If-None-Match': kept.etag},
-      (response) {
+      (response, text) {
         unchanged = response.statusCode == 304;
         final etag = response.headers['etag'];
         if (response.statusCode == 200 && etag != null) {
-          _kept = (id: id, etag: etag, text: response.body);
+          _kept = (id: id, etag: etag, text: text);
         }
       },
     );

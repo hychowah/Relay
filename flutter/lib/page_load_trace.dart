@@ -7,7 +7,7 @@ import 'page_script.dart';
 import 'page_surface.dart';
 import 'relay_api.dart';
 
-/// While a bug is recorded, notes when each load of a Browser page starts and
+/// Notes for a bug report when each load of a Browser page starts and
 /// how it ends, and every [_every] in between how far it has come
 /// (assets/page_load.js). Without these a load that never finishes looks the
 /// same whether the site did not answer or its page was there all along.
@@ -49,7 +49,7 @@ class PageLoadTrace {
   }
 
   Future<void> _wait() async {
-    if (_records?.recorder?.recording != true) return;
+    if (_records?.recorder?.noting != true) return;
     final load = _taken;
     Object? page;
     try {

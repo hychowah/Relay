@@ -301,9 +301,10 @@ set. Keep user input, resource identifiers, URLs, payloads, credentials,
 exception messages and stacks out of these fields. A controlled failure such
 as a rejected filter can use `code: 'unsupported-filter'`.
 
-The helper sends activity only when the Flutter host has enabled recording.
-Optional chaining keeps the same handler usable standalone or with an older
-helper. A custom v2 bridge must check parent window, origin, token and
+Relay keeps the last two minutes of activity for a bug report, so it enables
+recording whenever it runs, not only while the user records. The helper sends
+activity only while the Flutter host has it enabled. Optional chaining keeps
+the same handler usable standalone or with an older helper. A custom v2 bridge must check parent window, origin, token and
 version on `relay.recording`. Start disabled. While `recording` is true,
 send each `relay.activity` immediately in the usual v2 envelope. Flutter
 sends the current recording state on ready and whenever it changes. During

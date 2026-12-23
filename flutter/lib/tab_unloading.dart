@@ -232,11 +232,11 @@ class TabUnloading {
     }
   }
 
-  // Diagnostic: while a bug recording is on, notes what one check of the
+  // Diagnostic, for a bug report: notes what one check of the
   // limits saw and did with each loaded tab.
   void _record(_Check check) {
     final recorder = _w.recorder;
-    if (!recorder.recording) return;
+    if (!recorder.noting) return;
     int mb(int bytes) => bytes >> 20;
     recorder.add('tab limits', {
       'limits': {
@@ -477,7 +477,7 @@ class _TabLimitsDialogState extends State<TabLimitsDialog> {
   );
 }
 
-// What one check of the limits saw and did, for a bug recording.
+// What one check of the limits saw and did, for a bug report.
 class _Check {
   _Check(this.started);
   final DateTime started;

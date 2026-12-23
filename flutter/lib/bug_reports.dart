@@ -24,8 +24,8 @@ String reportCategory(Json item) =>
     ? item['category'] as String
     : 'bug';
 
-/// Stops [w]'s recording and saves it on the server; returns the report's
-/// id and file.
+/// Stops [w]'s recorder and saves what it holds on the server; returns the
+/// report's id and file.
 Future<({String id, String file})> saveBugReport(
   Workspace w,
   String description, {
@@ -398,7 +398,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
       SelectableText(
         '${solved(report) ? 'Solved' : 'Open'} · '
         'File bug-reports/${report['id']}.json\n'
-        'Recorded ${_time(report['startedAt'])} to ${_time(report['endedAt'])}'
+        '${report['background'] == true ? 'Kept in the background' : 'Recorded'} ${_time(report['startedAt'])} to ${_time(report['endedAt'])}'
         '${client['app'] == null ? '' : ' · ${client['app']}'}\n'
         'Model ${client['provider']?['mode'] ?? '?'} ${client['provider']?['model'] ?? ''}'
         '${(report['droppedEvents'] ?? 0) > 0 ? '\nOldest ${report['droppedEvents']} events were dropped.' : ''}'
@@ -650,6 +650,7 @@ class _ReportDialogState extends State<ReportDialog> {
           request: category == 'request',
           eventCount: widget.workspace.recorder.events.length,
           pictures: widget.workspace.recorder.pictures,
+          background: widget.workspace.recorder.background,
           hasScreenshot: widget.hasScreenshot,
           hasConversation:
               widget.workspace.recorder.stoppedConversationId != null,

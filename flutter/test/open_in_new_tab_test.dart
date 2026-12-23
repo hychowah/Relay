@@ -9,6 +9,8 @@ import 'support/fake_page.dart';
 import 'support/fixture.dart';
 
 void main() {
+  // The bug recorder listens to the keyboard.
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'a link opened behind goes after its opener and the tabs it opened',
     () async {
@@ -151,7 +153,8 @@ void main() {
     }
 
     final stream = Uri.parse('https://stream.example/race');
-    f.w.recorder.recording = true;
+    f.w.recorder.start();
+    addTearDown(f.w.recorder.stop);
     final popup = await open(openedBy: stream);
     expect(popup.opener, stream);
     // A bug report shows which page opened the tab, and where to.

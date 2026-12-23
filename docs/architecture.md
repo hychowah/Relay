@@ -16,7 +16,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `VideoPreviews.kt`, Browser video posters and first frames; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `PageTouches.kt`, the touches pages' web views receive, for bug recordings; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `VideoPreviews.kt`, Browser video posters and first frames; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `PageTouches.kt`, the touches pages' web views receive, for bug reports; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -88,11 +88,15 @@ client and the web page from the same records.
   with a password field, and a tab's picture is deleted when the tab closes.
   Tab icons (`flutter/lib/tab_icons.dart`) likewise stay in the app's support
   folder on each device, and go when their tab closes, but unlike pictures an
-  icon is kept for a VPN tab and for a page with a password field. A bug
-  recording, which the user starts, sends its page pictures
-  (`flutter/lib/report_pictures.dart`), a VPN tab's too, to the server with
-  the report. None is taken of a page whose password field the same check
-  sees, which leaves out a field in an app tab's own frame.
+  icon is kept for a VPN tab and for a page with a password field.
+- Not checked by a rule: from its start the client keeps the last two minutes
+  of activity for a bug report (`flutter/lib/bug_recorder.dart`), in memory
+  only and without the text the user types; a recording the user starts keeps
+  typed keys too. Either reaches the server only when the user saves the
+  report. Its page pictures (`flutter/lib/report_pictures.dart`), a VPN tab's
+  too, page addresses and titles can still show typed words. No picture is
+  taken of a page whose password field the same check sees, which leaves out
+  a field in an app tab's own frame.
 - Not checked by a rule: an app's own icon (`flutter/lib/app_icons.dart`)
   reaches a client only through the service (`GET /api/apps/<id>/icon`),
   which fetches its manifest's path from the app's `serverUrl` without
@@ -228,7 +232,8 @@ has its own module:
 | `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the toolbar's open pages, the previous-tab key, the phone bar's previous-tab button and the phone's tab list |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
-| `report_pictures.dart` | `ReportPictures`, which pictures the shown pages while a bug is recorded, and `ReportPicture`, one in a saved report |
+| `shown_page_traces.dart` | `ShownPageTraces` (desktop only in effect): tells each Browser page whether its tab is shown, which the background's page trace follows |
+| `report_pictures.dart` | `ReportPictures`, which pictures the shown pages for a bug report, and `ReportPicture`, one in a saved report |
 | `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries as `MenuEntry` data that the dropdown and the phone's Tools sheet each draw, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |
 | `phone_bar.dart` | `PhoneBar` (Android only): the phone's one bar below the page, with its previous-tab button, and the tab list and Tools sheets it opens |
 | `phone_tab_list.dart` | `TabListSheet` (Android only): the open tabs by last use with Close on each, a closed tab's row sliding away, the search and a new tab at the foot |

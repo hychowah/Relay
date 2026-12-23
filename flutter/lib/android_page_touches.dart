@@ -1,5 +1,5 @@
-// Android only. The touches each page's web view receives, as notes in bug
-// recordings (`PageTouches.kt`).
+// Android only. The touches each page's web view receives, as notes for bug
+// reports (`PageTouches.kt`).
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -19,17 +19,18 @@ final _pages = <int, (BugRecorder, String Function(), WebViewController)>{};
 const _answerWait = Duration(seconds: 2);
 
 /// Android only. For the page's whole life, adds a `touch` page note to
-/// [recorder], while it records, for each touch sequence (first finger down
-/// to lift or cancel) that [controller]'s web view receives: where it began
+/// [recorder] for each touch sequence (first finger down to lift or cancel)
+/// that [controller]'s web view receives: where it began
 /// (`x`, `y`), how far its first finger moved (`dx`, `dy`), its `moves`,
 /// `ms`, `end` (`up` or `cancel`), the most `fingers` down, and `unfinished`,
 /// the sequences on this web view since it opened that got a new first touch
 /// before they ended. Positions are logical pixels in the web view. Scrolling
 /// inside the page, as in an app tab's frame, is not seen.
 ///
-/// Each note also says whether the page's script runs: `answerMs`, how long
-/// the page took to answer a trivial script after the touch ended, null
-/// without an answer within two seconds. An app tab's note adds
+/// In the user's recording each note also says whether the page's script
+/// runs: `answerMs`, how long the page took to answer a trivial script after
+/// the touch ended, null without an answer within two seconds. The background
+/// does not ask, so its notes have no `answerMs`. An app tab's answer adds
 /// `hostPresses`, the presses its host page has had on itself, outside the
 /// app's frame, since it opened (`flutter-host.html`).
 void recordTouchesOnAndroid(
@@ -55,8 +56,11 @@ void forgetTouchesOnAndroid(WebViewController controller) => _pages.remove(
 Future<void> _touched(MethodCall call) async {
   final note = Map<String, Object?>.from(call.arguments as Map);
   if (_pages[note.remove('view')]
-      case (final recorder, final tab, final controller)
-      when recorder.recording) {
+      case (final recorder, final tab, final controller) when recorder.noting) {
+    if (!recorder.recording) {
+      recorder.pageNote({'kind': 'touch', 'tab': tab(), ...note});
+      return;
+    }
     final ended = DateTime.now().millisecondsSinceEpoch;
     final watch = Stopwatch()..start();
     Object? answer;

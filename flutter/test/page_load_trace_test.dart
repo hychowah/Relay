@@ -88,9 +88,8 @@ void main() {
     expect(loads(), hasLength(3));
   });
 
-  testWidgets('a load that finishes is noted at its start and end only', (
-    tester,
-  ) async {
+  testWidgets('a load that finishes is noted at its start and end only, and '
+      'the background says how far one that hangs got', (tester) async {
     final platform = TestWebPlatform();
     WebViewPlatform.instance = platform;
     final api = RelayApi(
@@ -115,12 +114,16 @@ void main() {
     platform.controller.delegate.finished(mail);
     await tester.pump();
     await tester.pump(const Duration(seconds: 20));
-    recorder.stop();
-    expect(
-      recorder.events
-          .map((event) => event['kind'])
-          .where((kind) => '$kind'.startsWith('load ')),
-      ['load started', 'load finished'],
-    );
+    Iterable<Object?> loads() => recorder.events
+        .map((event) => event['kind'])
+        .where((kind) => '$kind'.startsWith('load '));
+    expect(loads(), ['load started', 'load finished']);
+
+    recorder.keepRecent();
+    addTearDown(recorder.stop);
+    platform.controller.delegate.started(mail);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 4));
+    expect(loads(), ['load started', 'load waiting']);
   });
 }

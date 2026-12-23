@@ -545,6 +545,7 @@ void main() {
       'Stored data',
       'Reports',
       'Record',
+      'Report',
       'Reload',
     ]);
     // The first entry sits in the bottom row, nearest the thumb.

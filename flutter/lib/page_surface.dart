@@ -119,8 +119,7 @@ abstract class PageSurface {
   /// app tab's frame scrolls.
   void watchScroll(ValueChanged<double>? onScroll) {}
 
-  /// Android only. For the page's whole life, notes in [recorder], while it
-  /// records, each touch sequence the page's web view receives
+  /// Android only. For the page's whole life, notes in [recorder] each touch sequence the page's web view receives
   /// (`recordTouchesOnAndroid`).
   void recordTouches(BugRecorder recorder) {}
 
@@ -207,6 +206,10 @@ Future<Json> fillReadForm(
 }
 
 mixin BrowserSurface {
+  /// Desktop only. Whether the page's tab is shown, set by [ShownPageTraces]:
+  /// only a shown page notes the mouse and scrolling in the background.
+  set shown(bool shown) {}
+
   Future<Json> read();
 
   /// Whether the page plays sound now, which keeps a hidden tab loaded. On
