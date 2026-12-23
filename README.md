@@ -7,8 +7,9 @@ notes. It can show you where the two sources disagree. Chat stays
 beside your tabs, so you can check the answer in the original app and
 ask a follow-up about whatever you select next.
 
-If the app itself needs a change, you can turn that discussion into a
-coding request with [Relay Coding](#build-with-relay-coding).
+For software development, you can add
+[Relay Coding](#develop-software-with-relay-coding) and run your coding
+agents in Relay too.
 
 ![Relay comparing two desks in chat beside a floor plan with the current desk and lamp highlighted](docs/images/workspace.png)
 
@@ -61,21 +62,25 @@ Click the lamp yourself and ask “How wide is this one?” The app sends your
 selection with the question. If you change views while the agent is working,
 your choice takes precedence.
 
-## Build with Relay Coding
+## Develop software with Relay Coding
 
 [Relay Coding](https://github.com/hychowah/relay-coding) is a separate app
-you can connect to Relay. Suppose your motor catalogue has just one field
-for torque. Once you've connected the catalogue's repository to Relay
-Coding, you can ask for a change in the same chat.
+for working on your code repositories with Claude Code, Codex and
+Antigravity. Connect it to Relay and it opens in a tab like your other apps.
 
-> Draft a request for Codex to split torque into peak and continuous
-> ratings. Flag entries for review when the source doesn't say which
-> rating it gives.
+It lists the sessions of all three agents in one place, including those you
+started in a terminal. You can see which ones are working and which need
+your reply or approval. Open a session to send messages, answer questions,
+approve actions or stop the run. A Claude Code session that is still
+running in your terminal takes replies only there.
 
-Review the request, edit it and press **Start** when you're ready. The
-session opens in a tab where you can answer questions, approve actions
-and inspect changes. Relay Coding supports Claude Code, Codex and
-Antigravity.
+You can also browse and search the code, review uncommitted changes and
+open a terminal in any Git worktree. Select some code and choose
+**Ask agent** to quote it in your next message.
+
+Start a new session directly in Relay Coding. If the idea came up in a
+Relay chat, you can ask the agent there to draft the request instead. The
+draft doesn't run until you review it and press **Start**.
 
 ![Relay Coding showing a sample coding session that adds pinned notes to a notes app](https://raw.githubusercontent.com/hychowah/relay-coding/61d567a5b6e2d5103d38b453e9a1ee99f21c25e6/docs/images/desktop.png)
 
@@ -96,7 +101,7 @@ testing. A web client supports chat and connected apps.
 
 ## Where Relay is heading
 
-Imagine asking for a comparison view in your catalogue, trying it in a
+Imagine asking for a comparison view in one of your apps, trying it in a
 tab and refining it with the datasheet and your notes still open.
 The goal is to let you build apps and customize Relay itself this way.
 Running new code in isolation and reviewing each change before it goes
