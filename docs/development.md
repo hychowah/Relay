@@ -259,8 +259,8 @@ The recorder runs the service's own engine and routes. It prints the load
 time, GPU memory and timings (warm queries, queries while pages index, page
 indexing, the similar route) and saves every query's scores in
 `tmp/tab-search-eval/<model>.json`. Then run
-`flutter/test/tab_search_eval_test.dart` under the [test
-caps](#toolchain-and-checks). For each recorded model it prints recall at
+`tools/test-flutter test/tab_search_eval_test.dart` ([test
+limits](#toolchain-and-checks)). For each recorded model it prints recall at
 1, 3 and 8, MRR, nDCG at 8, the share of unrelated queries that list
 anything, cross-language recall at 3, typo top 3 and exact-title top 1, for
 meaning alone, words alone and both through the real `TabSearch`. It picks
@@ -291,23 +291,33 @@ compare colours and animation smoothness with Skia before restoring Impeller.
 ### Toolchain and checks
 
 The client uses Flutter 3.50.0 / Dart 3.14.0; dependency versions are pinned in
-`pubspec.lock`. Use a Flutter SDK of that version. In `flutter/` on WSL (on
-a Mac, leave out the `systemd-run` prefix):
+`pubspec.lock`. Use a Flutter SDK of that version. In `flutter/`:
 
 ```sh
 flutter pub get
 flutter analyze
 dart format --output=none --set-exit-if-changed lib test integration_test test_driver
-systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 \
-  -p CPUQuota=200% -p CPUWeight=20 flutter test --concurrency=1
+../tools/test-flutter
 ```
 
-On WSL, run every `flutter test`, whole suite or one file, under those memory
-and CPU caps; no test run may stall WSL. The run's caps count inside any cap
-on the systemd slice it starts in, so a run also needs 3 GB free there; a run
-that meets a nearly full slice stalls everything in it. A healthy whole-suite
-run peaks near 1.8 GB, most of it the compiler's build of the app and not the
-tests, so a lower cap stops healthy runs.
+`tools/test-flutter` passes its arguments to `flutter test`, with paths
+relative to `flutter/`: `tools/test-flutter test/relay_keys_test.dart`. On WSL,
+run every Flutter test with it, whole suite or one file. It puts the run in the
+systemd user slice `tests.slice`, which all test runs on the machine share: at
+most 3 GB of memory together without swap, and at most half the processors,
+only while nothing else wants them. A run takes five of the machine's eight
+test slots of 384 MB. While fewer are free, or the machine has under 5 GB of
+memory available, it waits, for up to 20 minutes. The slice's numbers, name and
+lock folder are the same in every project on the machine, so change them
+everywhere together. On other systems the tool only runs `flutter test`, which
+works there without it too.
+
+On WSL `flutter/test/flutter_test_config.dart` fails every test file of a bare
+`flutter test`. It runs only after the first compile, so a bare run still
+spends that compile outside the limits.
+
+A healthy whole-suite run peaks near 1.8 GB, most of it the compiler's build of
+the app and not the tests, so one file needs as many slots as the suite.
 
 Each new `TextField` asks the engine for its text actions, and under
 the test clock the answer arrives only when the test yields to the real event
@@ -318,8 +328,9 @@ effect: in a test that answers the call (a mock handler on
 `SystemChannels.processText`), opening and closing New Tab or chat 30 times
 keeps at most the field in use and the last focused one.
 The running app gets the answer from its event loop; it was not measured
-there. The cap stops only the test run; when the suite outgrows it, measure
-the peak again before raising it.
+there. At the slice's memory limit Linux stops a test run, not another program.
+When the suite outgrows its slots, measure its peak again before raising
+`RUN_SLOTS`.
 
 The official WebView plugin does not support Linux, so WSL tests use fake page
 surfaces and separately exercise the real HTML app bridge. A Mac build needs

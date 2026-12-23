@@ -18,7 +18,7 @@ adds, moves or removes an area.
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
 | Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `VideoPreviews.kt`, Browser video posters and first frames; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `PageTouches.kt`, the touches pages' web views receive, for bug reports; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
-| Tools | `tools/` | Developer tools | `server/`, `shared/` |
+| Tools | `tools/` | Developer tools; `test-flutter` runs the Flutter tests under the machine's shared test limits | `server/`, `shared/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
 
 The service has one entry point, `server/index.ts`. It serves the Flutter

@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Run `flutter test` in flutter/. On WSL it runs under the machine's shared test limits.
+
+Usage: tools/test-flutter [flutter test arguments]   (paths are relative to flutter/)
+"""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+FLUTTER = Path(__file__).resolve().parents[1] / "flutter"
+
+# The machine's shared test limits. Other projects on the same machine keep the same
+# numbers, slice name and lock folder: change them in every project together.
+GROUP = "tests.slice"
+SLOTS = 8  # each a file lock, which Linux frees when its holder exits
+SLOT_MB = 384
+RESERVE_MB = 3072  # memory no test run may count on
+WAIT_SECONDS = 20 * 60
+
+# A run peaks at 1.6 to 1.8 GB for one file or the whole suite: most of it is the
+# compiler, so a run cannot start smaller.
+RUN_SLOTS = 5
+
+
+def refuse(reason):
+    sys.exit(f"Flutter tests not started: {reason}")
+
+
+def in_group():
+    return f"/{GROUP}/" in Path("/proc/self/cgroup").read_text()
+
+
+def join_group(runtime):
+    """Put this process, and all it starts, under the shared limits."""
+    pid = os.getpid()
+    limits = [  # shared by every project too, like the numbers above
+        f"MemoryMax={SLOTS * SLOT_MB}M", "MemorySwapMax=0",
+        "CPUWeight=idle", f"CPUQuota={os.cpu_count() * 50}%",
+    ]
+    manager = [
+        "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
+    ]
+    commands = (
+        # Set by every run, because a reboot forgets them.
+        ["systemctl", "--user", "set-property", "--runtime", GROUP, *limits],
+        ["busctl", "--user", "--quiet", "call", *manager,
+         "StartTransientUnit", "ssa(sv)a(sa(sv))", f"flutter-tests-{pid}.scope", "fail",
+         "2", "PIDs", "au", "1", str(pid), "Slice", "s", GROUP, "0"],
+    )
+    try:
+        for command in commands:
+            subprocess.run(
+                command, env={**os.environ, "XDG_RUNTIME_DIR": str(runtime)},
+                check=True, capture_output=True, text=True, timeout=30,
+            )
+    except (OSError, subprocess.SubprocessError) as error:
+        reason = (getattr(error, "stderr", None) or str(error)).strip()
+        refuse(f"they could not join {GROUP} ({reason}).")
+    for _ in range(50):  # systemd moves the process shortly after it answers
+        if in_group():
+            return
+        time.sleep(0.1)
+    refuse(f"systemd did not move them into {GROUP}.")
+
+
+def take_slots(folder, count):
+    """The open lock files of `count` slots, or none when fewer are free."""
+    import fcntl  # not on Windows, where the tool only runs flutter test
+
+    held = []
+    for number in range(SLOTS):
+        slot = open(folder / str(number), "w")
+        try:
+            fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            slot.close()
+            continue
+        held.append(slot)
+        if len(held) == count:
+            return held
+    for slot in held:
+        slot.close()
+    return []
+
+
+def memory_free():
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) // 1024 >= RUN_SLOTS * SLOT_MB + RESERVE_MB
+    return False
+
+
+def wait_for_slots(folder):
+    folder.mkdir(mode=0o700, exist_ok=True)
+    deadline = time.monotonic() + WAIT_SECONDS
+    told = False
+    while True:
+        slots = take_slots(folder, RUN_SLOTS) if memory_free() else []
+        if slots:
+            return slots
+        if time.monotonic() > deadline:
+            refuse(f"no memory or test slots came free in {WAIT_SECONDS // 60} minutes.")
+        if not told:
+            print("Waiting for memory or for another test run to finish...", file=sys.stderr, flush=True)
+            told = True
+        time.sleep(3)
+
+
+def main():
+    flutter = shutil.which("flutter")
+    if not flutter:
+        refuse("put flutter on PATH.")
+    # flutter/test/flutter_test_config.dart makes the same check.
+    version = Path("/proc/version")
+    if not (version.exists() and "microsoft" in version.read_text().lower()):
+        return subprocess.call([flutter, "test", *sys.argv[1:]], cwd=FLUTTER)
+
+    # If the whole machine runs out of memory, Linux stops the tests first.
+    Path("/proc/self/oom_score_adj").write_text("1000")
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    join_group(runtime)
+    slots = wait_for_slots(runtime / "test-slots")
+    # flutter holds the locks too, so the slots stay taken if only this tool is killed.
+    return subprocess.call(
+        [flutter, "test", "--concurrency=1", *sys.argv[1:]],
+        cwd=FLUTTER, pass_fds=[slot.fileno() for slot in slots],
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

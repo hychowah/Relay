@@ -34,10 +34,10 @@ history shows what merged, and the live checkout what is deployed.
 - Run focused checks appropriate to the change. Record actual evidence and
   unverified behavior. Do not report a phase complete with required evidence
   missing.
-- On WSL, run `flutter test` only under the memory and CPU caps in the
-  [development guide](docs/development.md#toolchain-and-checks): a test that
-  never settles, or a run that crowds the other services, otherwise stalls or
-  restarts WSL.
+- On WSL, run Flutter tests only with `tools/test-flutter`, never a bare
+  `flutter test`: it keeps them under the [machine's shared test
+  limits](docs/development.md#toolchain-and-checks), so that a test that never
+  settles, or runs that overlap, cannot stall or restart WSL.
 - When a unit of work is complete and checked, commit it on your own branch
   with the `smart-commit` skill; do not wait to be asked. The skill audits the
   change and holds the commit when something needs the user's decision.
