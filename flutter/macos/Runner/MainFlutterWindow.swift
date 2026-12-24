@@ -35,6 +35,18 @@ class MainFlutterWindow: NSWindow {
     return super.makeFirstResponder(responder)
   }
 
+  // A key that neither the page with the keyboard nor Flutter used ends up
+  // here. AppKit's window would offer it to its views again as a shortcut,
+  // and the page would take it as a new press, over and over: thousands of
+  // key presses a second for one letter typed outside a text box. Only plain
+  // Escape goes on: WebKit does not take it again, and AppKit has uses for it,
+  // such as leaving full screen.
+  override func keyDown(with event: NSEvent) {
+    let plainEscape = event.charactersIgnoringModifiers == "\u{1b}"
+      && event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
+    if plainEscape || !Self.inPage(firstResponder) { super.keyDown(with: event) }
+  }
+
   // Relay's own keys (relay_keys.dart) work even while a page has the
   // keyboard. AppKit would route them to the page first, whose script could
   // keep them. So they go to Flutter before AppKit routes them, as Flutter's

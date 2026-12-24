@@ -8,8 +8,10 @@
 // from that box gives the shown tab its number key, that Cmd+T from it
 // reaches Relay, which opens a new tab with it (main.dart), that Cmd+L from
 // it opens the toolbar's search box, and that a tab search pick gives the
-// page the keyboard, so a space reaches it (as reported 2026-12-03). A
-// debug build's runner queues AppKit events, as for
+// page the keyboard, so a space reaches it (as reported 2026-12-03). And that
+// a key the page does not use reaches it once, where AppKit's window gave it
+// back to the page thousands of times a second (found 2026-12-24). A debug
+// build's runner queues AppKit events, as for
 // highlight_clicks_test.dart. Run it from WSL with
 // `npm run test:mac -- page_keyboard_test.dart` on a Mac that is awake,
 // unlocked and left alone for about half a minute.
@@ -200,6 +202,18 @@ void main() {
     await click(onPage);
     expect(focus.hasFocus, isFalse, reason: '$routed');
     expect(await pageHasKeyboard(), isTrue, reason: '$routed');
+
+    // A key the page does not use reaches it once, not over and over.
+    await controller.runJavaScript(
+      'window.keys = 0; addEventListener("keydown", () => keys++)',
+    );
+    await type('ab');
+    expect(
+      '${await controller.runJavaScriptReturningResult('keys === 2')}',
+      'true',
+      reason: '$routed',
+    );
+    expect(text.text, 'ab');
 
     // The page's own script cannot take the keyboard while the field has it.
     await click(field);

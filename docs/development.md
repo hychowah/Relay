@@ -563,8 +563,9 @@ checks a blocked image, a hidden element, the count and a site turned off,
 `highlight_clicks_test.dart`, `hover_redraw_test.dart`, which checks that
 a redraw of the window leaves a page's hover under the still mouse,
 `page_keyboard_test.dart`, which checks that a click on a page takes the
-keyboard from a Relay text field and the page's own script cannot, and a tab
-search pick hands it to the page, `report_form_clicks_test.dart`, which clicks
+keyboard from a Relay text field and the page's own script cannot, a tab
+search pick hands it to the page, and a key the page does not use reaches it
+once, `report_form_clicks_test.dart`, which clicks
 a made-up form in the Save report dialog, or `page_selection_test.dart`, which drags
 over text in a Browser tab and in an app's tab (behind Relay's own host page
 and bridge, which the tool copies from `public/`), clicks a Relay text field
