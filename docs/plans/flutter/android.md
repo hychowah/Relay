@@ -273,5 +273,10 @@ checked them.
     2026-12-23 about 22:10, if Android still holds it. Its cause decides the
     fix: a page's process that ended, which Relay does not handle and so
     closes, or Relay's own process out of memory.
+23. Browse a few pages in a tab, close Relay from the recent apps and start
+    it again: Back and Forward work as before, also after the tab unloads in
+    a run (`BackForwardList.kt`). A tab that showed a login form, or a page
+    that a form was sent to without a redirect, comes back with Back off,
+    never on a blank page.
 
 Then decide with the user which gaps to close first.

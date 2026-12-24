@@ -12,6 +12,7 @@ import 'android_file_chooser.dart';
 import 'android_page_touches.dart';
 import 'android_popups.dart';
 import 'android_vpn.dart';
+import 'back_forward_list.dart';
 import 'browser_ad_block.dart';
 import 'browser_route.dart';
 import 'browser_comment.dart';
@@ -34,6 +35,7 @@ import 'relay_api.dart';
 import 'routed_web_view.dart';
 import 'site_icon.dart';
 import 'tab_fetch.dart';
+import 'tab_files.dart';
 import 'tab_memory.dart';
 import 'windows_web_view.dart';
 import 'workspace_style.dart';
@@ -170,7 +172,8 @@ Future<MemoryReading> readMemory(Iterable<PageSurface> pages) =>
 /// page trace through [records] (desktop only), when each is given, save
 /// their downloads through [downloads], block ads through [adBlock],
 /// hand the read of each page they finish loading to [onRead] and the links
-/// their pages open in new tabs to [openInNewTab]. An app whose user presses
+/// their pages open in new tabs to [openInNewTab], and keep each tab's
+/// back-forward list in [backForwardLists]. An app whose user presses
 /// its Ask button calls [onAsk].
 PageSurface createWebPage(
   PageSpec spec,
@@ -182,6 +185,7 @@ PageSurface createWebPage(
   BrowserAdBlock? adBlock,
   PageRead? onRead,
   OpenInNewTab? openInNewTab,
+  TabFiles? backForwardLists,
   VoidCallback? onAsk,
 }) {
   if (spec.report != null) return _ReportPage(spec, changed, openInNewTab);
@@ -195,6 +199,7 @@ PageSurface createWebPage(
       adBlock,
       onRead,
       openInNewTab,
+      backForwardLists,
     );
   }
   return _AppPage(spec, changed, openInNewTab, appRecorder, onAsk);
@@ -347,7 +352,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     this._adBlock,
     this._onRead,
     this._openInNewTabs,
+    TabFiles? backForwardLists,
   ) : super(spec, changed, routedController(spec.route, spec.relayOrigin)) {
+    _list = BackForwardList(controller, backForwardLists, spec.id, spec.route);
     _trace = PageTrace(controller, _records, () => title);
     PageLoadTrace(this, controller, _records ?? _history);
     _fullScreen = PageFullScreen(
@@ -376,6 +383,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   @override
   set shown(bool shown) => _trace.shown = shown;
   late final PageFullScreen _fullScreen;
+  late final BackForwardList _list;
+  // Until its first document, a web view without a start page is white,
+  // which would flash in dark mode.
+  late bool _empty = !spec.startPage;
   // The address this tab last counted as a visit. While a load is under way
   // its address may still pass through redirects; only the finished page counts.
   String? _visited;
@@ -457,6 +468,11 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     fit: StackFit.expand,
     children: [
       super.widget,
+      if (_empty)
+        Builder(
+          builder: (context) =>
+              ColoredBox(color: Theme.of(context).colorScheme.surface),
+        ),
       if (_comment != null)
         BrowserComment(text: _comment!, onDismiss: _dismissComment),
       if (_menu case final menu?)
@@ -591,6 +607,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             if (!_disposed) _onRead?.call(spec.id, spec.vpn, read);
             canGoBack = await controller.canGoBack();
             canGoForward = await controller.canGoForward();
+            unawaited(_list.keep(_url));
             if (!_ready.isCompleted) _ready.complete();
             if (_navigation?.isCompleted == false) _navigation!.complete();
             changed(false);
@@ -614,7 +631,13 @@ class _BrowserPage extends _WebPage with BrowserSurface {
               before?.scheme == after?.scheme &&
               before?.authority == after?.authority;
           _url = url;
-          if (inPage) _visit();
+          if (inPage) {
+            _visit();
+            unawaited(_list.keep(url));
+          }
+          // The Mac names the address before the page is there, and says
+          // itself when the document starts.
+          if (!Platform.isMacOS) _empty = false;
           // A single-page app may have moved to another of its addresses.
           // The document itself says whether it did: this address is also
           // each redirect step of a load that has not replaced it yet.
@@ -650,6 +673,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       'RelayBrowser',
       onMessageReceived: (message) => _message(message.message),
     );
+    if (!spec.startPage) return _ready.complete();
     // WebKit only knows the system appearance, not Relay's own setting.
     await controller.loadHtmlString(
       '<!doctype html><title>Browser</title><style>body{font:18px system-ui;padding:40px;color:#496452}'
@@ -757,6 +781,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // A new document shows in the tab: the viewer and the highlights belonged
   // to the one before.
   void _newDocument() {
+    _empty = false;
     _documents++;
     _highlightsAddress = null;
     _kept.clear();
@@ -1112,6 +1137,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     // A load the user has moved past, such as a tab switched to the other
     // network, ends quietly.
     if (_navigation?.isCompleted == false) _navigation!.complete();
+    _list.close();
     // The closed web view stops its page, with its scripts and connections,
     // instead of running on until it is freed; its callbacks return early.
     unawaited(
@@ -1283,7 +1309,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     spec.vpnGate?.loading('$target');
     _restoring = restoring;
     _navigation = Completer<void>();
-    await controller.loadRequest(target);
+    final reopened = restoring && await _list.reopen(text);
+    if (_disposed) return;
+    if (!reopened) await controller.loadRequest(target);
     await _navigation!.future.timeout(
       const Duration(seconds: 30),
       onTimeout: _vpn ? () => throw _vpnFailed('no answer in 30 s.') : null,

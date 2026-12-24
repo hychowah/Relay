@@ -199,6 +199,22 @@ class MainFlutterWindow: NSWindow {
         result(nil)
         return
       }
+      if call.method == "backForwardList" || call.method == "reopenBackForwardList" {
+        guard let registry = flutterViewController, let arguments = call.arguments as? [String: Any],
+              let identifier = arguments["view"] as? NSNumber,
+              let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
+                forIdentifier: identifier.int64Value, withPluginRegistry: registry
+              ) else {
+          result(nil)
+          return
+        }
+        if let list = arguments["list"] as? FlutterStandardTypedData {
+          result(BrowserBackForward.reopen(view, list.data))
+        } else {
+          result(BrowserBackForward.read(view))
+        }
+        return
+      }
       if call.method == "downloads" {
         guard let registry = flutterViewController, let identifier = call.arguments as? NSNumber,
               let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(

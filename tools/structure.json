@@ -82,6 +82,7 @@
     "flutter/lib/bug_reports.dart": 811,
     "flutter/lib/main.dart": 802,
     "flutter/lib/web_page.dart": 1630,
+    "flutter/lib/windows_web_view.dart": 947,
     "flutter/lib/workspace.dart": 1505,
     "server/store.ts": 929,
     "web/App.tsx": 1875,

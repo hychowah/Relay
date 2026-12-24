@@ -42,6 +42,7 @@ import 'app_updates.dart';
 import 'workspace_style.dart';
 import 'workspace_tabs.dart';
 import 'page_surface.dart';
+import 'tab_files.dart';
 import 'tab_icons.dart';
 import 'tab_key_feedback.dart';
 import 'tab_keys.dart';
@@ -93,6 +94,7 @@ Future<void> main() async {
   final asks = StreamController<void>.broadcast();
   late final Workspace workspace;
   late final TabIcons tabIcons;
+  late final TabFiles backForwardLists;
   final addressSwitching = AddressSwitching(prefs, setLinksOpenTabs);
   workspace = Workspace(
     api: api,
@@ -108,6 +110,7 @@ Future<void> main() async {
         adBlock: adBlock,
         onRead: tabSearch.pageRead,
         openInNewTab: workspace.openInNewTab,
+        backForwardLists: backForwardLists,
         onAsk: () => asks.add(null),
       );
       if (Platform.isAndroid) page.recordTouches(workspace.recorder);
@@ -140,6 +143,11 @@ Future<void> main() async {
   );
   final support = (await getApplicationSupportDirectory()).path;
   tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
+  backForwardLists = await TabFiles.open(
+    workspace,
+    Directory('$support/tab-back-forward'),
+    'list',
+  );
   final tabPictures = desktop
       ? await TabPictures.open(workspace, Directory('$support/tab-pictures'))
       : null;

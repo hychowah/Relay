@@ -34,6 +34,7 @@ class PageSpec {
     this.report,
     this.route = BrowserRoute.device,
     this.vpnGate,
+    this.startPage = true,
   });
   final String id, appId, name, sessionId;
   final Uri relayOrigin;
@@ -47,6 +48,11 @@ class PageSpec {
   /// Set for a normal Browser tab only: what its page asks before each
   /// main-frame load it starts itself.
   final VpnSiteGate? vpnGate;
+
+  /// Whether a Browser page first loads Relay's start page. False when the
+  /// caller loads an address next, so Back never reaches a start page the
+  /// user did not see.
+  final bool startPage;
   bool get browser => appId == WorkspaceApp.browserId;
   Uri get hostUri => relayOrigin
       .resolve('/flutter-host.html')

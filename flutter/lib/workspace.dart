@@ -82,11 +82,11 @@ class WorkspaceTab {
 
   /// Where the tab is: the address an unloaded tab keeps, else its page's.
   String? get address => _switchingAddress ?? unloaded?.url ?? page?.url;
-  // The replacement page may still show its start page during a route switch.
+  // The replacement page may still be empty during a route switch.
   String? _switchingAddress;
 
   /// The tab's own page, once loaded. While an unloaded tab loads again, or
-  /// after a failed network switch left it a start page, the page it holds is
+  /// after a failed network switch left it an empty page, the page it holds is
   /// not yet the tab's: there is none to picture, read or record a visit on.
   PageSurface? get loadedPage => unloaded == null ? page : null;
 
@@ -525,17 +525,16 @@ class Workspace extends ChangeNotifier {
   Future<void> _reloadPage(WorkspaceTab tab) async {
     final unloaded = tab.unloaded!;
     tab.error = null;
-    // A start page left by a failed network switch.
+    // An empty page left by a failed network switch.
     tab.dropPage();
     try {
       if (unloaded.source case final source?) {
         tab.report = await api.readSource(source);
       }
-      if (await _loadPage(tab)) {
-        final url = unloaded.url;
+      final url = _pastStart(unloaded.url);
+      if (await _loadPage(tab, startPage: url == null)) {
         if (tab.isBrowser) {
-          // A tab that never left its start page has nothing to reopen.
-          if (url != null && url != 'about:blank') {
+          if (url != null) {
             await tab.page!.browser!.navigate(url, restoring: true);
           }
         } else if (tab.report == null && unloaded.view != null) {
@@ -550,6 +549,9 @@ class Workspace extends ChangeNotifier {
           'again: $e';
     }
   }
+
+  /// The address [url] of a Browser tab that has left its start page.
+  static String? _pastStart(String? url) => url == 'about:blank' ? null : url;
 
   /// Shows an app tab's saved [view] on its loaded page. When the app cannot
   /// show it, as when its own data cannot be reached yet after waking or a
@@ -846,7 +848,7 @@ class Workspace extends ChangeNotifier {
     tabs.insert(newestTabFirst ? 0 : (last < 0 ? tabs.length : last + 1), tab);
     show ? select(tab, opened: true) : changed();
     try {
-      if (await _loadPage(tab)) {
+      if (await _loadPage(tab, startPage: false)) {
         if (openedBy != null) {
           tab.page!.browser!.blocking?.openedBy(openedBy, () {
             if (tabs.contains(tab)) closeTab(tab);
@@ -932,8 +934,13 @@ class Workspace extends ChangeNotifier {
 
   /// Creates [tab]'s page from its app view and report, and waits for it to
   /// load. Returns false, without a page, when the tab was closed or the view
-  /// changed after [revision] while the app view was requested.
-  Future<bool> _loadPage(WorkspaceTab tab, {int? revision}) async {
+  /// changed after [revision] while the app view was requested. A caller that
+  /// loads an address in a Browser tab next asks for no [startPage].
+  Future<bool> _loadPage(
+    WorkspaceTab tab, {
+    int? revision,
+    bool startPage = true,
+  }) async {
     final appId = tab.appId!;
     _showAppIcon(tab);
     final report = tab.report;
@@ -958,6 +965,7 @@ class Workspace extends ChangeNotifier {
             tab.isBrowser && tab.route == BrowserRoute.device
             ? vpnSites?.gate((url) => _toVpn(tab, url))
             : null,
+        startPage: startPage,
       ),
       (manualChange) => _pageChanged(tab, manualChange),
     );
@@ -1040,9 +1048,9 @@ class Workspace extends ChangeNotifier {
           if (tab.unloaded != null) {
             tab.unloaded = null;
             tab.error = null;
-            // A start page left by a failed network switch.
+            // An empty page left by a failed network switch.
             tab.dropPage();
-            await _loadPage(tab);
+            await _loadPage(tab, startPage: false);
           }
         }
         await tab.page?.browser?.navigate(text);
@@ -1100,15 +1108,14 @@ class Workspace extends ChangeNotifier {
     String? text,
   ]) async {
     await tab.reloading;
-    final url = text ?? tab.address;
-    tab._switchingAddress = url;
+    tab._switchingAddress = text ?? tab.address;
+    final url = _pastStart(tab._switchingAddress);
     tab.dropPage();
     tab.route = route;
     try {
-      if (await _loadPage(tab) &&
+      if (await _loadPage(tab, startPage: url == null) &&
           tabs.contains(tab) &&
-          url != null &&
-          url != 'about:blank') {
+          url != null) {
         await tab.page!.browser!.navigate(url);
       }
     } finally {

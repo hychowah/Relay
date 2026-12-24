@@ -547,6 +547,9 @@ making a model request for those actions.
 `npm run test:mac -- <name>_test.dart`, from the repository root on WSL, runs
 one self-contained integration test on the Mac against real WKWebViews:
 `new_pages_test.dart` (with its own loopback fixture),
+`back_forward_test.dart`, which reopens a tab in the middle and at the ends of
+its back-forward list, at a `#fragment` and at a form's result, and checks that
+Back and Forward load the right pages and the form is not sent again,
 `tab_memory_test.dart` (about three minutes), which checks each tab's memory
 figure, reports what a reading costs, pictures a tab hidden for two minutes and
 checks that a tab playing silent audio still counts as playing once hidden,
@@ -884,6 +887,8 @@ loads nothing. It needs no Relay server or NordVPN.
 local tab loads a loopback fixture by `relay.localhost`, that a normal tab
 refuses the same address, and that the local page's public link opens a new
 tab. It needs no Relay server.
+`integration_test/back_forward_test.dart`, run the same way, checks the same
+on Windows as on the Mac (above).
 `integration_test/windows_page_picture_test.dart`, run the same way, checks
 that WebView2 gives a tab's picture, a JPEG of the visible part of the page
 at most 1000 pixels wide, on screen, hidden, and hidden just after it was

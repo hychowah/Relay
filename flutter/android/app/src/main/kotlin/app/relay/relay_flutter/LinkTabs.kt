@@ -32,7 +32,9 @@ import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
 // back/forward, reload and Relay's own loads. A link whose own script goes
 // elsewhere stays too, since the load's address differs from the link's.
 // Off, links load as before.
-class LinkTabs(private val engine: FlutterEngine, private val channel: MethodChannel) {
+class LinkTabs(
+    private val engine: FlutterEngine, private val channel: MethodChannel, private val lists: BackForwardList,
+) {
     var on = false
     private val handler = Handler(Looper.getMainLooper())
 
@@ -69,7 +71,8 @@ class LinkTabs(private val engine: FlutterEngine, private val channel: MethodCha
     private fun document(address: String) = address.substringBefore('#')
 
     // The plugin's client, with every call it answers forwarded; only a link
-    // tap under [on] changes. Check the list on a webview_flutter_android upgrade.
+    // tap under [on] changes, and [lists] hears each request and page. Check
+    // the list on a webview_flutter_android upgrade.
     private inner class Taps(private val inner: WebViewClient, private val id: Long) : WebViewClient() {
         override fun shouldOverrideUrlLoading(webView: WebView, request: WebResourceRequest): Boolean {
             if (!linkTap(webView, request)) return inner.shouldOverrideUrlLoading(webView, request)
@@ -80,6 +83,10 @@ class LinkTabs(private val engine: FlutterEngine, private val channel: MethodCha
             return true
         }
 
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            lists.requested(view, request)
+            return inner.shouldInterceptRequest(view, request)
+        }
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) =
             inner.onPageStarted(view, url, favicon)
         override fun onPageFinished(view: WebView, url: String) = inner.onPageFinished(view, url)
@@ -87,8 +94,10 @@ class LinkTabs(private val engine: FlutterEngine, private val channel: MethodCha
             inner.onReceivedHttpError(view, request, response)
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) =
             inner.onReceivedError(view, request, error)
-        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) =
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            lists.shown(view, url)
             inner.doUpdateVisitedHistory(view, url, isReload)
+        }
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) =
             inner.onReceivedHttpAuthRequest(view, handler, host, realm)
         override fun onFormResubmission(view: WebView, dontResend: Message, resend: Message) =

@@ -104,6 +104,7 @@ void main() {
         isNull,
         reason: 'an unused Browser tab reopens on its start page',
       );
+      expect((browser.page as FakePage).spec.startPage, isTrue);
       await f.w.start();
       expect(f.w.tabs.length, 2);
     },
@@ -205,6 +206,13 @@ void main() {
     addTearDown(third.w.dispose);
     await third.w.start();
     expect((third.w.tabs[1].title, third.w.tabs[1].page), ('Desk news', null));
+    third.w.select(third.w.tabs[1]);
+    await third.w.tabs[1].reloading;
+    expect(
+      (third.w.tabs[1].page as FakePage).spec.startPage,
+      isFalse,
+      reason: 'Back in a restored tab never reaches a start page',
+    );
   });
   test(
     'a saved tab that cannot load stays, a VPN tab loads on the VPN',

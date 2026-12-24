@@ -67,6 +67,7 @@ class TestController extends PlatformWebViewController {
   Future<void> runJavaScript(String javaScript) async =>
       scripts.add(javaScript);
   Object playTime = -1;
+  bool password = false;
   // What the page's highlight script answers to Highlight.
   String highlighted = 'null';
   // The document on screen, when it is not the tab's address: a load that is
@@ -78,6 +79,8 @@ class TestController extends PlatformWebViewController {
   Future<Object> runJavaScriptReturningResult(String javaScript) async =>
       javaScript.contains('filesWaiting')
       ? (load == null ? await Completer<Object>().future : jsonEncode(load))
+      : javaScript.endsWith(')(false)')
+      ? password
       : javaScript == youtubePlaybackTimeScript
       ? playTime
       : javaScript.startsWith('location.href')

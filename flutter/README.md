@@ -89,7 +89,11 @@ browsing history, are not given to the agent.
 A Browser tab off screen for 30 minutes unloads to free its memory,
 unless its page plays sound; its time off screen counts from when it falls
 silent. It keeps its address and title, and loads again, without a new history
-visit, when shown or when the agent reads it. Unloading loses text typed in the
+visit, when shown or when the agent reads it. Back and Forward still work then,
+and after a restart: each tab's list is a small file on this device, deleted
+when the tab closes, and never sent or saved with your tabs. On the Mac and
+Android that file can hold what a form sent, so a tab that has shown a password
+field, or the page a sent form led straight to, comes back without its list. Unloading loses text typed in the
 page but not sent, and closes the tab's popup windows. If the new load fails,
 as when the network is not back after waking, the tab stays unloaded with the
 error; clicking it, Reload, Go or the agent showing a view in it tries again. A

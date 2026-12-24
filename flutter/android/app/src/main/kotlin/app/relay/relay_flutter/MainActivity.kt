@@ -16,7 +16,8 @@ class MainActivity : FlutterActivity() {
         val vpnTabs = VpnTabs(flutterEngine)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.relay/browser")
         val popups = BrowserPopups(this, flutterEngine, channel, vpnTabs)
-        val linkTabs = LinkTabs(flutterEngine, channel)
+        val lists = BackForwardList(flutterEngine)
+        val linkTabs = LinkTabs(flutterEngine, channel, lists)
         val snapshots = PageSnapshot(flutterEngine)
         val touches = PageTouches(flutterEngine)
         val exits = ExitReasons(this)
@@ -45,6 +46,10 @@ class MainActivity : FlutterActivity() {
                 }
                 "watchTouches" -> touches.watch(call.argument<Number>("view")!!.toLong(), result)
                 "exitReasons" -> exits.since(call.argument<Number>("after")!!.toLong(), result)
+                "backForwardList" -> result.success(lists.read(call.argument<Number>("view")!!.toLong()))
+                "reopenBackForwardList" -> result.success(
+                    lists.reopen(call.argument<Number>("view")!!.toLong(), call.argument<ByteArray>("list")!!),
+                )
                 "snapshot" -> snapshots.snapshot(call.argument<Number>("view")!!.toLong(), result)
                 "preview" -> snapshots.preview(
                     call.argument<Number>("view")!!.toLong(),

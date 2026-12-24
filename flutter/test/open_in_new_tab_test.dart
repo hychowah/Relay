@@ -66,6 +66,9 @@ void main() {
     expect(f.w.active, isNot(opener));
     expect(f.w.active!.vpn, isTrue);
     expect((f.w.active!.page! as FakePage).spec.vpn, isTrue);
+    // Back in it never reaches a start page the user did not see.
+    expect((f.w.active!.page! as FakePage).spec.startPage, isFalse);
+    expect((opener.page! as FakePage).spec.startPage, isTrue);
   });
 
   test('on the Mac only a link the user opened gets a local tab', () async {

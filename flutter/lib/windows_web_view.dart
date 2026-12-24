@@ -7,6 +7,7 @@
 // of webview_flutter's platform interface, so this file maps the calls Relay
 // makes through webview_flutter onto it; the rest of the app is unchanged.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -222,29 +223,84 @@ Future<void> filterWindowsRequests(
   required void Function(Uri page) newPage,
 }) async {
   final windows = controller as _Controller;
-  windows._newPage = newPage;
-  await windows.inner.setRequestDelegate(
-    all.WebViewRequestDelegate(
-      urlPatterns: const ['http://*', 'https://*'],
-      onRequest: (request) {
-        final page = Uri.tryParse(windows._pageUrl);
-        if (request.isForMainFrame == true) {
-          if (!(windows._stopsPage?.call(request.uri) ?? false) &&
-              !refusesPage(request.uri)) {
-            return const all.WebViewRequestDecision.allow();
-          }
-          windows._pageRefusedAt = DateTime.now();
-          return _pageRefusal;
-        }
-        final type = _requestType(request.headers);
-        return page != null &&
-                type != _RequestKind.document &&
-                refuses(request.uri, type?.type, page)
-            ? _refusal
-            : const all.WebViewRequestDecision.allow();
-      },
-    ),
+  windows
+    .._newPage = newPage
+    .._refuses = refuses
+    .._refusesPage = refusesPage;
+  await windows._watchRequests();
+}
+
+/// Desktop only (Windows). The addresses in the back-forward list of
+/// [controller]'s page, and which one it shows, for
+/// [reopenWindowsBackForwardList]; null when it shows no web page.
+Future<Uint8List?> windowsBackForwardList(
+  PlatformWebViewController controller,
+) async {
+  final list = await (controller as _Controller).inner.getNavigationHistory();
+  final urls = <String>[];
+  var current = -1;
+  for (final (index, item) in list.items.indexed) {
+    final web = item.url.startsWith(RegExp('https?://'));
+    // An address loaded where it already shows would make no entry of its own.
+    if (web && item.url != urls.lastOrNull) urls.add(item.url);
+    if (index == list.currentIndex && web) current = urls.length - 1;
+  }
+  return current < 0
+      ? null
+      : utf8.encode(jsonEncode({'urls': urls, 'current': current}));
+}
+
+/// Desktop only (Windows). Gives [controller], which has loaded nothing yet,
+/// the [list] that [windowsBackForwardList] made and starts loading its
+/// current page; false or an error when it could not.
+///
+/// WebView2 cannot take a list, so this loads each address in turn, which
+/// Relay answers itself with an empty page, some 10 ms each: nothing leaves
+/// for the sites, and the app hears of no page before the current one. Back
+/// and Forward later load the real pages.
+Future<bool> reopenWindowsBackForwardList(
+  PlatformWebViewController controller,
+  Uint8List list,
+) async {
+  final {'urls': List<dynamic> urls, 'current': int current} =
+      jsonDecode(utf8.decode(list)) as Map<String, dynamic>;
+  await (controller as _Controller)._rebuildList(urls.cast(), current);
+  return true;
+}
+
+/// A back-forward list while [_Controller._rebuildList] rebuilds it. Its
+/// delegate takes the place of the app's, which so hears of no empty page.
+class _Rebuild {
+  final delegate = win.WindowsNavigationDelegate(
+    const all.PlatformNavigationDelegateCreationParams(),
   );
+  // Ends the step under way.
+  Completer<void> _arrived = Completer();
+  // The address a step within one document goes to, which finishes no page.
+  // Parsed, since Dart and WebView2 write some characters differently.
+  Uri? _inPage;
+
+  Future<void> listen() => Future.wait([
+    delegate.setOnPageFinished((_) {
+      if (_inPage == null) _arrive();
+    }),
+    delegate.setOnUrlChange((change) {
+      if (_inPage != null && Uri.tryParse(change.url ?? '') == _inPage) {
+        _arrive();
+      }
+    }),
+  ]);
+
+  Future<void> step(String? inPage, Future<void> Function() load) async {
+    _inPage = inPage == null ? null : Uri.parse(inPage);
+    _arrived = Completer();
+    await load();
+    await _arrived.future;
+  }
+
+  void _arrive() {
+    if (!_arrived.isCompleted) _arrived.complete();
+  }
 }
 
 /// Desktop only (Windows). Runs [source] at the start of every later
@@ -265,6 +321,20 @@ Future<void Function()> addWindowsDocumentScript(
 final _refusal = _refused(403);
 // A page load answered "no content" leaves the page before in place.
 final _pageRefusal = _refused(204);
+// What a rebuilt list's pages are until they are gone back to. Not stored, so
+// going back asks the site.
+final _emptyPage = all.WebViewRequestDecision.respond(
+  all.WebViewResourceResponse.bytes(
+    utf8.encode('<!doctype html>'),
+    mimeType: 'text/html',
+    statusCode: 200,
+    headers: const {
+      'x-relay-refused': '1',
+      'Content-Type': 'text/html',
+      'Cache-Control': 'no-store',
+    },
+  ),
+);
 // WebView2's COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED.
 const _connectionAborted = 9;
 
@@ -435,7 +505,11 @@ class _Controller extends PlatformWebViewController {
   // first event on, and who hears it change ([filterWindowsRequests]).
   String _pageUrl = '';
   void Function(Uri page)? _newPage;
-  bool Function(Uri page)? _stopsPage;
+  bool Function(Uri page)? _stopsPage, _refusesPage;
+  bool Function(Uri request, RequestType? type, Uri page)? _refuses;
+  Future<void>? _watching;
+  _NavigationDelegate? _delegate;
+  _Rebuild? _rebuild;
   // The last address the app's check allowed, and how many times a refused
   // page or another site has replaced the page.
   String _checkedUrl = '';
@@ -460,6 +534,83 @@ class _Controller extends PlatformWebViewController {
   // again: an app page's check opens other sites in the system browser.
   String? _blockedUrl;
 
+  /// Asks [_answer] about each http(s) request, from the first call on.
+  Future<void> _watchRequests() => _watching ??= inner.setRequestDelegate(
+    all.WebViewRequestDelegate(
+      urlPatterns: const ['http://*', 'https://*'],
+      onRequest: _answer,
+    ),
+  );
+
+  all.WebViewRequestDecision _answer(all.WebViewResourceRequest request) {
+    final main = request.isForMainFrame == true;
+    if (_rebuild != null) return main ? _emptyPage : _refusal;
+    if (main) {
+      if (!(_stopsPage?.call(request.uri) ?? false) &&
+          !(_refusesPage?.call(request.uri) ?? false)) {
+        return const all.WebViewRequestDecision.allow();
+      }
+      _pageRefusedAt = DateTime.now();
+      return _pageRefusal;
+    }
+    final page = Uri.tryParse(_pageUrl);
+    final type = _requestType(request.headers);
+    return page != null &&
+            type != _RequestKind.document &&
+            (_refuses?.call(request.uri, type?.type, page) ?? false)
+        ? _refusal
+        : const all.WebViewRequestDecision.allow();
+  }
+
+  /// See [reopenWindowsBackForwardList].
+  Future<void> _rebuildList(List<String> urls, int current) async {
+    await _watchRequests();
+    final rebuild = _rebuild = _Rebuild();
+    // The entry whose load made each entry's document: a #fragment of the
+    // address before stays in that document.
+    final documents = <int>[];
+    for (final (index, url) in urls.indexed) {
+      final uri = Uri.parse(url);
+      documents.add(
+        index > 0 &&
+                uri.hasFragment &&
+                uri.removeFragment() ==
+                    Uri.parse(urls[index - 1]).removeFragment()
+            ? documents.last
+            : index,
+      );
+    }
+    Future<void> step(String? inPage, Future<void> Function() load) async {
+      if (_rebuild == rebuild) await rebuild.step(inPage, load);
+      if (_rebuild != rebuild) throw StateError('Another page was loaded.');
+    }
+
+    try {
+      await rebuild.listen();
+      await inner.setPlatformNavigationDelegate(rebuild.delegate);
+      await Future(() async {
+        for (final (index, url) in urls.indexed) {
+          await step(
+            documents[index] == index ? null : url,
+            () => _loadAddress(LoadRequestParams(uri: Uri.parse(url))),
+          );
+        }
+        if (current < urls.length - 1) {
+          await step(
+            documents[current] == documents.last ? urls[current] : null,
+            () => inner.goToHistoryIndex(current),
+          );
+        }
+      }).timeout(const Duration(seconds: 5));
+    } finally {
+      if (_delegate case final app?) {
+        await inner.setPlatformNavigationDelegate(app.inner);
+      }
+      _rebuild = null;
+    }
+    await inner.reload();
+  }
+
   void _then(FutureOr<void> Function() step) {
     _events = _events
         .then((_) => step())
@@ -470,7 +621,13 @@ class _Controller extends PlatformWebViewController {
   }
 
   @override
-  Future<void> loadRequest(LoadRequestParams params) => _load(
+  Future<void> loadRequest(LoadRequestParams params) {
+    // Another load, such as the closed tab's empty page, ends a rebuild.
+    _rebuild = null;
+    return _loadAddress(params);
+  }
+
+  Future<void> _loadAddress(LoadRequestParams params) => _load(
     () => inner.loadRequest(
       all.LoadRequestParams(
         uri: params.uri,
@@ -549,7 +706,7 @@ class _Controller extends PlatformWebViewController {
         all.JavaScriptChannelParams(
           name: params.name,
           onMessageReceived: (message) => _then(() {
-            if (_blocked) return;
+            if (_blocked || _rebuild != null) return;
             params.onMessageReceived(
               JavaScriptMessage(message: message.message),
             );
@@ -576,6 +733,7 @@ class _Controller extends PlatformWebViewController {
   ) async {
     final delegate = handler as _NavigationDelegate;
     delegate._controller = this;
+    _delegate = delegate;
     // The package turns its check on only if it is set before the delegate
     // reaches the package's controller.
     final check = delegate._check;

@@ -184,7 +184,9 @@ final class BrowserNewPages: NSObject, WKUIDelegate {
 /// Becomes a Browser tab's navigation delegate only to send a person's link
 /// click to a new tab, a Cmd-click or middle-click, and any click that leaves
 /// the page under `BrowserNewPages.linksOpenTabs`, and forwards every other
-/// call to the delegate before it, as `DownloadPolicy` does.
+/// call to the delegate before it, as `DownloadPolicy` does. The tab's
+/// back-forward list hears the loads that stay and the pages they show
+/// (`BrowserBackForward`).
 private final class LinkClicks: NSObject, WKNavigationDelegate {
   private static var key: UInt8 = 0
 
@@ -223,10 +225,16 @@ private final class LinkClicks: NSObject, WKNavigationDelegate {
       decisionHandler(.cancel)
       return
     }
+    BrowserBackForward.loading(navigationAction, in: webView)
     let asked: Void? = inner?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: {
       decisionHandler($0)
     })
     if asked == nil { decisionHandler(.allow) }
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    BrowserBackForward.shown(in: webView)
+    inner?.webView?(webView, didCommit: navigation)
   }
 }
 
