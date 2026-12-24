@@ -84,6 +84,7 @@ class _AppLibraryState extends State<AppLibrary> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
+          spacing: 16,
           children: [
             Row(
               children: [
@@ -121,7 +122,11 @@ class _AppLibraryState extends State<AppLibrary> {
                 debounce = Timer(const Duration(milliseconds: 250), search);
               },
             ),
-            if (loading) const LinearProgressIndicator(),
+            // Always takes its height, so the list does not jump on a search.
+            SizedBox(
+              height: 4,
+              child: loading ? const LinearProgressIndicator() : null,
+            ),
             if (error != null) Text(error!),
             Expanded(
               child: resources.isEmpty && !loading
