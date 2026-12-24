@@ -53,10 +53,13 @@ void main() {
 
       leave();
       expect(page.previews, 1);
+      // A leave during a take starts none, and the file has its bytes before
+      // the take ends: keep() gives the running take, to wait for its end.
+      await keeper.keep(tab);
       await holds(file(keeper, tab.id), [1]);
       leave();
       expect(page.previews, 1, reason: 'The same address, minutes later.');
-      await Future<void>.delayed(Duration.zero);
+      await keeper.keep(tab);
       page
         ..url = 'https://example.com/next'
         ..picture = (jpeg: Uint8List.fromList([2]), password: false);
