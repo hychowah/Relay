@@ -426,55 +426,106 @@ class _TabLimitsDialogState extends State<TabLimitsDialog> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
+      spacing: 20,
       children: [
         const Text(
-          'Past the open tabs limit, Relay closes the tab you used longest '
-          'ago, except tabs on screen, in a split or playing sound, and tabs '
-          'with a number key. Past the other limits, it unloads that tab: it '
-          'stays in the tab strip and loads again when you open it. Leave a '
-          'field empty for no limit.',
+          'Past a limit, Relay closes or unloads the tab you used longest '
+          'ago. Leave a box empty for no limit.',
         ),
-        TextField(
+        _limit(
+          name: 'Open tabs',
+          effect:
+              'Closes extra tabs, but none on screen, in a split, playing '
+              'sound or with a number key.',
+          warning: _closing > 0
+              ? 'Saving closes up to $_closing of your '
+                    '${widget.unloading.openTabs} tabs now.'
+              : null,
           controller: open,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            labelText: 'Most open tabs',
-            helperText: _closing > 0
-                ? 'Saving closes up to $_closing of your '
-                      '${widget.unloading.openTabs} tabs now.'
-                : null,
-          ),
         ),
-        TextField(
+        _limit(
+          name: 'Loaded tabs',
+          effect:
+              'Unloads extra tabs. They stay in the tab strip and load again '
+              'when you open them.',
           controller: tabs,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(labelText: 'Most loaded tabs'),
         ),
         if (widget.unloading.readsMemory)
-          TextField(
+          _limit(
+            name: 'Memory for all tabs',
+            effect: 'Unloads tabs in the same way until the rest fit.',
             controller: memory,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-            ],
-            decoration: const InputDecoration(
-              labelText: 'Most memory for all tabs (GB)',
-            ),
+            unit: 'GB',
           ),
         if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
       ],
     ),
   );
+
+  // One limit: its name and what happens past it, beside its number. Only a
+  // number with a unit may have decimals.
+  Widget _limit({
+    required String name,
+    required String effect,
+    required TextEditingController controller,
+    String? warning,
+    String? unit,
+  }) {
+    final theme = Theme.of(context);
+    return Row(
+      // The box stays put when a warning appears while the user types.
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 20,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(name, style: theme.textTheme.titleMedium),
+              Text(effect, style: theme.textTheme.bodySmall),
+              if (warning != null)
+                Text(
+                  warning,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(
+          width: 104,
+          child: Semantics(
+            label: name,
+            child: TextField(
+              controller: controller,
+              textAlign: TextAlign.end,
+              keyboardType: TextInputType.numberWithOptions(
+                decimal: unit != null,
+              ),
+              inputFormatters: [
+                unit == null
+                    ? FilteringTextInputFormatter.digitsOnly
+                    : FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'No limit',
+                suffixText: controller.text.isEmpty || unit == null
+                    ? null
+                    : ' $unit',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 // What one check of the limits saw and did, for a bug report.

@@ -161,7 +161,7 @@ When the app cannot show the saved view, as when its own data cannot be
 reached yet after waking or a network change, the tab shows the app's own
 screen, as a new tab of the app does, instead of an error.
 
-The same dialog's **Most open tabs** caps the tab strip itself, also off by
+The same dialog's **Open tabs** caps the tab strip itself, also off by
 default and saved per device. Past it, Relay closes the tab you used longest
 ago; tabs on screen, in a split, playing sound or holding a number key stay
 open. The dialog says how many tabs saving a lower cap closes at once.
