@@ -7,46 +7,30 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
+import 'tab_files.dart';
 import 'workspace.dart';
 
-/// Keeps one JPEG per open tab in [folder], so a tab without its page
+/// Keeps one JPEG per open tab ([TabFiles]), so a tab without its page
 /// (unloaded, or restored at start) still shows what the page looked like.
 /// A tab's picture is taken when the tab leaves the screen and just before
 /// it unloads ([keep]), never on a timer or at quit, and not again within
 /// five minutes at the same address. A take that yields no picture that may
 /// be kept (a VPN tab, a page with a password field, a PDF, a failure)
-/// leaves the tab with none. A tab's picture goes when the tab closes or
-/// switches to a VPN, and so does any file of a tab that is neither open nor
-/// still to restore from the saved session. Pictures stay in [folder]: never
-/// in the saved session, never sent. Create after the workspace; dispose
-/// before it.
+/// leaves the tab with none. A tab's picture also goes when the tab switches
+/// to a VPN. Create after the workspace; dispose before it.
 class TabPictures {
-  TabPictures._(this._w, this.folder, this._files) {
+  TabPictures._(this._w, this._files) {
     _lastShown = {..._w.shownTabs};
     _w.addListener(_changed);
   }
 
-  static Future<TabPictures> open(Workspace w, Directory folder) async {
-    final files = <String>{};
-    try {
-      await folder.create(recursive: true);
-      await for (final file in folder.list()) {
-        final name = file.uri.pathSegments.last;
-        if (name.endsWith('.jpg')) {
-          files.add(name.substring(0, name.length - 4));
-        }
-      }
-    } catch (_) {
-      // An unreadable folder: pictures fail on their own and show nothing.
-    }
-    return TabPictures._(w, folder, files);
-  }
+  static Future<TabPictures> open(Workspace w, Directory folder) async =>
+      TabPictures._(w, await TabFiles.open(w, folder, 'jpg'));
 
   static const _again = Duration(minutes: 5);
   final Workspace _w;
-  final Directory folder;
-  // The tab ids with a file in [folder].
-  final Set<String> _files;
+  final TabFiles _files;
+  Directory get folder => _files.folder;
   final _taken = <String, ({String address, DateTime time})>{};
   final _taking = <String, Future<void>>{};
   late Set<WorkspaceTab> _lastShown;
@@ -67,8 +51,6 @@ class TabPictures {
     });
   }
 
-  File _file(String id) => File('${folder.path}/$id.jpg');
-
   /// [tab]'s picture: its page as it is now while loaded, else the one kept.
   /// Null when there is none to show; the future may still give null.
   Future<Uint8List?>? picture(WorkspaceTab tab) {
@@ -78,10 +60,7 @@ class TabPictures {
         onError: (_) => null,
       );
     }
-    if (!_files.contains(tab.id)) return null;
-    return _file(tab.id)
-        .readAsBytes()
-        .then<Uint8List?>((bytes) => bytes, onError: (_) => null);
+    return _files.has(tab.id) ? _files.read(tab.id) : null;
   }
 
   /// Takes [tab]'s picture before it unloads. Completes within about two
@@ -94,7 +73,9 @@ class TabPictures {
       if (_w.tabs.contains(tab)) unawaited(_take(tab));
     }
     _lastShown = shown;
-    _reconcile();
+    for (final tab in _w.tabs) {
+      if (tab.vpn) _files.keep(tab.id, null);
+    }
   }
 
   Future<void> _take(WorkspaceTab tab) =>
@@ -123,31 +104,7 @@ class TabPictures {
       return;
     }
     _taken[tab.id] = (address: address, time: DateTime.now());
-    final file = _file(tab.id);
-    try {
-      if (shot != null && !shot.password) {
-        await file.writeAsBytes(shot.jpeg);
-        _files.add(tab.id);
-      } else if (_files.remove(tab.id)) {
-        await file.delete();
-      }
-    } catch (_) {
-      // A full or unwritable disk: the tab keeps what it had, or none.
-    }
-    _reconcile();
-  }
-
-  // Deletes the files of VPN tabs and of tabs not in the session.
-  void _reconcile() {
-    if (_disposed) return;
-    final kept = _w.sessionTabIds.difference({
-      for (final tab in _w.tabs)
-        if (tab.vpn) tab.id,
-    });
-    for (final id in _files.difference(kept)) {
-      _files.remove(id);
-      _file(id).delete().ignore();
-    }
+    await _files.keep(tab.id, shot == null || shot.password ? null : shot.jpeg);
   }
 
   void dispose() {
