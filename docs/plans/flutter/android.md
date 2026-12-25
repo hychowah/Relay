@@ -79,6 +79,15 @@ lists, reload and Tools. Here is who chose what, and why.
   keep the old way. For such a phone, Hybrid Composition
   (`displayWithHybridComposition`) would be the next step, at some cost to
   Flutter's own drawing.
+- **Nothing drawn under the Save report dialog** (2026-12-25, after the
+  user's screenshot of the page showing through its foot). The dialog's form
+  is a second native layer. Flutter 3.50.0 cuts a native layer's whole
+  rectangle out of what it drew above the layers below, even the part
+  scrolled out of view (`external_view_embedder_2.cc`). So the dialog covers
+  the window (`showReportDialog`) and the tab stays loaded but is not drawn
+  once the dialog has faded in, normally before its form loads. It closes
+  without a fade, which would draw the tab under the form again.
+  Another native page opened over a tab needs the same.
 - **Hidden tabs unload as on the desktop** (the user's choice, 2026-12-05):
   a Browser tab hidden and silent for 30 minutes, and the oldest tab past
   the **Tab limits…** count. There is no memory limit on Android: the
@@ -278,5 +287,8 @@ checked them.
     a run (`BackForwardList.kt`). A tab that showed a login form, or a page
     that a form was sent to without a redirect, comes back with Back off,
     never on a blank page.
+24. Over a Browser page, open Save report, raise the keyboard and scroll the
+    dialog: no part of the page shows through it, nor as it closes, and the
+    page is as it was afterwards.
 
 Then decide with the user which gaps to close first.

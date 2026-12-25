@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/bug_reports.dart';
+import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/split_layout.dart';
 import 'package:relay_flutter/workspace.dart';
@@ -124,6 +126,61 @@ void main() {
     final line = (theme.dialogTheme.shape! as OutlinedBorder).side.color;
     expect(find.byType(Dialog), paints..drrect(color: line));
   });
+  // On Android two native pages at once leave a hole in a dialog between them.
+  testWidgets(
+    'on Android the page under the dialog is not drawn, and stays loaded',
+    (tester) async {
+      final f = Fixture();
+      await f.w.start();
+      final tab = await f.w.openApp(f.w.apps[1]);
+      final page = tab.page as FakePage;
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        RelayApp(workspace: f.w, saveDraft: (_) async {}),
+      );
+      await tester.pumpAndSettle();
+      final shown = find.text('View Room layout');
+      final kept = find.text('View Room layout', skipOffstage: false);
+      final element = shown.evaluate().single;
+      await tester.tap(find.byTooltip('Report a bug you just saw'));
+      // The window picture is made by the engine, outside the test's clock.
+      for (
+        var i = 0;
+        i < 100 && find.text('Save report').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Save report'), findsOneWidget);
+      expect(
+        shown,
+        defaultTargetPlatform == TargetPlatform.android
+            ? findsNothing
+            : findsOneWidget,
+      );
+      expect(kept.evaluate().single, same(element));
+      await tester.tap(find.text('Discard'));
+      await tester.pump();
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        expect(find.text('Save report'), findsNothing, reason: 'no fade out');
+      }
+      await tester.pumpAndSettle();
+      expect(shown.evaluate().single, same(element));
+      expect(page.disposed, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+  );
   testWidgets(
     'the form receives only saved evidence, records failed and successful attempts, and saves once',
     (tester) async {
@@ -305,6 +362,8 @@ void main() {
       await tester.tap(find.text('Start session'));
       await tester.pumpAndSettle();
       expect(form.sent.single, {'appId': 'room-layout', 'saved': true});
+      // Tests run as Android, where nothing under the form may be drawn.
+      expect(find.byType(BugReportsDialog), findsNothing);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Open the screenshot full size'), findsOneWidget);

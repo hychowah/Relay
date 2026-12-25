@@ -174,9 +174,9 @@ class ShellActions {
       final window = '${size.width.round()} × ${size.height.round()}';
       ({String id, String file})? saved;
       var category = 'bug';
-      final discard = await showDialog<bool>(
-        context: _context,
-        builder: (_) => ReportDialog(
+      final discard = await showReportDialog(
+        _context,
+        (_) => ReportDialog(
           workspace: w,
           hasScreenshot: screenshot != null,
           save: (kind, description) async {

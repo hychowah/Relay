@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
@@ -337,9 +337,9 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
   }
 
   Future<void> startSession(Json item) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => ReportDialog(workspace: widget.workspace!, report: item),
+    await showReportDialog(
+      context,
+      (_) => ReportDialog(workspace: widget.workspace!, report: item),
     );
     if (mounted) await open(item);
   }
@@ -554,6 +554,49 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
       ),
     ),
   );
+}
+
+/// Shows a [ReportDialog]; true when the user discards the report.
+Future<bool?> showReportDialog(BuildContext context, WidgetBuilder builder) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return navigator.push(
+    _ReportDialogRoute(
+      context: context,
+      builder: builder,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      barrierColor: _ReportDialogRoute.coversPages
+          ? Color.alphaBlend(
+              Colors.black54,
+              Theme.of(context).colorScheme.surface,
+            )
+          : Colors.black54,
+    ),
+  );
+}
+
+/// The dialog's form is a native page above the shown tab's. With two native
+/// pages, Flutter on Android cuts the upper one's whole rectangle out of what
+/// it drew between them, even the part that is scrolled out of view, so the
+/// tab showed through the dialog. There the dialog covers the window: what is
+/// under it stays loaded but is not drawn.
+class _ReportDialogRoute extends DialogRoute<bool> {
+  _ReportDialogRoute({
+    required super.context,
+    required super.builder,
+    super.themes,
+    super.barrierColor,
+  }) : super(traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop);
+
+  static bool get coversPages =>
+      defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  bool get opaque => coversPages;
+
+  // A fade out would draw the tab again while the form is still there.
+  @override
+  Duration get reverseTransitionDuration =>
+      coversPages ? Duration.zero : super.reverseTransitionDuration;
 }
 
 /// New reports and later attempts share one form. A failed launch leaves the
