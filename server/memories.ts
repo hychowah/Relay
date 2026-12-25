@@ -10,22 +10,22 @@ const required = (value: unknown, name: string): string => {
 
 /** The user's own memory routes: list, add, correct and forget. A user's save locks its key against the agent. */
 export function addMemories(app: Hono, store: Store) {
-  app.get("/api/memories", (c) => c.json(store.memories(c.req.query("botId") || null)));
+  app.get("/api/memories", (c) => c.json(store.memory.list(c.req.query("botId") || null)));
   app.post("/api/memories", async (c) => {
     const body = await c.req.json();
     if (body.botId && !store.bot(body.botId)) throw new HTTPException(404, { message: "Bot not found." });
-    return c.json(store.saveMemory({ botId: body.botId || null, key: required(body.key, "Name").slice(0, 100),
+    return c.json(store.memory.save({ botId: body.botId || null, key: required(body.key, "Name").slice(0, 100),
       content: required(body.content, "Memory").slice(0, 2000) }), 201);
   });
   app.post("/api/memories/:id", async (c) => {
     const body = await c.req.json();
     const memory = [null, ...store.bots().map((bot) => bot.id)]
-      .flatMap((botId) => store.memories(botId)).find((item) => item.id === c.req.param("id"));
+      .flatMap((botId) => store.memory.list(botId)).find((item) => item.id === c.req.param("id"));
     if (!memory) throw new HTTPException(404, { message: "Memory not found." });
-    return c.json(store.saveMemory({ ...memory, content: required(body.content, "Memory").slice(0, 2000) }, memory.id));
+    return c.json(store.memory.save({ ...memory, content: required(body.content, "Memory").slice(0, 2000) }, memory.id));
   });
   app.delete("/api/memories/:id", (c) => {
-    store.forgetMemory(c.req.param("id"));
+    store.memory.forget(c.req.param("id"));
     return c.json({ forgotten: true });
   });
 }
@@ -96,7 +96,7 @@ export function agentMemories(store: Store) {
     const botId = store.conversation(conversationId)!.botId;
     if (!["shared", "bot"].includes(String(input.scope)) || (input.scope === "bot" && !botId))
       throw new Error("Choose shared preferences or the current bot's memory.");
-    return store.saveMemory({
+    return store.memory.save({
       botId: input.scope === "bot" ? botId : null,
       key: required(input.key, "key").slice(0, 100),
       content: required(input.content, "content").slice(0, 2000),

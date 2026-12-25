@@ -189,7 +189,7 @@ export function createWorkspace(
       currentApp: currentApp && inScope(currentApp.appId) ? currentApp : undefined,
       memories: memories.shown(run.conversationId),
       memoryCount: store.visibleMemories(run.conversationId).length,
-      forgottenKeys: store.forgottenKeys(run.conversationId),
+      forgottenKeys: store.memory.forgottenKeys(bot?.id ?? null),
       checkpoint: snapshot.checkpoint,
       forwardedConversations: snapshot.forwards.map((forward) => {
         const ids = [...new Set([...forward.messageIds.slice(0, 2), ...forward.messageIds.slice(-2)])];
@@ -276,7 +276,7 @@ export function createWorkspace(
     memory_forget({ run, input }) {
       const memory = store.visibleMemories(run.conversationId).find((item) => item.id === input.id);
       if (!memory) throw new Error("Memory is outside this conversation's scope.");
-      store.forgetMemory(memory.id);
+      store.memory.forget(memory.id);
       return { forgotten: true, key: memory.key };
     },
     checkpoint_save({ run, input }) {

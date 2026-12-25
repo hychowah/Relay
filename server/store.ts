@@ -23,13 +23,13 @@ import type {
   Bot,
   BotInput,
   Memory,
-  MemoryInput,
   Forward,
   Checkpoint,
   HistoryMatch,
   HistoryPage,
   ReasoningEffort,
 } from "../shared/types.ts";
+import { MemoryStore } from "./memory-store.ts";
 
 /** A file kept with a tool record: a built-in app's file, shown in the chat,
  * or an app's result image, kept unseen. Never sent to the model; sent to an
@@ -101,6 +101,7 @@ const trashWindow = 24 * 60 * 60 * 1000;
 
 export class Store {
   private db: DatabaseSync;
+  readonly memory: MemoryStore;
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -134,13 +135,6 @@ export class Store {
         PRIMARY KEY (app_id, resource_id, revision)
       );
       CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, data TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS memories (
-        id TEXT PRIMARY KEY, bot_id TEXT REFERENCES bots(id), key TEXT NOT NULL, data TEXT NOT NULL
-      );
-      CREATE UNIQUE INDEX IF NOT EXISTS memory_scope_key ON memories (COALESCE(bot_id, ''), key);
-      CREATE TABLE IF NOT EXISTS forgotten_memories (
-        scope TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (scope, key)
-      );
       CREATE TABLE IF NOT EXISTS forwards (
         id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES conversations(id),
         target_id TEXT NOT NULL REFERENCES conversations(id), data TEXT NOT NULL
@@ -180,6 +174,7 @@ export class Store {
     if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {
       this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
     }
+    this.memory = new MemoryStore(this.db);
   }
 
   close() {
@@ -334,8 +329,7 @@ export class Store {
       this.db.prepare("DELETE FROM messages WHERE conversation_id = ?").run(id);
       this.db.prepare("DELETE FROM checkpoints WHERE conversation_id = ?").run(id);
       this.db.prepare("DELETE FROM forwards WHERE source_id = ? OR target_id = ?").run(id, id);
-      this.db.prepare(`UPDATE memories SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
-        WHERE json_extract(data, '$.sourceConversationId') = ?`).run(id);
+      this.memory.unlink(id);
       this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
       this.db.exec("COMMIT");
     } catch (error) {
@@ -344,86 +338,11 @@ export class Store {
     }
   }
 
-  memories(botId: string | null = null): Memory[] {
-    return this.db.prepare("SELECT data FROM memories WHERE bot_id IS ? ORDER BY rowid")
-      .all(botId).map((row) => JSON.parse(row.data as string));
-  }
-
   visibleMemories(conversationId: string): Memory[] {
     const conversation = this.requireConversation(conversationId);
     return conversation.botId === null
-      ? this.memories()
-      : [...this.memories(), ...this.memories(conversation.botId)];
-  }
-
-  saveMemory(input: MemoryInput, id?: string, fromAgent = false): Memory {
-    const row = id ? this.db.prepare("SELECT data FROM memories WHERE id = ?").get(id) : undefined;
-    const existing: Memory | undefined = row ? JSON.parse(row.data as string) : undefined;
-    if (id && !existing) throw new Error("Memory not found");
-    const botId = input.botId === undefined ? existing?.botId ?? null : input.botId;
-    if (botId !== null && !this.bot(botId)) throw new Error("Bot not found");
-    const key = input.key.trim().toLowerCase().replace(/\s+/g, " ");
-    if (!key || !input.content.trim()) throw new Error("Memory key and content are required");
-    if (existing && (existing.botId !== botId || existing.key !== key)) {
-      throw new Error("Memory scope and stable key cannot change");
-    }
-    const sameKey = this.memories(botId).find((memory) => memory.key === key);
-    const previous = existing ?? sameKey;
-    if (fromAgent && previous?.userEdited) throw new Error("This memory was edited by the user");
-    if (fromAgent && this.db.prepare("SELECT key FROM forgotten_memories WHERE scope = ? AND key = ?")
-      .get(botId ?? "", key)) throw new Error("This memory was forgotten by the user");
-    const sourceConversationId = input.sourceConversationId ?? previous?.sourceConversationId;
-    const sourceMessageId = input.sourceMessageId ?? previous?.sourceMessageId;
-    if (fromAgent && (!input.sourceConversationId || !input.sourceMessageId)) {
-      throw new Error("Agent memory requires a source user message");
-    }
-    if (sourceConversationId) {
-      const source = this.conversation(sourceConversationId, true);
-      if (!source) throw new Error("Conversation not found");
-      if (botId !== null && source.botId !== botId) throw new Error("Memory source belongs to another scope");
-    }
-    if (sourceMessageId) {
-      const sourceRow = this.db.prepare("SELECT conversation_id, data FROM messages WHERE id = ?").get(sourceMessageId);
-      if (!sourceRow || sourceRow.conversation_id !== sourceConversationId) {
-        throw new Error("Memory source message does not belong to its conversation");
-      }
-      if (fromAgent && (JSON.parse(sourceRow.data as string) as Message).role !== "user") {
-        throw new Error("Agent memory requires a source user message");
-      }
-    }
-    const now = new Date().toISOString();
-    const memory: Memory = {
-      id: previous?.id ?? randomUUID(), botId, key, content: input.content,
-      sourceConversationId, sourceMessageId,
-      createdAt: previous?.createdAt ?? now, updatedAt: now,
-      userEdited: !fromAgent || previous?.userEdited === true,
-    };
-    this.db.exec("BEGIN");
-    try {
-      this.db.prepare("INSERT INTO memories VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
-        .run(memory.id, botId, key, JSON.stringify(memory));
-      if (!fromAgent) this.db.prepare("DELETE FROM forgotten_memories WHERE scope = ? AND key = ?")
-        .run(botId ?? "", key);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-    return memory;
-  }
-
-  forgetMemory(id: string) {
-    const row = this.db.prepare("SELECT bot_id, key FROM memories WHERE id = ?").get(id);
-    if (!row) throw new Error("Memory not found");
-    this.db.exec("BEGIN");
-    try {
-      this.db.prepare("INSERT OR IGNORE INTO forgotten_memories VALUES (?, ?)").run(row.bot_id ?? "", row.key);
-      this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+      ? this.memory.list()
+      : [...this.memory.list(), ...this.memory.list(conversation.botId)];
   }
 
   /** Adds one visit, or one address-bar open, to the page's row. Either may arrive first. */
@@ -527,12 +446,6 @@ export class Store {
   setCleanup(category: string, days: number | null, keep: number | null) {
     this.db.prepare(`INSERT INTO stored_data_cleanup VALUES (?, ?, ?)
       ON CONFLICT(category) DO UPDATE SET days = excluded.days, keep = excluded.keep`).run(category, days, keep);
-  }
-
-  forgottenKeys(conversationId: string): string[] {
-    const conversation = this.requireConversation(conversationId);
-    return this.db.prepare("SELECT DISTINCT key FROM forgotten_memories WHERE scope = '' OR scope = ? ORDER BY key")
-      .all(conversation.botId ?? "").map((row) => row.key as string);
   }
 
   addForward(sourceId: string, targetId: string, note = ""): Forward {
