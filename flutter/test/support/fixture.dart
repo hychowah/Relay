@@ -42,12 +42,13 @@ class Fixture {
       Uri.parse('http://localhost:3250'),
       client: MockClient((request) async {
         final path = request.url.path;
+        if (service?.call(request) case final answer?) return answer;
         if (path == '/api/config') {
           if (offline) return http.Response('Offline', 503);
           await holdConfig?.future;
           return reply({'apps': configApps});
         }
-        if (path == '/api/bots') return reply([]);
+        if (path == '/api/bots' || path == '/api/projects') return reply([]);
         if (path.endsWith('/report')) {
           return reply({'source': deskReport, 'sections': []});
         }
@@ -181,6 +182,8 @@ class Fixture {
       vpnSites: vpnPrefs == null ? null : VpnSites(api, vpnPrefs),
     );
   }
+  // A test's own answers, before the ones above.
+  http.Response? Function(http.Request request)? service;
   // The server's VPN sites.
   List<String> vpnSites = [];
   final savedNewestFirst = <bool>[];

@@ -289,6 +289,8 @@ export interface Snapshot {
   /** The values saved from this conversation that remain, whoever owns them, and whether each stands or was replaced. One missing here was undone or forgotten. */
   memoryVersions: Record<string, "stands" | "replaced">;
   wrongAnswers: WrongAnswer[];
+  /** Ids of the project pages suggested in this conversation that still wait for the user. */
+  openSuggestions: string[];
 }
 
 export interface WorkspaceConfig {

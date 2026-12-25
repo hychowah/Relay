@@ -61,9 +61,9 @@ const owner = "COALESCE(memories.project_id, memories.bot_id, '')";
 /** The memories' tables. `Store` opens the database and holds the one instance, as `store.memory`. */
 export class MemoryStore {
   private db: DatabaseSync;
-  private projects: Pick<ProjectStore, "dropSuggestion">;
+  private projects: Pick<ProjectStore, "dropSuggestions">;
 
-  constructor(db: DatabaseSync, projects: Pick<ProjectStore, "dropSuggestion">) {
+  constructor(db: DatabaseSync, projects: Pick<ProjectStore, "dropSuggestions">) {
     this.db = db;
     this.projects = projects;
     this.db.exec(`
@@ -232,8 +232,8 @@ export class MemoryStore {
   /**
    * Removes a memory's values but `kept`, from the records of past runs too.
    * Only what the user says at `at` or later brings its key back. A page the
-   * agent suggested for its project may hold the value, so that goes as well;
-   * the page itself is the user's.
+   * agent suggested where the memory was seen may hold the value, so that goes
+   * as well; the page itself is the user's.
    */
   private remove(id: string, kept: MemoryVersion[], at = new Date().toISOString()) {
     const row = this.db.prepare("SELECT bot_id AS botId, project_id AS projectId, key FROM memories WHERE id = ?")
@@ -244,7 +244,7 @@ export class MemoryStore {
       this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
         ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = max(COALESCE(forgotten_at, ''), excluded.forgotten_at)`)
         .run(row.projectId ?? row.botId ?? "", row.key, at);
-      if (row.projectId) this.projects.dropSuggestion(row.projectId);
+      this.projects.dropSuggestions(row.projectId);
       if (kept.length) this.db.prepare("DELETE FROM memory_versions WHERE memory_id = ? AND id NOT IN (SELECT value FROM json_each(?))")
         .run(id, JSON.stringify(keptIds));
       else this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);

@@ -138,25 +138,31 @@ test("the user owns the page: the agent suggests against the page as it stands, 
   const suggest = (version: number, text: string) => turn.tool("project_page_suggest", { version, text });
   assert.match((await suggest(0, "Goal: a light arm")).error!, /user writes the first version/);
   assert.equal((await save(0, "x".repeat(4001))).status, 400);
+  assert.equal((await json<Project>(`/api/projects/${projectId}`, "POST", { name: "Light arm" })).name, "Light arm");
   assert.equal((await save(0, "Goal: a light arm")).status, 200);
-  assert.deepEqual(turn.context().project, { name: "Arm", page: { version: 1, text: "Goal: a light arm" } });
+  assert.deepEqual(turn.context().project, { name: "Light arm", page: { version: 1, text: "Goal: a light arm" } });
   assert.partialDeepStrictEqual(store.memory.given(turn.run.id), [{ pageVersion: 1 }]);
   assert.match((await suggest(0, "Housing: 18 mm")).error!, /has changed/);
 
   const first = await suggest(1, "Goal: a light arm\nHousing: 18 mm");
   assert.equal(turn.context().project!.waitingSuggestion, "Goal: a light arm\nHousing: 18 mm", "A second one builds on the first");
   const second = await suggest(1, "Goal: a light arm\nHousing: 18 mm\nMotor: open");
-  await call(`/api/projects/${projectId}/suggestion/${first.suggestionId}`, "DELETE");
+  const decide = (id: string, method = "POST") => call(`/api/projects/${projectId}/suggestion/${id}`, method, method === "POST" ? {} : undefined);
+  await decide(first.suggestionId!, "DELETE");
   const { page, suggestion } = await now();
+  assert.deepEqual((await json<Snapshot>(`/api/conversations/${id}`)).openSuggestions, [second.suggestionId]);
   assert.deepEqual([page.version, suggestion!.id], [1, second.suggestionId], "Dismissing an old one leaves the new one");
-  assert.equal((await save(1, suggestion!.text)).status, 200, "Accepting is saving its text");
+  assert.deepEqual([(await decide(first.suggestionId!)).status, (await decide(second.suggestionId!)).status], [409, 200], "Only what the user saw");
   assert.equal((await save(1, "Written on another device")).status, 409);
   assert.deepEqual([(await now()).page, (await now()).suggestion], [{ version: 2, text: suggestion!.text }, null]);
 
   const saved = await turn.tool("memory_save", { scope: "project", key: "housing", content: "18 mm", words: "Use 18 mm" });
-  await suggest(2, "Goal: a light arm\nHousing: 18 mm, checked");
-  await call(`/api/memories/${saved.id}`, "DELETE");
-  assert.equal((await now()).suggestion, null);
+  const shared = await json<SavedMemory>("/api/memories", "POST", { key: "supplier", content: "Acme" });
+  for (const memory of [shared, saved]) {
+    const { suggestionId } = await suggest(2, "Goal: a light arm\nHousing: 18 mm from Acme");
+    await call(`/api/memories/${memory.id}`, "DELETE");
+    assert.deepEqual([(await now()).suggestion, (await decide(suggestionId!)).status, (await now()).page.version], [null, 409, 2]);
+  }
   assert.doesNotMatch(JSON.stringify((await json<Snapshot>(`/api/conversations/${id}`)).tools), /18 mm/);
-  assert.deepEqual(turn.context().forgottenKeys, ["housing"]);
+  assert.deepEqual(turn.context().forgottenKeys, ["housing", "supplier"]);
 });

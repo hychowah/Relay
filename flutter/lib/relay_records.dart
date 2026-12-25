@@ -23,17 +23,49 @@ class WorkspaceApp {
   bool get opensInLibrary => !isBrowser && protocolVersion != 2;
 }
 
+/// Whose memories: a project's, a bot's, or with neither the shared ones.
+typedef MemoryOwner = ({String? botId, String? projectId});
+
+/// The project a conversation belongs to.
+typedef ProjectName = ({String id, String name});
+
+/// A project with the user's page on it, and the whole page the agent suggests
+/// in its place while the user has not decided.
+class Project {
+  Project.fromJson(Json json)
+    : id = json['id'],
+      name = json['name'],
+      version = json['page']['version'],
+      page = json['page']['text'],
+      suggestionId = json['suggestion']?['id'],
+      suggestion = json['suggestion']?['text'];
+  final String id, name, page;
+
+  /// The page's version, 0 while it is not written. A save names the one it
+  /// changes, so that it never replaces a newer page unseen.
+  final int version;
+  final String? suggestionId, suggestion;
+}
+
 class Conversation {
   Conversation.fromJson(Json json)
     : id = json['id'],
       title = json['title'],
       botId = json['botId'],
+      project = switch (json) {
+        {'projectId': final String id, 'projectName': final String name} => (
+          id: id,
+          name: name,
+        ),
+        _ => null,
+      },
       reasoningEffort = json['reasoningEffort'],
       createdAt = json['createdAt'],
       trashedAt = json['trashedAt'],
       pinned = json['pinned'] == true;
   final String id;
   final String? title, botId, reasoningEffort, createdAt, trashedAt;
+  final ProjectName? project;
 
   /// Kept from auto-clean and listed first.
   final bool pinned;
@@ -134,6 +166,9 @@ class ConversationSnapshot {
       memoryIds = ((json['memoryIds'] as List?) ?? []).cast<String>().toSet(),
       memoryVersions = ((json['memoryVersions'] as Json?) ?? {})
           .cast<String, String>(),
+      openSuggestions = ((json['openSuggestions'] as List?) ?? [])
+          .cast<String>()
+          .toSet(),
       wrongAnswers = {
         for (final mark in ((json['wrongAnswers'] as List?) ?? []).cast<Json>())
           mark['messageId'] as String: mark['note'] as String,
@@ -146,13 +181,15 @@ class ConversationSnapshot {
   final List<Json> forwards;
   final Json? checkpoint;
 
-  /// The memories this conversation can see now; a saved memory missing here
-  /// was forgotten.
+  /// Every memory there is; a saved memory missing here was forgotten.
   final Set<String> memoryIds;
 
   /// The values saved from this conversation that remain: `stands` or
   /// `replaced`. One missing here was undone or forgotten.
   final Map<String, String> memoryVersions;
+
+  /// The project pages suggested here that still wait for the user.
+  final Set<String> openSuggestions;
 
   /// The note of each answer marked wrong, by its message id.
   final Map<String, String> wrongAnswers;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'projects.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
@@ -229,10 +230,31 @@ class _ConversationHistoryState extends State<ConversationHistory> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: Text(
-                            ((trash ? item.trashedAt : item.createdAt) ?? '')
-                                .split('T')
-                                .first,
+                          subtitle: Row(
+                            children: [
+                              Text(
+                                ((trash ? item.trashedAt : item.createdAt) ??
+                                        '')
+                                    .split('T')
+                                    .first,
+                              ),
+                              if (item.project case final project?) ...[
+                                const SizedBox(width: 10),
+                                Icon(
+                                  projectIcon,
+                                  size: 14,
+                                  color: colors.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    project.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                           onTap: trash || working || widget.workspace.sending
                               ? null

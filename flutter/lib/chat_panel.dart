@@ -10,6 +10,7 @@ import 'browser_transcript.dart';
 import 'chat_dock.dart';
 import 'conversation_history.dart';
 import 'conversation_view.dart';
+import 'projects.dart';
 import 'provider_settings.dart';
 import 'transcript_pane.dart';
 import 'workspace.dart';
@@ -226,14 +227,25 @@ class ChatPanel extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        w.activeBot?['name'] as String? ?? 'Personal workspace',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: colors.onSurfaceVariant,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              w.activeBot?['name'] as String? ??
+                                  'Personal workspace',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: ProjectButton(w, onConversationChosen),
+                          ),
+                        ],
                       ),
                     ],
                   ),

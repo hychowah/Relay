@@ -166,9 +166,43 @@ class RelayApi {
   Future<void> saveBot(String? id, Json body) =>
       _request(id == null ? '/api/bots' : '/api/bots/$id', body);
 
-  Future<List<Json>> memories(String? botId) async => (await _request<List>(
-    '/api/memories${botId == null ? '' : '?botId=$botId'}',
-  )).cast<Json>();
+  Future<List<Project>> projects() async =>
+      (await _request<List>('/api/projects'))
+          .cast<Json>()
+          .map(Project.fromJson)
+          .toList();
+  Future<Project> saveProject(String? id, String name) async =>
+      Project.fromJson(
+        await _request(id == null ? '/api/projects' : '/api/projects/$id', {
+          'name': name,
+        }),
+      );
+
+  /// Puts [text] in place of page [version]; a 409 says the page has changed.
+  Future<void> savePage(String id, int version, String text) => _request(
+    '/api/projects/$id/page',
+    {'version': version, 'text': text},
+    'PUT',
+  );
+
+  /// Makes [suggestion] the page; a 409 says it no longer waits.
+  Future<void> acceptSuggestion(String id, String suggestion) =>
+      _request('/api/projects/$id/suggestion/$suggestion', {});
+  Future<void> dismissSuggestion(String id, String suggestion) =>
+      _request('/api/projects/$id/suggestion/$suggestion', null, 'DELETE');
+  Future<void> setProject(String conversation, String? project) => _request(
+    '/api/conversations/$conversation/project',
+    {'projectId': project},
+    'PUT',
+  );
+
+  Future<List<Json>> memories(MemoryOwner owner) async =>
+      (await _request<List>(switch (owner) {
+        (:final String projectId, botId: _) =>
+          '/api/memories?projectId=$projectId',
+        (:final String botId, projectId: _) => '/api/memories?botId=$botId',
+        _ => '/api/memories',
+      })).cast<Json>();
   Future<void> saveMemory(String? id, Json body) =>
       _request(id == null ? '/api/memories' : '/api/memories/$id', body);
   Future<void> forgetMemory(String id) =>
@@ -272,10 +306,15 @@ class RelayApi {
     return items.cast<Json>().map(Conversation.fromJson).toList();
   }
 
-  Future<String> createConversation(String? botId, String? effort) async =>
+  Future<String> createConversation(
+    String? botId,
+    String? effort,
+    String? project,
+  ) async =>
       (await _request<Json>('/api/conversations', {
             'botId': botId,
             'reasoningEffort': effort,
+            'projectId': project,
           }))['id']
           as String;
   Future<void> setEffort(String id, String? effort) =>

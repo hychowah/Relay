@@ -248,6 +248,7 @@ void main() {
 
     await opens('App library', find.byType(AppLibrary));
     await opens('Bots', find.widgetWithText(WorkspaceDialog, 'Bots'));
+    await opens('Projects', find.widgetWithText(WorkspaceDialog, 'Projects'));
     await opens('Memory', find.byType(MemoryDialog));
     await opens('App servers', find.byType(AppServersDialog));
     await opens('Shared folders', find.byType(SharedFoldersDialog));
@@ -272,6 +273,7 @@ void main() {
       [
         'library',
         'bots',
+        'projects',
         'memory',
         'servers',
         'folders',

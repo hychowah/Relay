@@ -9,6 +9,7 @@ import 'app_servers.dart';
 import 'app_updates.dart';
 import 'bug_reports.dart';
 import 'chat_dock.dart';
+import 'projects.dart';
 import 'provider_settings.dart';
 import 'relay_keys.dart';
 import 'shared_folders.dart';
@@ -36,6 +37,7 @@ enum WorkspaceAction {
   folders,
   provider,
   bots,
+  projects,
   memory,
   forward,
   library,
@@ -281,6 +283,8 @@ class ShellActions {
           );
         case WorkspaceAction.bots:
           await showBots(_context, w, _onConversationChosen);
+        case WorkspaceAction.projects:
+          await showProjects(_context, w, _onConversationChosen);
         case WorkspaceAction.memory:
           await showDialog<void>(
             context: _context,
@@ -488,6 +492,7 @@ class WorkspaceMenuItems {
             Icons.grid_view_rounded,
           ),
           action(WorkspaceAction.bots, 'Bots', Icons.smart_toy_outlined),
+          action(WorkspaceAction.projects, 'Projects', projectIcon),
           action(WorkspaceAction.memory, 'Memory', Icons.bookmarks_outlined),
           action(WorkspaceAction.servers, 'App servers', Icons.dns_outlined),
           action(

@@ -28,16 +28,20 @@ export function addProjects(app: Hono, store: Store) {
   app.post("/api/projects", async (c) => c.json(store.projects.create(nameField((await c.req.json()).name)), 201));
   app.post("/api/projects/:id", async (c) =>
     c.json(project(store.projects.rename(c.req.param("id"), nameField((await c.req.json()).name)))));
-  // Accepting a suggestion is this too, with the suggestion's text.
   app.put("/api/projects/:id/page", async (c) => {
     const { version, text } = await c.req.json() as Record<string, unknown>;
     const { id } = project(store.projects.get(c.req.param("id")));
     const saved = store.projects.savePage(id, Number(version), pageField(text));
-    if (!saved) throw new HTTPException(409, { message: "The page has changed since you opened it. Open it again, then make your change." });
+    if (!saved) throw new HTTPException(409, { message: "The page has changed since you opened it. Look at it again before you change it." });
+    return c.json(saved);
+  });
+  app.post("/api/projects/:id/suggestion/:suggestionId", (c) => {
+    const saved = store.projects.acceptSuggestion(c.req.param("id"), c.req.param("suggestionId"));
+    if (!saved) throw new HTTPException(409, { message: "This suggestion is gone: the page, a memory or the suggestion has changed since." });
     return c.json(saved);
   });
   app.delete("/api/projects/:id/suggestion/:suggestionId", (c) => {
-    store.projects.dropSuggestion(c.req.param("id"), c.req.param("suggestionId"));
+    store.projects.dismissSuggestion(c.req.param("id"), c.req.param("suggestionId"));
     return c.body(null, 204);
   });
   app.put("/api/conversations/:id/project", async (c) => {

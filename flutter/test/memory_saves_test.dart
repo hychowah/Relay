@@ -82,6 +82,7 @@ void main() {
                 'content': 'Use 20 mm.',
                 'appliesTo': 'bench prototype',
                 'appliesFrom': 'the next build',
+                'projectName': 'Arm',
               }),
               save('b', {'id': 'm2', 'content': 'Use tables.'}),
             ],
@@ -94,7 +95,7 @@ void main() {
     );
     expect(
       find.text(
-        'Remembered: Use 20 mm. (only for bench prototype, from the next build)',
+        'Remembered in Arm: Use 20 mm. (only for bench prototype, from the next build)',
       ),
       findsOneWidget,
     );

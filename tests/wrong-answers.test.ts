@@ -10,7 +10,7 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
   const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "model-1" });
   addWrongAnswers(workspace.app, store);
   try {
-    const chat = store.createConversation("Gearbox", "session");
+    const chat = store.createConversation("Gearbox", "session", null, null, store.projects.create("Arm").id);
     const limit = store.memory.save({ botId: null, key: "housing limit" }, { content: "18 mm", origin: "stated", statedAt: "2026-12-01T09:00:00.000Z" });
     const ask = (text: string) => store.startRun(chat.id, text, "device", "tab");
     store.finishRun(ask("Hello").id, "completed"); // In the same millisecond as the next.
@@ -29,6 +29,7 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
     const [review] = await (await request("/api/wrong-answers")).json();
     assert.deepEqual([review.question, review.answer, review.tools[0].name], ["What is the housing limit?", "20 mm", "memory_search"]);
     assert.deepEqual([review.given[0].model, review.given[0].steps, review.given[0].memories[0].content], ["model-1", 1, "18 mm"]);
+    assert.deepEqual(review.project, { name: "Arm", page: { version: 0, text: "" } });
     assert.equal(store.memory.list()[0].versionId, limit.versionId);
 
     assert.equal(store.markWrong(chat.id, "answer", "agent", "Wrong limit.")!.note, "It is 18 mm", "The user's note stays");

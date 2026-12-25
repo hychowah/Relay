@@ -389,7 +389,7 @@ void main() {
         home: Scaffold(
           body: MemoryEditor(
             api: api,
-            botId: 'research',
+            owner: (botId: 'research', projectId: null),
             entry: {'id': 'm1', 'key': 'Units', 'content': 'Use inches'},
           ),
         ),
@@ -401,6 +401,7 @@ void main() {
     expect(path, '/api/memories/m1');
     expect(saved, {
       'botId': 'research',
+      'projectId': null,
       'key': 'Units',
       'content': 'Use centimetres',
     });

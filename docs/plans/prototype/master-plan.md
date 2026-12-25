@@ -28,7 +28,7 @@ behavior is described there and gets a row only when it is a new rule.
 | R06 | Provide a proper harness: tool execution, context management, persistent conversations, searchable logs, and recovery of recorded state. OpenCode, unforked, supplies the model/tool loop and compaction; reopen its [runtime decision](phases/phase-01/decisions/0001-agent-runtime.md) only for a demonstrated need. Compaction keeps the recorded original. Logs hold model usage and timing, never secrets. Records survive restarts in explicit storage, with documented backup, export and recovery ([Keep your data](../../running.md#keep-your-data)); user records are never engineering scratch. |
 | R07 | Automatically provide the active app, document/result identity, filters, and selected content as question context, captured from the originating device and tab with the request. Retrieve further content when needed. With context included, a vision model can [inspect the active pane](../../../flutter/README.md#ask-about-what-you-see) on demand in Flutter. |
 | R08 | Read/search app information and open or adjust app views. Navigation applies only to the device that initiated the request. A view command reports success or failure: a requested navigation alone is not success, and one made stale by the user changing views is handled, not applied to an unrelated selection. |
-| R09 | Share personal preferences across projects and maintain separate project memory. Automatically remember useful preferences and decisions. Changing app facts are refreshed from the app, not kept as permanent truth. |
+| R09 | Share personal preferences across projects and maintain separate project memory. A conversation has one project or none, which only the user chooses; it sees its project's memories, its bot's and the shared ones, never another project's, and the narrowest value applies. The user writes each project's page and the agent suggests changes ([Projects](../../../flutter/README.md#projects)). Automatically remember useful preferences and decisions. Changing app facts are refreshed from the app, not kept as permanent truth. |
 | R10 | Provide in-app memory inspection (item, scope, source conversation, updates), editing and deletion, plus access to conversations and logs: messages, supplied app context, tool requests and results, references and outputs. Support explicit remember/forget requests; a forgotten item is never silently re-created from the same old conversation. The user's newest statement wins, over a hand edit or a forget too, and never the agent's guess; every value keeps the user's words and when they said them, and Undo brings the value before it back. |
 | R11 | Let apps provide instructions and reusable skills. Start with one main agent; helper agents are a later capability. |
 | R12 | Continue work while the browser is closed or disconnected, provided the host remains running. Reconnecting exposes progress and results. After a host crash, show completed or interrupted status accurately; commands are not replayed automatically. |
@@ -38,7 +38,7 @@ behavior is described there and gets a row only when it is a new rule.
 | R16 | Separate agent command execution from service credentials and persistent records. Limit shared files, network access, and resources. Agent-generated commands run apart from the service, with selected inputs and a dedicated output area: no broad home or Windows mounts, no provider credentials, no unrestricted Docker socket, and no mounts or runtime flags the agent chooses. Enabled tools run non-root with resource limits, explicit file access and restricted network paths. App API permissions are enforced outside model instructions. Containers share a kernel, so isolation is not absolute; command isolation stays distinct from preview isolation. |
 | R17 | Start, stop and watch local app servers from Relay, with the host's service manager keeping them running. See the [app servers plan](../app-servers/master-plan.md). |
 | R18 | Preserve an extension path for running backtests and other app actions later, as work operations with observable status and cancellation. Initial integration emphasizes reading, navigation, and visualization. |
-| R19 | Provide normal chat and reusable bots with individual objectives, scope, allowed apps and memory. Share personal preferences; keep bot knowledge separate. Forward a chosen conversation with a handoff and recoverable source messages; forwarding grants only the messages present when forwarded. Relay enforces scopes and the model selects useful notes. Bots do not replace projects. |
+| R19 | Provide normal chat and reusable bots with individual objectives, scope, allowed apps and memory. Share personal preferences; keep bot knowledge separate. Forward a chosen conversation with a handoff and recoverable source messages; forwarding grants only the messages present when forwarded, and only while both conversations share a project or the source has none. Relay enforces scopes and the model selects useful notes. Bots do not replace projects. |
 | R20 | Show meaningful app actions while the agent works: search/results, selected evidence and the final focused view with field highlights. Show the steps that matter, not every background read. Progress reflects actual operations. Keep chat expandable and Stop available; preserve direct manual app use. Answers keep qualifications and unknowns visible: a capped search does not prove an exhaustive count. |
 | R21 | Each Mac, Windows and Android Browser tab can route through WSL's NordVPN. See the [Browser VPN plan](../browser-vpn/master-plan.md). |
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
@@ -50,8 +50,8 @@ behavior is described there and gets a row only when it is a new rule.
 | R28 | Mac and Windows: a chat or app link to a shared file opens it [beside the opener](../../integration.md#shared-file-address): PDFs and pictures as they are, text as plain text. Android later. |
 | R29 | Chat replies sound like a calm colleague by default, and each bot can set its own voice: [chat voice plan](../chat-voice/master-plan.md). |
 
-A proposed project groups conversations, memory, outputs and links to
-relevant app resources; a project may use several apps, and an app several
+A project groups conversations, memory and a page, and later outputs and links
+to app resources; a project may use several apps, and an app several
 projects. Project data and conversations are shared across devices; tabs and
 layouts stay device-specific. The conversation last opened on any device
 opens on each device when it starts or returns to the front; opening chat on
@@ -64,7 +64,6 @@ A device can open a copy of another's last saved tabs.
   enabled before it exists and is checked: commands cannot read unshared
   files or service secrets, control the container runtime or pass the
   configured network limits, and generated previews stay isolated.
-- Projects (R09): grouping, project memory and its boundaries.
 - Generated outputs (R14) and per-project file, web and terminal tools (R13).
 - Helper agents (R11) and app work operations (R18).
 - Only on demonstrated demand: a vector service, semantic retrieval of
@@ -102,6 +101,9 @@ Open items only.
 - Mac: Browser hover during a streamed reply; real Terra effort and reply
   style; the Remembered line and its Undo; earlier and planned
   values in the Memory dialog; **This was wrong**.
+- Mac, Windows, Android: a project's button, screen, page and suggestion card
+  (R09); with the real model, whether decisions go to the project and whether
+  it asks for one when a chat has none.
 - Mac: Spotify and YouTube video load after a restart or new build.
 - Mac: bug recordings omit keys typed in password fields.
 - Mac, Windows, Android: **Report a bug you just saw** saves the last two
@@ -123,8 +125,9 @@ Open items only.
 - Windows, Android: VPN tab checks (R21), in the
   [Browser VPN plan](../browser-vpn/master-plan.md#next).
 - Coding sessions: its [plan's Next](../coding-sessions/master-plan.md#next).
-- Defer read/write effects to the first write, access scopes and versioned
-  migrations to projects, and network policy injection to the Docker executor.
+- Defer read/write effects to the first write, access scopes to R13's
+  per-project tools, versioned migrations until one needs them, and network
+  policy injection to the Docker executor.
   Revisit acknowledgements if bridge ownership changes, and run lifecycles as
   needed.
 

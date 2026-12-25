@@ -4,10 +4,9 @@ import type { Project } from "../shared/types.ts";
 
 /**
  * The projects, each with one page. The page is the user's: only they save it,
- * and the agent only suggests one. A suggestion is always for the page as it
- * stands, because any change to the page drops it, so accepting one is saving
- * its text. `Store` opens the database and holds the one instance, as
- * `store.projects`.
+ * and the agent only suggests one. A waiting suggestion is always for the page
+ * as it stands, because any change to the page drops it. `Store` opens the
+ * database and holds the one instance, as `store.projects`.
  */
 export class ProjectStore {
   private db: DatabaseSync;
@@ -62,9 +61,25 @@ export class ProjectStore {
     return saved ? suggestion : undefined;
   }
 
-  /** Drops the project's suggestion, or only the one named, so that a newer one stays. */
-  dropSuggestion(id: string, suggestionId?: string) {
-    this.db.prepare("UPDATE projects SET suggestion = NULL WHERE id = ? AND (? IS NULL OR json_extract(suggestion, '$.id') = ?)")
-      .run(id, suggestionId ?? null, suggestionId ?? null);
+  /** The ids of the suggestions made in a conversation that still wait for the user. */
+  openSuggestions(conversationId: string): string[] {
+    return this.read("WHERE json_extract(suggestion, '$.conversationId') = ?", conversationId).map((project) => project.suggestion!.id);
+  }
+
+  /** Makes the suggestion the page. Undefined when it no longer waits: forgotten, dismissed or replaced since the user saw it. */
+  acceptSuggestion(id: string, suggestionId: string): Project | undefined {
+    const saved = this.db.prepare(`UPDATE projects SET page = json_extract(suggestion, '$.text'), page_version = page_version + 1,
+      suggestion = NULL WHERE id = ? AND json_extract(suggestion, '$.id') = ?`).run(id, suggestionId).changes;
+    return saved ? this.get(id) : undefined;
+  }
+
+  /** Drops the suggestion if it still waits, and leaves a newer one. */
+  dismissSuggestion(id: string, suggestionId: string) {
+    this.db.prepare("UPDATE projects SET suggestion = NULL WHERE id = ? AND json_extract(suggestion, '$.id') = ?").run(id, suggestionId);
+  }
+
+  /** Drops what waits in one project, or in every project. */
+  dropSuggestions(id: string | null) {
+    this.db.prepare("UPDATE projects SET suggestion = NULL WHERE ? IS NULL OR id = ?").run(id, id);
   }
 }

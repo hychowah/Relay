@@ -230,7 +230,7 @@ void main() {
       reason: 'An unsent new conversation must not be saved',
     );
     final conversation = await complete(
-      workspace.api.createConversation(null, null),
+      workspace.api.createConversation(null, null, null),
     );
     await complete(workspace.selectConversation(conversation));
     await complete(workspace.trashConversation(conversation));

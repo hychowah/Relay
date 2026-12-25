@@ -217,7 +217,8 @@ the receiving app's copies and sessions intact.
 
 `GET /api/wrong-answers` lists the answers marked with **This was wrong**, by
 the user or the agent, newest first. Each has its question, the note, the
-memory values and model of each step (`given`), and the run's tool calls. Look
+memory values, page version and model of each step (`given`), the run's
+project with its page as it is now, and the run's tool calls. Look
 for the first step that failed: was it saved, saved in time, in scope,
 searched for, found, given to the model, read correctly? Judge the answer by
 what was available then. An empty `given` means that Relay recorded nothing,

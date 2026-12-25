@@ -46,6 +46,11 @@ You can use Claude, OpenAI or DeepSeek and create bots for different
 tasks. You choose which apps each bot can use. A research bot, for
 example, might have access only to Browser and Files.
 
+Give a chat a project, and the decisions you make there stay in it. A
+"use 18 mm" for one design never reaches another. Each project has a page
+that you write: its goal, decisions and open problems. The agent reads it
+and can suggest changes, and nothing changes until you accept.
+
 When the agent remembers a preference or a decision, you can see what it
 saved and undo it. What you say last counts, and the earlier values stay
 on record with your own words. You can review, edit or forget memories

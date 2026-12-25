@@ -14,8 +14,8 @@ To build, test or publish the app, see the [development guide](../docs/developme
 Chat supports history, search and Trash, provider/model selection,
 conversation thinking effort, bots with app scopes, memory editing, lasting
 preferences and decisions the agent remembers without being asked (each shown
-under its reply, with Undo to return to the value before it), a mark for a wrong
-answer, forwarding,
+under its reply, with Undo to return to the value before it),
+[projects](#projects), a mark for a wrong answer, forwarding,
 Markdown with equations and citations, saved sources with their revisions and highlights,
 activity, checkpoints and app search. Desktop chat width is saved, and chat can
 fill the window on its own (chat-only mode); phones use an overlay, and
@@ -27,8 +27,8 @@ each device when it starts or comes back to the front, unless that device chose
 or sent in a chat meanwhile. A new chat is not saved until its first message, so
 it stays open on its device but a restart opens the last saved one. Opening
 chat on a conversation with no message, and not chosen on this device, for an
-hour, and no reply running, starts a new one with the same bot; the draft
-stays.
+hour, and no reply running, starts a new one with the same bot and project; the
+draft stays.
 
 **Workspace menu → Appearance** sets Relay's own screens to System (the
 default), Light or Dark, saved per device. System follows the device's
@@ -59,6 +59,34 @@ above them as tiles that all sit in the lower half of the screen; Appearance
 and Tabs open their settings inside the sheet. Android's back gesture closes the tab search
 or chat when one is open, then goes back to the Browser page before; with no
 page before it, it leaves Relay as usual.
+
+## Projects
+
+The box under a chat's title shows its project, or **No project**. Its menu
+chooses another, creates one, or opens the project's screen; **Workspace menu →
+Projects** lists them all. A project is separate from a bot: chats with
+different bots can share one.
+
+- **Decisions** made in a project's chat are saved in the project ("Remembered
+  in Arm: …"). A chat sees its own project's memories, its bot's and the shared
+  ones, never another project's. A project's value beats a bot's, which beats a
+  shared one.
+- **Old chats:** the agent can look things up in the chats of the same project
+  and in chats with none. In a chat with no project it finds only those with
+  none.
+- **Moving a chat** takes its messages along, and what the agent already looked
+  up for it. What it saved stays in the project it was said in. The project
+  cannot change while a reply runs.
+- **The page** holds up to 4,000 characters, which the agent reads in every chat
+  of the project. Only you change it. The agent suggests a change, which its
+  reply shows with **Review**: accept it, edit it first, or dismiss it. When the
+  page changes in the meantime, the suggestion goes.
+- **Forget** removes a project's memory with its earlier values, and a waiting
+  suggestion, which may hold the value. The page stays as you wrote it: take the value out there too, or
+  accept the change the agent suggests.
+
+The agent can suggest a project for a chat, but only you choose it. Projects
+cannot be deleted yet, and the web page does not show them.
 
 ## Tabs
 

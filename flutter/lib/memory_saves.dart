@@ -15,8 +15,8 @@ String? memoryCondition(Json memory) {
   return parts.isEmpty ? null : parts.join(', ');
 }
 
-/// "Remembered: …" under a reply for each value it saved, with Undo while that
-/// value stands. "Undone: …" once it was taken back and an earlier value
+/// "Remembered: …", or "Remembered in Arm: …" for a project's, under a reply for
+/// each value it saved, with Undo while that value stands. "Undone: …" once it was taken back and an earlier value
 /// stands again, "Forgotten: …" once the memory is gone.
 class MemorySaves extends StatelessWidget {
   const MemorySaves({
@@ -56,7 +56,10 @@ class MemorySaves extends StatelessWidget {
     // Saves from before values had versions follow their memory.
     final kept = version == null ? known : versions.containsKey(version);
     final condition = memoryCondition(memory);
-    final state = kept ? 'Remembered' : (known ? 'Undone' : 'Forgotten');
+    final project = memory['projectName'] as String?;
+    final state =
+        (kept ? 'Remembered' : (known ? 'Undone' : 'Forgotten')) +
+        (project == null ? '' : ' in $project');
     return Row(
       children: [
         Icon(

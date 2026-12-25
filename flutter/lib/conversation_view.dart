@@ -8,6 +8,7 @@ import 'browser_downloads.dart';
 import 'chat_images.dart';
 import 'links.dart';
 import 'memory_saves.dart';
+import 'projects.dart';
 import 'relay_api.dart';
 import 'reply_math.dart';
 import 'workspace.dart';
@@ -339,6 +340,7 @@ class ConversationMessages extends StatelessWidget {
                 versions: snapshot.memoryVersions,
                 onUndo: workspace.undoMemory,
               ),
+              PageSuggestions(workspace, tools, onSelected),
               if (sources.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),

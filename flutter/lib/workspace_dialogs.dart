@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'memory_saves.dart';
+import 'projects.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
@@ -220,6 +221,7 @@ class _BotEditorState extends State<BotEditor> {
   );
 }
 
+/// The memories of whoever is chosen: everyone, a bot or a project.
 class MemoryDialog extends StatefulWidget {
   const MemoryDialog({
     super.key,
@@ -233,8 +235,106 @@ class MemoryDialog extends StatefulWidget {
 }
 
 class _MemoryDialogState extends State<MemoryDialog> {
+  MemoryOwner owner = sharedMemories;
+  List<Project> projects = [];
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final result = await widget.workspace.api.projects();
+      if (mounted) setState(() => projects = result);
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    }
+  }
+
+  DropdownMenuItem<MemoryOwner> item(
+    MemoryOwner owner,
+    IconData icon,
+    String name,
+  ) => DropdownMenuItem(
+    value: owner,
+    child: Row(
+      spacing: 8,
+      children: [
+        Icon(icon, size: 18),
+        Flexible(child: Text(name, overflow: TextOverflow.ellipsis)),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => WorkspaceDialog(
+    title: 'Memory',
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 16,
+      children: [
+        DropdownButtonFormField<MemoryOwner>(
+          initialValue: owner,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Scope'),
+          items: [
+            item(sharedMemories, Icons.public, 'Shared preferences'),
+            for (final bot in widget.workspace.bots)
+              item(
+                (botId: bot['id'] as String, projectId: null),
+                Icons.smart_toy_outlined,
+                bot['name'] as String,
+              ),
+            for (final project in projects)
+              item(
+                (botId: null, projectId: project.id),
+                projectIcon,
+                project.name,
+              ),
+          ],
+          onChanged: (value) => setState(() => owner = value!),
+        ),
+        if (error != null) Text(error!),
+        MemoryList(
+          key: ValueKey(owner),
+          workspace: widget.workspace,
+          owner: owner,
+          onSelected: () {
+            widget.onSelected();
+            Navigator.pop(context);
+          },
+        ),
+      ],
+    ),
+  );
+}
+
+const MemoryOwner sharedMemories = (botId: null, projectId: null);
+
+/// The memories of one [owner], to add to, correct, forget, or follow to the
+/// conversation they came from; [onSelected] hears that one was opened.
+class MemoryList extends StatefulWidget {
+  const MemoryList({
+    super.key,
+    required this.workspace,
+    required this.owner,
+    required this.onSelected,
+    this.onForgotten,
+  });
+  final Workspace workspace;
+  final MemoryOwner owner;
+  final VoidCallback onSelected;
+  final VoidCallback? onForgotten;
+  @override
+  State<MemoryList> createState() => _MemoryListState();
+}
+
+class _MemoryListState extends State<MemoryList> {
   List<Json> entries = [];
-  String? botId, error;
+  String? error;
   bool loading = true;
   @override
   void initState() {
@@ -247,22 +347,24 @@ class _MemoryDialogState extends State<MemoryDialog> {
       loading = true;
       error = null;
     });
-    final scope = botId;
     try {
-      final result = await widget.workspace.api.memories(scope);
-      if (mounted && botId == scope) setState(() => entries = result);
+      final result = await widget.workspace.api.memories(widget.owner);
+      if (mounted) setState(() => entries = result);
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
     } finally {
-      if (mounted && botId == scope) setState(() => loading = false);
+      if (mounted) setState(() => loading = false);
     }
   }
 
   Future<void> edit([Json? entry]) async {
     await showDialog<void>(
       context: context,
-      builder: (_) =>
-          MemoryEditor(api: widget.workspace.api, botId: botId, entry: entry),
+      builder: (_) => MemoryEditor(
+        api: widget.workspace.api,
+        owner: widget.owner,
+        entry: entry,
+      ),
     );
     if (mounted) await load();
   }
@@ -270,6 +372,7 @@ class _MemoryDialogState extends State<MemoryDialog> {
   Future<void> forget(Json entry) async {
     try {
       await widget.workspace.api.forgetMemory(entry['id'] as String);
+      widget.onForgotten?.call();
       await load();
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
@@ -277,85 +380,62 @@ class _MemoryDialogState extends State<MemoryDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => WorkspaceDialog(
-    title: 'Memory',
-    actions: [
-      FilledButton(
-        onPressed: loading ? null : () => edit(),
-        child: const Text('Add memory'),
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 16,
+    children: [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: loading ? null : () => edit(),
+          icon: const Icon(Icons.add),
+          label: const Text('Add memory'),
+        ),
+      ),
+      if (loading) const LinearProgressIndicator(),
+      if (error != null) Text(error!),
+      if (entries.isEmpty && !loading)
+        const Padding(
+          padding: EdgeInsets.all(20),
+          child: Text('No memories yet'),
+        )
+      else if (!loading)
+        Text(
+          'Forget removes a memory and its earlier values. The messages in a conversation stay until you delete that conversation.'
+          '${widget.owner.projectId == null ? '' : ' The page stays as you wrote it, so take it out there too.'}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ...entries.map(
+        (entry) => Column(
+          children: [
+            ListTile(
+              title: Text(entry['key'] as String),
+              subtitle: _MemoryValues(entry),
+              onTap: () => edit(entry),
+              trailing: ConfirmDeleteButton(
+                tooltip: 'Forget memory',
+                label: 'Forget',
+                onConfirmed: () => forget(entry),
+              ),
+            ),
+            if (entry['sourceConversationId'] != null)
+              TextButton(
+                onPressed: () async {
+                  try {
+                    await widget.workspace.selectConversation(
+                      entry['sourceConversationId'] as String,
+                    );
+                    if (context.mounted) widget.onSelected();
+                  } catch (e) {
+                    if (mounted) setState(() => error = e.toString());
+                  }
+                },
+                child: const Text('Open source conversation'),
+              ),
+          ],
+        ),
       ),
     ],
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 16,
-      children: [
-        DropdownButtonFormField<String>(
-          initialValue: botId ?? '',
-          decoration: const InputDecoration(labelText: 'Scope'),
-          items: [
-            const DropdownMenuItem(
-              value: '',
-              child: Text('Shared preferences'),
-            ),
-            ...widget.workspace.bots.map(
-              (bot) => DropdownMenuItem(
-                value: bot['id'] as String,
-                child: Text(bot['name'] as String),
-              ),
-            ),
-          ],
-          onChanged: (value) {
-            botId = value == '' ? null : value;
-            load();
-          },
-        ),
-        if (loading) const LinearProgressIndicator(),
-        if (error != null) Text(error!),
-        if (entries.isEmpty && !loading)
-          const Padding(
-            padding: EdgeInsets.all(20),
-            child: Text('No memories yet'),
-          )
-        else if (!loading)
-          Text(
-            'Forget removes a memory and its earlier values. The messages in a conversation stay until you delete that conversation.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ...entries.map(
-          (entry) => Column(
-            children: [
-              ListTile(
-                title: Text(entry['key'] as String),
-                subtitle: _MemoryValues(entry),
-                onTap: () => edit(entry),
-                trailing: ConfirmDeleteButton(
-                  tooltip: 'Forget memory',
-                  label: 'Forget',
-                  onConfirmed: () => forget(entry),
-                ),
-              ),
-              if (entry['sourceConversationId'] != null)
-                TextButton(
-                  onPressed: () async {
-                    try {
-                      await widget.workspace.selectConversation(
-                        entry['sourceConversationId'] as String,
-                      );
-                      if (context.mounted) {
-                        widget.onSelected();
-                        Navigator.pop(context);
-                      }
-                    } catch (e) {
-                      if (mounted) setState(() => error = e.toString());
-                    }
-                  },
-                  child: const Text('Open source conversation'),
-                ),
-            ],
-          ),
-        ),
-      ],
-    ),
   );
 }
 
@@ -481,9 +561,14 @@ class _MemoryValues extends StatelessWidget {
 }
 
 class MemoryEditor extends StatefulWidget {
-  const MemoryEditor({super.key, required this.api, this.botId, this.entry});
+  const MemoryEditor({
+    super.key,
+    required this.api,
+    this.owner = sharedMemories,
+    this.entry,
+  });
   final RelayApi api;
-  final String? botId;
+  final MemoryOwner owner;
   final Json? entry;
   @override
   State<MemoryEditor> createState() => _MemoryEditorState();
@@ -512,7 +597,8 @@ class _MemoryEditorState extends State<MemoryEditor> {
     });
     try {
       await widget.api.saveMemory(widget.entry?['id'] as String?, {
-        'botId': widget.botId,
+        'botId': widget.owner.botId,
+        'projectId': widget.owner.projectId,
         'key': name.text,
         'content': content.text,
       });

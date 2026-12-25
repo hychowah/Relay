@@ -204,6 +204,10 @@ class Workspace extends ChangeNotifier {
   List<Json> bots = [];
   String? selectedBotId;
 
+  /// The project of the conversation shown or about to start. A new one keeps
+  /// it, as it keeps the bot.
+  ProjectName? project;
+
   String responseStyle = 'standard';
 
   /// Thinking effort chosen before the first message; the conversation is
@@ -391,6 +395,17 @@ class Workspace extends ChangeNotifier {
       return;
     }
     await api.setEffort(conversationId!, effort);
+    await refresh();
+  }
+
+  /// Moves conversation [id], or with null the one not saved yet, to [next]:
+  /// the one the user chose it for, though another may be shown by now.
+  Future<void> changeProject(String? id, ProjectName? next) async {
+    recorder.action('change project');
+    if (id != null) await api.setProject(id, next?.id);
+    if (id != conversationId) return;
+    project = next;
+    changed();
     await refresh();
   }
 
@@ -1200,7 +1215,11 @@ class Workspace extends ChangeNotifier {
         }
       }
       if (conversationId == null) {
-        conversationId = await api.createConversation(selectedBotId, effort);
+        conversationId = await api.createConversation(
+          selectedBotId,
+          effort,
+          project?.id,
+        );
         draftEffort = null;
         await _keepConversation(conversationId);
       }
@@ -1371,6 +1390,7 @@ class Workspace extends ChangeNotifier {
         jsonDecode(text) as Json,
       );
       selectedBotId = next.conversation?.botId;
+      project = next.conversation?.project;
       final tool = next.tools
           .where((tool) => tool.status == 'running')
           .lastOrNull;
