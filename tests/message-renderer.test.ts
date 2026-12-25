@@ -113,6 +113,8 @@ test("existing history groups collapsed activity and sources with their own resp
       title: "Synthetic",
       createdAt: "2026-01-01T00:00:00Z",
       botId: null,
+      projectId: null,
+      projectName: null,
     },
     messages: [
       {

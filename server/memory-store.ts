@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Memory, MemoryValue, MemoryVersion, SavedMemory, ToolRecord } from "../shared/types.ts";
+import type { Memory, MemoryValue, MemoryVersion, SavedMemory, Snapshot, ToolRecord } from "../shared/types.ts";
+import type { ProjectStore } from "./project-store.ts";
 
 /** Keys and cases compare trimmed, in lowercase and with single spaces. */
 export const tidy = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
@@ -44,16 +45,31 @@ function standing(versions: MemoryVersion[], today: string) {
 /** Whether a value outlives a forget the user asked for at `at`: only what they said themselves, then or later, does. */
 const outlives = (value: MemoryValue, at: string) => value.origin !== "inferred" && value.statedAt >= at;
 
+/** Whose memories a reader sees beside the shared ones: its bot's and its project's. */
+export interface MemoryScope {
+  botId: string | null;
+  projectId: string | null;
+}
+
+/** The widest first. Where two disagree, the narrowest applies. */
+export const memoryScopes = ["shared", "bot", "project"] as const;
+export const scopeOf = (memory: MemoryScope) => memory.projectId ? "project" : memory.botId ? "bot" : "shared";
+
+/** Names a memory's owner in SQL. Bot and project ids never meet, and the shared memories' owner is ''. */
+const owner = "COALESCE(memories.project_id, memories.bot_id, '')";
+
 /** The memories' tables. `Store` opens the database and holds the one instance, as `store.memory`. */
 export class MemoryStore {
   private db: DatabaseSync;
+  private projects: Pick<ProjectStore, "dropSuggestion">;
 
-  constructor(db: DatabaseSync) {
+  constructor(db: DatabaseSync, projects: Pick<ProjectStore, "dropSuggestion">) {
     this.db = db;
+    this.projects = projects;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS memories (
         id TEXT PRIMARY KEY, bot_id TEXT REFERENCES bots(id), key TEXT NOT NULL,
-        applies_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT ''
+        applies_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', project_id TEXT REFERENCES projects(id)
       );
       CREATE TABLE IF NOT EXISTS memory_versions (
         id TEXT PRIMARY KEY, memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE, data TEXT NOT NULL
@@ -64,12 +80,13 @@ export class MemoryStore {
       );
       CREATE TABLE IF NOT EXISTS run_memories (
         run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, model TEXT NOT NULL, versions TEXT NOT NULL,
-        characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL
+        characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL, page_version INTEGER
       );
       CREATE INDEX IF NOT EXISTS run_memories_run ON run_memories(run_id);
     `);
     this.migrate();
-    this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS memory_name ON memories (COALESCE(bot_id, ''), key, applies_to)");
+    this.db.exec(`DROP INDEX IF EXISTS memory_name;
+      CREATE UNIQUE INDEX IF NOT EXISTS memory_place ON memories (COALESCE(project_id, bot_id, ''), key, applies_to)`);
     // Before 2026-12-26 a forget left the records of past runs as they were.
     const exists = this.db.prepare("SELECT 1 FROM memories WHERE id = ?");
     this.clearRecords(({ id }) => id !== undefined && !exists.get(id));
@@ -80,6 +97,8 @@ export class MemoryStore {
     const has = (table: string, column: string) =>
       this.db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column);
     if (!has("forgotten_memories", "forgotten_at")) this.db.exec("ALTER TABLE forgotten_memories ADD COLUMN forgotten_at TEXT");
+    if (!has("memories", "project_id")) this.db.exec("ALTER TABLE memories ADD COLUMN project_id TEXT REFERENCES projects(id)");
+    if (!has("run_memories", "page_version")) this.db.exec("ALTER TABLE run_memories ADD COLUMN page_version INTEGER");
     if (!has("memories", "data")) return;
     this.atomic(() => {
       this.db.exec(`
@@ -122,21 +141,49 @@ export class MemoryStore {
       .all(memoryId).map((row) => JSON.parse(row.data as string));
   }
 
-  /** A bot's own memories, or the shared ones. */
-  list(botId: string | null = null): Memory[] {
+  private read(where: string, value: string): Memory[] {
     const today = localDay();
-    return this.db.prepare(`SELECT id, bot_id AS botId, key, applies_to AS appliesTo, created_at AS createdAt
-      FROM memories WHERE bot_id IS ? ORDER BY rowid`).all(botId).map((row) => {
+    return this.db.prepare(`SELECT id, bot_id AS botId, project_id AS projectId, key, applies_to AS appliesTo, created_at AS createdAt
+      FROM memories WHERE ${where} ORDER BY rowid`).all(value).map((row) => {
       const versions = this.versions(row.id as string);
       const { now, planned } = standing(versions, today);
       const value = now ?? planned.at(-1)!;
       const others = planned.filter((version) => version !== value);
       return {
-        ...row as Pick<Memory, "id" | "botId" | "key" | "appliesTo" | "createdAt">, ...value, planned: others,
+        ...row as Pick<Memory, "id" | "botId" | "projectId" | "key" | "appliesTo" | "createdAt">, ...value, planned: others,
         earlier: versions.filter((version) => version !== value && !others.includes(version))
           .sort((a, b) => b.statedAt.localeCompare(a.statedAt)),
       };
     });
+  }
+
+  /** The memories of one bot or project, or the shared ones. */
+  list(ownerId: string | null = null): Memory[] {
+    return this.read(`${owner} = ?`, ownerId ?? "");
+  }
+
+  get(id: string): Memory | undefined {
+    return this.read("id = ?", id)[0];
+  }
+
+  /** All that a reader sees: its project's memories, then its bot's, then the shared, each newest first. Never another project's or bot's. */
+  visible({ botId, projectId }: MemoryScope): Memory[] {
+    return [projectId, botId, ""].filter((id) => id !== null).flatMap((id) =>
+      this.list(id).sort((a, b) => b.statedAt.localeCompare(a.statedAt)));
+  }
+
+  /** What tells a conversation how each save made in it stands now, though the conversation has moved to another project. */
+  savesFrom(conversationId: string): Pick<Snapshot, "memoryIds" | "memoryVersions"> {
+    const saved = this.read(`id IN (SELECT memory_id FROM memory_versions
+      WHERE json_extract(data, '$.sourceConversationId') = ?)`, conversationId);
+    return {
+      memoryIds: this.db.prepare("SELECT id FROM memories ORDER BY rowid").all().map((row) => row.id as string),
+      memoryVersions: Object.fromEntries(saved.flatMap((memory) => [
+        ...[memory, ...memory.planned].map((version) => [version, "stands"] as const),
+        ...memory.earlier.map((version) => [version, "replaced"] as const),
+      ]).filter(([version]) => version.sourceConversationId === conversationId)
+        .map(([version, state]) => [version.versionId, state])),
+    };
   }
 
   /**
@@ -144,23 +191,25 @@ export class MemoryStore {
    * not stand: the user has said something newer, or an inferred value meets
    * anything the user said, edited or forgot.
    */
-  save(name: { botId: string | null; key: string; appliesTo?: string }, value: MemoryValue): SavedMemory {
+  save(name: Partial<MemoryScope> & { key: string; appliesTo?: string }, value: MemoryValue): SavedMemory {
+    const { botId = null, projectId = null } = name, ownerId = projectId ?? botId ?? "";
     const key = tidy(name.key), appliesTo = tidy(name.appliesTo ?? "");
     if (!key || !value.content.trim()) throw new Error("Memory key and content are required");
     const forgotten = this.db.prepare("SELECT forgotten_at AS at FROM forgotten_memories WHERE scope = ? AND key = ?")
-      .get(name.botId ?? "", key);
+      .get(ownerId, key);
     if (forgotten && !outlives(value, (forgotten.at as string | null) ?? ""))
       throw new Error("The user forgot this memory. Save it only if they state it again.");
     return this.atomic(() => {
-      const existing = this.db.prepare("SELECT id FROM memories WHERE bot_id IS ? AND key = ? AND applies_to = ?")
-        .get(name.botId, key, appliesTo)?.id as string | undefined;
+      const existing = this.db.prepare(`SELECT id FROM memories WHERE ${owner} = ? AND key = ? AND applies_to = ?`)
+        .get(ownerId, key, appliesTo)?.id as string | undefined;
       const id = existing ?? randomUUID(), savedAt = new Date().toISOString();
       const version: MemoryVersion = { ...value, versionId: randomUUID(), savedAt };
       const { now, planned } = standing([...this.versions(id), version], localDay());
       if (now !== version && !planned.includes(version)) throw new Error("The user has already said something newer or plainer about this.");
-      if (!existing) this.db.prepare("INSERT INTO memories VALUES (?, ?, ?, ?, ?)").run(id, name.botId, key, appliesTo, savedAt);
+      if (!existing) this.db.prepare("INSERT INTO memories (id, bot_id, project_id, key, applies_to, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(id, botId, projectId, key, appliesTo, savedAt);
       this.insert(id, version);
-      return { id, botId: name.botId, key, appliesTo, ...version };
+      return { id, botId, projectId, key, appliesTo, ...version };
     });
   }
 
@@ -180,20 +229,27 @@ export class MemoryStore {
     this.remove(id, asked === undefined ? [] : this.versions(id).filter((version) => outlives(version, asked)), asked);
   }
 
-  /** Removes a memory's values but `kept`, from the records of past runs too. Only what the user says at `at` or later brings its key back. */
+  /**
+   * Removes a memory's values but `kept`, from the records of past runs too.
+   * Only what the user says at `at` or later brings its key back. A page the
+   * agent suggested for its project may hold the value, so that goes as well;
+   * the page itself is the user's.
+   */
   private remove(id: string, kept: MemoryVersion[], at = new Date().toISOString()) {
-    const row = this.db.prepare("SELECT bot_id, key FROM memories WHERE id = ?").get(id);
+    const row = this.db.prepare("SELECT bot_id AS botId, project_id AS projectId, key FROM memories WHERE id = ?")
+      .get(id) as unknown as MemoryScope & { key: string } | undefined;
     if (!row) throw new Error("Memory not found");
     const keptIds = kept.map((version) => version.versionId);
     this.atomic(() => {
       this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
         ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = max(COALESCE(forgotten_at, ''), excluded.forgotten_at)`)
-        .run(row.bot_id ?? "", row.key, at);
+        .run(row.projectId ?? row.botId ?? "", row.key, at);
+      if (row.projectId) this.projects.dropSuggestion(row.projectId);
       if (kept.length) this.db.prepare("DELETE FROM memory_versions WHERE memory_id = ? AND id NOT IN (SELECT value FROM json_each(?))")
         .run(id, JSON.stringify(keptIds));
       else this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
       this.clearRecords((entry) => entry.id === undefined
-        ? tidy(entry.key ?? "") === row.key && (entry.scope === "bot") === (row.bot_id !== null)
+        ? tidy(entry.key ?? "") === row.key && entry.scope === scopeOf(row)
         : entry.id === id && !keptIds.includes(entry.versionId ?? ""));
     });
   }
@@ -221,11 +277,11 @@ export class MemoryStore {
     }
   }
 
-  /** The keys forgotten among the shared memories and the bot's own, and not stated again since. */
-  forgottenKeys(botId: string | null): string[] {
-    return this.db.prepare(`SELECT DISTINCT key FROM forgotten_memories WHERE (scope = '' OR scope = ?) AND NOT EXISTS (
-      SELECT 1 FROM memories WHERE COALESCE(bot_id, '') = scope AND memories.key = forgotten_memories.key) ORDER BY key`)
-      .all(botId ?? "").map((row) => row.key as string);
+  /** The keys forgotten among the memories a reader sees, and not stated again since. */
+  forgottenKeys({ botId, projectId }: MemoryScope): string[] {
+    return this.db.prepare(`SELECT DISTINCT key FROM forgotten_memories WHERE scope IN ('', ?, ?) AND NOT EXISTS (
+      SELECT 1 FROM memories WHERE ${owner} = scope AND memories.key = forgotten_memories.key) ORDER BY key`)
+      .all(botId, projectId).map((row) => row.key as string);
   }
 
   /** Keeps the memories a deleted conversation left, without their link to it. */
@@ -238,7 +294,7 @@ export class MemoryStore {
   given(runId: string) {
     const value = this.db.prepare(`SELECT memories.key, memory_versions.data FROM memory_versions
       JOIN memories ON memories.id = memory_versions.memory_id WHERE memory_versions.id = ?`);
-    return this.db.prepare(`SELECT model, versions, characters, left_out AS leftOut, steps FROM run_memories
+    return this.db.prepare(`SELECT model, versions, characters, left_out AS leftOut, steps, page_version AS pageVersion FROM run_memories
       WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, ...row }) => ({
       ...row, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
         const found = value.get(versionId);
@@ -247,11 +303,12 @@ export class MemoryStore {
     }));
   }
 
-  /** Records what one step of a run gave the model. Steps in a row given the same share a row. */
-  recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number }) {
+  /** Records what one step of a run gave the model: memories, and the version of its project's page. Steps in a row given the same share a row. */
+  recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number }, pageVersion: number | null = null) {
     const versions = JSON.stringify(given.versionIds);
-    const last = this.db.prepare("SELECT rowid, versions, left_out FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
-    if (last?.versions === versions && last.left_out === given.leftOut) this.db.prepare("UPDATE run_memories SET steps = steps + 1 WHERE rowid = ?").run(last.rowid);
-    else this.db.prepare("INSERT INTO run_memories VALUES (?, ?, ?, ?, ?, 1)").run(runId, model, versions, given.characters, given.leftOut);
+    const last = this.db.prepare("SELECT rowid, versions, left_out, page_version FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
+    if (last?.versions === versions && last.left_out === given.leftOut && last.page_version === pageVersion) this.db.prepare("UPDATE run_memories SET steps = steps + 1 WHERE rowid = ?").run(last.rowid);
+    else this.db.prepare(`INSERT INTO run_memories (run_id, model, versions, characters, left_out, steps, page_version)
+      VALUES (?, ?, ?, ?, ?, 1, ?)`).run(runId, model, versions, given.characters, given.leftOut, pageVersion);
   }
 }

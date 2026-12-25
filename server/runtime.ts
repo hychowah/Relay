@@ -9,6 +9,7 @@ import { tabSearchEngine } from "./tab-search-engine.ts";
 import { addDevices } from "./devices.ts";
 import { addMemories } from "./memories.ts";
 import { addVpnSites } from "./vpn-sites.ts";
+import { addProjects } from "./projects.ts";
 import { addWrongAnswers } from "./wrong-answers.ts";
 import { addStoredData } from "./stored-data.ts";
 import { addConversationPins, conversationsData } from "./conversation-retention.ts";
@@ -65,6 +66,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   addHighlights(workspace.app, store);
   addDevices(workspace.app, store);
   addMemories(workspace.app, store);
+  addProjects(workspace.app, store);
   addWrongAnswers(workspace.app, store);
   addVpnSites(workspace.app, dataDir);
   addConversationPins(workspace.app, store);

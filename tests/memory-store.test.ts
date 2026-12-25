@@ -11,6 +11,8 @@ const botInput = (name: string) => ({ name, objective: "Help research", scope: "
 const message = (id: string, text: string, role: Message["role"] = "user"): Message => ({
   id, text, role, createdAt: new Date().toISOString(),
 });
+/** A conversation with no bot and no project. */
+const nobody = { botId: null, projectId: null };
 /** What the user said on a day. */
 const said = (content: string, day: string, extra: Partial<MemoryValue> = {}): MemoryValue =>
   ({ content, origin: "stated", words: content, statedAt: `${day}T09:00:00.000Z`, ...extra });
@@ -46,7 +48,7 @@ test("legacy records migrate additively and bot memory, forwards and checkpoint 
     store = new Store(path);
     assert.deepEqual(store.bot(bot.id), bot);
     assert.deepEqual(store.memory.list(bot.id), [{ ...memory, createdAt: memory.savedAt, planned: [], earlier: [] }]);
-    assert.deepEqual(store.memory.forgottenKeys(conversation.botId), ["earlier-goal"]);
+    assert.deepEqual(store.memory.forgottenKeys(conversation), ["earlier-goal"]);
     const snapshot = store.snapshot(conversation.id)!;
     assert.deepEqual(snapshot.forwards, [forward]);
     assert.deepEqual(snapshot.checkpoint, checkpoint);
@@ -90,7 +92,7 @@ test("history stays within a bot or normal-chat scope and direct forwards grant 
     assert.equal(store.historyMessage(b.id, normal.id, "later"), undefined);
     assert.deepEqual(store.searchHistory(b.id, "common").map((match) => match.message.id).sort(), ["b", "normal"]);
     assert.throws(() => store.readHistory(b.id, a.id), /outside this scope/);
-    assert.throws(() => store.historyMessage(b.id, a.id, "a"), /outside this scope/);
+    assert.equal(store.historyMessage(b.id, a.id, "a"), undefined);
     assert.throws(() => store.readHistory(b.id, otherNormal.id), /outside this scope/);
     assert.equal(store.searchHistory(b.id, "future").length, 0);
     assert.deepEqual(store.conversations("B secret").map((conversation) => conversation.id), [b.id]);
@@ -136,11 +138,47 @@ test("memories saved before values had a history keep every record, and stay cor
         ["agent", "Old units", "stated", "2026-11-02T00:00:00.000Z", "m", undefined]);
       assert.deepEqual([format.id, format.content, format.origin, format.statedAt, format.createdAt],
         ["edited", "Old format", "hand edit", "2026-11-03T00:00:00.000Z", "2026-11-01T00:00:00.000Z"]);
-      assert.deepEqual(store.memory.forgottenKeys(null), ["tone"]);
+      assert.deepEqual(store.memory.forgottenKeys(nobody), ["tone"]);
       assert.throws(() => store.memory.save({ botId: null, key: "tone" }, said("Formal", "2026-12-01", { origin: "inferred" })), /forgot/);
       store.close();
     }
   } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("records from before projects stay as they were, and one key can then stand in each project", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "relay-memory-"));
+  const path = join(directory, "relay.sqlite");
+  new Store(path).close();
+  const legacy = new DatabaseSync(path);
+  legacy.exec(`
+    DROP TABLE memory_versions; DROP TABLE run_memories; DROP TABLE memories; DROP TABLE conversations; DROP TABLE projects;
+    CREATE TABLE conversations (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, title TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE memories (id TEXT PRIMARY KEY, bot_id TEXT REFERENCES bots(id), key TEXT NOT NULL,
+      applies_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '');
+    CREATE UNIQUE INDEX memory_name ON memories (COALESCE(bot_id, ''), key, applies_to);
+    CREATE TABLE memory_versions (id TEXT PRIMARY KEY, memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE, data TEXT NOT NULL);
+    CREATE TABLE run_memories (run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, model TEXT NOT NULL, versions TEXT NOT NULL,
+      characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL);
+    INSERT INTO conversations VALUES ('chat', 'session', 'Chat', '2026-12-25');
+    INSERT INTO memories VALUES ('old', NULL, 'housing', '', '2026-12-25');
+    INSERT INTO forgotten_memories VALUES ('', 'tone', '2026-12-25');
+  `);
+  legacy.prepare("INSERT INTO memory_versions VALUES ('v1', 'old', ?)").run(JSON.stringify({ versionId: "v1", savedAt: "2026-12-25", ...said("18 mm", "2026-12-25") }));
+  legacy.close();
+  const store = new Store(path);
+  try {
+    assert.deepEqual(store.memory.list().map(({ id, projectId, content }) => [id, projectId, content]), [["old", null, "18 mm"]]);
+    assert.deepEqual([store.memory.forgottenKeys(nobody), store.conversation("chat")!.projectId], [["tone"], null]);
+    for (const name of ["Arm", "Hand"]) {
+      const { id: projectId } = store.projects.create(name);
+      store.memory.save({ projectId, key: "housing" }, said(`${name}: 20 mm`, "2026-12-26"));
+      assert.deepEqual(store.memory.visible({ botId: null, projectId }).map((memory) => memory.content), [`${name}: 20 mm`, "18 mm"]);
+    }
+    assert.deepEqual(store.memory.visible(nobody).map((memory) => memory.content), ["18 mm"]);
+  } finally {
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -163,17 +201,17 @@ test("the user's newest statement stands however late it is saved, over hand edi
 
     store.memory.undo(corrected.versionId);
     assert.deepEqual(now(), ["Use inches."], "Undo brings the earlier value back");
-    assert.deepEqual(store.memory.forgottenKeys(null), []);
+    assert.deepEqual(store.memory.forgottenKeys(nobody), []);
 
     store.memory.forget(corrected.id);
-    assert.deepEqual([now(), store.memory.forgottenKeys(null)], [[], ["drawing units"]]);
+    assert.deepEqual([now(), store.memory.forgottenKeys(nobody)], [[], ["drawing units"]]);
     assert.throws(() => store.memory.save(units, said("Use mm.", "2026-12-09")), /forgot/, "Said before the forget");
     assert.throws(() => store.memory.save(units, said("Use mm.", "2026-12-11", { origin: "inferred" })), /forgot/);
     const again = store.memory.save(units, said("Use mm.", "2026-12-11"));
-    assert.deepEqual([now(), store.memory.forgottenKeys(null)], [["Use mm."], []]);
+    assert.deepEqual([now(), store.memory.forgottenKeys(nobody)], [["Use mm."], []]);
     assert.deepEqual(store.memory.list()[0].earlier, [], "Forgetting removed the earlier values");
     store.memory.undo(again.versionId);
-    assert.deepEqual([now(), store.memory.forgottenKeys(null)], [[], ["drawing units"]]);
+    assert.deepEqual([now(), store.memory.forgottenKeys(nobody)], [[], ["drawing units"]]);
   } finally {
     store.close();
   }
@@ -245,7 +283,7 @@ test("each run records the memory values its model steps were given, and loses t
     const run = store.startRun(chat.id, "Hello", "device", "tab");
     for (const [versionIds, leftOut] of [[["a"], 1], [["a"], 1], [["a"], 2], [["a", "b"], 1]] as const)
       store.memory.recordGiven(run.id, "model", { versionIds: [...versionIds], characters: 10, leftOut });
-    const given = { model: "model", characters: 10, leftOut: 1 };
+    const given = { model: "model", characters: 10, leftOut: 1, pageVersion: null };
     const removed = (versionId: string) => ({ versionId, removed: true });
     assert.deepEqual(store.memory.given(run.id), [
       { ...given, steps: 2, memories: [removed("a")] }, { ...given, leftOut: 2, steps: 1, memories: [removed("a")] }, { ...given, steps: 1, memories: [removed("a"), removed("b")] },

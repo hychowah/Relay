@@ -22,6 +22,7 @@ import type { Harness } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
 import { agentMemories } from "./memories.ts";
+import { agentProjects } from "./projects.ts";
 import { localDay } from "./memory-store.ts";
 import { createRuns } from "./runs.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
@@ -113,7 +114,7 @@ export function createWorkspace(
   const app = new Hono();
   let trashCleanup: Promise<void> | undefined;
   let harness: AgentHarness;
-  const memories = agentMemories(store);
+  const memories = agentMemories(store), projects = agentProjects(store);
   const runs = createRuns(store, () => harness, memories);
   let changingProvider = false;
 
@@ -174,8 +175,8 @@ export function createWorkspace(
     const bot = botFor(run.conversationId);
     const inScope = appScope(run.conversationId);
     const registered = apps().filter((entry) => inScope(entry.id));
-    const given = memories.given(run.conversationId);
-    store.memory.recordGiven(run.id, provider.model, given);
+    const given = memories.given(run), project = projects.given(run);
+    store.memory.recordGiven(run.id, provider.model, given, project.project?.page.version);
     const view = run.navigationSurface ? undefined : run.context;
     const currentApp: AppContext | undefined = run.navigationSurface
       ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
@@ -183,6 +184,7 @@ export function createWorkspace(
     return {
       conversationId: run.conversationId,
       bot: bot ?? null,
+      ...project,
       responseStyle: run.responseStyle,
       allowedApps: registered
         .map(({ id, name, description, protocolVersion }) => ({ id, name, description, protocolVersion })),
@@ -194,7 +196,7 @@ export function createWorkspace(
       today: localDay(),
       memories: given.memories,
       memoriesLeftOut: given.leftOut,
-      forgottenKeys: store.memory.forgottenKeys(bot?.id ?? null),
+      forgottenKeys: store.memory.forgottenKeys({ botId: bot?.id ?? null, projectId: run.projectId ?? null }),
       checkpoint: snapshot.checkpoint,
       forwardedConversations: snapshot.forwards.map((forward) => {
         const ids = [...new Set([...forward.messageIds.slice(0, 2), ...forward.messageIds.slice(-2)])];
@@ -272,14 +274,17 @@ export function createWorkspace(
       }
     },
     memory_search({ run, input }) {
-      return memories.search(run.conversationId, typeof input.query === "string" ? input.query : "");
+      return memories.search(run, typeof input.query === "string" ? input.query : "");
     },
     memory_save({ run, input }) {
       const source = store.snapshot(run.conversationId)!.messages.findLast((message) => message.role === "user")!;
-      return memories.save(run.conversationId, source, input);
+      return memories.save(run, source, input);
     },
     memory_forget({ run, input }) {
-      return memories.forget(run.conversationId, input, run.startedAt);
+      return memories.forget(run, input);
+    },
+    project_page_suggest({ run, input }) {
+      return projects.suggestPage(run, input);
     },
     answer_wrong({ run, input }) {
       const { messages } = store.snapshot(run.conversationId)!;
@@ -373,7 +378,8 @@ export function createWorkspace(
     const run = store.activeSessionRun(sessionId);
     if (!run) throw new Error("No active Relay request for this session.");
     const input = raw as Record<string, unknown>;
-    const tool = store.startTool(run.id, name, input);
+    // A suggested page is kept once, with its project, where forgetting reaches it.
+    const tool = store.startTool(run.id, name, name === "project_page_suggest" ? { version: input.version } : input);
     let output: unknown;
     const signal = runs.signal(run.id);
     try {
@@ -535,9 +541,10 @@ export function createWorkspace(
         ? body.title.trim().slice(0, 100)
         : "New conversation";
     if (body.botId && !store.bot(body.botId)) throw new HTTPException(404, { message: "Bot not found." });
+    if (body.projectId && !store.projects.get(body.projectId)) throw new HTTPException(404, { message: "Project not found." });
     const effort = body.reasoningEffort === undefined ? null : reasoningEffort(body.reasoningEffort);
     return c.json(
-      store.createConversation(title, await harness.createSession(title), body.botId || null, effort),
+      store.createConversation(title, await harness.createSession(title), body.botId || null, effort, body.projectId || null),
       201,
     );
   });
@@ -551,7 +558,8 @@ export function createWorkspace(
     if (!bot) throw new HTTPException(404, { message: "Bot not found." });
     if (changingProvider || store.activeRun(sourceId)) throw new HTTPException(409, { message: "Wait for the current reply or settings change before forwarding." });
     const title = `${source.conversation.title.slice(0, 65)} → ${bot.name.slice(0, 25)}`;
-    const target = store.createConversation(title, await harness.createSession(title), bot.id);
+    // A forward stays in its project, so what it hands over stays readable there and nowhere else.
+    const target = store.createConversation(title, await harness.createSession(title), bot.id, null, source.conversation.projectId);
     store.addForward(sourceId, target.id, typeof body.note === "string" ? body.note.trim().slice(0, 4000) : "");
     return c.json(target, 201);
   });

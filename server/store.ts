@@ -23,7 +23,6 @@ import type {
   ViewState,
   Bot,
   BotInput,
-  Memory,
   Forward,
   Checkpoint,
   HistoryMatch,
@@ -31,6 +30,7 @@ import type {
   ReasoningEffort,
 } from "../shared/types.ts";
 import { MemoryStore } from "./memory-store.ts";
+import { ProjectStore } from "./project-store.ts";
 import { searchTerms, searchWords } from "./word-search.ts";
 
 /** A file kept with a tool record: a built-in app's file, shown in the chat,
@@ -98,12 +98,30 @@ export interface Device {
   updatedAt: number;
 }
 
+const conversationColumns = `id, title, bot_id AS botId, project_id AS projectId,
+  (SELECT name FROM projects WHERE projects.id = project_id) AS projectName,
+  reasoning_effort AS reasoningEffort, created_at AS createdAt`;
+
+/**
+ * Which messages, joined to their conversations, a conversation may read: those
+ * of its own bot or forwarded to it, and in either case only of its own project
+ * or of none. A forward lifts the bot rule, never the project rule. Its values
+ * are the reader's project, bot and id.
+ */
+const readable = `conversations.trashed_at IS NULL
+  AND (conversations.project_id IS NULL OR conversations.project_id = ?)
+  AND (conversations.bot_id IS ? OR EXISTS (
+    SELECT 1 FROM forwards, json_each(forwards.data, '$.messageIds') AS forwarded
+    WHERE forwards.target_id = ? AND forwards.source_id = conversations.id AND forwarded.value = messages.id
+  ))`;
+
 /** How long a conversation in Trash can be restored; then the purge deletes it for good. */
 const trashWindow = 24 * 60 * 60 * 1000;
 
 export class Store {
   private db: DatabaseSync;
   readonly memory: MemoryStore;
+  readonly projects: ProjectStore;
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -163,6 +181,8 @@ export class Store {
         only INTEGER PRIMARY KEY CHECK (only = 1), id TEXT NOT NULL
       );
     `);
+    // Before the conversations and memories that name a project.
+    this.projects = new ProjectStore(this.db);
     const columns = this.db.prepare("PRAGMA table_info(conversations)").all();
     if (!columns.some((column) => column.name === "bot_id")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN bot_id TEXT REFERENCES bots(id)");
@@ -176,10 +196,13 @@ export class Store {
     if (!columns.some((column) => column.name === "pinned")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0");
     }
+    if (!columns.some((column) => column.name === "project_id")) {
+      this.db.exec("ALTER TABLE conversations ADD COLUMN project_id TEXT REFERENCES projects(id)");
+    }
     if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {
       this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
     }
-    this.memory = new MemoryStore(this.db);
+    this.memory = new MemoryStore(this.db, this.projects);
   }
 
   close() {
@@ -190,7 +213,7 @@ export class Store {
   conversations(query = ""): Conversation[] {
     return this.db
       .prepare(
-        `SELECT id, title, bot_id AS botId, reasoning_effort AS reasoningEffort, created_at AS createdAt, pinned
+        `SELECT ${conversationColumns}, pinned
         FROM conversations WHERE trashed_at IS NULL AND (instr(lower(title), ?) > 0 OR EXISTS (
           SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id
           AND instr(lower(json_extract(messages.data, '$.text')), ?) > 0
@@ -226,13 +249,12 @@ export class Store {
 
   conversation(id: string, includeTrash = false): Conversation | undefined {
     return this.db.prepare(
-      "SELECT id, title, bot_id AS botId, reasoning_effort AS reasoningEffort, created_at AS createdAt FROM conversations WHERE id = ? AND (? OR trashed_at IS NULL)",
+      `SELECT ${conversationColumns} FROM conversations WHERE id = ? AND (? OR trashed_at IS NULL)`,
     ).get(id, Number(includeTrash)) as unknown as Conversation | undefined;
   }
 
   trash(): TrashedConversation[] {
-    return this.db.prepare(`SELECT id, title, bot_id AS botId, reasoning_effort AS reasoningEffort,
-      created_at AS createdAt, trashed_at AS trashedAt FROM conversations
+    return this.db.prepare(`SELECT ${conversationColumns}, trashed_at AS trashedAt FROM conversations
       WHERE trashed_at > ? ORDER BY trashed_at DESC`)
       .all(new Date(Date.now() - trashWindow).toISOString()) as unknown as TrashedConversation[];
   }
@@ -290,18 +312,21 @@ export class Store {
 
   createConversation(
     title: string, sessionId: string, botId: string | null = null, reasoningEffort: ReasoningEffort | null = null,
+    projectId: string | null = null,
   ): Conversation {
-    const conversation = {
-      id: randomUUID(),
-      title,
-      botId,
-      reasoningEffort,
-      createdAt: new Date().toISOString(),
-    };
+    const id = randomUUID();
     this.db
-      .prepare("INSERT INTO conversations (id, session_id, title, created_at, bot_id, reasoning_effort) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(conversation.id, sessionId, title, conversation.createdAt, botId, reasoningEffort);
-    return conversation;
+      .prepare(`INSERT INTO conversations (id, session_id, title, created_at, bot_id, reasoning_effort, project_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, sessionId, title, new Date().toISOString(), botId, reasoningEffort, projectId);
+    return this.conversation(id)!;
+  }
+
+  /** Moves the conversation, and so its messages, to another project or to none. */
+  setProject(id: string, projectId: string | null): Conversation {
+    this.requireConversation(id);
+    this.db.prepare("UPDATE conversations SET project_id = ? WHERE id = ?").run(projectId, id);
+    return this.conversation(id)!;
   }
 
   sessionId(conversationId: string): string | undefined {
@@ -341,12 +366,6 @@ export class Store {
       this.db.exec("ROLLBACK");
       throw error;
     }
-  }
-
-  /** The memories a conversation may see: its bot's own, which come before the shared ones where they disagree, then the shared. */
-  visibleMemories(conversationId: string): Memory[] {
-    const { botId } = this.requireConversation(conversationId);
-    return [...(botId === null ? [] : this.memory.list(botId)), ...this.memory.list()];
   }
 
   /** Adds one visit, or one address-bar open, to the page's row. Either may arrive first. */
@@ -467,9 +486,11 @@ export class Store {
     return forward;
   }
 
+  /** What was forwarded here and may still be read: not from Trash, nor from another project. */
   forwards(conversationId: string): Forward[] {
     return this.db.prepare(`SELECT forwards.data FROM forwards JOIN conversations ON conversations.id = forwards.source_id
-      WHERE target_id = ? AND conversations.trashed_at IS NULL ORDER BY forwards.rowid`)
+      WHERE target_id = ? AND conversations.trashed_at IS NULL AND (conversations.project_id IS NULL
+        OR conversations.project_id = (SELECT project_id FROM conversations WHERE id = target_id)) ORDER BY forwards.rowid`)
       .all(conversationId).map((row) => JSON.parse(row.data as string));
   }
 
@@ -479,11 +500,8 @@ export class Store {
     const rows = this.db.prepare(`
       SELECT messages.data, json_extract(messages.data, '$.text') AS text, conversations.id, conversations.title FROM messages
       JOIN conversations ON conversations.id = messages.conversation_id
-      WHERE conversations.trashed_at IS NULL AND (conversations.bot_id IS ? OR EXISTS (
-        SELECT 1 FROM forwards, json_each(forwards.data, '$.messageIds') AS forwarded
-        WHERE forwards.target_id = ? AND forwards.source_id = conversations.id AND forwarded.value = messages.id
-      )) ORDER BY messages.rowid DESC
-    `).iterate(requester.botId, requesterConversationId);
+      WHERE ${readable} ORDER BY messages.rowid DESC
+    `).iterate(requester.projectId, requester.botId, requester.id);
     return searchWords(query, rows, (row) => row.text as string).slice(0, 30).map(({ item: row, term }) => {
       const message = JSON.parse(row.data as string) as Message;
       // The search reads past line breaks and curly quotes, so the term may not stand in the text as it is.
@@ -497,22 +515,18 @@ export class Store {
     });
   }
 
+  /** A page of the messages this conversation may read in another. */
   readHistory(requesterId: string, targetId: string, offset = 0, limit = 10): HistoryPage {
     const requester = this.requireConversation(requesterId);
     const conversation = this.requireConversation(targetId);
-    const directForwards = this.forwards(requesterId).filter((forward) => forward.sourceConversationId === targetId);
-    const sameScope = requester.botId === conversation.botId;
-    if (!sameScope && !directForwards.length) throw new Error("Conversation is outside this scope");
     const start = Math.max(0, Math.trunc(offset) || 0);
     const size = Math.min(50, Math.max(1, Math.trunc(limit) || 10));
-    const access = `conversation_id = ? AND (? OR EXISTS (
-      SELECT 1 FROM forwards, json_each(forwards.data, '$.messageIds') AS forwarded
-      WHERE forwards.target_id = ? AND forwards.source_id = messages.conversation_id AND forwarded.value = messages.id
-    ))`;
-    const parameters = [targetId, sameScope ? 1 : 0, requesterId];
-    const total = this.db.prepare(`SELECT count(*) AS total FROM messages WHERE ${access}`)
-      .get(...parameters)!.total as number;
-    const page = this.db.prepare(`SELECT data FROM messages WHERE ${access} ORDER BY rowid LIMIT ? OFFSET ?`)
+    const from = `FROM messages JOIN conversations ON conversations.id = messages.conversation_id
+      WHERE conversation_id = ? AND ${readable}`;
+    const parameters = [targetId, requester.projectId, requester.botId, requester.id];
+    const total = this.db.prepare(`SELECT count(*) AS total ${from}`).get(...parameters)!.total as number;
+    if (!total) throw new Error("Conversation is outside this scope");
+    const page = this.db.prepare(`SELECT messages.data ${from} ORDER BY messages.rowid LIMIT ? OFFSET ?`)
       .all(...parameters, size, start).map((row) => JSON.parse(row.data as string) as Message);
     return {
       conversation, messages: page, total,
@@ -520,16 +534,12 @@ export class Store {
     };
   }
 
+  /** One message of another conversation, if this conversation may read it. */
   historyMessage(requesterId: string, targetId: string, messageId: string): Message | undefined {
     const requester = this.requireConversation(requesterId);
-    const target = this.requireConversation(targetId);
-    const directForwards = this.forwards(requesterId).filter((forward) => forward.sourceConversationId === targetId);
-    const sameScope = requester.botId === target.botId;
-    if (!sameScope && !directForwards.length) throw new Error("Conversation is outside this scope");
-    if (!sameScope && !directForwards.some((forward) => forward.messageIds.includes(messageId))) {
-      return undefined;
-    }
-    const row = this.db.prepare("SELECT data FROM messages WHERE conversation_id = ? AND id = ?").get(targetId, messageId);
+    const row = this.db.prepare(`SELECT messages.data FROM messages JOIN conversations ON conversations.id = messages.conversation_id
+      WHERE conversation_id = ? AND messages.id = ? AND ${readable}`)
+      .get(targetId, messageId, requester.projectId, requester.botId, requester.id);
     return row ? JSON.parse(row.data as string) : undefined;
   }
 
@@ -619,6 +629,7 @@ export class Store {
       status: "running",
       startedAt: new Date().toISOString(),
       responseStyle,
+      projectId: this.requireConversation(conversationId).projectId,
     };
     this.db.exec("BEGIN");
     try {
@@ -880,7 +891,6 @@ export class Store {
   snapshot(conversationId: string): Snapshot | undefined {
     const conversation = this.conversation(conversationId);
     if (!conversation) return undefined;
-    const memories = this.visibleMemories(conversationId);
     const read = <T>(sql: string): T[] =>
       this.db
         .prepare(sql)
@@ -890,12 +900,7 @@ export class Store {
       conversation,
       forwards: this.forwards(conversationId),
       checkpoint: this.checkpoint(conversationId),
-      memoryIds: memories.map((memory) => memory.id),
-      memoryVersions: Object.fromEntries(memories.flatMap((memory) => [
-        ...[memory, ...memory.planned].map((version) => [version, "stands"] as const),
-        ...memory.earlier.map((version) => [version, "replaced"] as const),
-      ]).filter(([version]) => version.sourceConversationId === conversationId)
-        .map(([version, state]) => [version.versionId, state])),
+      ...this.memory.savesFrom(conversationId),
       messages: read<Message>(
         "SELECT data FROM messages WHERE conversation_id = ? ORDER BY rowid",
       ),

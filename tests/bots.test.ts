@@ -163,7 +163,7 @@ test("shared and bot memories are scoped, cite the current user, and preserve co
   assert.deepEqual((await (await workspace.app.request(`/api/memories?botId=${first.id}`)).json()).map((memory: Memory) => memory.id), [saved.id]);
   assert.deepEqual(await workspace.toolHandler(firstRun.sessionId, "memory_search", { query: "Second bot" }), []);
   assert.ok((await workspace.toolHandler(firstRun.sessionId, "memory_forget", { id: privateMemory.id }) as { error: string }).error);
-  assert.match((await save(normalRun.sessionId, { scope: "bot", key: "task", content: "No bot", words: "Remember" })).error, /current bot/);
+  assert.match((await save(normalRun.sessionId, { scope: "bot", key: "task", content: "No bot", words: "Remember" })).error, /own bot/);
   assert.match((await save(firstRun.sessionId, { scope: "shared", key: "tone", content: "Formal", words: "Always be formal" })).error, /copied exactly/,
     "Words the user did not say, such as a page's");
 

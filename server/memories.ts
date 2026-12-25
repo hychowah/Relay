@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Memory, MemoryVersion, Message, SavedMemory } from "../shared/types.ts";
 import { memoryReading } from "./agent-tools.ts";
-import { localDay, tidy } from "./memory-store.ts";
+import { localDay, type MemoryScope, memoryScopes, scopeOf, tidy } from "./memory-store.ts";
 import type { SavedRun, Store } from "./store.ts";
 import { plain, searchWords } from "./word-search.ts";
 
@@ -16,17 +16,19 @@ export function addMemories(app: Hono, store: Store) {
   const byHand = (body: { content: unknown }) => ({
     content: required(body.content, "Memory").slice(0, 2000), origin: "hand edit" as const, statedAt: new Date().toISOString(),
   });
-  app.get("/api/memories", (c) => c.json(store.memory.list(c.req.query("botId") || null)));
+  app.get("/api/memories", (c) => c.json(store.memory.list(c.req.query("projectId") || c.req.query("botId") || null)));
   app.post("/api/memories", async (c) => {
     const body = await c.req.json();
     if (body.botId && !store.bot(body.botId)) throw new HTTPException(404, { message: "Bot not found." });
-    return c.json(store.memory.save({ botId: body.botId || null, key: required(body.key, "Name").slice(0, 100) }, byHand(body)), 201);
+    if (body.projectId && !store.projects.get(body.projectId)) throw new HTTPException(404, { message: "Project not found." });
+    // A memory has one owner.
+    const owner = body.projectId ? { projectId: body.projectId } : { botId: body.botId || null };
+    return c.json(store.memory.save({ ...owner, key: required(body.key, "Name").slice(0, 100) }, byHand(body)), 201);
   });
   // Changes what a memory says. Its case, and when a planned value takes effect, stay.
   app.post("/api/memories/:id", async (c) => {
     const body = await c.req.json();
-    const memory = [null, ...store.bots().map((bot) => bot.id)]
-      .flatMap((botId) => store.memory.list(botId)).find((item) => item.id === c.req.param("id"));
+    const memory = store.memory.get(c.req.param("id"));
     if (!memory) throw new HTTPException(404, { message: "Memory not found." });
     return c.json(store.memory.save(memory, { ...byHand(body), ...(memory.appliesFrom ? { appliesFrom: memory.appliesFrom } : {}) }));
   });
@@ -40,14 +42,16 @@ export function addMemories(app: Hono, store: Store) {
   });
 }
 
-const checkPrompt = (message: string, bot: { name: string; objective: string } | undefined, memories: unknown[]) => `<relay_memory_check>
+const checkPrompt = (message: string, bot: { name: string; objective: string } | undefined,
+  project: string | undefined, projects: string[], memories: unknown[]) => `<relay_memory_check>
 Decide what a personal assistant should remember about its user from the one message below. Save only what will still be true next time and will change later answers. Most messages hold nothing to save. Read the message like this:
 ${memoryReading}
 - A message that makes sense only with the reply before it, such as "Yes, do that": save nothing.
 - Anything already saved: save nothing, unless the user states it again. Then give it again exactly as it is saved, because it counts from now on. To change a saved memory, use its scope, key and appliesTo as they are.
 
 Today: ${localDay()}
-Bot: ${bot ? `${bot.name}: ${bot.objective}` : "none, so scope is always shared"}
+Bot: ${bot ? `${bot.name}: ${bot.objective}` : "none, so scope is never bot"}
+Project: ${project ?? `none, so scope is never project${projects.length ? `. The user's projects: ${projects.join(", ")}` : ""}`}
 Saved memories, one per line:
 ${memories.map((memory) => JSON.stringify(memory)).join("\n") || "none"}
 
@@ -70,12 +74,13 @@ function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown
   try { list = JSON.parse(reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1)).memories; }
   catch { return []; }
   const filled = (value: unknown) => typeof value === "string" && value.trim() !== "";
-  const valid = Array.isArray(list) && list.length <= 3 && list.every((entry) => entry && ["shared", "bot"].includes(entry.scope) &&
+  const valid = Array.isArray(list) && list.length <= 3 && list.every((entry) => entry && memoryScopes.includes(entry.scope) &&
     filled(entry.key) && filled(entry.content) && filled(entry.words));
   if (!valid) return [];
+  const width = (scope: unknown) => memoryScopes.indexOf(scope as (typeof memoryScopes)[number]);
   const same = (stored: string | undefined, value: unknown) => tidy(stored ?? "") === tidy(typeof value === "string" ? value : "");
   return (list as Array<Record<string, unknown>>).filter((entry) => entry.inferred !== true || entry.endsPlans === true || !saved.some((memory) =>
-    (!memory.botId || entry.scope === "bot") && same(memory.key, entry.key) && same(memory.appliesTo, entry.appliesTo) &&
+    width(scopeOf(memory)) <= width(entry.scope) && same(memory.key, entry.key) && same(memory.appliesTo, entry.appliesTo) &&
     [memory, ...memory.planned].some((version) => version.content === entry.content &&
       same(version.appliesFrom, entry.appliesFrom) && Boolean(version.open) === (entry.open === true))));
 }
@@ -90,7 +95,7 @@ const forAgent = (version: MemoryVersion) => ({
 });
 
 const memoryForAgent = (memory: Memory) => ({
-  id: memory.id, scope: memory.botId ? "bot" : "shared", key: memory.key,
+  id: memory.id, scope: scopeOf(memory), key: memory.key,
   ...(memory.appliesTo ? { appliesTo: memory.appliesTo } : {}),
   ...forAgent(memory),
   ...(memory.planned.length ? { planned: memory.planned.map(forAgent) } : {}),
@@ -102,33 +107,34 @@ const givenLimit = 24_000;
 /**
  * The agent's side of memory. Every save the agent makes goes through `save`,
  * so the scope rule, the check of the user's words and the store's rule on
- * which value stands apply the same way to each. The after-reply check records
+ * which value stands apply the same way to each. All of it is for one run,
+ * which sees and saves in the project its question was sent in, though the user
+ * may move the conversation before the after-reply check ends. That check records
  * each save as a completed memory_save tool record on the run, the same shape
  * as the agent's own, so the chat shows both alike.
  */
 export function agentMemories(store: Store) {
-  /** The conversation's memories, its bot's before the shared ones, each newest first. */
-  function newest(conversationId: string): Memory[] {
-    return store.visibleMemories(conversationId).sort((a, b) =>
-      Number(!a.botId) - Number(!b.botId) || b.statedAt.localeCompare(a.statedAt));
-  }
+  const scope = (run: SavedRun): MemoryScope =>
+    ({ botId: store.conversation(run.conversationId)!.botId, projectId: run.projectId ?? null });
 
   /**
-   * Saves what the user said in `message` as a shared memory or this
-   * conversation's bot's. Refuses words the message does not hold, so nothing
-   * from a page, an app or an older message is saved as the user's.
+   * Saves what the user said in `message` as a shared memory, the run's bot's
+   * or its project's. Refuses words the message does not hold, so nothing from
+   * a page, an app or an older message is saved as the user's.
    */
-  function save(conversationId: string, message: Pick<Message, "id" | "text" | "createdAt">, input: Record<string, unknown>): SavedMemory {
-    const botId = store.conversation(conversationId)!.botId;
-    if (!["shared", "bot"].includes(String(input.scope)) || (input.scope === "bot" && !botId))
-      throw new Error("Choose shared preferences or the current bot's memory.");
+  function save(run: SavedRun, message: Pick<Message, "id" | "text" | "createdAt">,
+    input: Record<string, unknown>): SavedMemory & { projectName?: string } {
+    const { botId, projectId } = scope(run);
+    const owner = input.scope === "shared" ? {} : input.scope === "bot" && botId ? { botId }
+      : input.scope === "project" && projectId ? { projectId } : undefined;
+    if (!owner) throw new Error("Choose shared preferences, or the memory of this conversation's own bot or project.");
     const words = required(input.words, "words").trim();
     if (!plain(message.text).includes(plain(words)))
       throw new Error("words must be copied exactly from the user's latest message. Save nothing the user did not say.");
     const optional = (name: string) => typeof input[name] === "string" && input[name].trim() ? input[name].trim().slice(0, 200) : undefined;
     const appliesFrom = optional("appliesFrom");
-    return store.memory.save({
-      botId: input.scope === "bot" ? botId : null, key: required(input.key, "key").slice(0, 100), appliesTo: optional("appliesTo"),
+    const memory = store.memory.save({
+      ...owner, key: required(input.key, "key").slice(0, 100), appliesTo: optional("appliesTo"),
     }, {
       content: required(input.content, "content").slice(0, 2000),
       origin: input.inferred === true ? "inferred" : "stated",
@@ -136,15 +142,16 @@ export function agentMemories(store: Store) {
       ...(appliesFrom ? { appliesFrom } : {}),
       ...(input.open === true ? { open: true } : {}),
       ...(input.endsPlans === true ? { endsPlans: true } : {}),
-      sourceConversationId: conversationId, sourceMessageId: message.id,
+      sourceConversationId: run.conversationId, sourceMessageId: message.id,
     });
+    return memory.projectId ? { ...memory, projectName: store.projects.get(memory.projectId)!.name } : memory;
   }
 
   /** The memories that fit the model's limit, as it is given them, the versions they show, and how many were left out. */
-  function given(conversationId: string) {
+  function given(run: SavedRun) {
     const memories: Array<ReturnType<typeof memoryForAgent>> = [], versionIds: string[] = [];
     let characters = 0, leftOut = 0;
-    for (const memory of newest(conversationId)) {
+    for (const memory of store.memory.visible(scope(run))) {
       const entry = memoryForAgent(memory);
       const size = JSON.stringify(entry).length;
       if (characters + size > givenLimit) { leftOut++; continue; }
@@ -160,8 +167,8 @@ export function agentMemories(store: Store) {
     given,
 
     /** The 20 memories that best match the words of `query`, or the newest, with their history and where each value came from. */
-    search(conversationId: string, query: string) {
-      const memories = newest(conversationId);
+    search(run: SavedRun, query: string) {
+      const memories = store.memory.visible(scope(run));
       const found = query.trim() ? searchWords(query, memories, (memory) => [memory.key, memory.appliesTo, memory.content,
         ...memory.planned.map((version) => version.content)].join(" ")).map(({ item }) => item) : memories;
       const full = (version: MemoryVersion) => ({
@@ -174,15 +181,15 @@ export function agentMemories(store: Store) {
     },
 
     /**
-     * Forgets a memory this conversation can see or, for a wrong save, takes
-     * back only the value the agent saved last before that message. `asked` is
-     * when the user's message was sent: what they said or edited later stays,
-     * and the same message can still say what to save instead.
+     * Forgets a memory this run can see or, for a wrong save, takes back only
+     * the value the agent saved last before the run's message. What the user
+     * said or edited since that message stays, and the same message can still
+     * say what to save instead.
      */
-    forget(conversationId: string, input: Record<string, unknown>, asked: string) {
-      const memory = store.visibleMemories(conversationId).find((item) => item.id === input.id);
+    forget(run: SavedRun, input: Record<string, unknown>) {
+      const memory = store.memory.visible(scope(run)).find((item) => item.id === input.id);
       if (!memory) throw new Error("Memory is outside this conversation's scope.");
-      const now = () => store.visibleMemories(conversationId).find((item) => item.id === memory.id)?.content;
+      const asked = run.startedAt, now = () => store.memory.get(memory.id)?.content;
       if (input.wrongSave !== true) {
         store.memory.forget(memory.id, asked);
         const newer = now();
@@ -210,12 +217,13 @@ export function agentMemories(store: Store) {
       try {
         if (store.snapshot(run.conversationId)!.tools.some((tool) => tool.runId === run.id &&
           ["memory_save", "memory_forget"].includes(tool.name))) return;
-        const botId = store.conversation(run.conversationId)!.botId;
-        const reply = await complete(checkPrompt(message.text, botId ? store.bot(botId) : undefined, given(run.conversationId).memories),
+        const { botId, projectId } = scope(run);
+        const reply = await complete(checkPrompt(message.text, botId ? store.bot(botId) : undefined,
+          projectId ? store.projects.get(projectId)!.name : undefined, store.projects.list().map((project) => project.name), given(run).memories),
           AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
-        for (const input of proposals(reply, store.visibleMemories(run.conversationId))) {
+        for (const input of proposals(reply, store.memory.visible(scope(run)))) {
           let memory: SavedMemory;
-          try { memory = save(run.conversationId, { ...message, createdAt: run.startedAt }, input); }
+          try { memory = save(run, { ...message, createdAt: run.startedAt }, input); }
           catch { continue; }
           store.finishTool(store.startTool(run.id, "memory_save", input).id, memory);
         }

@@ -28,6 +28,8 @@ export function addWrongAnswers(app: Hono, store: Store) {
         ...mark, conversationId: id, conversationTitle: title, question: question?.text, answer: messages[at].text,
         // Nothing here means Relay did not record it, not that the model was given nothing.
         given: run ? store.memory.given(run.id) : [],
+        // The page as it is now. It was given as it was at `given`'s pageVersion.
+        project: run?.projectId ? { name: store.projects.get(run.projectId)!.name, page: store.projects.get(run.projectId)!.page } : null,
         tools: tools.filter((tool) => tool.runId === run?.id).map(({ name, input, output }) => ({ name, input, output })),
       };
     });

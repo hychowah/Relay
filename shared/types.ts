@@ -90,10 +90,24 @@ export interface Conversation {
   id: string;
   title: string;
   botId: string | null;
+  /** The one project it belongs to, or none. The user chooses it. */
+  projectId: string | null;
+  projectName: string | null;
   reasoningEffort?: ReasoningEffort | null;
   createdAt: string;
   /** Kept from auto-clean and listed first. Only the conversation list gives it. */
   pinned?: boolean;
+}
+
+/** What the user groups conversations, the decisions made in them and one page under. It spans bots and apps. */
+export interface Project {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** The user's own summary: goal, decisions, open problems, links. Version 0 is not written yet. */
+  page: { version: number; text: string };
+  /** A whole page the agent suggests in place of this one, until the user decides or the page changes. */
+  suggestion: { id: string; text: string; conversationId: string; createdAt: string } | null;
 }
 
 export interface BotInput {
@@ -137,10 +151,12 @@ export interface MemoryVersion extends MemoryValue {
   savedAt: string;
 }
 
-/** A value with the memory it belongs to. The scope, key and appliesTo together name one memory. */
+/** A value with the memory it belongs to. Its owner, key and appliesTo together name one memory. */
 export interface SavedMemory extends MemoryVersion {
   id: string;
+  /** The bot or the project it belongs to, never both; neither for a shared one. */
   botId: string | null;
+  projectId: string | null;
   key: string;
   /** The one case it holds for, such as "bench prototype"; empty for everywhere. */
   appliesTo: string;
@@ -199,6 +215,8 @@ export interface Run {
   conversationId: string;
   /** The question it answers; missing for a run from before 2026-12-26. */
   messageId?: string;
+  /** The project its question was sent in. It stays when the conversation moves to another. */
+  projectId?: string | null;
   status: "running" | "completed" | "cancelled" | "interrupted" | "failed";
   startedAt: string;
   finishedAt?: string;
@@ -266,9 +284,9 @@ export interface Snapshot {
   commands: ViewCommand[];
   forwards: Forward[];
   checkpoint?: Checkpoint;
-  /** Ids of the memories this conversation can see now. */
+  /** Ids of every memory there is, so that a save whose memory is missing here was forgotten. */
   memoryIds: string[];
-  /** The values saved from this conversation that remain, and whether each stands or was replaced. One missing here was undone or forgotten. */
+  /** The values saved from this conversation that remain, whoever owns them, and whether each stands or was replaced. One missing here was undone or forgotten. */
   memoryVersions: Record<string, "stands" | "replaced">;
   wrongAnswers: WrongAnswer[];
 }

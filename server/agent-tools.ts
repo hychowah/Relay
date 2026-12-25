@@ -7,7 +7,8 @@ import { Schema } from "effect";
  */
 export const memoryReading = [
   '- "I prefer short answers." A lasting preference, or a fact about the user or their setup: save it, scope shared.',
-  '- "Use 18 mm for the housing." A decision: save it, scope bot inside a bot, otherwise shared. Name what it is about in the key, such as "gearbox housing limit".',
+  '- "Use 18 mm for the housing." A decision: save it, scope project in a conversation with a project, otherwise bot inside a bot, otherwise shared. Name what it is about in the key, such as "gearbox housing limit".',
+  "- A decision that clearly belongs to one of the user's projects, in a conversation with no project: save nothing, because a shared decision would reach every project.",
   '- "20 mm is fine for the bench prototype only." An exception: save it under the same key with appliesTo "bench prototype". The general value stays 18 mm.',
   '- "From the next prototype, use 20 mm." A decision for later: save it under the same key with appliesFrom, a date as YYYY-MM-DD or the user\'s words "the next prototype". The value in use stays until then.',
   '- "The next prototype has started" or "drop that plan": save the value that now holds, with endsPlans true.',
@@ -89,13 +90,14 @@ export const agentTools = {
     }),
   },
   memory_search: {
-    description: "Find shared preferences and this bot's memories by any of the words given, best match first, with their earlier values, the user's words and the messages they came from. Use it for why or when something was decided or changed, and when memoriesLeftOut is above 0. Empty query lists the newest. Current values override conflicting old conversation details.",
+    description: "Find shared preferences and the memories of this conversation's bot and project by any of the words given, best match first, with their earlier values, the user's words and the messages they came from. Use it for why or when something was decided or changed, and when memoriesLeftOut is above 0. Empty query lists the newest. Current values override conflicting old conversation details.",
     input: Schema.Struct({ query: Schema.optional(Schema.String) }),
   },
   memory_save: {
     description: [
       "Save what the user will want remembered next time, so they never have to say it again. Read the user's latest message like this:",
       memoryReading,
+      "- When you save nothing because the decision belongs to a project this conversation is not in, say so and ask the user to choose that project for this chat. You cannot choose it.",
       '- "Yes, do that." It accepts the proposal just before it: save that decision. If two proposals fit, ask which.',
       "Also call it before replying \"noted\", \"got it\" or \"I'll remember\". Save in the same step as your answer; saving does not replace answering.",
       "Write the content as one short sentence. To change a memory, save under its key and appliesTo as they are; the earlier value is kept.",
@@ -103,7 +105,7 @@ export const agentTools = {
       "If a save is refused, follow the reason or leave it.",
     ].join("\n"),
     input: Schema.Struct({
-      scope: Schema.Literals(["shared", "bot"]),
+      scope: Schema.Literals(["shared", "bot", "project"]),
       key: Schema.String,
       content: Schema.String,
       words: Schema.String,
@@ -115,8 +117,12 @@ export const agentTools = {
     }),
   },
   memory_forget: {
-    description: "Remove a visible memory by ID when the user asks. Without wrongSave it forgets the memory and all its earlier values; the original messages stay in their conversations. A value the user said or edited after this message stays: now has it. When the user never meant what was saved (\"I was only asking\"), set wrongSave true: only the value you saved last before this message goes, and the one before it stands again.",
+    description: "Remove a visible memory by ID when the user asks. Without wrongSave it forgets the memory and all its earlier values; the original messages stay in their conversations. A value the user said or edited after this message stays: now has it. If the page of the conversation's project still says what was forgotten, suggest the page without it in the same step after this. When the user never meant what was saved (\"I was only asking\"), set wrongSave true: only the value you saved last before this message goes, and the one before it stands again.",
     input: Schema.Struct({ id: Schema.String, wrongSave: Schema.optional(Schema.Boolean) }),
+  },
+  project_page_suggest: {
+    description: "Suggest a change to the page of this conversation's project: its goal, current decisions, open problems and links to evidence. Only the user changes the page; they see what your text changes and accept, edit or dismiss it. Use it when the user asks, or when they decide something that makes a line of the page untrue or belongs on it. text is the whole new page, at most 4,000 characters: copy every line you do not mean to change exactly as it is. version is the page version you were given. If a suggestion is already waiting, yours replaces it, so start from its text. Never say the page is changed, only that you suggested it.",
+    input: Schema.Struct({ version: Schema.Number, text: Schema.String }),
   },
   answer_wrong: {
     description: "Mark your answer just before the user's latest message as wrong, for later review, when the user says it was wrong and you agree, or when you find that it was. It changes no memory. If the user disputes an answer that your sources support, say so and do not mark it. A requirement the user adds or changes later does not make an answer wrong. note: what was wrong, in one sentence.",
