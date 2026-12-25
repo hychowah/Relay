@@ -133,7 +133,11 @@ class ConversationSnapshot {
       checkpoint = json['checkpoint'],
       memoryIds = ((json['memoryIds'] as List?) ?? []).cast<String>().toSet(),
       memoryVersions = ((json['memoryVersions'] as Json?) ?? {})
-          .cast<String, String>();
+          .cast<String, String>(),
+      wrongAnswers = {
+        for (final mark in ((json['wrongAnswers'] as List?) ?? []).cast<Json>())
+          mark['messageId'] as String: mark['note'] as String,
+      };
   final Conversation? conversation;
   final List<ChatMessage> messages;
   final List<ConversationRun> runs;
@@ -149,4 +153,7 @@ class ConversationSnapshot {
   /// The values saved from this conversation that remain: `stands` or
   /// `replaced`. One missing here was undone or forgotten.
   final Map<String, String> memoryVersions;
+
+  /// The note of each answer marked wrong, by its message id.
+  final Map<String, String> wrongAnswers;
 }

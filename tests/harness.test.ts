@@ -173,6 +173,7 @@ test(
       assert.ok(requests.every((request) => request.reasoning_effort === undefined), "Default preserves the provider's thinking behavior");
       for (const request of requests)
         assert.deepEqual([...request.tools].sort(), [
+          "answer_wrong",
           "app_call",
           "app_discover",
           "app_navigate",

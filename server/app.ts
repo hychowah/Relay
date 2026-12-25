@@ -281,6 +281,13 @@ export function createWorkspace(
     memory_forget({ run, input }) {
       return memories.forget(run.conversationId, input);
     },
+    answer_wrong({ run, input }) {
+      const { messages } = store.snapshot(run.conversationId)!;
+      const question = messages.findLastIndex((message) => message.role === "user");
+      const answer = messages.slice(0, question).findLast((message) => message.role === "assistant");
+      if (!answer) throw new Error("There is no earlier answer in this conversation.");
+      return store.markWrong(run.conversationId, answer.id, "agent", textField(input.note, "note").slice(0, 1000));
+    },
     checkpoint_save({ run, input }) {
       return store.saveCheckpoint(run.conversationId, textField(input.content, "content").slice(0, 4000));
     },

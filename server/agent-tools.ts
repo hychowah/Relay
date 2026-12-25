@@ -118,6 +118,10 @@ export const agentTools = {
     description: "Remove a visible memory by ID when the user asks. Without wrongSave it forgets the memory and all its earlier values; the original messages stay in their conversations. When the user never meant what was saved (\"I was only asking\"), set wrongSave true: only the newest value goes and the one before it stands again.",
     input: Schema.Struct({ id: Schema.String, wrongSave: Schema.optional(Schema.Boolean) }),
   },
+  answer_wrong: {
+    description: "Mark your answer just before the user's latest message as wrong, for later review, when the user says it was wrong and you agree, or when you find that it was. It changes no memory. If the user disputes an answer that your sources support, say so and do not mark it. A requirement the user adds or changes later does not make an answer wrong. note: what was wrong, in one sentence.",
+    input: Schema.Struct({ note: Schema.String }),
+  },
   checkpoint_save: {
     description: "Replace this conversation's compact task checkpoint: goal, completed work, decisions, unresolved issues, next action. Use for unfinished multi-step tasks; no automatic scheduling or restart is implied.",
     input: Schema.Struct({ content: Schema.String }),

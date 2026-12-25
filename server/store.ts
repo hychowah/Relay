@@ -6,6 +6,7 @@ import type {
   Conversation,
   TrashedConversation,
   Message,
+  WrongAnswer,
   Run,
   Snapshot,
   ToolRecord,
@@ -118,6 +119,9 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS captures (
         message_id TEXT PRIMARY KEY REFERENCES messages(id), png BLOB NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS wrong_answers (
+        message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE, data TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id), status TEXT NOT NULL, data TEXT NOT NULL
@@ -553,6 +557,21 @@ export class Store {
       .run(message.id, conversationId, JSON.stringify(message));
   }
 
+  /** Marks one of the conversation's answers as wrong, in place of an earlier mark. Undefined when it has no such answer. */
+  markWrong(conversationId: string, messageId: string, by: WrongAnswer["by"], note: string): WrongAnswer | undefined {
+    if (!this.db.prepare("SELECT 1 FROM messages WHERE id = ? AND conversation_id = ? AND json_extract(data, '$.role') = 'assistant'")
+      .get(messageId, conversationId)) return undefined;
+    const mark: WrongAnswer = { messageId, by, note, at: new Date().toISOString() };
+    this.db.prepare("INSERT INTO wrong_answers VALUES (?, ?) ON CONFLICT(message_id) DO UPDATE SET data = excluded.data")
+      .run(messageId, JSON.stringify(mark));
+    return mark;
+  }
+
+  unmarkWrong(conversationId: string, messageId: string) {
+    this.db.prepare(`DELETE FROM wrong_answers WHERE message_id IN
+      (SELECT id FROM messages WHERE id = ? AND conversation_id = ?)`).run(messageId, conversationId);
+  }
+
   recoverReplies(conversationId: string, questionId: string, history: Message[]) {
     // Snapshots and history pages use insertion order. Keep the new question
     // and any of its replies after text recovered from the preceding turn.
@@ -872,6 +891,8 @@ export class Store {
       messages: read<Message>(
         "SELECT data FROM messages WHERE conversation_id = ? ORDER BY rowid",
       ),
+      wrongAnswers: read<WrongAnswer>(`SELECT wrong_answers.data FROM wrong_answers
+        JOIN messages ON messages.id = wrong_answers.message_id WHERE messages.conversation_id = ? ORDER BY messages.rowid`),
       runs: read<Run>(
         "SELECT data FROM runs WHERE conversation_id = ? ORDER BY rowid",
       ),

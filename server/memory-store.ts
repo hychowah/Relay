@@ -180,6 +180,19 @@ export class MemoryStore {
       WHERE json_extract(data, '$.sourceConversationId') = ?`).run(conversationId);
   }
 
+  /** What a run's steps gave the model, in order. A value since undone or forgotten has only its id. */
+  given(runId: string) {
+    const value = this.db.prepare(`SELECT memories.key, memory_versions.data FROM memory_versions
+      JOIN memories ON memories.id = memory_versions.memory_id WHERE memory_versions.id = ?`);
+    return this.db.prepare(`SELECT model, versions, characters, left_out AS leftOut, steps FROM run_memories
+      WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, ...row }) => ({
+      ...row, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
+        const found = value.get(versionId);
+        return found ? { key: found.key, ...JSON.parse(found.data as string) as MemoryVersion } : { versionId, removed: true };
+      }),
+    }));
+  }
+
   /** Records what one step of a run gave the model. Steps in a row given the same share a row. */
   recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number }) {
     const versions = JSON.stringify(given.versionIds);

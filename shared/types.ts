@@ -248,6 +248,14 @@ export interface PresentCommand extends CommandBase {
 
 export type ViewCommand = NavigateCommand | PresentCommand;
 
+/** A mark that an answer was wrong, for review. It changes no memory and no search. */
+export interface WrongAnswer {
+  messageId: string;
+  by: "user" | "agent";
+  note: string;
+  at: string;
+}
+
 export interface Snapshot {
   conversation: Conversation;
   messages: Message[];
@@ -260,6 +268,7 @@ export interface Snapshot {
   memoryIds: string[];
   /** The values saved from this conversation that remain, and whether each stands or was replaced. One missing here was undone or forgotten. */
   memoryVersions: Record<string, "stands" | "replaced">;
+  wrongAnswers: WrongAnswer[];
 }
 
 export interface WorkspaceConfig {

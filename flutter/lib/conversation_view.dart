@@ -12,6 +12,7 @@ import 'relay_api.dart';
 import 'reply_math.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
+import 'wrong_answers.dart';
 
 class ResponseTurn {
   final messages = <ChatMessage>[];
@@ -220,6 +221,9 @@ class ConversationMessages extends StatelessWidget {
         ];
         final runs = turn.runs;
         final latestRun = runs.lastOrNull;
+        final answer = latestRun?.status == 'running'
+            ? null
+            : turn.messages.where((m) => m.role != 'user').lastOrNull?.id;
         return Padding(
           padding: const EdgeInsets.only(bottom: 28),
           child: Column(
@@ -412,7 +416,14 @@ class ConversationMessages extends StatelessWidget {
                     _ => 'Could not finish: ${r.error ?? 'Unknown error'}',
                   }, style: Theme.of(context).textTheme.bodySmall),
                 ),
-              const SizedBox(height: 12),
+              if (answer == null)
+                const SizedBox(height: 12)
+              else
+                WrongAnswer(
+                  workspace: workspace,
+                  answer: answer,
+                  note: snapshot.wrongAnswers[answer],
+                ),
               const Divider(),
             ],
           ),

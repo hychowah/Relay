@@ -213,6 +213,17 @@ or start another. If a start is unconfirmed, check the app before retrying.
 Marking solved stays manual. Deleting a report removes its links and leaves
 the receiving app's copies and sessions intact.
 
+### Answers marked wrong
+
+`GET /api/wrong-answers` lists the answers marked with **This was wrong**, by
+the user or the agent, newest first. Each has its question, the note, the
+memory values and model of each step (`given`), and the run's tool calls. Look
+for the first step that failed: was it saved, saved in time, in scope,
+searched for, found, given to the model, read correctly? Judge the answer by
+what was available then. An empty `given` means that Relay recorded nothing,
+as for runs before 2026-12-25; a value undone or forgotten since shows only
+its id.
+
 ### Crash reports on Android
 
 When Relay on a phone (Android 11 or later) crashes, stops responding, or is

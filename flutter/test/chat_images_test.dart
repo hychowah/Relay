@@ -69,6 +69,8 @@ void main() {
       lessThan(tester.getTopLeft(find.text('Here is the chart.')).dy),
     );
 
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pump();
     await tester.tap(find.text('Save'));
     // The file is written for real, so the test lets real time pass.
     final notice = find.text('Saved chart.png');

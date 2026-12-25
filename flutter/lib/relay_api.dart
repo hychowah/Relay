@@ -176,6 +176,16 @@ class RelayApi {
   Future<void> undoMemory(String versionId) =>
       _request('/api/memories/versions/$versionId', null, 'DELETE');
 
+  Future<void> markWrong(String conversation, String message, String note) =>
+      _request('/api/conversations/$conversation/messages/$message/wrong', {
+        'note': note,
+      }, 'PUT');
+  Future<void> unmarkWrong(String conversation, String message) => _request(
+    '/api/conversations/$conversation/messages/$message/wrong',
+    null,
+    'DELETE',
+  );
+
   Future<Json> providerSettings(String? mode) =>
       _request('/api/settings/provider${mode == null ? '' : '?mode=$mode'}');
   Future<List<Json>> providerModels(Json body) async {
