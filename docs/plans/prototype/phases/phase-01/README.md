@@ -96,9 +96,10 @@ On 2026-11-16:
 The initial checks used fixtures. Real Claude answers, memory
 selection/correction/forgetting and realistic long-history recall remain
 unverified. Thinking options have transport and UI evidence, not a live comparison
-of their results. Manual memory edits
-and forgotten keys have deterministic protection, not semantic erasure of
-archived facts.
+of their results. Hand edits and
+forgotten keys are protected from the agent's guesses and from older
+statements, not from a newer one by the user. Forgetting does not erase facts
+from archived conversations.
 
 Docker Compose configuration validates, but the image, container recreation and
 resource restrictions remain untested: Docker Desktop's Linux engine and WSL

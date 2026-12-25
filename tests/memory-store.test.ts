@@ -205,6 +205,31 @@ test("an exception, a planned value and a reopened decision stand beside or in p
     assert.equal(store.memory.list()[0].open, true);
     store.memory.save({ botId: null, key: "motor" }, said("Order the larger one", "2026-12-31", { appliesFrom: "the budget is approved" }));
     assert.deepEqual(stands()[2], ["", "Order the larger one", []], "A planned value with nothing before it");
+    store.memory.save({ botId: null, key: "motor" }, said("Order two", "2027-01-01", { appliesFrom: "The budget  is approved" }));
+    assert.deepEqual(stands()[2], ["", "Order two", []], "The same plan in other letters");
+
+    store.memory.save({ botId: null, key: "seal" }, said("Uses rubber", "2026-12-01", { origin: "inferred" }));
+    store.memory.save({ botId: null, key: "seal" }, said("Use silicone", "2026-12-02", { appliesFrom: "the next prototype" }));
+    assert.deepEqual(stands()[3], ["", "Uses rubber", ["Use silicone"]], "A plan leaves an inferred current value until then");
+  } finally {
+    store.close();
+  }
+});
+
+test("a value for a date starts on the user's own day, and what they say that morning still replaces it", (t) => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Asia/Tokyo";
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  // 07:00 on 20 December in Tokyo, still the 19th in UTC.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-19T22:00:00Z") });
+  const store = new Store(":memory:");
+  try {
+    const limit = { botId: null, key: "housing limit" };
+    store.memory.save(limit, said("18 mm", "2026-12-01"));
+    store.memory.save(limit, said("22 mm", "2026-12-10", { appliesFrom: "2026-12-20" }));
+    assert.equal(store.memory.list()[0].content, "22 mm");
+    store.memory.save(limit, { content: "19 mm", origin: "stated", statedAt: new Date().toISOString() });
+    assert.equal(store.memory.list()[0].content, "19 mm");
   } finally {
     store.close();
   }
@@ -215,12 +240,14 @@ test("each run records the memory values its model steps were given, and loses t
   try {
     const chat = store.createConversation("Chat", "session");
     const run = store.startRun(chat.id, "Hello", "device", "tab");
-    const rows = () => store["db"].prepare("SELECT model, versions, characters, left_out, steps FROM run_memories").all().map((row) => ({ ...row }));
     for (const versionIds of [["a"], ["a"], ["a", "b"]]) store.memory.recordGiven(run.id, "model", { versionIds, characters: 10, leftOut: 1 });
-    const given = { model: "model", characters: 10, left_out: 1 };
-    assert.deepEqual(rows(), [{ ...given, versions: '["a"]', steps: 2 }, { ...given, versions: '["a","b"]', steps: 1 }]);
+    const given = { model: "model", characters: 10, leftOut: 1 };
+    const removed = (versionId: string) => ({ versionId, removed: true });
+    assert.deepEqual(store.memory.given(run.id), [
+      { ...given, steps: 2, memories: [removed("a")] }, { ...given, steps: 1, memories: [removed("a"), removed("b")] },
+    ]);
     store.deleteConversation(chat.id);
-    assert.deepEqual(rows(), []);
+    assert.deepEqual(store.memory.given(run.id), []);
   } finally {
     store.close();
   }

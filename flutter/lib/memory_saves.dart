@@ -75,7 +75,7 @@ class MemorySaves extends StatelessWidget {
         if (version != null && versions[version] == 'stands')
           ConfirmDeleteButton(
             text: 'Undo',
-            tooltip: 'Take this back. An earlier value returns.',
+            tooltip: 'Take this back. Any earlier value returns.',
             label: 'Take back',
             onConfirmed: () => onUndo(version),
           ),

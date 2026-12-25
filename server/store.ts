@@ -31,7 +31,7 @@ import type {
   ReasoningEffort,
 } from "../shared/types.ts";
 import { MemoryStore } from "./memory-store.ts";
-import { searchWords } from "./word-search.ts";
+import { searchTerms, searchWords } from "./word-search.ts";
 
 /** A file kept with a tool record: a built-in app's file, shown in the chat,
  * or an app's result image, kept unseen. Never sent to the model; sent to an
@@ -486,7 +486,10 @@ export class Store {
     `).iterate(requester.botId, requesterConversationId);
     return searchWords(query, rows, (row) => row.text as string).slice(0, 30).map(({ item: row, term }) => {
       const message = JSON.parse(row.data as string) as Message;
-      const start = Math.max(0, message.text.toLowerCase().indexOf(term) - 80);
+      // The search reads past line breaks and curly quotes, so the term may not stand in the text as it is.
+      const text = message.text.toLowerCase();
+      const at = [term, ...searchTerms(query)].map((part) => text.indexOf(part)).find((index) => index >= 0) ?? 0;
+      const start = Math.max(0, at - 80);
       return {
         conversationId: row.id as string, conversationTitle: row.title as string,
         message, snippet: message.text.slice(start, start + 320),
@@ -557,14 +560,18 @@ export class Store {
       .run(message.id, conversationId, JSON.stringify(message));
   }
 
-  /** Marks one of the conversation's answers as wrong, in place of an earlier mark. Undefined when it has no such answer. */
+  /**
+   * Marks one of the conversation's answers as wrong, in place of an earlier
+   * mark, though the agent's never replaces the user's. Undefined when the
+   * conversation has no such answer.
+   */
   markWrong(conversationId: string, messageId: string, by: WrongAnswer["by"], note: string): WrongAnswer | undefined {
     if (!this.db.prepare("SELECT 1 FROM messages WHERE id = ? AND conversation_id = ? AND json_extract(data, '$.role') = 'assistant'")
       .get(messageId, conversationId)) return undefined;
     const mark: WrongAnswer = { messageId, by, note, at: new Date().toISOString() };
-    this.db.prepare("INSERT INTO wrong_answers VALUES (?, ?) ON CONFLICT(message_id) DO UPDATE SET data = excluded.data")
-      .run(messageId, JSON.stringify(mark));
-    return mark;
+    this.db.prepare(`INSERT INTO wrong_answers VALUES (?, ?) ON CONFLICT(message_id) DO UPDATE SET data = excluded.data
+      WHERE ? = 'user' OR json_extract(wrong_answers.data, '$.by') = 'agent'`).run(messageId, JSON.stringify(mark), by);
+    return JSON.parse(this.db.prepare("SELECT data FROM wrong_answers WHERE message_id = ?").get(messageId)!.data as string);
   }
 
   unmarkWrong(conversationId: string, messageId: string) {

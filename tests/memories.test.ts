@@ -22,7 +22,7 @@ function setup(t: TestContext, check: (prompt: string) => Promise<string>) {
   addMemories(workspace.app, store);
   const states = new Map<string, Inspection>();
   const checks: string[] = [];
-  let agentSaves: Record<string, unknown> | undefined;
+  let agentCalls: [tool: string, input: Record<string, unknown>] | undefined;
   const harness: AgentHarness = {
     async createSession() {
       const id = `session-${states.size + 1}`;
@@ -31,7 +31,7 @@ function setup(t: TestContext, check: (prompt: string) => Promise<string>) {
     },
     async deleteSession() {},
     async prompt(sessionId) {
-      if (agentSaves) await workspace.toolHandler(sessionId, "memory_save", agentSaves);
+      if (agentCalls) await workspace.toolHandler(sessionId, ...agentCalls);
       states.get(sessionId)!.messages.push({ id: `reply-${sessionId}`, role: "assistant", text: "Done.", createdAt: new Date().toISOString() });
     },
     async inspect(sessionId) { return states.get(sessionId)!; },
@@ -45,8 +45,8 @@ function setup(t: TestContext, check: (prompt: string) => Promise<string>) {
   });
   const snapshot = async (id: string) => await (await request(`/api/conversations/${id}`)).json() as Snapshot;
   return {
-    checks, request, snapshot,
-    agentWillSave(input: Record<string, unknown>) { agentSaves = input; },
+    checks, request, snapshot, store,
+    agentWillCall(tool: string, input: Record<string, unknown>) { agentCalls = [tool, input]; },
     async chat(text: string) {
       const { id } = await (await request("/api/conversations", "POST", {})).json();
       assert.equal((await request(`/api/conversations/${id}/messages`, "POST", { text, deviceId: "desktop", tabId: "chat" })).status, 202);
@@ -82,12 +82,37 @@ test("the after-reply check saves a stated preference as the agent's own save, c
   assert.deepEqual((await snapshot(after.conversation.id)).memoryIds, []);
 });
 
-test("the check is skipped when the agent already saved during the reply", async (t) => {
-  const { chat, checks, agentWillSave } = setup(t, async () => assert.fail("The check must not run"));
-  agentWillSave({ scope: "shared", key: "tone", content: "Plain English.", words: "plain English" });
-  const after = await chat("Always use plain English.");
-  assert.equal(checks.length, 0);
-  assert.equal(after.tools.length, 1);
+test("the check is skipped when the agent already saved or forgot during the reply", async (t) => {
+  for (const tool of ["memory_save", "memory_forget"]) {
+    const { chat, checks, agentWillCall, request } = setup(t, async () => proposal([]));
+    const { id } = await (await request("/api/memories", "POST", { key: "editor", content: "Uses Vim." })).json();
+    agentWillCall(tool, { id, scope: "shared", key: "tone", content: "Plain English.", words: "plain English" });
+    const after = await chat("Always use plain English, and forget my editor.");
+    assert.deepEqual([checks.length, after.tools.map((record) => record.status)], [0, ["completed"]]);
+  }
+});
+
+test("the check saves what is said again under other conditions, and a hand edit keeps a plan's", async (t) => {
+  const { request, store } = setup(t, async () => "");
+  const chat = store.createConversation("Chat", "session"), memories = agentMemories(store);
+  const check = async (text: string, entry: Record<string, unknown>) => {
+    const run = store.startRun(chat.id, text, "desktop", "chat");
+    await memories.afterReply(run, store.snapshot(chat.id)!.messages.at(-1)!,
+      async () => proposal([{ scope: "shared", key: "Motor（D4）", content: "Use the larger motor.", words: "use the larger motor", ...entry }]),
+      new AbortController().signal);
+    store.finishRun(run.id, "completed");
+    await delay(2);
+    return store.snapshot(chat.id)!.tools.filter((tool) => tool.runId === run.id).length;
+  };
+  const planned = { appliesFrom: "the budget is approved" };
+  assert.equal(await check("Once the budget is approved, use the larger motor.", planned), 1);
+  assert.equal(await check("As I said, use the larger motor once we have the money.", planned), 0, "Already planned");
+  await request(`/api/memories/${store.memory.list()[0].id}`, "POST", { content: "Use the larger motor." });
+  assert.equal(store.memory.list()[0].appliesFrom, "the budget is approved", "An edit does not start the plan");
+  await delay(2);
+  assert.equal(await check("The budget is approved: use the larger motor.", { endsPlans: true }), 1);
+  const [motor] = store.memory.list();
+  assert.deepEqual([motor.content, motor.appliesFrom, motor.planned], ["Use the larger motor.", undefined, []]);
 });
 
 test("a failing or unreadable check saves nothing and leaves the reply completed", async (t) => {
@@ -177,7 +202,13 @@ test("the agent searches a memory's history and takes back a wrong save", async 
   const [found] = memories.search(chat.id, "why housing limit");
   assert.deepEqual([found.content, found.words, found.earlier[0].content, found.earlier[0].sourceMessageId],
     ["20 mm", "Make it 20 mm, the motor grew", "18 mm", "first"]);
-  assert.deepEqual(memories.forget(chat.id, { id, wrongSave: true }), { takenBack: "20 mm", key: "housing limit", now: "18 mm" });
-  assert.deepEqual(memories.forget(chat.id, { id }), { forgotten: true, key: "housing limit" });
+  const asked = "2026-12-01T09:03:00.000Z";
+  store.memory.save({ botId: null, key: "housing limit" }, { content: "19 mm", origin: "hand edit", statedAt: "2026-12-01T09:02:30.000Z" });
+  assert.deepEqual(memories.forget(chat.id, { id, wrongSave: true }, asked), { takenBack: "20 mm", key: "housing limit", now: "19 mm" },
+    "The user's own edit stays");
+  assert.deepEqual(memories.forget(chat.id, { id }, asked), { forgotten: true, key: "housing limit" });
   assert.deepEqual(memories.search(chat.id, ""), []);
+  assert.throws(() => say("second", "Make it 20 mm, the motor grew", "20 mm", 2), /forgot/);
+  say("third", "Forget the housing limit; it is 21 mm", "21 mm", 3);
+  assert.equal(memories.search(chat.id, "")[0].content, "21 mm", "The message that asked to forget may say the new value");
 });

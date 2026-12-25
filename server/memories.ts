@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Memory, MemoryVersion, Message, SavedMemory } from "../shared/types.ts";
 import { memoryReading } from "./agent-tools.ts";
-import { localDay } from "./memory-store.ts";
+import { localDay, tidy } from "./memory-store.ts";
 import type { SavedRun, Store } from "./store.ts";
 import { plain, searchWords } from "./word-search.ts";
 
@@ -62,8 +62,8 @@ Answer {"memories":[]} when there is nothing to save.
 
 /**
  * What the check may save from `reply`: at most three entries, each complete,
- * leaving out what is already saved word for word. Any other answer proposes
- * nothing.
+ * leaving out what already stands word for word, with the same conditions. Any
+ * other answer proposes nothing.
  */
 function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown>> {
   let list: unknown;
@@ -73,8 +73,11 @@ function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown
   const valid = Array.isArray(list) && list.length <= 3 && list.every((entry) => entry && ["shared", "bot"].includes(entry.scope) &&
     filled(entry.key) && filled(entry.content) && filled(entry.words));
   if (!valid) return [];
-  return (list as Array<Record<string, unknown>>).filter((entry) =>
-    !saved.some((memory) => memory.key === plain(entry.key as string) && memory.content === entry.content));
+  const same = (stored: string | undefined, value: unknown) => tidy(stored ?? "") === tidy(typeof value === "string" ? value : "");
+  return (list as Array<Record<string, unknown>>).filter((entry) => entry.endsPlans === true || !saved.some((memory) =>
+    (!memory.botId || entry.scope === "bot") && same(memory.key, entry.key) && same(memory.appliesTo, entry.appliesTo) &&
+    [memory, ...memory.planned].some((version) => version.content === entry.content &&
+      same(version.appliesFrom, entry.appliesFrom) && Boolean(version.open) === (entry.open === true))));
 }
 
 /** A value as the agent reads it: what it says and when it holds, without Relay's own records. */
@@ -170,16 +173,22 @@ export function agentMemories(store: Store) {
       }));
     },
 
-    /** Forgets a memory this conversation can see or, for a wrong save, takes back only the value saved last. */
-    forget(conversationId: string, input: Record<string, unknown>) {
+    /**
+     * Forgets a memory this conversation can see or, for a wrong save, takes
+     * back only the value the agent saved last. `asked` is when the user's
+     * message was sent, so the same message can still say what to save instead.
+     */
+    forget(conversationId: string, input: Record<string, unknown>, asked: string) {
       const memory = store.visibleMemories(conversationId).find((item) => item.id === input.id);
       if (!memory) throw new Error("Memory is outside this conversation's scope.");
       if (input.wrongSave !== true) {
-        store.memory.forget(memory.id);
+        store.memory.forget(memory.id, asked);
         return { forgotten: true, key: memory.key };
       }
-      const last = [memory, ...memory.planned].reduce((a, b) => b.savedAt > a.savedAt ? b : a);
-      store.memory.undo(last.versionId);
+      const last = [memory, ...memory.planned, ...memory.earlier].filter((version) => version.origin !== "hand edit")
+        .toSorted((a, b) => b.savedAt.localeCompare(a.savedAt))[0];
+      if (!last) throw new Error("The user wrote this memory themselves.");
+      store.memory.undo(last.versionId, asked);
       return { takenBack: last.content, key: memory.key,
         now: store.visibleMemories(conversationId).find((item) => item.id === memory.id)?.content ?? null };
     },

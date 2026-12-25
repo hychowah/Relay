@@ -407,6 +407,7 @@ export function MemoryDialog({
           memories.map((item) => (
             <article className="memory-record" key={item.id}>
               <strong>{item.key}</strong>
+              {item.appliesTo && <small>Only for {item.appliesTo}</small>}
               <p>{item.content}</p>
               <small>
                 {item.origin === "hand edit" ? "Edited by you" : "Saved memory"} ·{" "}

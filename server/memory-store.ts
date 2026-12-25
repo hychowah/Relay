@@ -3,31 +3,42 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Memory, MemoryValue, MemoryVersion, SavedMemory } from "../shared/types.ts";
 
 /** Keys and cases compare trimmed, in lowercase and with single spaces. */
-const tidy = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
+export const tidy = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** The day on this computer's calendar, as YYYY-MM-DD. */
 export const localDay = (at: string | number = Date.now()) => new Date(at).toLocaleDateString("sv");
+
+/** Which of `versions`, all told or all inferred, stand on `today`. */
+function newest(versions: MemoryVersion[], today: string) {
+  const dated = ({ appliesFrom = "" }: MemoryVersion) => /^\d{4}-\d{2}-\d{2}$/.test(appliesFrom);
+  const from = (version: MemoryVersion) => tidy(version.appliesFrom ?? "");
+  const waits = (version: MemoryVersion, day: string) =>
+    version.appliesFrom !== undefined && !(dated(version) && version.appliesFrom <= day);
+  const values = versions.toSorted((a, b) => a.statedAt.localeCompare(b.statedAt))
+    .filter((version, index, sorted) => !sorted.slice(index + 1).some((later) =>
+      (later.endsPlans || from(later) === from(version)) && waits(version, localDay(later.statedAt))));
+  // The day a value counts from. A date already past when the user named it does not make the statement older.
+  const since = (version: MemoryVersion) => {
+    const said = localDay(version.statedAt);
+    return dated(version) && version.appliesFrom! > said ? version.appliesFrom! : said;
+  };
+  const now = values.filter((version) => !waits(version, today))
+    .reduce<MemoryVersion | undefined>((best, version) => best && since(best) > since(version) ? best : version, undefined);
+  return { now, planned: values.filter((version) => waits(version, today)) };
+}
 
 /**
  * Which of a memory's values stand on `today`. The user's newest statement
  * does, however late it was saved. A value for later stands beside it as
  * planned until its date comes, or, when it waits for something that is not a
  * date, until the user replaces it or ends the plans. An inferred value counts
- * only while the user has said nothing themselves.
+ * only while the user has not said what holds now, or in place of no plan.
  */
 function standing(versions: MemoryVersion[], today: string) {
-  const dated = ({ appliesFrom = "" }: MemoryVersion) => /^\d{4}-\d{2}-\d{2}$/.test(appliesFrom);
-  const waits = (version: MemoryVersion, day: string) =>
-    version.appliesFrom !== undefined && !(dated(version) && version.appliesFrom <= day);
-  const told = versions.filter((version) => version.origin !== "inferred");
-  const values = (told.length ? told : versions).toSorted((a, b) => a.statedAt.localeCompare(b.statedAt))
-    .filter((version, index, sorted) => !sorted.slice(index + 1).some((later) =>
-      (later.endsPlans || later.appliesFrom === version.appliesFrom) && waits(version, localDay(later.statedAt))));
-  // A date already past when the user named it does not make the statement older.
-  const since = (version: MemoryVersion) => dated(version) && version.appliesFrom! > version.statedAt ? version.appliesFrom! : version.statedAt;
-  const now = values.filter((version) => !waits(version, today))
-    .reduce<MemoryVersion | undefined>((best, version) => best && since(best) > since(version) ? best : version, undefined);
-  return { now, planned: values.filter((version) => waits(version, today)) };
+  const told = newest(versions.filter((version) => version.origin !== "inferred"), today);
+  if (told.now) return told;
+  const inferred = newest(versions.filter((version) => version.origin === "inferred"), today);
+  return { now: inferred.now, planned: told.planned.length ? told.planned : inferred.planned };
 }
 
 /** The memories' tables. `Store` opens the database and holds the one instance, as `store.memory`. */
@@ -132,7 +143,7 @@ export class MemoryStore {
     if (!key || !value.content.trim()) throw new Error("Memory key and content are required");
     const forgotten = this.db.prepare("SELECT forgotten_at AS at FROM forgotten_memories WHERE scope = ? AND key = ?")
       .get(name.botId ?? "", key);
-    if (forgotten && (value.origin === "inferred" || value.statedAt <= ((forgotten.at as string | null) ?? "")))
+    if (forgotten && (value.origin === "inferred" || value.statedAt < ((forgotten.at as string | null) ?? "")))
       throw new Error("The user forgot this memory. Save it only if they state it again.");
     return this.atomic(() => {
       const existing = this.db.prepare("SELECT id FROM memories WHERE bot_id IS ? AND key = ? AND applies_to = ?")
@@ -147,22 +158,22 @@ export class MemoryStore {
     });
   }
 
-  /** Takes back one value, so the value before it stands again. Taking back the only one forgets the memory. */
-  undo(versionId: string) {
+  /** Takes back one value, so the value before it stands again. Taking back the only one forgets the memory, as of `at`. */
+  undo(versionId: string, at?: string) {
     const memoryId = this.db.prepare("SELECT memory_id FROM memory_versions WHERE id = ?").get(versionId)?.memory_id as string | undefined;
     if (!memoryId) throw new Error("Memory not found");
-    if (this.versions(memoryId).length === 1) this.forget(memoryId);
+    if (this.versions(memoryId).length === 1) this.forget(memoryId, at);
     else this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
   }
 
-  /** Removes a memory with every value it had. Only a later statement by the user brings its key back. */
-  forget(id: string) {
+  /** Removes a memory with every value it had. Only what the user says at `at` or later brings its key back. */
+  forget(id: string, at = new Date().toISOString()) {
     const row = this.db.prepare("SELECT bot_id, key FROM memories WHERE id = ?").get(id);
     if (!row) throw new Error("Memory not found");
     this.atomic(() => {
       this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
         ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = excluded.forgotten_at`)
-        .run(row.bot_id ?? "", row.key, new Date().toISOString());
+        .run(row.bot_id ?? "", row.key, at);
       this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
     });
   }

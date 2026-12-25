@@ -27,7 +27,7 @@ test("conversation search finds words in any order and shows the message around 
   try {
     const chat = store.createConversation("Gearbox", "session");
     const say = (id: string, text: string) => store.message(chat.id, { id, role: "user", text, createdAt: "2026-12-25T09:00:00Z" });
-    say("limit", `${"Background. ".repeat(40)}The housing limit is 18 mm because of the actuator.`);
+    say("limit", `${"Background. ".repeat(40)}The housing\nlimit is 18 mm because of the actuator.`);
     say("other", "Order the actuator");
     for (const query of ["housing limit", "housing actuator", "18 mm housing"]) {
       const [best] = store.searchHistory(chat.id, query);

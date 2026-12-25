@@ -30,6 +30,8 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
     assert.deepEqual([review.given[0].model, review.given[0].steps, review.given[0].memories[0].content], ["model-1", 1, "18 mm"]);
     assert.equal(store.memory.list()[0].versionId, limit.versionId);
 
+    assert.equal(store.markWrong(chat.id, "answer", "agent", "Wrong limit.")!.note, "It is 18 mm", "The user's note stays");
+
     assert.equal((await request(mark, "DELETE")).status, 204);
     assert.deepEqual(await (await request("/api/wrong-answers")).json(), []);
     ask("That is wrong, is it not?");

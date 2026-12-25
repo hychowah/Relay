@@ -279,7 +279,7 @@ export function createWorkspace(
       return memories.save(run.conversationId, source, input);
     },
     memory_forget({ run, input }) {
-      return memories.forget(run.conversationId, input);
+      return memories.forget(run.conversationId, input, run.startedAt);
     },
     answer_wrong({ run, input }) {
       const { messages } = store.snapshot(run.conversationId)!;
