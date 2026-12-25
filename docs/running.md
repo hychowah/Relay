@@ -78,7 +78,10 @@ Relay checks NordVPN before every request.
 
 `RELAY_WEB_SEARCH` chooses how, read when the service starts:
 
-- `free`, the default, needs no key or account and has a lower limit.
+- `free`, the default, needs no key or account and has a lower limit. It
+  never uses your account.
+- `auto` is free until the free limit is reached, then uses your Parallel
+  account, billed, until that limit ends. It needs the key below.
 - `account` bills your Parallel account for every search and page read
   ([prices](https://docs.parallel.ai/getting-started/pricing)) and has higher
   limits. The key stays where `RELAY_PROVIDER_ACCESS` keeps the model
@@ -94,12 +97,12 @@ Relay checks NordVPN before every request.
   With `direct`, save the key in `$RELAY_DATA_DIR/provider-keys/parallel`, as
   [above](#connect-directly-with-an-api-key) with `provider=parallel`.
 
-Neither mode falls back to the other: the free mode never uses a key, and a
-missing or refused key stops web search with a message that says so. When
-Parallel's limit is reached, Relay sends no more requests of that kind until
-the time Parallel gave, or for a minute when it gave none, and the agent
-answers from what it has or says what it could not check. A restart forgets
-the wait.
+A missing or refused key stops the searches that need it, with a message that
+says so; they are not sent for free instead. When a limit of Parallel's is
+reached and no account takes over, Relay sends no more requests of that kind
+until the time Parallel gave, or for a minute when it gave none, and the
+agent answers from what it has or says what it could not check. A restart
+forgets the wait.
 
 ## Tab search by meaning
 

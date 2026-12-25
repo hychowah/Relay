@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createKeyGate } from "../server/key-gate.ts";
 import { NordVPNError } from "../server/nordvpn.ts";
-import { createDirectConnection, type ProviderConnection } from "../server/provider-connection.ts";
+import { createDirectConnection, refuse, type ProviderConnection } from "../server/provider-connection.ts";
 import { configuredWeb, createPublicWeb, freeSend, type WebError } from "../server/public-web.ts";
 import { startKeyGate } from "./fixtures/key-gate.ts";
 import { found, page, parallelListener, startParallel, unread, type ParallelAnswer, type ParallelCall } from "./fixtures/parallel.ts";
@@ -152,7 +152,8 @@ test("a reached limit stops further calls until it opens again, whether told by 
   for (const [limited, seconds] of [
     [{ status: 429, headers: { "Retry-After": "120" } }, 120],
     [{ status: 429, headers: { "Retry-After": "Fri, 25 Dec 2026 12:00:00 GMT" } }, undefined],
-    [{ status: 429 }, 60],
+    // What the free limit answered on 2026-12-25.
+    [{ status: 429, message: { error: { code: -32000, message: "You've hit the free-tier rate limit for Parallel MCP. Try again later." } } }, 60],
     [quota, 60],
     [{ message: { error: { code: 429, message: "slow down" } } }, 60],
   ] as [ParallelAnswer, number | undefined][]) {
@@ -228,6 +229,51 @@ test("the free mode is the default and never touches the account, even at its li
   }
   process.env.RELAY_WEB_SEARCH = "paid";
   assert.throws(() => configuredWeb(connection), /RELAY_WEB_SEARCH/);
+});
+
+test("the auto mode uses the account only while the free limit lasts", async (t) => {
+  environment(t, "auto");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-25T10:00:00Z") });
+  const evidence = Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: found(page("https://example.com/a", "Evidence")).data } });
+  const used: string[] = [];
+  let free = () => evidence.clone(), account = free;
+  t.mock.method(globalThis, "fetch", async () => { used.push("free"); return free(); });
+  const web = configuredWeb({ send: async (service) => { used.push(service); return account(); }, status: async () => assert.fail() });
+  const uses = async (...expected: string[]) => { assert.deepEqual(used.splice(0), expected); };
+
+  await web.search(lookup);
+  await uses("free");
+  free = () => new Response(null, { status: 503 });
+  assert.equal((await failure(web.search(lookup))).kind, "unavailable");
+  await uses("free");
+  const about = { objective: "How OpenAI API rate limits work", queries: ["OpenAI API rate limits"] };
+  free = () => Response.json({ jsonrpc: "2.0", id: 1, result: { isError: true,
+    content: [{ type: "text", text: `Search failed for "${about.queries[0]}": upstream timeout` }] } });
+  assert.equal((await failure(web.search(about))).kind, "unavailable", "A search about limits is not a limit");
+  await uses("free");
+
+  free = () => new Response(null, { status: 429, headers: { "Retry-After": "900" } });
+  assert.equal((await web.search(lookup)).results[0].text, "Evidence");
+  await uses("free", "parallel");
+  await web.search(lookup);
+  await uses("parallel");
+  assert.equal((await web.read({ url: "https://example.com/a" })).text, "Evidence");
+  await uses("free", "parallel");
+
+  account = () => refuse("Relay has no key-gate pass for Parallel.");
+  const missing = await failure(web.search(lookup));
+  assert.equal(missing.kind, "access");
+  assert.match(missing.message, /no key-gate pass for Parallel/);
+  await uses("parallel");
+
+  free = () => evidence.clone();
+  t.mock.timers.tick(900_000);
+  await web.search(lookup);
+  await uses("free");
+  free = () => new Response(null, { status: 402 });
+  account = () => evidence.clone();
+  await web.search(lookup);
+  await uses("free", "parallel");
 });
 
 test("the account mode goes through key-gate, and says what is wrong with the setup instead of searching for free", async (t) => {

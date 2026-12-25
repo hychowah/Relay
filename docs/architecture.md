@@ -153,8 +153,9 @@ client and the web page from the same records.
   an address the agent names. Parallel sees the search goals, queries,
   addresses and questions; private addresses and signed links are refused.
   By default no key is sent. With `RELAY_WEB_SEARCH=account` the requests go
-  through the model providers' connection, which adds the key. Neither mode
-  falls back to the other, and errors never quote Parallel's own text.
+  through the model providers' connection, which adds the key; with `auto`
+  they do so only while the free limit lasts. Errors never quote Parallel's
+  own text.
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.

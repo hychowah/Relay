@@ -23,7 +23,7 @@ const maxSources = 5;
 const maxText = 12_000;
 // Parallel sends a page's full text twice in one answer and sets no limit on it.
 const maxAnswerBytes = 4 * 1024 * 1024;
-// Parallel limits by a rolling minute; used when it does not say how long to wait.
+// Until the next try when Parallel does not say how long to wait. The free limit does not, and can last longer.
 const defaultWait = 60;
 // A limit that ends this soon is waited out, once, within the same call.
 const shortWait = 5;
@@ -189,8 +189,8 @@ export function createPublicWeb({ requireNetwork = requireNordVPN, send = freeSe
     const seconds = Math.ceil(((limitedUntil.get(tool) ?? 0) - Date.now()) / 1000);
     if (seconds <= 0) return;
     const what = tool === "web_search" ? "searches" : "page reads";
-    return new WebError("limit", `Parallel's limit for ${account ? "" : "free "}web ${what} is reached. It opens again in about ${seconds} seconds; ` +
-      "do not try before then. Answer from the sources you already have, or tell the user what you could not check.");
+    return new WebError("limit", `Parallel's limit for ${account ? "" : "free "}web ${what} is reached. Relay can try again in about ${seconds} seconds; ` +
+      "do not call it before then. Answer from the sources you already have, or tell the user what you could not check.");
   }
 
   /** One tool's structured result. Nothing Parallel wrote is quoted in an error: it could hold a key or a page's text. */
@@ -208,7 +208,7 @@ export function createPublicWeb({ requireNetwork = requireNordVPN, send = freeSe
         // Parallel answers a tools/call without an MCP session, so each call is one request.
         const response = await send({ method: "POST", body, signal,
           headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" } });
-        const result = await outcome(response);
+        const result = await outcome(response, args);
         if (result !== "limited") return result;
         const seconds = askedWait(response);
         if (waited || seconds > shortWait) limitedUntil.set(tool, Date.now() + Math.max(seconds, 1) * 1000);
@@ -225,7 +225,7 @@ export function createPublicWeb({ requireNetwork = requireNordVPN, send = freeSe
     }
   }
 
-  async function outcome(response: Response): Promise<Fields | "limited"> {
+  async function outcome(response: Response, args: Fields): Promise<Fields | "limited"> {
     const { status } = response;
     if (!response.ok) {
       const plain = account && status !== 429 && status !== 402 ? await refusal(response) : undefined;
@@ -233,7 +233,7 @@ export function createPublicWeb({ requireNetwork = requireNordVPN, send = freeSe
       // Relay and key-gate forbid a retry or name key-gate; any other plain text is Parallel's, which key-gate passes on.
       const refused = plain && (!plain.retry || plain.reason.startsWith("key-gate ")) ? plain : undefined;
       if (status === 429) return "limited";
-      if (status === 402) throw noCredit();
+      if (status === 402) return unpaid();
       if (refused) throw new WebError(status === 502 ? "unavailable" : "access", `Web search could not use the Parallel account. ${refused.reason.slice(0, 400)}`);
       if (status === 401 || status === 403) throw noAccess();
       throw new WebError("unavailable", `Parallel's web search failed (${status}). Try once more later, or tell the user what you could not check.`);
@@ -246,9 +246,11 @@ export function createPublicWeb({ requireNetwork = requireNordVPN, send = freeSe
       ? result.content.filter((part) => fields(part) && part.type === "text").map((part) => part.text).join("\n") : "";
     if (answer.error || result.isError) {
       // A failure can also arrive inside a successful answer, told only by its code or words.
-      const error = fields(answer.error) ? `${answer.error.code} ${answer.error.message}` : text;
+      let error = fields(answer.error) ? `${answer.error.code} ${answer.error.message}` : text;
+      // A failure may quote the request, and a search about rate limits is not a limit reached.
+      for (const own of Object.values(args).flat()) if (typeof own === "string") error = error.replaceAll(own, "");
       if (/rate.?limit|too many requests|quota|\b429\b/i.test(error)) return "limited";
-      if (/insufficient (credit|balance|fund)|payment required|\b402\b/i.test(error)) throw noCredit();
+      if (/insufficient (credit|balance|fund)|payment required|\b402\b/i.test(error)) return unpaid();
       if (/invalid api key|unauthori[sz]ed|\b401\b/i.test(error)) throw noAccess();
       throw new WebError("unavailable", "Parallel could not carry out this request. Try other words or another page, or tell the user what you could not check.");
     }
@@ -258,7 +260,11 @@ export function createPublicWeb({ requireNetwork = requireNordVPN, send = freeSe
     return data;
   }
 
-  const noCredit = () => new WebError("credit", "The Parallel account has no credit left, so web search is off until the user adds some. Tell the user.");
+  /** Without a key, being asked to pay means that the free use is spent. */
+  function unpaid(): "limited" {
+    if (!account) return "limited";
+    throw new WebError("credit", "The Parallel account has no credit left, so searches that need it fail until the user adds some. Tell the user.");
+  }
   const noAccess = () => new WebError("access", account
     ? "Parallel did not accept the configured API key. Tell the user to check the web search setup in Relay's running guide."
     : "Parallel refused a search without a key. Tell the user that web search needs setting up again.");
@@ -323,16 +329,31 @@ export function createPublicWeb({ requireNetwork = requireNordVPN, send = freeSe
 
 export type PublicWeb = ReturnType<typeof createPublicWeb>;
 
+/** [free], and [paid] only while the free limit lasts. Any other failure of the free search stays one, so it costs nothing. */
+function freeFirst(free: PublicWeb, paid: PublicWeb): PublicWeb {
+  const atLimit = <T>(pay: () => Promise<T>) => (error: unknown) => {
+    if (error instanceof WebError && error.kind === "limit") return pay();
+    throw error;
+  };
+  return {
+    search: (goal, signal) => free.search(goal, signal).catch(atLimit(() => paid.search(goal, signal))),
+    read: (page, signal) => free.read(page, signal).catch(atLimit(() => paid.read(page, signal))),
+  };
+}
+
 /**
  * Web search as RELAY_WEB_SEARCH sets it. `free`, the default, sends no key and
- * never falls back to paid use. `account` bills the user's Parallel account, with
- * the key where [connection] keeps the model providers' keys.
+ * never uses the account. `account` bills the user's Parallel account, with the
+ * key where [connection] keeps the model providers' keys. `auto` is free until
+ * the free limit is reached, then uses the account until that limit ends.
  */
 export function configuredWeb(connection: ProviderConnection): PublicWeb {
+  const paid = () => createPublicWeb({ account: true, send: (request) => connection.send("parallel", path, request) });
   switch (process.env.RELAY_WEB_SEARCH) {
     case undefined:
     case "free": return createPublicWeb();
-    case "account": return createPublicWeb({ account: true, send: (request) => connection.send("parallel", path, request) });
-    default: throw new Error("RELAY_WEB_SEARCH must be free or account.");
+    case "account": return paid();
+    case "auto": return freeFirst(createPublicWeb(), paid());
+    default: throw new Error("RELAY_WEB_SEARCH must be free, auto or account.");
   }
 }

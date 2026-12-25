@@ -280,13 +280,14 @@ questions, with NordVPN connected:
 node --env-file-if-exists=.env --import tsx tools/web-search-check.ts
 ```
 
-It uses the Browser's own operations and the settings in `.env`, so in `account`
-mode its 6 to 12 requests are billed. For each question it prints the first
-page from a primary source and its rank, whether the search's passages held
-the fact or a page read was needed, the characters returned, the time, the
-number of calls and the kind of failure. Each run is saved in
-`tmp/web-search/`, without page text. It measures finding the evidence, not
-the model's answer. The tests use a local stand-in and stay offline.
+It uses the Browser's own operations and the settings in `.env`, so its 6 to
+12 requests are billed in `account` mode, and at the free limit in `auto`
+mode. For each question it prints the first page from a primary source and its
+rank, whether the search's passages held the fact or a page read was needed,
+the characters returned, the time, the number of calls and the kind of
+failure. Each run is saved in `tmp/web-search/`, without page text. It
+measures finding the evidence, not the model's answer. The tests use a local
+stand-in and stay offline.
 
 ## Tab search evaluation
 
