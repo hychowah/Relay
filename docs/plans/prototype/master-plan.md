@@ -122,8 +122,6 @@ Open items only.
   that is the user's choice.
 - Windows, Android: VPN tab checks (R21), in the
   [Browser VPN plan](../browser-vpn/master-plan.md#next).
-- Web search: a live check of the [account mode](../../running.md#web-search),
-  which is billed.
 - Coding sessions: its [plan's Next](../coding-sessions/master-plan.md#next).
 - Defer read/write effects to the first write, access scopes and versioned
   migrations to projects, and network policy injection to the Docker executor.
