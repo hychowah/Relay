@@ -9,6 +9,7 @@ import 'chat_images.dart';
 import 'links.dart';
 import 'memory_saves.dart';
 import 'relay_api.dart';
+import 'reply_math.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
 
@@ -680,7 +681,10 @@ class ConversationMessages extends StatelessWidget {
                   vertical: 8,
                 ),
               ),
+              blockSyntaxes: const [MathLinesSyntax()],
+              inlineSyntaxes: [MathSyntax()],
               builders: {
+                'math': MathBuilder(),
                 'code': SourceCodeBuilder(
                   citations,
                   (source) =>

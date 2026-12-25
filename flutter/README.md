@@ -15,7 +15,7 @@ Chat supports history, search and Trash, provider/model selection,
 conversation thinking effort, bots with app scopes, memory editing, lasting
 preferences the agent remembers without being asked (each shown under its reply
 with Undo), forwarding,
-Markdown with citations, saved sources with their revisions and highlights,
+Markdown with equations and citations, saved sources with their revisions and highlights,
 activity, checkpoints and app search. Desktop chat width is saved, and chat can
 fill the window on its own (chat-only mode); phones use an overlay, and
 while it is closed a slim progress line with Stop shows only while the agent

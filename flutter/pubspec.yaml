@@ -28,6 +28,7 @@ dependencies:
   path_provider: ^2.1.6
   package_info_plus: ^10.2.2
   markdown: ^7.3.1
+  flutter_math_fork: ^0.7.4
 
 # Adds a named website data store for Browser VPN tabs, a macOS file chooser and the PDF viewer's place in front; see docs/development.md.
 dependency_overrides:
