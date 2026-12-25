@@ -115,7 +115,7 @@ export const agentTools = {
     }),
   },
   memory_forget: {
-    description: "Remove a visible memory by ID when the user asks. Without wrongSave it forgets the memory and all its earlier values; the original messages stay in their conversations. A value the user said or edited after this message stays: now has it. When the user never meant what was saved (\"I was only asking\"), set wrongSave true: only the value you saved last goes and the one before it stands again.",
+    description: "Remove a visible memory by ID when the user asks. Without wrongSave it forgets the memory and all its earlier values; the original messages stay in their conversations. A value the user said or edited after this message stays: now has it. When the user never meant what was saved (\"I was only asking\"), set wrongSave true: only the value you saved last before this message goes, and the one before it stands again.",
     input: Schema.Struct({ id: Schema.String, wrongSave: Schema.optional(Schema.Boolean) }),
   },
   answer_wrong: {

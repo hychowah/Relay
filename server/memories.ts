@@ -175,9 +175,9 @@ export function agentMemories(store: Store) {
 
     /**
      * Forgets a memory this conversation can see or, for a wrong save, takes
-     * back only the value the agent saved last. `asked` is when the user's
-     * message was sent: what they said or edited later stays, and the same
-     * message can still say what to save instead.
+     * back only the value the agent saved last before that message. `asked` is
+     * when the user's message was sent: what they said or edited later stays,
+     * and the same message can still say what to save instead.
      */
     forget(conversationId: string, input: Record<string, unknown>, asked: string) {
       const memory = store.visibleMemories(conversationId).find((item) => item.id === input.id);
@@ -189,9 +189,9 @@ export function agentMemories(store: Store) {
         return { forgotten: true, key: memory.key, ...(newer === undefined ? {} : { now: newer }) };
       }
       const last = [memory, ...memory.planned, ...memory.earlier]
-        .filter((version) => version.origin !== "hand edit" && version.statedAt <= asked)
+        .filter((version) => version.origin !== "hand edit" && version.statedAt < asked)
         .toSorted((a, b) => b.savedAt.localeCompare(a.savedAt))[0];
-      if (!last) throw new Error("The user wrote this memory themselves, or said it after this message.");
+      if (!last) throw new Error("The user wrote this memory themselves, or said it in or after this message.");
       store.memory.undo(last.versionId, asked);
       const before = now();
       // Its only value went, so the memory is forgotten, and this call's own record must not keep the value.

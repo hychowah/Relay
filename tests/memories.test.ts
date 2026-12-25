@@ -215,6 +215,10 @@ test("the agent searches a memory's history and takes back a wrong save", async 
   assert.throws(() => say("second", "Make it 20 mm, the motor grew", "20 mm", 2), /forgot/);
   say("third", "Forget the housing limit; it is 21 mm", "21 mm", 3);
   assert.equal(memories.search(chat.id, "")[0].content, "21 mm", "The message that asked to forget may say the new value");
+  const corrected = say("fourth", "I was only asking, the limit is 22 mm", "22 mm", 4), takeBack = { id: corrected.id, wrongSave: true };
+  assert.deepEqual(memories.forget(chat.id, takeBack, corrected.statedAt), { takenBack: "21 mm", key: "housing limit", now: "22 mm" },
+    "So may the message that takes one back");
+  assert.throws(() => memories.forget(chat.id, takeBack, corrected.statedAt), /in or after this message/);
 });
 
 test("a request to forget reaches only what was said before it, and clears that from the records of past runs", async (t) => {
