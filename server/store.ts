@@ -30,6 +30,7 @@ import type {
   ReasoningEffort,
 } from "../shared/types.ts";
 import { MemoryStore } from "./memory-store.ts";
+import { searchWords } from "./word-search.ts";
 
 /** A file kept with a tool record: a built-in app's file, shown in the chat,
  * or an app's result image, kept unseen. Never sent to the model; sent to an
@@ -469,20 +470,18 @@ export class Store {
       .all(conversationId).map((row) => JSON.parse(row.data as string));
   }
 
+  /** The messages this conversation may read that best match the words of `query`; the newest first among equals. */
   searchHistory(requesterConversationId: string, query: string): HistoryMatch[] {
     const requester = this.requireConversation(requesterConversationId);
-    const term = query.trim().toLowerCase();
-    if (!term) return [];
     const rows = this.db.prepare(`
-      SELECT messages.data, conversations.id, conversations.title FROM messages
+      SELECT messages.data, json_extract(messages.data, '$.text') AS text, conversations.id, conversations.title FROM messages
       JOIN conversations ON conversations.id = messages.conversation_id
       WHERE conversations.trashed_at IS NULL AND (conversations.bot_id IS ? OR EXISTS (
         SELECT 1 FROM forwards, json_each(forwards.data, '$.messageIds') AS forwarded
         WHERE forwards.target_id = ? AND forwards.source_id = conversations.id AND forwarded.value = messages.id
-      )) AND instr(lower(json_extract(messages.data, '$.text')), ?) > 0
-      ORDER BY messages.rowid DESC LIMIT 30
-    `).all(requester.botId, requesterConversationId, term);
-    return rows.map((row) => {
+      )) ORDER BY messages.rowid DESC
+    `).iterate(requester.botId, requesterConversationId);
+    return searchWords(query, rows, (row) => row.text as string).slice(0, 30).map(({ item: row, term }) => {
       const message = JSON.parse(row.data as string) as Message;
       const start = Math.max(0, message.text.toLowerCase().indexOf(term) - 80);
       return {

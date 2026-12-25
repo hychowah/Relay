@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Memory } from "../shared/types.ts";
 import type { SavedRun, Store } from "./store.ts";
+import { searchWords } from "./word-search.ts";
 
 const required = (value: unknown, name: string): string => {
   if (typeof value !== "string" || !value.trim()) throw new HTTPException(400, { message: `${name} is required.` });
@@ -83,12 +84,11 @@ function proposals(reply: string, said: string, saved: Memory[]): Array<Record<s
  * both alike.
  */
 export function agentMemories(store: Store) {
-  /** Memories this conversation can see whose key and text hold every word of `query`, newest first. */
+  /** Memories this conversation can see that best match the words of `query`, or all of them, newest first. */
   function find(conversationId: string, query = ""): Memory[] {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return store.visibleMemories(conversationId)
-      .filter((memory) => words.every((word) => `${memory.key} ${memory.content}`.toLowerCase().includes(word)))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const newest = store.visibleMemories(conversationId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (!query.trim()) return newest;
+    return searchWords(query, newest, (memory) => `${memory.key} ${memory.content}`).map(({ item }) => item);
   }
 
   /** Saves a shared preference, or a decision for this conversation's bot, citing the user message it came from. */

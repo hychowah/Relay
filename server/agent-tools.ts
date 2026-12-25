@@ -55,7 +55,7 @@ export const agentTools = {
     }),
   },
   history_search: {
-    description: "Search accessible original conversations by words, including explicitly forwarded messages. Use for details missing after compaction. Returns source message IDs and snippets.",
+    description: "Search accessible original conversations, including explicitly forwarded messages. Use for details missing after compaction. Give the distinctive words: a message matches on any of them, and those matching most come first. Returns source message IDs, who said it, when, and snippets.",
     input: Schema.Struct({ query: Schema.String }),
   },
   history_read: {
@@ -69,7 +69,7 @@ export const agentTools = {
     }),
   },
   memory_search: {
-    description: "Find current shared preferences and this bot's memories by words. Empty query lists recent notes. Current notes override conflicting old conversation details.",
+    description: "Find current shared preferences and this bot's memories by any of the words given, best match first. Empty query lists recent notes. Current notes override conflicting old conversation details.",
     input: Schema.Struct({ query: Schema.optional(Schema.String) }),
   },
   memory_save: {
