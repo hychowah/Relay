@@ -365,7 +365,10 @@ void main() {
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    expect(find.textContaining('What you said stays'), findsOneWidget);
+    expect(
+      find.textContaining('messages in a conversation stay'),
+      findsOneWidget,
+    );
   });
   testWidgets('memory editor keeps scope and saves an edited entry', (
     tester,

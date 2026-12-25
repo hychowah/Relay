@@ -38,6 +38,8 @@ test("legacy records migrate additively and bot memory, forwards and checkpoint 
     const memory = store.memory.save({ botId: bot.id, key: "format" }, { ...said("Use tables", "2026-12-01"), sourceConversationId: conversation.id, sourceMessageId: "preference" });
     const forgotten = store.memory.save({ botId: bot.id, key: "earlier-goal" }, said("An obsolete goal", "2026-12-01"));
     store.memory.forget(forgotten.id);
+    const search = store.startTool(store.startRun(conversation.id, "Which goal?", "device", "tab").id, "memory_search", {});
+    store.finishTool(search.id, [{ id: forgotten.id, scope: "bot", key: "earlier-goal", content: "An obsolete goal" }]);
     const forward = store.addForward("old", conversation.id, "Follow up this research");
     const checkpoint = store.saveCheckpoint(conversation.id, "Compare the remaining reports");
     store.close();
@@ -48,6 +50,7 @@ test("legacy records migrate additively and bot memory, forwards and checkpoint 
     const snapshot = store.snapshot(conversation.id)!;
     assert.deepEqual(snapshot.forwards, [forward]);
     assert.deepEqual(snapshot.checkpoint, checkpoint);
+    assert.deepEqual(snapshot.tools[0].output, [{ id: forgotten.id, scope: "bot", key: "earlier-goal", forgotten: true }], "Forgotten before records were cleared");
     assert.equal(snapshot.conversation.botId, bot.id);
     assert.deepEqual(store.readHistory(conversation.id, "old").messages, [original]);
     assert.equal(store.createConversation("New normal chat", "normal-session").botId, null);
@@ -240,11 +243,12 @@ test("each run records the memory values its model steps were given, and loses t
   try {
     const chat = store.createConversation("Chat", "session");
     const run = store.startRun(chat.id, "Hello", "device", "tab");
-    for (const versionIds of [["a"], ["a"], ["a", "b"]]) store.memory.recordGiven(run.id, "model", { versionIds, characters: 10, leftOut: 1 });
+    for (const [versionIds, leftOut] of [[["a"], 1], [["a"], 1], [["a"], 2], [["a", "b"], 1]] as const)
+      store.memory.recordGiven(run.id, "model", { versionIds: [...versionIds], characters: 10, leftOut });
     const given = { model: "model", characters: 10, leftOut: 1 };
     const removed = (versionId: string) => ({ versionId, removed: true });
     assert.deepEqual(store.memory.given(run.id), [
-      { ...given, steps: 2, memories: [removed("a")] }, { ...given, steps: 1, memories: [removed("a"), removed("b")] },
+      { ...given, steps: 2, memories: [removed("a")] }, { ...given, leftOut: 2, steps: 1, memories: [removed("a")] }, { ...given, steps: 1, memories: [removed("a"), removed("b")] },
     ]);
     store.deleteConversation(chat.id);
     assert.deepEqual(store.memory.given(run.id), []);

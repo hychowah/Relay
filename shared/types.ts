@@ -197,6 +197,8 @@ export interface Message {
 export interface Run {
   id: string;
   conversationId: string;
+  /** The question it answers; missing for a run from before 2026-12-26. */
+  messageId?: string;
   status: "running" | "completed" | "cancelled" | "interrupted" | "failed";
   startedAt: string;
   finishedAt?: string;

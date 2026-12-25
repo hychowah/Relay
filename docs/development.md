@@ -222,7 +222,8 @@ for the first step that failed: was it saved, saved in time, in scope,
 searched for, found, given to the model, read correctly? Judge the answer by
 what was available then. An empty `given` means that Relay recorded nothing,
 as for runs before 2026-12-25; a value undone or forgotten since shows only
-its id.
+its id. Forgetting also takes the value out of the recorded memory searches,
+saves and forgets, which then hold only the memory's name.
 
 ### Crash reports on Android
 

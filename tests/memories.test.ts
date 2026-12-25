@@ -106,7 +106,11 @@ test("the check saves what is said again under other conditions, and a hand edit
   };
   const planned = { appliesFrom: "the budget is approved" };
   assert.equal(await check("Once the budget is approved, use the larger motor.", planned), 1);
-  assert.equal(await check("As I said, use the larger motor once we have the money.", planned), 0, "Already planned");
+  assert.equal(await check("Would we use the larger motor then?", { ...planned, inferred: true }), 0, "The agent's own reading of it");
+  assert.equal(await check("As I said, use the larger motor once we have the money.", planned), 1);
+  const between = new Date(Date.parse(store.snapshot(chat.id)!.runs.at(-1)!.startedAt) - 1).toISOString();
+  assert.throws(() => memories.save(chat.id, { id: "late", text: "the smaller one", createdAt: between },
+    { scope: "shared", key: "Motor（D4）", content: "Use the smaller motor.", words: "the smaller one", ...planned }), /newer/, "Said before that, saved after it");
   await request(`/api/memories/${store.memory.list()[0].id}`, "POST", { content: "Use the larger motor." });
   assert.equal(store.memory.list()[0].appliesFrom, "the budget is approved", "An edit does not start the plan");
   await delay(2);
@@ -211,4 +215,49 @@ test("the agent searches a memory's history and takes back a wrong save", async 
   assert.throws(() => say("second", "Make it 20 mm, the motor grew", "20 mm", 2), /forgot/);
   say("third", "Forget the housing limit; it is 21 mm", "21 mm", 3);
   assert.equal(memories.search(chat.id, "")[0].content, "21 mm", "The message that asked to forget may say the new value");
+});
+
+test("a request to forget reaches only what was said before it, and clears that from the records of past runs", async (t) => {
+  const { request, snapshot, store } = setup(t, async () => "");
+  const memories = agentMemories(store), key = "answer length";
+  const chat = store.createConversation("Chat", "session"), other = store.createConversation("Other", "other");
+  const at = (minute: number) => `2026-12-01T09:0${minute}:00.000Z`;
+  /** One reply, in which the agent calls a memory tool. */
+  const call = (id: string, name: string, input: Record<string, unknown>, act: () => unknown) => {
+    const run = store.startRun(id, "Hello", "desktop", "chat"), tool = store.startTool(run.id, name, input);
+    let output: unknown;
+    try { output = act(); } catch (error) { output = { error: (error as Error).message }; }
+    store.finishTool(tool.id, output);
+    store.finishRun(run.id, "completed");
+    return output as SavedMemory;
+  };
+  const say = (id: string, content: string, minute: number, extra = {}) => {
+    const input = { scope: "shared", key, content, words: content, ...extra };
+    const saved = call(id, "memory_save", input, () => memories.save(id, { id: "message", text: content, createdAt: at(minute) }, input));
+    call(id, "memory_search", {}, () => memories.search(id, ""));
+    return saved;
+  };
+  const forget = (input: Record<string, unknown>, minute: number) =>
+    call(chat.id, "memory_forget", input, () => memories.forget(chat.id, input, at(minute)));
+  const records = async () => JSON.stringify([await snapshot(chat.id), await snapshot(other.id)].flatMap(({ tools }) => tools));
+
+  const { id } = say(chat.id, "Short answers", 2);
+  say(chat.id, "Only tables", 1, { key: "format" });
+  assert.match(JSON.stringify(say(chat.id, "One-line answers", 1)), /newer/);
+  say(other.id, "Long answers", 5);
+  assert.match(JSON.stringify(forget({ id, wrongSave: true }, 1)), /after this message/);
+  assert.deepEqual(forget({ id, wrongSave: true }, 4), { takenBack: "Short answers", key, now: "Long answers" });
+
+  store.memory.save({ botId: null, key }, { content: "Medium answers", origin: "hand edit", statedAt: at(7) });
+  assert.deepEqual(forget({ id }, 6), { forgotten: true, key, now: "Medium answers" }, "The later edit stays");
+  assert.deepEqual(store.memory.list()[0].earlier, []);
+  assert.doesNotMatch(await records(), /Short answers|One-line answers|"content":"Long answers/);
+
+  await request(`/api/memories/${id}`, "DELETE");
+  assert.deepEqual(store.memory.list().map((memory) => memory.key), ["format"], "By hand, all of it goes");
+  assert.equal(((await snapshot(chat.id)).tools[0].output as SavedMemory).content, key, "The chat's line then names the memory");
+  const typo = say(chat.id, "Loud answers", 8, { key: "tone" });
+  forget({ id: typo.id, wrongSave: true }, 9);
+  assert.doesNotMatch(await records(), /(Short|One-line|Long|Medium|Loud) answers/);
+  assert.match(await records(), /Only tables/);
 });

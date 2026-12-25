@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Memory, MemoryValue, MemoryVersion, SavedMemory } from "../shared/types.ts";
+import type { Memory, MemoryValue, MemoryVersion, SavedMemory, ToolRecord } from "../shared/types.ts";
 
 /** Keys and cases compare trimmed, in lowercase and with single spaces. */
 export const tidy = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
@@ -41,6 +41,9 @@ function standing(versions: MemoryVersion[], today: string) {
   return { now: inferred.now, planned: told.planned.length ? told.planned : inferred.planned };
 }
 
+/** Whether a value outlives a forget the user asked for at `at`: only what they said themselves, then or later, does. */
+const outlives = (value: MemoryValue, at: string) => value.origin !== "inferred" && value.statedAt >= at;
+
 /** The memories' tables. `Store` opens the database and holds the one instance, as `store.memory`. */
 export class MemoryStore {
   private db: DatabaseSync;
@@ -67,6 +70,9 @@ export class MemoryStore {
     `);
     this.migrate();
     this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS memory_name ON memories (COALESCE(bot_id, ''), key, applies_to)");
+    // Before 2026-12-26 a forget left the records of past runs as they were.
+    const exists = this.db.prepare("SELECT 1 FROM memories WHERE id = ?");
+    this.clearRecords(({ id }) => id !== undefined && !exists.get(id));
   }
 
   /** Before 2026-12-25 a memory held one value, in its own row, and a forgotten key had no date, which stays unknown. */
@@ -143,7 +149,7 @@ export class MemoryStore {
     if (!key || !value.content.trim()) throw new Error("Memory key and content are required");
     const forgotten = this.db.prepare("SELECT forgotten_at AS at FROM forgotten_memories WHERE scope = ? AND key = ?")
       .get(name.botId ?? "", key);
-    if (forgotten && (value.origin === "inferred" || value.statedAt < ((forgotten.at as string | null) ?? "")))
+    if (forgotten && !outlives(value, (forgotten.at as string | null) ?? ""))
       throw new Error("The user forgot this memory. Save it only if they state it again.");
     return this.atomic(() => {
       const existing = this.db.prepare("SELECT id FROM memories WHERE bot_id IS ? AND key = ? AND applies_to = ?")
@@ -162,20 +168,57 @@ export class MemoryStore {
   undo(versionId: string, at?: string) {
     const memoryId = this.db.prepare("SELECT memory_id FROM memory_versions WHERE id = ?").get(versionId)?.memory_id as string | undefined;
     if (!memoryId) throw new Error("Memory not found");
-    if (this.versions(memoryId).length === 1) this.forget(memoryId, at);
+    if (this.versions(memoryId).length === 1) this.remove(memoryId, [], at);
     else this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
   }
 
-  /** Removes a memory with every value it had. Only what the user says at `at` or later brings its key back. */
-  forget(id: string, at = new Date().toISOString()) {
+  /**
+   * Forgets a memory with every value it had, or, when the user asked at
+   * `asked` and the agent does it later, every value but those they said since.
+   */
+  forget(id: string, asked?: string) {
+    this.remove(id, asked === undefined ? [] : this.versions(id).filter((version) => outlives(version, asked)), asked);
+  }
+
+  /** Removes a memory's values but `kept`, from the records of past runs too. Only what the user says at `at` or later brings its key back. */
+  private remove(id: string, kept: MemoryVersion[], at = new Date().toISOString()) {
     const row = this.db.prepare("SELECT bot_id, key FROM memories WHERE id = ?").get(id);
     if (!row) throw new Error("Memory not found");
+    const keptIds = kept.map((version) => version.versionId);
     this.atomic(() => {
       this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
-        ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = excluded.forgotten_at`)
+        ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = max(COALESCE(forgotten_at, ''), excluded.forgotten_at)`)
         .run(row.bot_id ?? "", row.key, at);
-      this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
+      if (kept.length) this.db.prepare("DELETE FROM memory_versions WHERE memory_id = ? AND id NOT IN (SELECT value FROM json_each(?))")
+        .run(id, JSON.stringify(keptIds));
+      else this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
+      this.clearRecords((entry) => entry.id === undefined
+        ? tidy(entry.key ?? "") === row.key && (entry.scope === "bot") === (row.bot_id !== null)
+        : entry.id === id && !keptIds.includes(entry.versionId ?? ""));
     });
+  }
+
+  /**
+   * Takes forgotten values out of the tool records of past runs. A search's
+   * result and a save keep the memory's key; clients show a save's `content`,
+   * so there the key stands in for it. A refused save has no memory's id.
+   */
+  private clearRecords(forgotten: (entry: { id?: string; versionId?: string; scope: string; key?: string }) => boolean) {
+    const update = this.db.prepare("UPDATE tools SET data = ? WHERE id = ?");
+    for (const row of this.db.prepare(`SELECT id, data FROM tools
+      WHERE json_extract(data, '$.name') IN ('memory_search', 'memory_save', 'memory_forget')`).all()) {
+      const record = JSON.parse(row.data as string) as ToolRecord;
+      const input = record.input as { id: string; scope: string; key: string }, output = record.output as Partial<SavedMemory> | null;
+      if (Array.isArray(output)) record.output = output.map((entry) =>
+        forgotten({ ...entry, versionId: undefined }) ? { id: entry.id, scope: entry.scope, key: entry.key, forgotten: true } : entry);
+      else if (record.name === "memory_save" && output && forgotten({ ...input, id: output.id, versionId: output.versionId })) {
+        record.input = { scope: input.scope, key: input.key };
+        if (output.id) record.output = { id: output.id, versionId: output.versionId, key: output.key, content: output.key, forgotten: true };
+      } else if (record.name === "memory_forget" && output?.key && forgotten({ ...input, versionId: undefined }))
+        record.output = { key: output.key, forgotten: true };
+      const data = JSON.stringify(record);
+      if (data !== row.data) update.run(data, row.id);
+    }
   }
 
   /** The keys forgotten among the shared memories and the bot's own, and not stated again since. */
@@ -207,8 +250,8 @@ export class MemoryStore {
   /** Records what one step of a run gave the model. Steps in a row given the same share a row. */
   recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number }) {
     const versions = JSON.stringify(given.versionIds);
-    const last = this.db.prepare("SELECT rowid, versions FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
-    if (last?.versions === versions) this.db.prepare("UPDATE run_memories SET steps = steps + 1 WHERE rowid = ?").run(last.rowid);
+    const last = this.db.prepare("SELECT rowid, versions, left_out FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
+    if (last?.versions === versions && last.left_out === given.leftOut) this.db.prepare("UPDATE run_memories SET steps = steps + 1 WHERE rowid = ?").run(last.rowid);
     else this.db.prepare("INSERT INTO run_memories VALUES (?, ?, ?, ?, ?, 1)").run(runId, model, versions, given.characters, given.leftOut);
   }
 }

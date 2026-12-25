@@ -23,7 +23,7 @@ export function addWrongAnswers(app: Hono, store: Store) {
     return wrongAnswers.map((mark) => {
       const at = messages.findIndex((message) => message.id === mark.messageId);
       const question = messages.slice(0, at).findLast((message) => message.role === "user");
-      const run = runs.find((item) => item.startedAt === question?.createdAt);
+      const run = runs.find((item) => item.messageId ? item.messageId === question?.id : item.startedAt === question?.createdAt);
       return {
         ...mark, conversationId: id, conversationTitle: title, question: question?.text, answer: messages[at].text,
         // Nothing here means Relay did not record it, not that the model was given nothing.

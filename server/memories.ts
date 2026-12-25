@@ -44,7 +44,7 @@ const checkPrompt = (message: string, bot: { name: string; objective: string } |
 Decide what a personal assistant should remember about its user from the one message below. Save only what will still be true next time and will change later answers. Most messages hold nothing to save. Read the message like this:
 ${memoryReading}
 - A message that makes sense only with the reply before it, such as "Yes, do that": save nothing.
-- Anything already saved: save nothing. To change a saved memory, use its scope, key and appliesTo as they are.
+- Anything already saved: save nothing, unless the user states it again. Then give it again exactly as it is saved, because it counts from now on. To change a saved memory, use its scope, key and appliesTo as they are.
 
 Today: ${localDay()}
 Bot: ${bot ? `${bot.name}: ${bot.objective}` : "none, so scope is always shared"}
@@ -62,8 +62,8 @@ Answer {"memories":[]} when there is nothing to save.
 
 /**
  * What the check may save from `reply`: at most three entries, each complete,
- * leaving out what already stands word for word, with the same conditions. Any
- * other answer proposes nothing.
+ * leaving out the model's own reading of what already stands word for word, with
+ * the same conditions. Any other answer proposes nothing.
  */
 function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown>> {
   let list: unknown;
@@ -74,7 +74,7 @@ function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown
     filled(entry.key) && filled(entry.content) && filled(entry.words));
   if (!valid) return [];
   const same = (stored: string | undefined, value: unknown) => tidy(stored ?? "") === tidy(typeof value === "string" ? value : "");
-  return (list as Array<Record<string, unknown>>).filter((entry) => entry.endsPlans === true || !saved.some((memory) =>
+  return (list as Array<Record<string, unknown>>).filter((entry) => entry.inferred !== true || entry.endsPlans === true || !saved.some((memory) =>
     (!memory.botId || entry.scope === "bot") && same(memory.key, entry.key) && same(memory.appliesTo, entry.appliesTo) &&
     [memory, ...memory.planned].some((version) => version.content === entry.content &&
       same(version.appliesFrom, entry.appliesFrom) && Boolean(version.open) === (entry.open === true))));
@@ -176,21 +176,26 @@ export function agentMemories(store: Store) {
     /**
      * Forgets a memory this conversation can see or, for a wrong save, takes
      * back only the value the agent saved last. `asked` is when the user's
-     * message was sent, so the same message can still say what to save instead.
+     * message was sent: what they said or edited later stays, and the same
+     * message can still say what to save instead.
      */
     forget(conversationId: string, input: Record<string, unknown>, asked: string) {
       const memory = store.visibleMemories(conversationId).find((item) => item.id === input.id);
       if (!memory) throw new Error("Memory is outside this conversation's scope.");
+      const now = () => store.visibleMemories(conversationId).find((item) => item.id === memory.id)?.content;
       if (input.wrongSave !== true) {
         store.memory.forget(memory.id, asked);
-        return { forgotten: true, key: memory.key };
+        const newer = now();
+        return { forgotten: true, key: memory.key, ...(newer === undefined ? {} : { now: newer }) };
       }
-      const last = [memory, ...memory.planned, ...memory.earlier].filter((version) => version.origin !== "hand edit")
+      const last = [memory, ...memory.planned, ...memory.earlier]
+        .filter((version) => version.origin !== "hand edit" && version.statedAt <= asked)
         .toSorted((a, b) => b.savedAt.localeCompare(a.savedAt))[0];
-      if (!last) throw new Error("The user wrote this memory themselves.");
+      if (!last) throw new Error("The user wrote this memory themselves, or said it after this message.");
       store.memory.undo(last.versionId, asked);
-      return { takenBack: last.content, key: memory.key,
-        now: store.visibleMemories(conversationId).find((item) => item.id === memory.id)?.content ?? null };
+      const before = now();
+      // Its only value went, so the memory is forgotten, and this call's own record must not keep the value.
+      return before === undefined ? { forgotten: true, key: memory.key } : { takenBack: last.content, key: memory.key, now: before };
     },
 
     /**

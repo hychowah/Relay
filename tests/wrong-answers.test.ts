@@ -12,7 +12,8 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
   try {
     const chat = store.createConversation("Gearbox", "session");
     const limit = store.memory.save({ botId: null, key: "housing limit" }, { content: "18 mm", origin: "stated", statedAt: "2026-12-01T09:00:00.000Z" });
-    const ask = (text: string) => { t.mock.timers.tick(1000); return store.startRun(chat.id, text, "device", "tab"); };
+    const ask = (text: string) => store.startRun(chat.id, text, "device", "tab");
+    store.finishRun(ask("Hello").id, "completed"); // In the same millisecond as the next.
     const run = ask("What is the housing limit?");
     workspace.agentContext("session");
     store.finishTool(store.startTool(run.id, "memory_search", { query: "housing" }).id, []);
@@ -23,7 +24,7 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
       headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
     const mark = `/api/conversations/${chat.id}/messages/answer/wrong`;
     assert.equal((await request(mark, "PUT", { note: " It is 18 mm " })).status, 200);
-    assert.equal((await request(mark.replace("answer", store.snapshot(chat.id)!.messages[0].id), "PUT", {})).status, 404, "Only answers");
+    assert.equal((await request(mark.replace("answer", run.messageId), "PUT", {})).status, 404, "Only answers");
     assert.deepEqual(store.snapshot(chat.id)!.wrongAnswers.map(({ messageId, by, note }) => [messageId, by, note]), [["answer", "user", "It is 18 mm"]]);
     const [review] = await (await request("/api/wrong-answers")).json();
     assert.deepEqual([review.question, review.answer, review.tools[0].name], ["What is the housing limit?", "20 mm", "memory_search"]);
@@ -34,6 +35,7 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
 
     assert.equal((await request(mark, "DELETE")).status, 204);
     assert.deepEqual(await (await request("/api/wrong-answers")).json(), []);
+    t.mock.timers.tick(1000);
     ask("That is wrong, is it not?");
     const byAgent = await workspace.toolHandler("session", "answer_wrong", { note: "The limit is 18 mm." }) as { messageId: string; by: string };
     assert.deepEqual([byAgent.messageId, byAgent.by], ["answer", "agent"]);

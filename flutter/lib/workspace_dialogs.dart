@@ -318,7 +318,7 @@ class _MemoryDialogState extends State<MemoryDialog> {
           )
         else if (!loading)
           Text(
-            'Forget removes a memory and its earlier values. What you said stays in its conversation until you delete that.',
+            'Forget removes a memory and its earlier values. The messages in a conversation stay until you delete that conversation.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ...entries.map(

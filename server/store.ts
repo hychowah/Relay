@@ -608,9 +608,10 @@ export class Store {
     responseStyle?: Run["responseStyle"],
   ): SavedRun & { messageId: string } {
     const messageId = randomUUID();
-    const run: SavedRun = {
+    const run: SavedRun & { messageId: string } = {
       id: randomUUID(),
       conversationId,
+      messageId,
       deviceId,
       tabId,
       context,
@@ -639,7 +640,7 @@ export class Store {
       this.db.exec("ROLLBACK");
       throw error;
     }
-    return { ...run, messageId };
+    return run;
   }
 
   capture(conversationId: string, messageId: string): Uint8Array<ArrayBuffer> | undefined {
