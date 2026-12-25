@@ -23,7 +23,7 @@ const maxSources = 5;
 const maxText = 12_000;
 // Parallel sends a page's full text twice in one answer and sets no limit on it.
 const maxAnswerBytes = 4 * 1024 * 1024;
-// Until the next try when Parallel does not say how long to wait. The free limit does not, and can last longer.
+// Until the next try when Parallel does not say how long to wait, as at the free limit.
 const defaultWait = 60;
 // A limit that ends this soon is waited out, once, within the same call.
 const shortWait = 5;
