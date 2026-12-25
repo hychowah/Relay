@@ -7,7 +7,7 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, provider connections (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/` |
+| Service | `server/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -148,9 +148,13 @@ client and the web page from the same records.
   the data folder and keep them out of the agent, pages and logs.
 - Not checked by a rule: the agent's web searches and page reads
   (`browser.search`, `browser.readUrl`) leave only through
-  `server/public-web.ts`, to Exa's hosted search server, without a key and
-  after the NordVPN check. Exa fetches the pages, so the service never
-  connects to an address the agent names; Exa sees the queries and addresses.
+  `server/public-web.ts`, to Parallel's hosted search server, after the
+  NordVPN check. Parallel fetches the pages, so the service never connects to
+  an address the agent names. Parallel sees the search goals, queries,
+  addresses and questions; private addresses and signed links are refused.
+  By default no key is sent. With `RELAY_WEB_SEARCH=account` the requests go
+  through the model providers' connection, which adds the key. Neither mode
+  falls back to the other, and errors never quote Parallel's own text.
 - Only `server/filter-lists.ts` reads filter-list text; nothing from a list
   runs in a page, and ad blocking is attached only to Browser tabs. Not
   checked by a rule.

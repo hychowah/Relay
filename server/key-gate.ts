@@ -1,22 +1,21 @@
 // Relay's link to key-gate, the service on this computer that keeps the
 // providers' API keys and sends requests only while NordVPN is connected
 // (key-gate's README, "Using it from an app"). In this mode Relay holds no provider key.
-// For each live provider Relay has one pass, from the key-gate app
-// `relay-<provider>`, in `<data dir>/key-gate/<provider>`, which the user
-// writes with `sudo key-gate add`. It is read on every use, so a new pass works
-// without a restart. It never reaches the agent, a page or a log. Every failure
+// For each live provider, and for Parallel (web search), Relay has one pass,
+// from the key-gate app `relay-<provider>`, in `<data dir>/key-gate/<provider>`,
+// which the user writes with `sudo key-gate add`. It is read on every use, so a
+// new pass works without a restart. It never reaches the agent, a page or a log. Every failure
 // reaches callers in one form, key-gate's refusal: a plain-text error whose
 // text says why. When Relay has no pass, or key-gate does not answer, `send`
 // makes that answer itself (503, `x-should-retry: false`). Only an abort
 // throws.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { liveProviders } from "../shared/provider.ts";
-import { forward, refusal, refuse, type LiveMode, type ProviderConnection } from "./provider-connection.ts";
+import { forward, refusal, refuse, services, type ProviderConnection, type Service } from "./provider-connection.ts";
 
 export function createKeyGate(dataDir: string, address = "http://127.0.0.1:3280"): ProviderConnection {
   const send: ProviderConnection["send"] = async (mode, path, request) => {
-    const {name} = liveProviders[mode];
+    const {name} = services[mode];
     let pass: string;
     try { pass = (await readFile(join(dataDir, "key-gate", mode), "utf8")).trim(); }
     catch {
@@ -33,8 +32,8 @@ export function createKeyGate(dataDir: string, address = "http://127.0.0.1:3280"
     }
   };
 
-  async function status(mode: LiveMode): Promise<{hasKey: boolean; keyStatus: string}> {
-    const name = liveProviders[mode].name;
+  async function status(mode: Service): Promise<{hasKey: boolean; keyStatus: string}> {
+    const name = services[mode].name;
     const signal = AbortSignal.timeout(5000);
     try {
       const answer = await send(mode, "/key-gate/status", {method: "GET", signal});

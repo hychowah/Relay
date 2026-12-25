@@ -121,6 +121,8 @@ Open items only.
   that is the user's choice.
 - Windows, Android: VPN tab checks (R21), in the
   [Browser VPN plan](../browser-vpn/master-plan.md#next).
+- Web search: a live check of the [account mode](../../running.md#web-search),
+  which is billed.
 - Coding sessions: its [plan's Next](../coding-sessions/master-plan.md#next).
 - Defer read/write effects to the first write, access scopes and versioned
   migrations to projects, and network policy injection to the Docker executor.
@@ -131,8 +133,8 @@ Open items only.
    ([Phase 02 evidence](phases/phase-02/README.md)).
 2. With the configured real provider, evaluate sourced Research Web answers
    (its page checked apart from answer quality), memory correction and
-   forgetting, retrieval of old details after compaction, and web search when
-   unsure.
+   forgetting, retrieval of old details after compaction, web search when
+   unsure and its follow-up questions.
 3. Establish the Compose executor boundary before enabling any file-writing,
    terminal or code tool.
 4. Android: see the [test build's Next](../flutter/android.md#next).

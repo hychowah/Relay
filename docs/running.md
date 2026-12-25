@@ -69,10 +69,37 @@ model request.
 ## Web search
 
 The agent checks facts on the web through the Browser app, so a bot without
-the Browser among its apps cannot search. Searches and page reads go to Exa's
-hosted search server, with no key or account; Exa sees each query and each
-page address. Its free use is limited per network address, which NordVPN
-shares with other users, so a search can fail until the limit resets.
+the Browser among its apps cannot search. Searches and page reads go to
+[Parallel](https://parallel.ai)'s hosted server, which fetches the pages
+itself. Parallel sees each search's goal and queries, and each page address
+with the question asked of it; Relay sends it nothing else from the chat and
+refuses private addresses and links that carry a signature or access token.
+Relay checks NordVPN before every request.
+
+`RELAY_WEB_SEARCH` chooses how, read when the service starts:
+
+- `free`, the default, needs no key or account and has a lower limit.
+- `account` bills your Parallel account for every search and page read
+  ([prices](https://docs.parallel.ai/getting-started/pricing)) and has higher
+  limits. The key stays where `RELAY_PROVIDER_ACCESS` keeps the model
+  providers' keys. With key-gate (a version that knows the `parallel`
+  service):
+
+  ```sh
+  sudo key-gate set-key parallel
+  umask 077; mkdir -p "$RELAY_DATA_DIR/key-gate"
+  sudo key-gate add relay-parallel parallel > "$RELAY_DATA_DIR/key-gate/parallel"
+  ```
+
+  With `direct`, save the key in `$RELAY_DATA_DIR/provider-keys/parallel`, as
+  [above](#connect-directly-with-an-api-key) with `provider=parallel`.
+
+Neither mode falls back to the other: the free mode never uses a key, and a
+missing or refused key stops web search with a message that says so. When
+Parallel's limit is reached, Relay sends no more requests of that kind until
+the time Parallel gave, or for a minute when it gave none, and the agent
+answers from what it has or says what it could not check. A restart forgets
+the wait.
 
 ## Tab search by meaning
 

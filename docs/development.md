@@ -271,6 +271,23 @@ machine load and warns when it was busy; repeat such a run on a quiet machine.
 For the Flutter client, see [Measure the client's
 performance](#measure-the-clients-performance).
 
+## Web search check
+
+To see what the agent's web search finds and costs, run it live on six public
+questions, with NordVPN connected:
+
+```sh
+node --env-file-if-exists=.env --import tsx tools/web-search-check.ts
+```
+
+It uses the Browser's own operations and the settings in `.env`, so in `account`
+mode its 6 to 12 requests are billed. For each question it prints the first
+page from a primary source and its rank, whether the search's passages held
+the fact or a page read was needed, the characters returned, the time, the
+number of calls and the kind of failure. Each run is saved in
+`tmp/web-search/`, without page text. It measures finding the evidence, not
+the model's answer. The tests use a local stand-in and stay offline.
+
 ## Tab search evaluation
 
 How well a tab search model finds pages, measured on the synthetic set in

@@ -11,12 +11,13 @@ import { attachBrowserProxy } from "./browser-proxy.ts";
 import { createBrowser } from "./browser.ts";
 import { createFiles } from "./files.ts";
 import { flutterReleases } from "./flutter-releases.ts";
+import { configuredWeb } from "./public-web.ts";
 import { onlyRelayHosts, relayHosts } from "./relay-hosts.ts";
-import { startWorkspace } from "./runtime.ts";
+import { providerConnection, startWorkspace } from "./runtime.ts";
 
 const dataDir = resolve(process.env.RELAY_DATA_DIR ?? "runtime");
 mkdirSync(dataDir, { recursive: true });
-const browser = createBrowser();
+const browser = createBrowser(configuredWeb(providerConnection(dataDir)));
 const files = createFiles(dataDir);
 const apps = appRegistry(process.env.RELAY_APPS_FILE, [browser.app, files.app]);
 const workspace = await startWorkspace(dataDir, apps, browser.readScreen);
