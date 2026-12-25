@@ -339,11 +339,10 @@ export class Store {
     }
   }
 
+  /** The memories a conversation may see: its bot's own, which come before the shared ones where they disagree, then the shared. */
   visibleMemories(conversationId: string): Memory[] {
-    const conversation = this.requireConversation(conversationId);
-    return conversation.botId === null
-      ? this.memory.list()
-      : [...this.memory.list(), ...this.memory.list(conversation.botId)];
+    const { botId } = this.requireConversation(conversationId);
+    return [...(botId === null ? [] : this.memory.list(botId)), ...this.memory.list()];
   }
 
   /** Adds one visit, or one address-bar open, to the page's row. Either may arrive first. */
@@ -854,6 +853,7 @@ export class Store {
   snapshot(conversationId: string): Snapshot | undefined {
     const conversation = this.conversation(conversationId);
     if (!conversation) return undefined;
+    const memories = this.visibleMemories(conversationId);
     const read = <T>(sql: string): T[] =>
       this.db
         .prepare(sql)
@@ -863,7 +863,12 @@ export class Store {
       conversation,
       forwards: this.forwards(conversationId),
       checkpoint: this.checkpoint(conversationId),
-      memoryIds: this.visibleMemories(conversationId).map((memory) => memory.id),
+      memoryIds: memories.map((memory) => memory.id),
+      memoryVersions: Object.fromEntries(memories.flatMap((memory) => [
+        ...[memory, ...memory.planned].map((version) => [version, "stands"] as const),
+        ...memory.earlier.map((version) => [version, "replaced"] as const),
+      ]).filter(([version]) => version.sourceConversationId === conversationId)
+        .map(([version, state]) => [version.versionId, state])),
       messages: read<Message>(
         "SELECT data FROM messages WHERE conversation_id = ? ORDER BY rowid",
       ),

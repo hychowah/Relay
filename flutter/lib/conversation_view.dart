@@ -169,7 +169,6 @@ class ConversationMessages extends StatelessWidget {
     }
     final turns = responseTurns(snapshot);
     final known = responseSources(snapshot.tools);
-    final newestSaves = newestMemorySaves(snapshot.tools);
     final list = ListView.builder(
       controller: controller,
       reverse: true,
@@ -332,9 +331,9 @@ class ConversationMessages extends StatelessWidget {
                   .map((m) => _message(context, m, citations, commands)),
               MemorySaves(
                 tools: tools,
-                newest: newestSaves,
                 memoryIds: snapshot.memoryIds,
-                onForget: workspace.forgetMemory,
+                versions: snapshot.memoryVersions,
+                onUndo: workspace.undoMemory,
               ),
               if (sources.isNotEmpty) ...[
                 Padding(

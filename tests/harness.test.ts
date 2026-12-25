@@ -559,7 +559,7 @@ test("complete runs one prompt without tools or workspace state and leaves no se
       AbortSignal.timeout(20_000),
     );
     assert.deepEqual(JSON.parse(reply), { memories: [{ scope: "shared", key: "stated preference",
-      content: "I prefer short answers.", evidence: "I prefer short answers." }] });
+      content: "I prefer short answers.", words: "I prefer short answers." }] });
     const request = harness["fixture"]!.requests.at(-1)!;
     assert.deepEqual(request.tools, []);
     assert.ok(!JSON.stringify(request.messages).includes("workspace state"));

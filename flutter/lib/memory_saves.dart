@@ -1,70 +1,62 @@
 // The chat's line for each memory the agent saved during a reply, by its
-// memory_save tool or by the after-reply check, with Undo to forget it.
+// memory_save tool or by the after-reply check, with Undo to take it back.
 import 'package:material_ui/material_ui.dart';
 
 import 'relay_records.dart';
 import 'workspace_style.dart';
 
-/// The saves in [tools]: finished memory_save records whose result is a
-/// memory, not a refusal, with the memory each saved.
-List<(ToolRecord, Json)> savedMemories(List<ToolRecord> tools) => [
-  for (final tool in tools)
-    if (tool.name == 'memory_save' && tool.status != 'running')
-      if (tool.output case final Json memory when memory['id'] is String)
-        (tool, memory),
-];
+/// When a memory's value holds, in words, or null when always.
+String? memoryCondition(Json memory) {
+  final appliesTo = memory['appliesTo'] as String? ?? '';
+  final parts = [
+    if (appliesTo.isNotEmpty) 'only for $appliesTo',
+    if (memory['appliesFrom'] case final String from) 'from $from',
+  ];
+  return parts.isEmpty ? null : parts.join(', ');
+}
 
-/// The ids of the newest save of each memory in a conversation's [tools]. A
-/// later save of the same key keeps the memory's id and replaces its text, so
-/// only the newest save's line may forget it.
-Set<String> newestMemorySaves(List<ToolRecord> tools) => {
-  for (final (tool, memory) in savedMemories(tools))
-    memory['id'] as String: tool.id!,
-}.values.toSet();
-
-/// "Remembered: …" under a reply for each memory it saved, with Undo on the
-/// newest save while the memory is kept, and "Forgotten: …" once it is gone
-/// (by Undo, the Memory dialog or another device).
+/// "Remembered: …" under a reply for each value it saved, with Undo while that
+/// value stands. "Undone: …" once it was taken back and an earlier value
+/// stands again, "Forgotten: …" once the memory is gone.
 class MemorySaves extends StatelessWidget {
   const MemorySaves({
     super.key,
     required this.tools,
-    required this.newest,
     required this.memoryIds,
-    required this.onForget,
+    required this.versions,
+    required this.onUndo,
   });
 
   /// This reply's tool records.
   final List<ToolRecord> tools;
 
-  /// [newestMemorySaves] of the whole conversation.
-  final Set<String> newest;
+  /// [ConversationSnapshot.memoryIds] and [ConversationSnapshot.memoryVersions].
   final Set<String> memoryIds;
-  final Future<void> Function(String id) onForget;
+  final Map<String, String> versions;
+  final Future<void> Function(String versionId) onUndo;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (tool, memory) in savedMemories(tools))
-          _line(
-            context,
-            memory,
-            kept: memoryIds.contains(memory['id']),
-            undo: newest.contains(tool.id),
-          ),
+        for (final tool in tools)
+          if (tool.name == 'memory_save' && tool.status != 'running')
+            // A refused save has an error in place of a memory.
+            if (tool.output case final Json memory when memory['id'] is String)
+              _line(context, memory),
       ],
     );
   }
 
-  Widget _line(
-    BuildContext context,
-    Json memory, {
-    required bool kept,
-    required bool undo,
-  }) {
+  Widget _line(BuildContext context, Json memory) {
     final colors = Theme.of(context).colorScheme;
+    final version = memory['versionId'] as String?;
+    final known = memoryIds.contains(memory['id']);
+    // Saves from before values had versions follow their memory.
+    final kept = version == null ? known : versions.containsKey(version);
+    final condition = memoryCondition(memory);
+    final state = kept ? 'Remembered' : (known ? 'Undone' : 'Forgotten');
     return Row(
       children: [
         Icon(
@@ -75,16 +67,17 @@ class MemorySaves extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            '${kept ? 'Remembered' : 'Forgotten'}: ${memory['content']}',
+            '$state: ${memory['content']}'
+            '${condition == null ? '' : ' ($condition)'}',
             style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
           ),
         ),
-        if (kept && undo)
+        if (version != null && versions[version] == 'stands')
           ConfirmDeleteButton(
             text: 'Undo',
-            tooltip: 'Forget this memory',
-            label: 'Forget',
-            onConfirmed: () => onForget(memory['id'] as String),
+            tooltip: 'Take this back. An earlier value returns.',
+            label: 'Take back',
+            onConfirmed: () => onUndo(version),
           ),
       ],
     );

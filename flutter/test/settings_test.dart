@@ -12,6 +12,8 @@ import 'package:relay_flutter/workspace.dart';
 import 'package:relay_flutter/workspace_dialogs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fixture.dart';
+
 void main() {
   testWidgets(
     'provider picker discovers models and saves effort and shows the key status',
@@ -314,6 +316,56 @@ void main() {
       requests.last,
       'DELETE http://localhost/api/settings/vpn-sites?site=example.org',
     );
+  });
+  testWidgets('Memory shows what the user said, plans and earlier values', (
+    tester,
+  ) async {
+    final f = Fixture()
+      ..memories = [
+        {
+          'id': 'm1',
+          'key': 'housing limit',
+          'appliesTo': 'bench prototype',
+          'content': '20 mm.',
+          'origin': 'stated',
+          'words': 'Make it 20 mm',
+          'statedAt': '2026-12-05T12:00:00.000Z',
+          'planned': [
+            {
+              'content': '22 mm.',
+              'appliesFrom': 'the next build',
+              'origin': 'inferred',
+              'words': 'we may need 22',
+              'statedAt': '2026-12-06T12:00:00.000Z',
+            },
+          ],
+          'earlier': [
+            {
+              'content': '18 mm.',
+              'origin': 'hand edit',
+              'statedAt': '2026-12-01T12:00:00.000Z',
+            },
+          ],
+        },
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MemoryDialog(workspace: f.w, onSelected: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final text in [
+      '20 mm.',
+      'Applies only for bench prototype.',
+      'You said on Dec 5, 2026: “Make it 20 mm”',
+      'Planned from the next build: 22 mm.\nRelay’s reading of what you said on Dec 6, 2026: “we may need 22”',
+      'Earlier: 18 mm.\nYou wrote this on Dec 1, 2026.',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.textContaining('What you said stays'), findsOneWidget);
   });
   testWidgets('memory editor keeps scope and saves an edited entry', (
     tester,

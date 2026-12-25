@@ -113,20 +113,46 @@ export interface Bot extends BotInput {
   updatedAt: string;
 }
 
-export interface MemoryInput {
-  botId?: string | null;
-  key: string;
+/** One value a memory has or had: what the user said, or typed in the Memory dialog. */
+export interface MemoryValue {
   content: string;
+  /** Inferred: the agent's reading of what the user said. It never replaces what the user stated or edited. */
+  origin: "stated" | "inferred" | "hand edit";
+  /** The user's exact words; none for a hand edit, or for a value saved before Relay kept them. */
+  words?: string;
+  /** When the user said or typed it. The newest statement wins, whenever it is saved. */
+  statedAt: string;
+  /** When it takes effect, if not at once: a date (YYYY-MM-DD), or the user's words, such as "the next prototype". */
+  appliesFrom?: string;
+  /** The user reopened the decision: nothing is decided until they decide again. */
+  open?: boolean;
+  /** It also ends the values planned before it. */
+  endsPlans?: boolean;
   sourceConversationId?: string;
   sourceMessageId?: string;
 }
 
-export interface Memory extends MemoryInput {
+export interface MemoryVersion extends MemoryValue {
+  versionId: string;
+  savedAt: string;
+}
+
+/** A value with the memory it belongs to. The scope, key and appliesTo together name one memory. */
+export interface SavedMemory extends MemoryVersion {
   id: string;
   botId: string | null;
+  key: string;
+  /** The one case it holds for, such as "bench prototype"; empty for everywhere. */
+  appliesTo: string;
+}
+
+/** A memory as it stands: its value now, or its newest planned value when it has none yet. */
+export interface Memory extends SavedMemory {
   createdAt: string;
-  updatedAt: string;
-  userEdited: boolean;
+  /** Other values that take effect later. */
+  planned: MemoryVersion[];
+  /** Values since replaced, newest first. */
+  earlier: MemoryVersion[];
 }
 
 export interface Forward {
@@ -230,8 +256,10 @@ export interface Snapshot {
   commands: ViewCommand[];
   forwards: Forward[];
   checkpoint?: Checkpoint;
-  /** Ids of the memories this conversation can see now: a saved-memory line whose id is missing was forgotten. */
+  /** Ids of the memories this conversation can see now. */
   memoryIds: string[];
+  /** The values saved from this conversation that remain, and whether each stands or was replaced. One missing here was undone or forgotten. */
+  memoryVersions: Record<string, "stands" | "replaced">;
 }
 
 export interface WorkspaceConfig {

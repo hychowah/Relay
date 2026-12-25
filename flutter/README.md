@@ -13,8 +13,8 @@ To build, test or publish the app, see the [development guide](../docs/developme
 
 Chat supports history, search and Trash, provider/model selection,
 conversation thinking effort, bots with app scopes, memory editing, lasting
-preferences the agent remembers without being asked (each shown under its reply
-with Undo), forwarding,
+preferences and decisions the agent remembers without being asked (each shown
+under its reply, with Undo to return to the value before it), forwarding,
 Markdown with equations and citations, saved sources with their revisions and highlights,
 activity, checkpoints and app search. Desktop chat width is saved, and chat can
 fill the window on its own (chat-only mode); phones use an overlay, and

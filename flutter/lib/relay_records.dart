@@ -131,7 +131,9 @@ class ConversationSnapshot {
           .toList(),
       forwards = ((json['forwards'] as List?) ?? []).cast<Json>(),
       checkpoint = json['checkpoint'],
-      memoryIds = ((json['memoryIds'] as List?) ?? []).cast<String>().toSet();
+      memoryIds = ((json['memoryIds'] as List?) ?? []).cast<String>().toSet(),
+      memoryVersions = ((json['memoryVersions'] as Json?) ?? {})
+          .cast<String, String>();
   final Conversation? conversation;
   final List<ChatMessage> messages;
   final List<ConversationRun> runs;
@@ -143,4 +145,8 @@ class ConversationSnapshot {
   /// The memories this conversation can see now; a saved memory missing here
   /// was forgotten.
   final Set<String> memoryIds;
+
+  /// The values saved from this conversation that remain: `stands` or
+  /// `replaced`. One missing here was undone or forgotten.
+  final Map<String, String> memoryVersions;
 }

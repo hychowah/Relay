@@ -328,6 +328,7 @@ void main() {
             'id': 'memory',
             'key': 'Desk',
             'content': 'Oak',
+            'statedAt': '2026-12-01T12:00:00.000Z',
             'sourceConversationId': 'source',
           },
         ];

@@ -394,10 +394,10 @@ class Workspace extends ChangeNotifier {
     await refresh();
   }
 
-  /// Forgets a memory the agent saved, from its line in the chat.
-  Future<void> forgetMemory(String id) async {
-    recorder.action('forget memory');
-    await api.forgetMemory(id).catchError((Object e) {
+  /// Takes back a value the agent saved, from its line in the chat.
+  Future<void> undoMemory(String versionId) async {
+    recorder.action('undo memory');
+    await api.undoMemory(versionId).catchError((Object e) {
       error = e.toString();
       changed();
     });

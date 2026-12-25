@@ -173,6 +173,8 @@ class RelayApi {
       _request(id == null ? '/api/memories' : '/api/memories/$id', body);
   Future<void> forgetMemory(String id) =>
       _request('/api/memories/$id', null, 'DELETE');
+  Future<void> undoMemory(String versionId) =>
+      _request('/api/memories/versions/$versionId', null, 'DELETE');
 
   Future<Json> providerSettings(String? mode) =>
       _request('/api/settings/provider${mode == null ? '' : '?mode=$mode'}');

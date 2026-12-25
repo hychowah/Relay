@@ -5,7 +5,7 @@ import { createWorkspace, type AgentHarness } from "../server/app.ts";
 import { Store } from "../server/store.ts";
 import { addMemories } from "../server/memories.ts";
 import type { Inspection } from "../server/harness.ts";
-import type { AppContext, Bot, Conversation, Memory, Snapshot, ViewContext } from "../shared/types.ts";
+import type { AppContext, Bot, Conversation, Memory, SavedMemory, Snapshot, ViewContext } from "../shared/types.ts";
 
 async function until(condition: () => boolean) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -138,7 +138,7 @@ test("normal chats and bot chats retain session identity and enforce the current
 });
 
 test("shared and bot memories are scoped, cite the current user, and preserve corrections and forgetting", async (t) => {
-  const { workspace, post, snapshot, bot, conversation, send } = setup(t);
+  const { workspace, post, snapshot, bot, conversation, send, finish } = setup(t);
   const first = await bot("First");
   const second = await bot("Second");
   const normal = await conversation();
@@ -149,33 +149,40 @@ test("shared and bot memories are scoped, cite the current user, and preserve co
   const normalRun = await send(normal.id, "Remember my preferences");
   const firstRun = await send(firstChat.id, "Remember the launch decision");
   const secondRun = await send(secondChat.id, "Recall my task");
-  const saved = await workspace.toolHandler(firstRun.sessionId, "memory_save", {
-    scope: "bot", key: "launch", content: "Start with notes", sourceMessageId: "untrusted-source",
-  }) as Memory;
+  const save = (sessionId: string, input: object) => workspace.toolHandler(sessionId, "memory_save", input) as Promise<SavedMemory & { error: string }>;
+  const saved = await save(firstRun.sessionId, {
+    scope: "bot", key: "launch", content: "Start with notes", words: "remember the LAUNCH decision", sourceMessageId: "untrusted-source",
+  });
   const currentUser = (await snapshot(firstChat.id)).messages[0];
-  assert.equal(saved.sourceMessageId, currentUser.id);
-  assert.equal(saved.sourceConversationId, firstChat.id);
-  assert.equal(saved.botId, first.id);
-  assert.deepEqual(workspace.agentContext(normalRun.sessionId)!.memories.map((memory) => memory.id), [shared.id]);
-  assert.deepEqual(new Set(workspace.agentContext(firstRun.sessionId)!.memories.map((memory) => memory.id)), new Set([shared.id, saved.id]));
-  assert.deepEqual(new Set(workspace.agentContext(secondRun.sessionId)!.memories.map((memory) => memory.id)), new Set([shared.id, privateMemory.id]));
-  assert.deepEqual(await (await workspace.app.request(`/api/memories?botId=${first.id}`)).json(), [saved]);
+  assert.deepEqual([saved.sourceMessageId, saved.sourceConversationId, saved.botId, saved.statedAt],
+    [currentUser.id, firstChat.id, first.id, currentUser.createdAt]);
+  const given = (sessionId: string) => workspace.agentContext(sessionId)!.memories;
+  assert.deepEqual(given(normalRun.sessionId).map((memory) => memory.id), [shared.id]);
+  assert.deepEqual(given(firstRun.sessionId).map((memory) => memory.id), [saved.id, shared.id], "The bot's own come first");
+  assert.deepEqual(given(secondRun.sessionId).map((memory) => memory.id), [privateMemory.id, shared.id]);
+  assert.deepEqual((await (await workspace.app.request(`/api/memories?botId=${first.id}`)).json()).map((memory: Memory) => memory.id), [saved.id]);
   assert.deepEqual(await workspace.toolHandler(firstRun.sessionId, "memory_search", { query: "Second bot" }), []);
   assert.ok((await workspace.toolHandler(firstRun.sessionId, "memory_forget", { id: privateMemory.id }) as { error: string }).error);
-  assert.ok((await workspace.toolHandler(normalRun.sessionId, "memory_save", { scope: "bot", key: "task", content: "No bot" }) as { error: string }).error);
+  assert.match((await save(normalRun.sessionId, { scope: "bot", key: "task", content: "No bot", words: "Remember" })).error, /current bot/);
+  assert.match((await save(firstRun.sessionId, { scope: "shared", key: "tone", content: "Formal", words: "Always be formal" })).error, /copied exactly/,
+    "Words the user did not say, such as a page's");
 
   const correction = await post(`/api/memories/${saved.id}`, { content: "Start with research" });
   assert.equal(correction.status, 200);
-  assert.equal((await correction.json()).userEdited, true);
-  const overwritten = await workspace.toolHandler(firstRun.sessionId, "memory_save", { scope: "bot", key: "launch", content: "Stale decision" }) as { error: string };
-  assert.match(overwritten.error, /edited/i);
-  assert.equal(workspace.agentContext(firstRun.sessionId)!.memories.find((memory) => memory.id === saved.id)!.content, "Start with research");
+  assert.equal((await correction.json()).origin, "hand edit");
+  const stale = await save(firstRun.sessionId, { scope: "bot", key: "launch", content: "Stale decision", words: "launch decision" });
+  assert.match(stale.error, /newer/, "The edit came after this message");
+  assert.equal(given(firstRun.sessionId)[0].content, "Start with research");
   assert.equal((await workspace.app.request(`/api/memories/${saved.id}`, { method: "DELETE" })).status, 200);
-  assert.deepEqual(await (await workspace.app.request(`/api/memories?botId=${first.id}`)).json(), []);
-  const resurrected = await workspace.toolHandler(firstRun.sessionId, "memory_save", { scope: "bot", key: "launch", content: "Same old decision" }) as { error: string };
-  assert.match(resurrected.error, /forgotten/i);
+  const resurrected = await save(firstRun.sessionId, { scope: "bot", key: "launch", content: "Same old decision", words: "launch decision" });
+  assert.match(resurrected.error, /forgot/i);
   assert.deepEqual(workspace.agentContext(firstRun.sessionId)!.forgottenKeys, ["launch"]);
-  assert.equal(workspace.agentContext(firstRun.sessionId)!.memories.some((memory) => memory.id === saved.id), false);
+  assert.deepEqual(given(firstRun.sessionId).map((memory) => memory.id), [shared.id]);
+
+  await finish(firstChat.id, "Forgotten.");
+  const later = await send(firstChat.id, "Actually, launch with the notes app");
+  assert.equal((await save(later.sessionId, { scope: "bot", key: "launch", content: "Launch with notes", words: "launch with the notes app" })).content, "Launch with notes");
+  assert.deepEqual(workspace.agentContext(later.sessionId)!.forgottenKeys, []);
 });
 
 test("forwarding retains a fixed source snapshot and handoff while history tools enforce scopes and page long messages", async (t) => {

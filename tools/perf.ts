@@ -69,7 +69,8 @@ function seed(dataDir: string) {
       if (c < SEED.trashed) store.trashConversation(conversation.id);
     }
     for (let i = 0; i < SEED.memories; i++)
-      store.memory.save({ key: `memory ${i}`, content: sentence(i), botId: i % 3 === 0 ? bots[i % SEED.bots].id : null });
+      store.memory.save({ key: `memory ${i}`, botId: i % 3 === 0 ? bots[i % SEED.bots].id : null },
+        { content: sentence(i), origin: "stated", statedAt: new Date().toISOString() });
     const big = store.createConversation("Big conversation", "perf-session-big");
     for (let m = 0; m < SEED.bigConversationMessages; m++)
       store.message(big.id, {

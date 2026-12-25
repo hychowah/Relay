@@ -11,7 +11,7 @@ const source = { appId: "research", resourceId: "#/hand/products", revision: "v1
 function snapshot(status: "running" | "completed" = "running"): Snapshot {
   return {
     conversation: { id: "conversation", title: "Hands", botId: null, createdAt: "2026-01-01T00:00:00Z" },
-    messages: [], tools: [], commands: [], forwards: [], memoryIds: [],
+    messages: [], tools: [], commands: [], forwards: [], memoryIds: [], memoryVersions: {},
     runs: [{ id: "run", conversationId: "conversation", status, startedAt: "2026-01-01T00:00:00Z" }],
   };
 }

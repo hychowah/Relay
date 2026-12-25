@@ -1,6 +1,34 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Memory, MemoryInput, Message } from "../shared/types.ts";
+import type { Memory, MemoryValue, MemoryVersion, SavedMemory } from "../shared/types.ts";
+
+/** Keys and cases compare trimmed, in lowercase and with single spaces. */
+const tidy = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
+
+/** The day on this computer's calendar, as YYYY-MM-DD. */
+export const localDay = (at: string | number = Date.now()) => new Date(at).toLocaleDateString("sv");
+
+/**
+ * Which of a memory's values stand on `today`. The user's newest statement
+ * does, however late it was saved. A value for later stands beside it as
+ * planned until its date comes, or, when it waits for something that is not a
+ * date, until the user replaces it or ends the plans. An inferred value counts
+ * only while the user has said nothing themselves.
+ */
+function standing(versions: MemoryVersion[], today: string) {
+  const dated = ({ appliesFrom = "" }: MemoryVersion) => /^\d{4}-\d{2}-\d{2}$/.test(appliesFrom);
+  const waits = (version: MemoryVersion, day: string) =>
+    version.appliesFrom !== undefined && !(dated(version) && version.appliesFrom <= day);
+  const told = versions.filter((version) => version.origin !== "inferred");
+  const values = (told.length ? told : versions).toSorted((a, b) => a.statedAt.localeCompare(b.statedAt))
+    .filter((version, index, sorted) => !sorted.slice(index + 1).some((later) =>
+      (later.endsPlans || later.appliesFrom === version.appliesFrom) && waits(version, localDay(later.statedAt))));
+  // A date already past when the user named it does not make the statement older.
+  const since = (version: MemoryVersion) => dated(version) && version.appliesFrom! > version.statedAt ? version.appliesFrom! : version.statedAt;
+  const now = values.filter((version) => !waits(version, today))
+    .reduce<MemoryVersion | undefined>((best, version) => best && since(best) > since(version) ? best : version, undefined);
+  return { now, planned: values.filter((version) => waits(version, today)) };
+}
 
 /** The memories' tables. `Store` opens the database and holds the one instance, as `store.memory`. */
 export class MemoryStore {
@@ -10,100 +38,153 @@ export class MemoryStore {
     this.db = db;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS memories (
-        id TEXT PRIMARY KEY, bot_id TEXT REFERENCES bots(id), key TEXT NOT NULL, data TEXT NOT NULL
+        id TEXT PRIMARY KEY, bot_id TEXT REFERENCES bots(id), key TEXT NOT NULL,
+        applies_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT ''
       );
-      CREATE UNIQUE INDEX IF NOT EXISTS memory_scope_key ON memories (COALESCE(bot_id, ''), key);
+      CREATE TABLE IF NOT EXISTS memory_versions (
+        id TEXT PRIMARY KEY, memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE, data TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS memory_versions_memory ON memory_versions(memory_id);
       CREATE TABLE IF NOT EXISTS forgotten_memories (
-        scope TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (scope, key)
+        scope TEXT NOT NULL, key TEXT NOT NULL, forgotten_at TEXT, PRIMARY KEY (scope, key)
       );
+      CREATE TABLE IF NOT EXISTS run_memories (
+        run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, model TEXT NOT NULL, versions TEXT NOT NULL,
+        characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS run_memories_run ON run_memories(run_id);
     `);
+    this.migrate();
+    this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS memory_name ON memories (COALESCE(bot_id, ''), key, applies_to)");
+  }
+
+  /** Before 2026-12-25 a memory held one value, in its own row, and a forgotten key had no date, which stays unknown. */
+  private migrate() {
+    const has = (table: string, column: string) =>
+      this.db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column);
+    if (!has("forgotten_memories", "forgotten_at")) this.db.exec("ALTER TABLE forgotten_memories ADD COLUMN forgotten_at TEXT");
+    if (!has("memories", "data")) return;
+    this.atomic(() => {
+      this.db.exec(`
+        DROP INDEX IF EXISTS memory_scope_key;
+        ALTER TABLE memories ADD COLUMN applies_to TEXT NOT NULL DEFAULT '';
+        ALTER TABLE memories ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
+      `);
+      const said = this.db.prepare("SELECT json_extract(data, '$.createdAt') AS at FROM messages WHERE id = ?");
+      for (const row of this.db.prepare("SELECT id, data FROM memories ORDER BY rowid").all()) {
+        const { content, createdAt, updatedAt, userEdited, sourceConversationId, sourceMessageId } = JSON.parse(row.data as string);
+        this.insert(row.id as string, {
+          versionId: randomUUID(), content, origin: userEdited ? "hand edit" : "stated",
+          statedAt: (!userEdited && said.get(sourceMessageId ?? "")?.at as string) || updatedAt,
+          savedAt: updatedAt, sourceConversationId, sourceMessageId,
+        });
+        this.db.prepare("UPDATE memories SET created_at = ? WHERE id = ?").run(createdAt, row.id);
+      }
+      this.db.exec("ALTER TABLE memories DROP COLUMN data");
+    });
+  }
+
+  private atomic<T>(work: () => T): T {
+    this.db.exec("BEGIN");
+    try {
+      const result = work();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  private insert(memoryId: string, version: MemoryVersion) {
+    this.db.prepare("INSERT INTO memory_versions VALUES (?, ?, ?)").run(version.versionId, memoryId, JSON.stringify(version));
+  }
+
+  private versions(memoryId: string): MemoryVersion[] {
+    return this.db.prepare("SELECT data FROM memory_versions WHERE memory_id = ? ORDER BY rowid")
+      .all(memoryId).map((row) => JSON.parse(row.data as string));
   }
 
   /** A bot's own memories, or the shared ones. */
   list(botId: string | null = null): Memory[] {
-    return this.db.prepare("SELECT data FROM memories WHERE bot_id IS ? ORDER BY rowid")
-      .all(botId).map((row) => JSON.parse(row.data as string));
+    const today = localDay();
+    return this.db.prepare(`SELECT id, bot_id AS botId, key, applies_to AS appliesTo, created_at AS createdAt
+      FROM memories WHERE bot_id IS ? ORDER BY rowid`).all(botId).map((row) => {
+      const versions = this.versions(row.id as string);
+      const { now, planned } = standing(versions, today);
+      const value = now ?? planned.at(-1)!;
+      const others = planned.filter((version) => version !== value);
+      return {
+        ...row as Pick<Memory, "id" | "botId" | "key" | "appliesTo" | "createdAt">, ...value, planned: others,
+        earlier: versions.filter((version) => version !== value && !others.includes(version))
+          .sort((a, b) => b.statedAt.localeCompare(a.statedAt)),
+      };
+    });
   }
 
-  save(input: MemoryInput, id?: string, fromAgent = false): Memory {
-    const row = id ? this.db.prepare("SELECT data FROM memories WHERE id = ?").get(id) : undefined;
-    const existing: Memory | undefined = row ? JSON.parse(row.data as string) : undefined;
-    if (id && !existing) throw new Error("Memory not found");
-    const botId = input.botId === undefined ? existing?.botId ?? null : input.botId;
-    if (botId !== null && !this.db.prepare("SELECT 1 FROM bots WHERE id = ?").get(botId)) throw new Error("Bot not found");
-    const key = input.key.trim().toLowerCase().replace(/\s+/g, " ");
-    if (!key || !input.content.trim()) throw new Error("Memory key and content are required");
-    if (existing && (existing.botId !== botId || existing.key !== key)) {
-      throw new Error("Memory scope and stable key cannot change");
-    }
-    const sameKey = this.list(botId).find((memory) => memory.key === key);
-    const previous = existing ?? sameKey;
-    if (fromAgent && previous?.userEdited) throw new Error("This memory was edited by the user");
-    if (fromAgent && this.db.prepare("SELECT key FROM forgotten_memories WHERE scope = ? AND key = ?")
-      .get(botId ?? "", key)) throw new Error("This memory was forgotten by the user");
-    const sourceConversationId = input.sourceConversationId ?? previous?.sourceConversationId;
-    const sourceMessageId = input.sourceMessageId ?? previous?.sourceMessageId;
-    if (fromAgent && (!input.sourceConversationId || !input.sourceMessageId)) {
-      throw new Error("Agent memory requires a source user message");
-    }
-    if (sourceConversationId) {
-      const source = this.db.prepare("SELECT bot_id FROM conversations WHERE id = ?").get(sourceConversationId);
-      if (!source) throw new Error("Conversation not found");
-      if (botId !== null && source.bot_id !== botId) throw new Error("Memory source belongs to another scope");
-    }
-    if (sourceMessageId) {
-      const sourceRow = this.db.prepare("SELECT conversation_id, data FROM messages WHERE id = ?").get(sourceMessageId);
-      if (!sourceRow || sourceRow.conversation_id !== sourceConversationId) {
-        throw new Error("Memory source message does not belong to its conversation");
-      }
-      if (fromAgent && (JSON.parse(sourceRow.data as string) as Message).role !== "user") {
-        throw new Error("Agent memory requires a source user message");
-      }
-    }
-    const now = new Date().toISOString();
-    const memory: Memory = {
-      id: previous?.id ?? randomUUID(), botId, key, content: input.content,
-      sourceConversationId, sourceMessageId,
-      createdAt: previous?.createdAt ?? now, updatedAt: now,
-      userEdited: !fromAgent || previous?.userEdited === true,
-    };
-    this.db.exec("BEGIN");
-    try {
-      this.db.prepare("INSERT INTO memories VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
-        .run(memory.id, botId, key, JSON.stringify(memory));
-      if (!fromAgent) this.db.prepare("DELETE FROM forgotten_memories WHERE scope = ? AND key = ?")
-        .run(botId ?? "", key);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-    return memory;
+  /**
+   * Adds a value to the memory these name, new or not. Refuses one that would
+   * not stand: the user has said something newer, or an inferred value meets
+   * anything the user said, edited or forgot.
+   */
+  save(name: { botId: string | null; key: string; appliesTo?: string }, value: MemoryValue): SavedMemory {
+    const key = tidy(name.key), appliesTo = tidy(name.appliesTo ?? "");
+    if (!key || !value.content.trim()) throw new Error("Memory key and content are required");
+    const forgotten = this.db.prepare("SELECT forgotten_at AS at FROM forgotten_memories WHERE scope = ? AND key = ?")
+      .get(name.botId ?? "", key);
+    if (forgotten && (value.origin === "inferred" || value.statedAt <= ((forgotten.at as string | null) ?? "")))
+      throw new Error("The user forgot this memory. Save it only if they state it again.");
+    return this.atomic(() => {
+      const existing = this.db.prepare("SELECT id FROM memories WHERE bot_id IS ? AND key = ? AND applies_to = ?")
+        .get(name.botId, key, appliesTo)?.id as string | undefined;
+      const id = existing ?? randomUUID(), savedAt = new Date().toISOString();
+      const version: MemoryVersion = { ...value, versionId: randomUUID(), savedAt };
+      const { now, planned } = standing([...this.versions(id), version], localDay());
+      if (now !== version && !planned.includes(version)) throw new Error("The user has already said something newer or plainer about this.");
+      if (!existing) this.db.prepare("INSERT INTO memories VALUES (?, ?, ?, ?, ?)").run(id, name.botId, key, appliesTo, savedAt);
+      this.insert(id, version);
+      return { id, botId: name.botId, key, appliesTo, ...version };
+    });
   }
 
+  /** Takes back one value, so the value before it stands again. Taking back the only one forgets the memory. */
+  undo(versionId: string) {
+    const memoryId = this.db.prepare("SELECT memory_id FROM memory_versions WHERE id = ?").get(versionId)?.memory_id as string | undefined;
+    if (!memoryId) throw new Error("Memory not found");
+    if (this.versions(memoryId).length === 1) this.forget(memoryId);
+    else this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
+  }
+
+  /** Removes a memory with every value it had. Only a later statement by the user brings its key back. */
   forget(id: string) {
     const row = this.db.prepare("SELECT bot_id, key FROM memories WHERE id = ?").get(id);
     if (!row) throw new Error("Memory not found");
-    this.db.exec("BEGIN");
-    try {
-      this.db.prepare("INSERT OR IGNORE INTO forgotten_memories VALUES (?, ?)").run(row.bot_id ?? "", row.key);
+    this.atomic(() => {
+      this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
+        ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = excluded.forgotten_at`)
+        .run(row.bot_id ?? "", row.key, new Date().toISOString());
       this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 
-  /** The keys the user forgot among the shared memories and the bot's own. */
+  /** The keys forgotten among the shared memories and the bot's own, and not stated again since. */
   forgottenKeys(botId: string | null): string[] {
-    return this.db.prepare("SELECT DISTINCT key FROM forgotten_memories WHERE scope = '' OR scope = ? ORDER BY key")
+    return this.db.prepare(`SELECT DISTINCT key FROM forgotten_memories WHERE (scope = '' OR scope = ?) AND NOT EXISTS (
+      SELECT 1 FROM memories WHERE COALESCE(bot_id, '') = scope AND memories.key = forgotten_memories.key) ORDER BY key`)
       .all(botId ?? "").map((row) => row.key as string);
   }
 
   /** Keeps the memories a deleted conversation left, without their link to it. */
   unlink(conversationId: string) {
-    this.db.prepare(`UPDATE memories SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
+    this.db.prepare(`UPDATE memory_versions SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
       WHERE json_extract(data, '$.sourceConversationId') = ?`).run(conversationId);
+  }
+
+  /** Records what one step of a run gave the model. Steps in a row given the same share a row. */
+  recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number }) {
+    const versions = JSON.stringify(given.versionIds);
+    const last = this.db.prepare("SELECT rowid, versions FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
+    if (last?.versions === versions) this.db.prepare("UPDATE run_memories SET steps = steps + 1 WHERE rowid = ?").run(last.rowid);
+    else this.db.prepare("INSERT INTO run_memories VALUES (?, ?, ?, ?, ?, 1)").run(runId, model, versions, given.characters, given.leftOut);
   }
 }

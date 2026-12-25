@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   Bot,
   Conversation,
-  Memory,
+  SavedMemory,
   WorkspaceConfig,
 } from "../shared/types.ts";
 
@@ -289,7 +289,7 @@ export function MemoryDialog({
   onOpenConversation: (id: string) => void;
 }) {
   const [scope, setScope] = useState("shared");
-  const [memories, setMemories] = useState<Memory[]>([]);
+  const [memories, setMemories] = useState<SavedMemory[]>([]);
   const [loading, setLoading] = useState(true);
   const [key, setKey] = useState("");
   const [content, setContent] = useState("");
@@ -304,7 +304,7 @@ export function MemoryDialog({
     setEditing(undefined);
     setKey("");
     setContent("");
-    void request<Memory[]>(
+    void request<SavedMemory[]>(
       `/api/memories${botId ? `?botId=${encodeURIComponent(botId)}` : ""}`,
     )
       .then((next) => {
@@ -324,7 +324,7 @@ export function MemoryDialog({
     setSaving(true);
     setError("");
     try {
-      const next = await request<Memory>(
+      const next = await request<SavedMemory>(
         editing
           ? `/api/memories/${encodeURIComponent(editing)}`
           : "/api/memories",
@@ -409,8 +409,8 @@ export function MemoryDialog({
               <strong>{item.key}</strong>
               <p>{item.content}</p>
               <small>
-                {item.userEdited ? "Edited by you" : "Saved memory"} ·{" "}
-                {new Date(item.updatedAt).toLocaleDateString()}
+                {item.origin === "hand edit" ? "Edited by you" : "Saved memory"} ·{" "}
+                {new Date(item.savedAt).toLocaleDateString()}
               </small>
               <div className="memory-actions">
                 {item.sourceConversationId && (

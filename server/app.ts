@@ -22,6 +22,7 @@ import type { Harness } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
 import { agentMemories } from "./memories.ts";
+import { localDay } from "./memory-store.ts";
 import { createRuns } from "./runs.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
 import { isProviderMode, effortChoices, knownEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
@@ -165,6 +166,7 @@ export function createWorkspace(
     return integration(appId);
   }
 
+  /** What the agent is given at each model step, recorded with the run. */
   function agentContext(sessionId: string) {
     const run = store.activeSessionRun(sessionId);
     if (!run) return null;
@@ -172,6 +174,8 @@ export function createWorkspace(
     const bot = botFor(run.conversationId);
     const inScope = appScope(run.conversationId);
     const registered = apps().filter((entry) => inScope(entry.id));
+    const given = memories.given(run.conversationId);
+    store.memory.recordGiven(run.id, provider.model, given);
     const view = run.navigationSurface ? undefined : run.context;
     const currentApp: AppContext | undefined = run.navigationSurface
       ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
@@ -187,8 +191,9 @@ export function createWorkspace(
       currentView: view && inScope(view.source.appId)
         ? { ...view, selection: view.selection?.slice(0, 4000) } : undefined,
       currentApp: currentApp && inScope(currentApp.appId) ? currentApp : undefined,
-      memories: memories.shown(run.conversationId),
-      memoryCount: store.visibleMemories(run.conversationId).length,
+      today: localDay(),
+      memories: given.memories,
+      memoriesLeftOut: given.leftOut,
       forgottenKeys: store.memory.forgottenKeys(bot?.id ?? null),
       checkpoint: snapshot.checkpoint,
       forwardedConversations: snapshot.forwards.map((forward) => {
@@ -267,17 +272,14 @@ export function createWorkspace(
       }
     },
     memory_search({ run, input }) {
-      return memories.find(run.conversationId, typeof input.query === "string" ? input.query : "").slice(0, 20);
+      return memories.search(run.conversationId, typeof input.query === "string" ? input.query : "");
     },
     memory_save({ run, input }) {
       const source = store.snapshot(run.conversationId)!.messages.findLast((message) => message.role === "user")!;
-      return memories.save(run.conversationId, source.id, input);
+      return memories.save(run.conversationId, source, input);
     },
     memory_forget({ run, input }) {
-      const memory = store.visibleMemories(run.conversationId).find((item) => item.id === input.id);
-      if (!memory) throw new Error("Memory is outside this conversation's scope.");
-      store.memory.forget(memory.id);
-      return { forgotten: true, key: memory.key };
+      return memories.forget(run.conversationId, input);
     },
     checkpoint_save({ run, input }) {
       return store.saveCheckpoint(run.conversationId, textField(input.content, "content").slice(0, 4000));

@@ -107,7 +107,7 @@ test("source citations open known app routes while unsafe or unknown local links
 
 test("existing history groups collapsed activity and sources with their own response", () => {
   const snapshot: Snapshot = {
-    memoryIds: [],
+    memoryIds: [], memoryVersions: {},
     conversation: {
       id: "conversation",
       title: "Synthetic",

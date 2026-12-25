@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'memory_saves.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
@@ -314,13 +315,18 @@ class _MemoryDialogState extends State<MemoryDialog> {
           const Padding(
             padding: EdgeInsets.all(20),
             child: Text('No memories yet'),
+          )
+        else if (!loading)
+          Text(
+            'Forget removes a memory and its earlier values. What you said stays in its conversation until you delete that.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ...entries.map(
           (entry) => Column(
             children: [
               ListTile(
                 title: Text(entry['key'] as String),
-                subtitle: Text(entry['content'] as String),
+                subtitle: _MemoryValues(entry),
                 onTap: () => edit(entry),
                 trailing: ConfirmDeleteButton(
                   tooltip: 'Forget memory',
@@ -432,6 +438,46 @@ class _ForwardDialogState extends State<ForwardDialog> {
       ],
     ),
   );
+}
+
+/// What a memory says and when that holds, what the user said for it, and the
+/// values planned and replaced.
+class _MemoryValues extends StatelessWidget {
+  const _MemoryValues(this.memory);
+  final Json memory;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    String day(Json value) => MaterialLocalizations.of(context)
+        .formatShortDate(DateTime.parse(value['statedAt'] as String).toLocal());
+    String source(Json value) => switch (value) {
+      {'origin': 'hand edit'} => 'You wrote this on ${day(value)}.',
+      {'origin': 'inferred', 'words': final String words} =>
+        'Relay’s reading of what you said on ${day(value)}: “$words”',
+      {'words': final String words} => 'You said on ${day(value)}: “$words”',
+      _ => 'Saved from what you said on ${day(value)}.',
+    };
+    final earlier = ((memory['earlier'] as List?) ?? []).cast<Json>();
+    final condition = memoryCondition(memory);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text(memory['content'] as String),
+        if (condition != null) Text('Applies $condition.', style: small),
+        if (memory['open'] == true) Text('Not decided yet.', style: small),
+        Text(source(memory), style: small),
+        for (final value in ((memory['planned'] as List?) ?? []).cast<Json>())
+          Text(
+            'Planned from ${value['appliesFrom']}: ${value['content']}\n${source(value)}',
+            style: small,
+          ),
+        for (final value in earlier)
+          Text('Earlier: ${value['content']}\n${source(value)}', style: small),
+      ],
+    );
+  }
 }
 
 class MemoryEditor extends StatefulWidget {

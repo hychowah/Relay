@@ -46,8 +46,10 @@ You can use Claude, OpenAI or DeepSeek and create bots for different
 tasks. You choose which apps each bot can use. A research bot, for
 example, might have access only to Browser and Files.
 
-When the agent remembers a preference, you can see what it saved and
-undo it. You can also review, edit or delete memories later.
+When the agent remembers a preference or a decision, you can see what it
+saved and undo it. What you say last counts, and the earlier values stay
+on record with your own words. You can review, edit or forget memories
+later.
 
 ## Extend your workspace
 

@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../server/store.ts";
 import { createWorkspace } from "../server/app.ts";
+import { addMemories } from "../server/memories.ts";
 
 const day = 24 * 60 * 60 * 1000;
 function setup(store: Store, deleteSession: (id: string) => Promise<void>) {
   const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
+  addMemories(workspace.app, store);
   workspace.setHarness({
     complete: async () => "",
     async createSession() { return "unused"; }, deleteSession,
@@ -39,8 +41,8 @@ test("Trash hides normal and bot chat history; restore keeps the session, settin
     assert.equal((await workspace.app.request(route, { method: "DELETE" })).status, 409);
     store.finishRun(run.id, "completed");
     store.addForward(source.id, target.id, "Handoff");
-    const memory = store.memory.save({ key: "preference", content: "Keep this memory", sourceConversationId: source.id,
-      sourceMessageId: store.snapshot(source.id)!.messages[0].id });
+    const memory = store.memory.save({ botId: null, key: "preference" }, { content: "Keep this memory", origin: "stated",
+      words: "history", statedAt: run.startedAt, sourceConversationId: source.id, sourceMessageId: store.snapshot(source.id)!.messages[0].id });
     assert.equal((await workspace.app.request(route, { method: "DELETE" })).status, 200);
     const trashedAt = store.trash()[0].trashedAt;
     t.mock.timers.tick(1000);
@@ -55,7 +57,7 @@ test("Trash hides normal and bot chat history; restore keeps the session, settin
     assert.deepEqual(store.searchHistory(target.id, "Unique trash content"), []);
     assert.deepEqual(store.forwards(target.id), []);
     assert.throws(() => store.readHistory(target.id, source.id), /not found/);
-    assert.equal(store.memory.save({ ...memory, content: "Edited while source is in Trash" }, memory.id).content, "Edited while source is in Trash");
+    assert.equal((await post(`/api/memories/${memory.id}`, { content: "Edited while source is in Trash" })).status, 200);
     await workspace.purgeTrash();
     assert.equal((await post(route + "/restore")).status, 200);
     assert.equal(store.sessionId(source.id), "source-session");
@@ -92,8 +94,8 @@ test("24-hour cleanup removes the agent session and dependent records, retries f
     store.finishRun(run.id, "completed");
     store.saveCheckpoint(source.id, "Discard checkpoint");
     store.addForward(source.id, keep.id, "Handoff");
-    const memory = store.memory.save({ key: "preference", content: "Keep this memory", sourceConversationId: source.id,
-      sourceMessageId: store.snapshot(source.id)!.messages[0].id });
+    const memory = store.memory.save({ botId: null, key: "preference" }, { content: "Keep this memory", origin: "stated",
+      words: "history", statedAt: run.startedAt, sourceConversationId: source.id, sourceMessageId: store.snapshot(source.id)!.messages[0].id });
     store.trashConversation(source.id);
     t.mock.timers.tick(day - 1);
     assert.deepEqual(store.expiredTrash(), []);
