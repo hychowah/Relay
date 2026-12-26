@@ -217,14 +217,17 @@ the receiving app's copies and sessions intact.
 
 `GET /api/wrong-answers` lists the answers marked with **This was wrong**, by
 the user or the agent, newest first. Each has its question, the note, the
-memory values, page version and model of each step (`given`), the run's
-project with its page as it is now, and the run's tool calls. Look
+memory values, project page and model of each step (`given`), the run's
+project, and the run's tool calls. Look
 for the first step that failed: was it saved, saved in time, in scope,
 searched for, found, given to the model, read correctly? Judge the answer by
 what was available then. An empty `given` means that Relay recorded nothing,
 as for runs before 2026-12-25; a value undone or forgotten since shows only
 its id. Forgetting also takes the value out of the recorded memory searches,
-saves and forgets, which then hold only the memory's name.
+saves and forgets, which then hold only the memory's name. The page is as the
+step was given it. It has only its version when Relay has no copy: that page was
+saved before 2026-12-26 and since replaced, or a memory of the project, or of
+no project, was forgotten since.
 
 ### Crash reports on Android
 

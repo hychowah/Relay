@@ -379,7 +379,8 @@ export function createWorkspace(
     if (!run) throw new Error("No active Relay request for this session.");
     const input = raw as Record<string, unknown>;
     // A suggested page is kept once, with its project, where forgetting reaches it.
-    const tool = store.startTool(run.id, name, name === "project_page_suggest" ? { version: input.version } : input);
+    const suggests = name === "project_page_suggest";
+    const tool = store.startTool(run.id, name, suggests ? { version: input.version } : input);
     let output: unknown;
     const signal = runs.signal(run.id);
     try {
@@ -393,7 +394,8 @@ export function createWorkspace(
       };
     }
     if (name !== "app_call") {
-      store.finishTool(tool.id, name === "app_screen" ? operationToolResult(output).output : output);
+      store.finishTool(tool.id, name === "app_screen" ? operationToolResult(output).output
+        : suggests ? { ...output as object, waitingText: undefined } : output);
       return output;
     }
     // A kept file stays in the conversation; the model gets only its relayFile id.

@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Project } from "../shared/types.ts";
+import { lineSays } from "./word-search.ts";
 
 /**
  * The projects, each with one page. The page is the user's: only they save it,
  * and the agent only suggests one. A waiting suggestion is always for the page
- * as it stands, because any change to the page drops it. `Store` opens the
- * database and holds the one instance, as `store.projects`.
+ * as it stands, because any change to the page drops it, or makes it anew where
+ * lines it takes out are still there. `project_pages` keeps each version as it
+ * was saved, to show what an answer was given, until a forget. `Store` opens
+ * the database and holds the one instance, as `store.projects`.
  */
 export class ProjectStore {
   private db: DatabaseSync;
@@ -16,10 +19,13 @@ export class ProjectStore {
     this.db.exec(`CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL,
       page TEXT NOT NULL DEFAULT '', page_version INTEGER NOT NULL DEFAULT 0, suggestion TEXT
+    );
+    CREATE TABLE IF NOT EXISTS project_pages (
+      project_id TEXT NOT NULL REFERENCES projects(id), version INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (project_id, version)
     )`);
   }
 
-  private read(where: string, ...values: string[]): Project[] {
+  private read(where: string, ...values: Array<string | null>): Project[] {
     return this.db.prepare(`SELECT * FROM projects ${where} ORDER BY rowid`).all(...values).map((row) => ({
       id: row.id as string, name: row.name as string, createdAt: row.created_at as string,
       page: { version: row.page_version as number, text: row.page as string },
@@ -48,14 +54,39 @@ export class ProjectStore {
 
   /** Puts `text` in place of page `version`. Undefined when that is no longer the page. */
   savePage(id: string, version: number, text: string): Project | undefined {
+    const forgotten = this.get(id)?.suggestion?.takesOut ?? [];
     const saved = this.db.prepare(`UPDATE projects SET page = ?, page_version = page_version + 1, suggestion = NULL
       WHERE id = ? AND page_version = ?`).run(text, id, version).changes;
-    return saved ? this.get(id) : undefined;
+    if (!saved) return undefined;
+    // A copy of a page that still says what was forgotten would outlive the user's taking it out.
+    if (!this.takeOut(id, forgotten)) this.db.prepare("INSERT INTO project_pages VALUES (?, ?, ?)").run(id, version + 1, text);
+    return this.get(id);
   }
 
-  /** Suggests `text` in place of page `version` and of an earlier suggestion. Undefined when that is no longer the page. */
-  suggest(id: string, version: number, text: string, conversationId: string): Project["suggestion"] | undefined {
-    const suggestion = { id: randomUUID(), text, conversationId, createdAt: new Date().toISOString() };
+  /** Suggests the page without those of `lines` it has. False when it has none. */
+  private takeOut(id: string, lines: string[]): boolean {
+    const { page } = this.get(id)!, all = page.text.split("\n");
+    const takesOut = all.filter((line) => lines.includes(line));
+    if (takesOut.length) this.suggest(id, page.version, all.filter((line) => !lines.includes(line)).join("\n").trim(), null, takesOut);
+    return takesOut.length > 0;
+  }
+
+  /** The page as it was at `version`. Undefined when Relay has no copy: saved before 2026-12-26 and since replaced, or not kept because of a forget. */
+  pageAt(id: string, version: number): string | undefined {
+    const { page } = this.get(id)!;
+    if (version === page.version) return page.text;
+    // Version 0 is the page before the user wrote one.
+    return version === 0 ? "" : this.db.prepare("SELECT text FROM project_pages WHERE project_id = ? AND version = ?")
+      .get(id, version)?.text as string | undefined;
+  }
+
+  /**
+   * Suggests `text` in place of page `version` and of an earlier suggestion,
+   * whose forgotten lines stay on record. Undefined when that is no longer the page.
+   */
+  suggest(id: string, version: number, text: string, conversationId: string | null,
+    takesOut = this.get(id)?.suggestion?.takesOut): Project["suggestion"] | undefined {
+    const suggestion = { id: randomUUID(), text, conversationId, createdAt: new Date().toISOString(), takesOut };
     const saved = this.db.prepare("UPDATE projects SET suggestion = ? WHERE id = ? AND page_version = ?")
       .run(JSON.stringify(suggestion), id, version).changes;
     return saved ? suggestion : undefined;
@@ -68,9 +99,8 @@ export class ProjectStore {
 
   /** Makes the suggestion the page. Undefined when it no longer waits: forgotten, dismissed or replaced since the user saw it. */
   acceptSuggestion(id: string, suggestionId: string): Project | undefined {
-    const saved = this.db.prepare(`UPDATE projects SET page = json_extract(suggestion, '$.text'), page_version = page_version + 1,
-      suggestion = NULL WHERE id = ? AND json_extract(suggestion, '$.id') = ?`).run(id, suggestionId).changes;
-    return saved ? this.get(id) : undefined;
+    const project = this.get(id);
+    return project?.suggestion?.id === suggestionId ? this.savePage(id, project.page.version, project.suggestion.text) : undefined;
   }
 
   /** Drops the suggestion if it still waits, and leaves a newer one. */
@@ -78,8 +108,20 @@ export class ProjectStore {
     this.db.prepare("UPDATE projects SET suggestion = NULL WHERE id = ? AND json_extract(suggestion, '$.id') = ?").run(id, suggestionId);
   }
 
-  /** Drops what waits in one project, or in every project. */
-  dropSuggestions(id: string | null) {
-    this.db.prepare("UPDATE projects SET suggestion = NULL WHERE ? IS NULL OR id = ?").run(id, id);
+  /**
+   * Follows a forgotten memory's `values` into one project or, for a memory of
+   * no project, into every one. The agent's waiting suggestion and the kept
+   * versions of the page may hold them in any words, so those go. The page
+   * itself is the user's: where lines of it plainly say a value, and none that
+   * still `stands`, Relay suggests it without them.
+   */
+  forget(id: string | null, key: string, values: string[], stands: string[]) {
+    this.db.prepare("DELETE FROM project_pages WHERE ? IS NULL OR project_id = ?").run(id, id);
+    for (const { id: projectId, page, suggestion } of this.read("WHERE ? IS NULL OR id = ?", id, id)) {
+      const says = (line: string) => (value: string) => lineSays(line, key, value);
+      const lines = page.text.split("\n").filter((line) => suggestion?.takesOut?.includes(line) ||
+        values.some(says(line)) && !stands.some(says(line)));
+      if (!this.takeOut(projectId, lines) && suggestion) this.dismissSuggestion(projectId, suggestion.id);
+    }
   }
 }

@@ -7,6 +7,12 @@ import type { Store } from "./store.ts";
  * what was saved, given, searched and read.
  */
 export function addWrongAnswers(app: Hono, store: Store) {
+  /** The page as a step was given it, not as it is now. A version that Relay has no copy of has only its number. */
+  const pageGiven = (projectId: string | null | undefined, version: number | null) => {
+    if (!projectId || version === null) return null;
+    const text = store.projects.pageAt(projectId, version);
+    return text === undefined ? { version, removed: true } : { version, text };
+  };
   const route = "/api/conversations/:id/messages/:messageId/wrong";
   app.put(route, async (c) => {
     const { note } = await c.req.json() as Record<string, unknown>;
@@ -27,9 +33,8 @@ export function addWrongAnswers(app: Hono, store: Store) {
       return {
         ...mark, conversationId: id, conversationTitle: title, question: question?.text, answer: messages[at].text,
         // Nothing here means Relay did not record it, not that the model was given nothing.
-        given: run ? store.memory.given(run.id) : [],
-        // The page as it is now. It was given as it was at `given`'s pageVersion.
-        project: run?.projectId ? { name: store.projects.get(run.projectId)!.name, page: store.projects.get(run.projectId)!.page } : null,
+        given: run ? store.memory.given(run.id).map(({ pageVersion, ...step }) => ({ ...step, page: pageGiven(run.projectId, pageVersion) })) : [],
+        project: run?.projectId ? store.projects.get(run.projectId)!.name : null,
         tools: tools.filter((tool) => tool.runId === run?.id).map(({ name, input, output }) => ({ name, input, output })),
       };
     });

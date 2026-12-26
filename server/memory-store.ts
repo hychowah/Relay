@@ -61,9 +61,9 @@ const owner = "COALESCE(memories.project_id, memories.bot_id, '')";
 /** The memories' tables. `Store` opens the database and holds the one instance, as `store.memory`. */
 export class MemoryStore {
   private db: DatabaseSync;
-  private projects: Pick<ProjectStore, "dropSuggestions">;
+  private projects: Pick<ProjectStore, "forget">;
 
-  constructor(db: DatabaseSync, projects: Pick<ProjectStore, "dropSuggestions">) {
+  constructor(db: DatabaseSync, projects: Pick<ProjectStore, "forget">) {
     this.db = db;
     this.projects = projects;
     this.db.exec(`
@@ -217,7 +217,7 @@ export class MemoryStore {
   undo(versionId: string, at?: string) {
     const memoryId = this.db.prepare("SELECT memory_id FROM memory_versions WHERE id = ?").get(versionId)?.memory_id as string | undefined;
     if (!memoryId) throw new Error("Memory not found");
-    if (this.versions(memoryId).length === 1) this.remove(memoryId, [], at);
+    if (this.versions(memoryId).length === 1) this.remove(memoryId, [], at, false);
     else this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
   }
 
@@ -231,11 +231,12 @@ export class MemoryStore {
 
   /**
    * Removes a memory's values but `kept`, from the records of past runs too.
-   * Only what the user says at `at` or later brings its key back. A page the
-   * agent suggested where the memory was seen may hold the value, so that goes
-   * as well; the page itself is the user's.
+   * Only what the user says at `at` or later brings its key back. The pages of
+   * the projects where the memory was seen may hold the values too. A save that
+   * is undone was wrong, which says nothing against the user's own page, so
+   * `fromPage` is false for it.
    */
-  private remove(id: string, kept: MemoryVersion[], at = new Date().toISOString()) {
+  private remove(id: string, kept: MemoryVersion[], at = new Date().toISOString(), fromPage = true) {
     const row = this.db.prepare("SELECT bot_id AS botId, project_id AS projectId, key FROM memories WHERE id = ?")
       .get(id) as unknown as MemoryScope & { key: string } | undefined;
     if (!row) throw new Error("Memory not found");
@@ -244,7 +245,8 @@ export class MemoryStore {
       this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
         ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = max(COALESCE(forgotten_at, ''), excluded.forgotten_at)`)
         .run(row.projectId ?? row.botId ?? "", row.key, at);
-      this.projects.dropSuggestions(row.projectId);
+      const gone = fromPage ? this.versions(id).filter((version) => !keptIds.includes(version.versionId)) : [];
+      this.projects.forget(row.projectId, row.key, gone.map((version) => version.content), kept.map((version) => version.content));
       if (kept.length) this.db.prepare("DELETE FROM memory_versions WHERE memory_id = ? AND id NOT IN (SELECT value FROM json_each(?))")
         .run(id, JSON.stringify(keptIds));
       else this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
@@ -295,8 +297,8 @@ export class MemoryStore {
     const value = this.db.prepare(`SELECT memories.key, memory_versions.data FROM memory_versions
       JOIN memories ON memories.id = memory_versions.memory_id WHERE memory_versions.id = ?`);
     return this.db.prepare(`SELECT model, versions, characters, left_out AS leftOut, steps, page_version AS pageVersion FROM run_memories
-      WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, ...row }) => ({
-      ...row, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
+      WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, pageVersion, ...row }) => ({
+      ...row, pageVersion: pageVersion as number | null, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
         const found = value.get(versionId);
         return found ? { key: found.key, ...JSON.parse(found.data as string) as MemoryVersion } : { versionId, removed: true };
       }),

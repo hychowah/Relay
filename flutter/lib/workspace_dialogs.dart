@@ -401,8 +401,8 @@ class _MemoryListState extends State<MemoryList> {
         )
       else if (!loading)
         Text(
-          'Forget removes a memory and its earlier values. The messages in a conversation stay until you delete that conversation.'
-          '${widget.owner.projectId == null ? '' : ' The page stays as you wrote it, so take it out there too.'}',
+          'Forget removes a memory and its earlier values. The messages in a conversation stay until you delete that conversation. '
+          'A project’s page stays as you wrote it: where a line plainly says the same, Relay suggests in Projects that you take it out. It can miss other wording.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ...entries.map(

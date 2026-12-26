@@ -56,17 +56,26 @@ export function addProjects(app: Hono, store: Store) {
 /** The agent's side of projects: it reads its conversation's own project and suggests changes to the page. */
 export function agentProjects(store: Store) {
   return {
-    /** The run's project with its page or, in a conversation with none, the names the agent may suggest one from. */
+    /**
+     * The run's project with its page or, in a conversation with none, the
+     * names the agent may suggest one from. A waiting suggestion is left out,
+     * so that no answer takes a draft for a decision.
+     */
     given(run: SavedRun) {
       if (!run.projectId) return { project: null, projects: store.projects.list().map((project) => project.name) };
-      const { name, page, suggestion } = store.projects.get(run.projectId)!;
-      return { project: { name, page, ...(suggestion ? { waitingSuggestion: suggestion.text } : {}) } };
+      const { name, page } = store.projects.get(run.projectId)!;
+      return { project: { name, page } };
     },
 
+    /** Suggests a page, or gives the one that waits, which the agent must name to replace it. */
     suggestPage(run: SavedRun, input: Record<string, unknown>) {
       const project = run.projectId ? store.projects.get(run.projectId)! : undefined;
       if (!project) throw new Error("This conversation has no project. Only the user can choose one.");
       if (!project.page.version) throw new Error("The user writes the first version of the page. Offer a draft only if they ask for one.");
+      if (project.suggestion && project.suggestion.id !== input.replaces) return {
+        waitingId: project.suggestion.id, waitingText: project.suggestion.text,
+        next: "Nothing was suggested, because this draft already waits for the user's review on the project's screen. If it does what yours would, tell them so. If not, make your change to waitingText and suggest again, with waitingId as replaces.",
+      };
       const suggestion = store.projects.suggest(project.id, Number(input.version), pageField(input.text), run.conversationId);
       if (!suggestion) throw new Error("The page has changed. Start again from the page as it is now.");
       return { suggestionId: suggestion.id, projectId: project.id, projectName: project.name };

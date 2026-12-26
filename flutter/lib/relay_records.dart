@@ -29,8 +29,8 @@ typedef MemoryOwner = ({String? botId, String? projectId});
 /// The project a conversation belongs to.
 typedef ProjectName = ({String id, String name});
 
-/// A project with the user's page on it, and the whole page the agent suggests
-/// in its place while the user has not decided.
+/// A project with the user's page on it, and the whole page suggested in its
+/// place while the user has not decided.
 class Project {
   Project.fromJson(Json json)
     : id = json['id'],
@@ -38,13 +38,20 @@ class Project {
       version = json['page']['version'],
       page = json['page']['text'],
       suggestionId = json['suggestion']?['id'],
-      suggestion = json['suggestion']?['text'];
+      suggestion = json['suggestion']?['text'],
+      takesOutForgotten =
+          json['suggestion'] != null &&
+          json['suggestion']['conversationId'] == null;
   final String id, name, page;
 
   /// The page's version, 0 while it is not written. A save names the one it
   /// changes, so that it never replaces a newer page unseen.
   final int version;
   final String? suggestionId, suggestion;
+
+  /// Whether Relay made the suggestion, to take out what the user forgot. The
+  /// agent makes every other.
+  final bool takesOutForgotten;
 }
 
 class Conversation {

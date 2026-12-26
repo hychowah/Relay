@@ -29,14 +29,14 @@ class Projects {
       asked.add('${request.method} $path ${request.body}'.trim());
     }
     if (path == '/api/projects') return f.reply([_arm()]);
-    if (path == '/api/projects/arm/suggestion/s1') {
+    if (path.startsWith('/api/projects/arm/suggestion/')) {
       page = suggestion!['text'] as String;
       version++;
       suggestion = null;
       return f.reply(_arm());
     }
     if (path == '/api/memories/m1') {
-      suggestion = null;
+      suggestion = {'id': 's3', 'text': 'Goal: a light arm\nMotor: open'};
       return f.reply({});
     }
     if (path == '/api/projects/arm/page') {
@@ -125,7 +125,11 @@ void main() {
         },
       ];
       const suggested = 'Goal: a light arm\nHousing: 20 mm\nMotor: open';
-      server.suggestion = {'id': 's1', 'text': suggested};
+      server.suggestion = {
+        'id': 's1',
+        'text': suggested,
+        'conversationId': 'conversation',
+      };
       f.w.snapshot = ConversationSnapshot.fromJson({
         'messages': [],
         'openSuggestions': ['s1'],
@@ -172,7 +176,11 @@ void main() {
       await tester.tap(find.text('Close').last);
       await tester.pumpAndSettle();
 
-      server.suggestion = {'id': 's2', 'text': 'Housing: 20 mm'};
+      server.suggestion = {
+        'id': 's2',
+        'text': 'Housing: 20 mm',
+        'conversationId': 'conversation',
+      };
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Review'));
@@ -184,6 +192,13 @@ void main() {
       await tester.tap(find.text('Forget'));
       await tester.pumpAndSettle();
       expect(find.text('Accept'), findsNothing, reason: 'It may hold it');
+      expect(find.text('The page may still say what you forgot'), findsOne);
+      expect(find.text('Housing: 20 mm'), findsOneWidget);
+      expect(server.page, suggested, reason: 'The page is the user’s');
+      await tester.tap(find.text('Take out'));
+      await tester.pumpAndSettle();
+      expect(server.page, 'Goal: a light arm\nMotor: open');
+      expect(find.text('Take out'), findsNothing);
 
       server.asked.clear();
       await tester.tap(find.text('Add memory'));
@@ -204,5 +219,6 @@ void main() {
     expect(shown('a\nb\nc', 'a\nx\nc\nd'), '-b +x +d');
     expect(shown('a\nb', 'b'), '-a');
     expect(shown('a', 'a'), '');
+    expect([shown('a', ''), shown('', 'a')], ['-a', '+a']);
   });
 }

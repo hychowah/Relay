@@ -233,7 +233,11 @@ class _ProjectsDialogState extends State<_ProjectsDialog> {
             title: Text(project.name),
             subtitle: project.suggestion == null
                 ? null
-                : const Text('The agent suggests a change to its page'),
+                : Text(
+                    project.takesOutForgotten
+                        ? 'Its page may still say what you forgot'
+                        : 'The agent suggests a change to its page',
+                  ),
             selected: project.id == widget.workspace.project?.id,
             trailing: IconButton(
               tooltip: 'Rename project',
@@ -394,6 +398,7 @@ class _ProjectDialogState extends State<_ProjectDialog> {
               SuggestionCard(
                 page: project.page,
                 suggestion: suggestion,
+                takesOutForgotten: project.takesOutForgotten,
                 onAccept: working
                     ? null
                     : () => change(
@@ -424,7 +429,7 @@ class _ProjectDialogState extends State<_ProjectDialog> {
             MemoryList(
               workspace: widget.workspace,
               owner: (botId: null, projectId: project.id),
-              // It takes a waiting suggestion with it.
+              // It takes a waiting suggestion with it, and may leave one.
               onForgotten: load,
               onSelected: () {
                 widget.onSelected();

@@ -106,8 +106,13 @@ export interface Project {
   createdAt: string;
   /** The user's own summary: goal, decisions, open problems, links. Version 0 is not written yet. */
   page: { version: number; text: string };
-  /** A whole page the agent suggests in place of this one, until the user decides or the page changes. */
-  suggestion: { id: string; text: string; conversationId: string; createdAt: string } | null;
+  /**
+   * A whole page suggested in place of this one, until the user decides or the
+   * page changes: by the agent in a conversation or, with none, by Relay, to
+   * take out the lines that still say what the user forgot. Those are
+   * `takesOut`, which the agent's own suggestion in its place keeps.
+   */
+  suggestion: { id: string; text: string; conversationId: string | null; createdAt: string; takesOut?: string[] } | null;
 }
 
 export interface BotInput {

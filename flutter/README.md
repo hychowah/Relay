@@ -79,11 +79,14 @@ different bots can share one.
   cannot change while a reply runs.
 - **The page** holds up to 4,000 characters, which the agent reads in every chat
   of the project. Only you change it. The agent suggests a change, which its
-  reply shows with **Review**: accept it, edit it first, or dismiss it. When the
-  page changes in the meantime, the suggestion goes.
-- **Forget** removes a project's memory with its earlier values, and a waiting
-  suggestion, which may hold the value. The page stays as you wrote it: take the value out there too, or
-  accept the change the agent suggests.
+  reply shows with **Review**: accept it, edit it first, or dismiss it. Until
+  you accept it, other chats do not answer from it. When the page changes in the
+  meantime, the suggestion goes.
+- **Forget** removes a memory with its earlier values, and any waiting
+  suggestion or older copy of a page that may hold them. The page stays as you
+  wrote it, and the agent keeps reading it. Where a line plainly says the same,
+  Relay marks the project in **Projects** and offers **Take out** or **Keep**.
+  It can miss other wording.
 
 The agent can suggest a project for a chat, but only you choose it. Projects
 cannot be deleted yet, and the web page does not show them.

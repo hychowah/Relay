@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { searchTerms, searchWords } from "../server/word-search.ts";
+import { lineSays, searchTerms, searchWords } from "../server/word-search.ts";
 import { Store } from "../server/store.ts";
 
 const search = (query: string, texts: string[]) => searchWords(query, texts, (text) => text).map(({ item }) => item);
@@ -20,6 +20,15 @@ test("any word matches, the whole phrase comes first, and common words do not de
   assert.equal(search("what is the housing limit", texts)[0], "Housing limit is 18 mm");
   assert.deepEqual(search("gearbox", texts), []);
   assert.deepEqual(search("外壳直径", ["外壳 直径 18", "直径", "电机"]), ["外壳 直径 18", "直径"]);
+});
+
+test("a page's line says a forgotten value when it has its number and subject, or most of its words", () => {
+  const says = (line: string) => lineSays(line, "housing limit", "Use 18 mm for the first prototype's housing");
+  assert.deepEqual(["- **Housing:** 18mm", "Decided: the housing is 18 mm, the motor 24 V"].map(says), [true, true]);
+  assert.deepEqual(["Housing: 20 mm", "Housing", "## First prototype", "Phase 18", "Motor shaft: 18 mm", "Housing: 180 mm", ""].filter(says), []);
+  const supplier = (line: string) => lineSays(line, "supplier", "Order the bearings from Acme");
+  assert.deepEqual(["Supplier: Acme", "Supplier: open", "## Bearings", "Bearings from Acme by May"].map(supplier), [true, false, false, true]);
+  assert.ok(lineSays("Filament: PLA", "filament", "PLA, 1.75 mm"), "A number beside the value need not be there");
 });
 
 test("conversation search finds words in any order and shows the message around them", () => {

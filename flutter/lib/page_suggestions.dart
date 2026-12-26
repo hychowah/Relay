@@ -1,10 +1,12 @@
-// What the agent suggests changing on a project's page, shown line by line.
+// What the agent, or Relay after a forget, suggests changing on a project's
+// page, shown line by line.
 import 'package:material_ui/material_ui.dart';
 
 /// The lines to take out of [before] and put in to make it [after], in the
 /// order they stand. The lines that stay are left out.
 List<({bool added, String text})> changedLines(String before, String after) {
-  final a = before.split('\n'), b = after.split('\n');
+  List<String> lines(String page) => page.isEmpty ? const [] : page.split('\n');
+  final a = lines(before), b = lines(after);
   // The most lines a[i..] and b[j..] have in common, in order.
   final common = [
     for (var i = 0; i <= a.length; i++) List.filled(b.length + 1, 0),
@@ -34,18 +36,22 @@ List<({bool added, String text})> changedLines(String before, String after) {
   return changes;
 }
 
-/// The page the agent suggests, as the changes it makes to [page], with what
-/// the user can do about it.
+/// The suggested page, as the changes it makes to [page], with what the user
+/// can do about it.
 class SuggestionCard extends StatelessWidget {
   const SuggestionCard({
     super.key,
     required this.page,
     required this.suggestion,
+    required this.takesOutForgotten,
     required this.onAccept,
     required this.onEdit,
     required this.onDismiss,
   });
   final String page, suggestion;
+
+  /// Whether it only takes out lines that still say what the user forgot.
+  final bool takesOutForgotten;
 
   /// Null while one of them is under way.
   final VoidCallback? onAccept, onEdit, onDismiss;
@@ -70,10 +76,16 @@ class SuggestionCard extends StatelessWidget {
           Row(
             spacing: 8,
             children: [
-              Icon(suggestionIcon, size: 18, color: colors.primary),
+              Icon(
+                takesOutForgotten ? forgottenIcon : suggestionIcon,
+                size: 18,
+                color: colors.primary,
+              ),
               Expanded(
                 child: Text(
-                  'The agent suggests a change',
+                  takesOutForgotten
+                      ? 'The page may still say what you forgot'
+                      : 'The agent suggests a change',
                   style: theme.textTheme.titleSmall,
                 ),
               ),
@@ -105,12 +117,18 @@ class SuggestionCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton(onPressed: onAccept, child: const Text('Accept')),
+              FilledButton(
+                onPressed: onAccept,
+                child: Text(takesOutForgotten ? 'Take out' : 'Accept'),
+              ),
               OutlinedButton(
                 onPressed: onEdit,
                 child: const Text('Edit first'),
               ),
-              TextButton(onPressed: onDismiss, child: const Text('Dismiss')),
+              TextButton(
+                onPressed: onDismiss,
+                child: Text(takesOutForgotten ? 'Keep' : 'Dismiss'),
+              ),
             ],
           ),
         ],
@@ -120,3 +138,4 @@ class SuggestionCard extends StatelessWidget {
 }
 
 const suggestionIcon = Icons.rate_review_outlined;
+const forgottenIcon = Icons.playlist_remove;
