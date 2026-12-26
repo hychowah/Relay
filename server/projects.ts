@@ -72,12 +72,21 @@ export function agentProjects(store: Store) {
   const about = (page: string) => page.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#"))?.slice(0, 200) ?? "";
 
   return {
-    /** The question's project with its page, and the others by name. A waiting suggestion is left out, so that no answer takes a draft for a decision. */
+    /**
+     * The question's project with its page, the others by name, and the chat's
+     * earlier messages that the user moved, which the agent's own replies still
+     * say are elsewhere. A waiting suggestion is left out, so that no answer
+     * takes a draft for a decision.
+     */
     given(run: SavedRun) {
       const all = store.projects.list(), own = all.find((project) => project.id === run.projectId);
+      const { messages, runs } = store.snapshot(run.conversationId)!;
+      const moved = runs.filter((item) => item.projectFirst).map((item) => ({
+        message: messages.find((message) => message.id === item.messageId)?.text.slice(0, 200), project: item.projectName ?? null }));
       return {
         project: own ? { name: own.name, chosenBy: store.conversation(run.conversationId)!.projectId ? "user" : "relay", page: own.page } : null,
         otherProjects: all.filter((project) => project !== own).map(({ name, page }) => ({ name, about: about(page.text) })),
+        ...(moved.length ? { movedByUser: moved } : {}),
       };
     },
 

@@ -315,7 +315,8 @@ test("Wrong project moves what the message saved, or checks it again, and the re
   assert.deepEqual([moved.words, moved.statedAt], [text, saved.statedAt]);
   assert.deepEqual([(chatNow.tools[1].output as SavedMemory & { projectName: string }).projectName, chatNow.memoryVersions], ["Arm", { [moved.versionId]: "stands" }]);
   assert.deepEqual([chatNow.runs[0].projectName, chatNow.runs[0].projectBy, checks.length], ["Arm", "user", 0]);
-  assert.equal((await say(id, "Next")).run.projectId, arm.id, "The next message starts there");
+  const next = await say(id, "Next");
+  assert.deepEqual([next.run.projectId, next.context().movedByUser], [arm.id, [{ message: text, project: "Arm" }]], "The next message starts there");
   const [review] = await json<Array<{ project: unknown; note: string; answer: string }>>("/api/wrong-answers");
   assert.deepEqual([review.project, review.note, review.answer],
     [{ name: "Arm", by: "user", first: { name: "Hand", by: "agent" } }, "Wrong project", "Noted"]);
@@ -326,13 +327,19 @@ test("Wrong project moves what the message saved, or checks it again, and the re
   assert.deepEqual([values(arm.id), values(hand.id), checks.length], [[], [["18 mm", 0]], 0], "What was forgotten is not saved again");
 
   const other = await chat(), missed = await say(other.id, "Use 5 screws for the lid");
+  store.message(other.id, { id: "asks", role: "assistant", text: "Which project is the lid for?", createdAt: new Date().toISOString() });
   missed.end();
+  let seen = "";
+  await agentMemories(store).afterReply(missed.run, { id: missed.run.messageId!, text: "Use 5 screws for the lid" },
+    async (prompt) => { seen = prompt; return ""; }, new AbortController().signal);
+  assert.match(seen, /<assistant_reply>\nWhich project is the lid for\?/, "The check sees what the agent asked");
   reply.text = JSON.stringify({ memories: [{ scope: "project", project: "Hand", key: "lid screws", content: "5 screws", words: "Use 5 screws" }] });
   checks.length = 0;
   while ((await correct(missed.run, hand.id)).status === 409) await new Promise((resolve) => setTimeout(resolve, 20));
   while ((await correct(missed.run, null)).status === 409) await new Promise((resolve) => setTimeout(resolve, 20));
   const { tools } = await json<Snapshot>(`/api/conversations/${other.id}`);
   assert.deepEqual([checks.length, (tools[0].input as { key: string }).key, tools[0].output], [1, "lid screws", { takenBack: true }], "It was checked again and saved in Hand, then taken back");
+  assert.doesNotMatch(checks[0], /<assistant_reply>/, "The user has answered that by now");
   assert.deepEqual([values(hand.id), store.memory.forgottenKeys({ botId: null, projectId: hand.id })], [[["18 mm", 0]], []]);
   await call(`/api/conversations/${other.id}/project`, "PUT", { projectId: arm.id });
   assert.equal((await correct(missed.run, hand.id)).status, 409, "The user chose the chat's project");

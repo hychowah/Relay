@@ -42,12 +42,13 @@ export function addMemories(app: Hono, store: Store) {
   });
 }
 
-const checkPrompt = (message: string, bot: { name: string; objective: string } | undefined,
+const checkPrompt = (message: string, answer: string, bot: { name: string; objective: string } | undefined,
   project: string | undefined, others: string[], memories: unknown[]) => `<relay_memory_check>
 Decide what a personal assistant should remember about its user from the one message below. Save only what will still be true next time and will change later answers. Most messages hold nothing to save. Read the message like this:
 ${memoryReading}
 - A message that makes sense only with the reply before it, such as "Yes, do that": save nothing.
-- Anything already saved: save nothing, unless the user states it again. Then give it again exactly as it is saved, because it counts from now on. To change a saved memory, use its scope, key and appliesTo as they are.
+- Anything already saved: save nothing, unless the user states it again. Then give it again exactly as it is saved, because it counts from now on. To change a saved memory, use its scope, key and appliesTo as they are.${answer ? `
+- The assistant's reply is below only to show whether it asked the user something. If it asks which project the message is for, or whether to save it: save nothing.` : ""}
 
 Today: ${localDay()}
 Bot: ${bot ? `${bot.name}: ${bot.objective}` : "none, so scope is never bot"}
@@ -59,7 +60,11 @@ ${memories.map((memory) => JSON.stringify(memory)).join("\n") || "none"}
 <user_message>
 ${message}
 </user_message>
-
+${answer && `
+<assistant_reply>
+${answer}
+</assistant_reply>
+`}
 Answer with JSON only, in this shape, with the user's exact words. Add "appliesTo", "appliesFrom", "open" or "endsPlans" only where the examples do, and "inferred": true when it is your reading rather than what the user said:
 {"memories":[{"scope":"shared","key":"short stable key","content":"one short sentence","words":"exact words from the user message"}]}
 Answer {"memories":[]} when there is nothing to save.
@@ -235,17 +240,21 @@ export function agentMemories(store: Store) {
      * model once, by `complete`, whether `message` (the run's own user message)
      * holds something lasting, and saves what it proposes, as said when the
      * message was sent. Never throws: a check that fails or times out saves
-     * nothing, and so does a save that is refused. `again` checks whatever the
-     * agent changed, for a question since put in another project.
+     * nothing, and so does a save that is refused. Where there are projects it
+     * also sees the reply, so as not to save what the agent has just asked
+     * about. `again` checks whatever the agent changed or asked, for a question
+     * that the user has since put in another project.
      */
     async afterReply(run: SavedRun, message: { id: string; text: string },
       complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again = false) {
       try {
-        if (!again && store.snapshot(run.conversationId)!.tools.some((tool) => tool.runId === run.id &&
+        const { messages, tools } = store.snapshot(run.conversationId)!;
+        if (!again && tools.some((tool) => tool.runId === run.id &&
           ["memory_save", "memory_forget"].includes(tool.name))) return;
         const { botId, projectId } = scope(run);
         const projects = store.projects.list();
-        const reply = await complete(checkPrompt(message.text, botId ? store.bot(botId) : undefined,
+        const answer = again || !projects.length ? "" : messages.slice(messages.findIndex((item) => item.id === run.messageId) + 1).map((item) => item.text).join("\n");
+        const reply = await complete(checkPrompt(message.text, answer, botId ? store.bot(botId) : undefined,
           projects.find((project) => project.id === projectId)?.name,
           projects.filter((project) => project.id !== projectId).map((project) => project.name), given(run).memories),
           AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
