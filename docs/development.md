@@ -227,7 +227,9 @@ its id. Forgetting also takes the value out of the recorded memory searches,
 saves and forgets, which then hold only the memory's name. The page is as the
 step was given it. It has only its version when Relay has no copy: that page was
 saved before 2026-12-26 and since replaced, or a memory of the project, or of
-no project, was forgotten since.
+no project, was forgotten since. A copy saved after a forget can still hold the
+value, when the page went on saying it in other words, in a line reformatted
+since, or in one the user chose to keep.
 
 ### Crash reports on Android
 

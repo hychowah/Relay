@@ -171,8 +171,10 @@ test("the user owns the page: the agent suggests against the page as it stands, 
   assert.equal(store.projects.pageAt(projectId, 1), undefined, "An earlier version may hold it too");
 
   // The line stays pointed out, and in no copy of the page, until the user takes it out or keeps it.
-  const byAgent = await suggest(2, "Goal: a light arm", (await now()).suggestion!.id);
-  assert.equal((await now()).suggestion!.id, byAgent.suggestionId);
+  const byAgent = async () => (await suggest(2, "Goal: a light arm", (await now()).suggestion!.id)).suggestionId!;
+  await decide(await byAgent(), "DELETE");
+  assert.equal((await now()).suggestion!.text, "Goal: a light arm\nMotor: open", "Dismissing the agent's own is not Keep");
+  await byAgent();
   const add = (key: string, content: string) => json<SavedMemory>("/api/memories", "POST", { key, content });
   await call(`/api/memories/${(await add("motor", "Open")).id}`, "DELETE");
   assert.equal((await now()).suggestion!.text, "Goal: a light arm", "A second forget keeps what the first takes out");
@@ -190,4 +192,7 @@ test("the user owns the page: the agent suggests against the page as it stands, 
   store.memory.save({ projectId, key: "housing" }, { content: "20 mm, wall 3 mm", origin: "stated", statedAt: "2999-01-01T00:00:00.000Z" });
   await turn.tool("memory_forget", { id: said.id });
   assert.equal((await now()).suggestion, null, "The line says what still stands");
+  await call(`/api/memories/${(await add("housing", "20 mm")).id}`, "DELETE");
+  await decide((await now()).suggestion!.id, "DELETE");
+  assert.equal((await now()).suggestion, null, "Dismissing Relay's own is Keep");
 });

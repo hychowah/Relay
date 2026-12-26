@@ -23,21 +23,27 @@ export function searchTerms(query: string): string[] {
 
 /** Words too common to tell what a line is about. */
 const filler = new Set("a an and are at be by do for from in is it not of on or the to use used we with".split(" "));
-/** The words and numbers of `text`, apart from each other and from any marks: "**Housing:** 18mm" is housing, 18 and mm. */
-const wordsAndNumbers = (text: string) =>
-  searchTerms((plain(text).match(/\p{L}+|\d+(?:[.,/-]\d+)*/gu) ?? []).join(" ")).filter((word) => !filler.has(word));
+/**
+ * The words of `text` apart from any marks, with a number and its unit as one
+ * word: "**Housing:** 18 mm" is housing and 18mm, and M3 stays m3.
+ */
+const tellingWords = (text: string) => {
+  const joined = plain(text).replace(/(?<![\p{L}\d])(\d+(?:[.,/-]\d+)*) (\p{L}{1,3})(?![\p{L}\d])/gu,
+    (all, number, unit) => filler.has(unit) ? all : number + unit);
+  const words = joined.match(/\d+(?:[.,/-]\d+)*[\p{Script=Latin}\p{Script=Greek}]*|\p{Script=Latin}+\d*|\p{L}+/gu) ?? [];
+  return searchTerms(words.join(" ")).filter((word) => !filler.has(word));
+};
 
 /**
  * Whether `line` plainly says what `value` says of `name`: it has one of the
- * value's numbers and another of its words, for which a unit such as mm is too
- * little, or has no number and most words of the shorter of the two. It does
- * not see the same thing said in other words.
+ * value's numbers, in the same unit, and another of its words, or has no number
+ * and most words of the shorter of the two. It does not see the same thing said
+ * in other words. The number of a list item or heading is not the line's own.
  */
 export function lineSays(line: string, name: string, value: string): boolean {
-  const units: string[] = plain(value).match(/(?<=\d ?)\p{L}{1,3}(?!\p{L})/gu) ?? [];
-  const words = (text: string) => wordsAndNumbers(text).filter((word) => !units.includes(word));
   const isNumber = (word: string) => /\d/.test(word);
-  const named = words(name), valued = words(value), held = words(line), numbers = valued.filter(isNumber);
+  const named = tellingWords(name), valued = tellingWords(value), numbers = valued.filter(isNumber);
+  const held = tellingWords(line.replace(/^[\s#>*+-]*\d+[.)]\s/, ""));
   const said = new Set([...named, ...valued]), shared = held.filter((word) => said.has(word));
   if (shared.some((word) => numbers.includes(word))) return shared.length > 1;
   // "Filament: PLA" says "PLA, 1.75 mm" too, but only where it names the filament.

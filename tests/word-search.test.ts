@@ -28,7 +28,14 @@ test("a page's line says a forgotten value when it has its number and subject, o
   assert.deepEqual(["Housing: 20 mm", "Housing", "## First prototype", "Phase 18", "Motor shaft: 18 mm", "Housing: 180 mm", ""].filter(says), []);
   const supplier = (line: string) => lineSays(line, "supplier", "Order the bearings from Acme");
   assert.deepEqual(["Supplier: Acme", "Supplier: open", "## Bearings", "Bearings from Acme by May"].map(supplier), [true, false, false, true]);
-  assert.ok(lineSays("Filament: PLA", "filament", "PLA, 1.75 mm"), "A number beside the value need not be there");
+  assert.ok(lineSays("1. Filament: PLA", "filament", "PLA, 1.75 mm"), "A number beside the value need not be there");
+  assert.ok(lineSays("2) Housing screws: M3", "screws", "Use M3 screws for the housing"));
+  for (const [line, name, value] of [
+    ["## 2. Housing", "housing thickness", "2 mm"], ["Phase 2: housing", "housing thickness", "2 mm"],
+    ["1. Housing: PETG", "housing", "1 mm"], ["3. Arm length: 500 mm", "arm count", "3 arms"],
+    ["- 18 screws hold the housing", "housing", "18 mm"], ["Housing review: 18 January", "housing", "18 mm"],
+    ["Motor: 24 poles", "motor", "24 V"], ["Cable: 3 m to the wall", "screws", "Use M3 screws for the housing"],
+  ]) assert.equal(lineSays(line, name, value), false, `${line} | ${value}`);
 });
 
 test("conversation search finds words in any order and shows the message around them", () => {

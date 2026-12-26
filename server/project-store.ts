@@ -103,9 +103,16 @@ export class ProjectStore {
     return project?.suggestion?.id === suggestionId ? this.savePage(id, project.page.version, project.suggestion.text) : undefined;
   }
 
-  /** Drops the suggestion if it still waits, and leaves a newer one. */
+  /**
+   * Drops the suggestion if it still waits, and leaves a newer one. Dismissing
+   * Relay's own keeps the lines it takes out. Dismissing the agent's in its
+   * place decides nothing about them, so Relay's waits again.
+   */
   dismissSuggestion(id: string, suggestionId: string) {
-    this.db.prepare("UPDATE projects SET suggestion = NULL WHERE id = ? AND json_extract(suggestion, '$.id') = ?").run(id, suggestionId);
+    const suggestion = this.get(id)?.suggestion;
+    if (suggestion?.id !== suggestionId) return;
+    this.db.prepare("UPDATE projects SET suggestion = NULL WHERE id = ?").run(id);
+    if (suggestion.conversationId !== null) this.takeOut(id, suggestion.takesOut ?? []);
   }
 
   /**
