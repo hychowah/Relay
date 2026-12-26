@@ -7,8 +7,8 @@ import { promisify } from "node:util";
 import type { ProviderConnection } from "../server/provider-connection.ts";
 import { sideModels } from "../tools/memory-eval/models.ts";
 import type { Evidence, Reply } from "../tools/memory-eval/relay.ts";
-import { compare, total } from "../tools/memory-eval/report.ts";
-import { type Case, type Check, type Fact, score, type Step } from "../tools/memory-eval/score.ts";
+import { compare, page, total } from "../tools/memory-eval/report.ts";
+import { type Case, type Check, type Fact, type Failure, score, type Step } from "../tools/memory-eval/score.ts";
 
 // Those that start a Relay are in memory-eval/relays.test.ts, outside the default run.
 
@@ -32,12 +32,12 @@ test("a wrong answer's first failure is told from what Relay recorded", () => {
   ] };
   const at = (second: number) => new Date(second * 1000).toISOString();
   const reply = (id: string, start: number): Reply => ({ questionId: `${id}?`, answerId: id, status: "completed", text: "I do not know.", startedAt: at(start), endedAt: at(start + 1) });
-  const failure = ({ given = [], saved = true, outcome = "saved", recorded = true, status = "completed", project = "Robot hand", ...changes }:
-    { steps?: Step[]; given?: object[]; saved?: boolean; outcome?: string; recorded?: boolean; status?: string; project?: string }) => {
+  const failure = ({ given = [], saved = true, outcome = "saved", recorded = true, status = "completed", project = "Robot hand", from = "told?", content = "It is **18mm**.", ...changes }:
+    { steps?: Step[]; given?: object[]; saved?: boolean; outcome?: string; recorded?: boolean; status?: string; project?: string; from?: string; content?: string }) => {
     const review = { given: [{ at: recorded ? [at(10)] : "not recorded", leftOut: 0, memories: given }], project: { name: project },
       memoryChecks: recorded ? [{ startedAt: at(1), endedAt: at(2), outcome }] : "not recorded" };
     const evidence = { reviews: ["told", "asked"].map((messageId) => ({ ...review, messageId })), memories: [{ project: "Robot hand", memories: saved ? [{
-      id: "housing", key: "housing", appliesTo: "", content: "It is **18mm**.", versionId: "v1", savedAt: at(2), sourceMessageId: "told?", planned: [], earlier: [],
+      id: "housing", key: "housing", appliesTo: "", content, versionId: "v1", savedAt: at(2), sourceMessageId: from, planned: [], earlier: [],
     }] : [] }] } as unknown as Evidence;
     const check = score({ ...conversation, ...changes }, [reply("told", 0), { ...reply("asked", 9), status: status as Reply["status"] }], evidence).at(-1)!;
     return [check.failure, check.detail];
@@ -50,18 +50,28 @@ test("a wrong answer's first failure is told from what Relay recorded", () => {
   assert.equal(failure({ recorded: false })[0], "unknown");
   assert.equal(failure({ saved: false, given: [{ versionId: "v0", removed: true }] })[0], "unknown");
   assert.deepEqual(failure({ steps: [{ chat: "A", text: "Could we try 18 mm?", saves: [] }] }), ["not decided", "It saved “It is **18mm**.” in Robot hand, for every case."]);
+  // A message after the decision, which itself decides nothing.
+  const steps: Step[] = [conversation.steps[0], { chat: "B", text: "Was it not 20 mm?", saves: [] }];
+  assert.deepEqual(failure({ steps, status: "failed" }), ["no answer", undefined]);
+  assert.deepEqual(failure({ steps, from: "asked?" }), [undefined, undefined], "Saving the decision again is harmless");
+  assert.equal(failure({ steps, from: "asked?", content: "It is 20 mm, not 18 mm." })[0], "not decided");
 });
 
-test("a run that did not finish counts nowhere", () => {
-  const check = (passed: boolean): Check => ({ step: 0, kind: "saved", passed, values: [], said: "" });
-  const finished = (passed: boolean) => ({ case: 0, replies: [{} as Reply], evidence: { reviews: [], memories: [] }, checks: [check(passed)] });
+test("a run that did not finish counts nowhere, and other reasons for the same failure differ", () => {
+  const finished = (passed: boolean, failure?: Failure) => ({ case: 0, replies: [{ text: "" } as Reply], evidence: { reviews: [], memories: [] },
+    checks: [{ step: 0, kind: "saved", passed, failure, values: [], said: "" } as Check] });
   const side = { name: "", model: "", commit: "", uncommitted: false, usd: 0 };
-  const { rows, changed } = compare({ date: "", cases: [{ name: "", projects: [], steps: [{ chat: "A", text: "", saves: [] }] }], sides: [
+  const cases: Case[] = [{ name: "", projects: [], steps: [{ chat: "A", text: "", saves: [] }] }];
+  const { rows, changed } = compare({ date: "", cases, sides: [
     { ...side, runs: [finished(true), finished(true), finished(false), { case: 0, unfinished: "The spending limit was reached." }] },
     { ...side, runs: [{ case: 0, unfinished: "The spending limit was reached." }] },
   ] });
   assert.deepEqual([total(rows, 0), total(rows, 1)], [{ passed: 2, of: 3 }, { passed: 0, of: 0 }]);
   assert.deepEqual(changed, [], "A side without a finished run differs from none");
+  const html = page({ date: "2026-01-01T00:00:00Z", cases, sides: [
+    { ...side, runs: [finished(false, "too late")] }, { ...side, runs: [finished(false, "not saved")] }, { ...side, runs: [{ case: 0, unfinished: "" }] },
+  ] });
+  assert.match(html, /<h1>The same checks passed, but 1 check failed for different reasons<\/h1>\s*<p class="lead">A got 0 of 1 checks right, B got 0 of 1 checks right. C did not finish/);
 });
 
 test("paid models send nothing past the limit, and an answer of unknown cost costs its worst case", async (t) => {
@@ -92,10 +102,12 @@ test("paid models send nothing past the limit, and an answer of unknown cost cos
   // Room is left for one more worst case, not for two at once.
   events = [input, { usage: { output_tokens: 1500 } }];
   const before = sent.length;
+  assert.ok(!claude.waited());
   const both = await Promise.all([ask(claude), ask(claude)]);
   assert.equal(sent.length, before + 1);
   assert.deepEqual(both.map((answer) => answer.status), [200, 503]);
   assert.match(both[1].text, /limit is reached/);
+  assert.ok(claude.waited(), "The second waited for what the first would leave");
   assert.ok(models.ranOut() && models.spent() <= 0.04);
 
   // Friday at 03:59 and at 04:00 UTC: DeepSeek's peak hours cost double.

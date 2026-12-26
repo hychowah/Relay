@@ -19,6 +19,8 @@ function stop(reason: unknown): never {
   process.exit(1);
 }
 
+type Run = Side["runs"][number];
+
 /** Everything that can be wrong with the command line stops here, before anything starts. */
 function readCommand() {
   try {
@@ -33,7 +35,7 @@ function readCommand() {
       if (!existsSync(join(checkout, "server/runtime.ts"))) throw new Error(`${checkout} is no checkout of Relay.`);
       const git = (...args: string[]) => execFileSync("git", ["--no-optional-locks", "-C", checkout, ...args], { encoding: "utf8" }).trim();
       return { name, checkout, times: Number(times), commit: git("rev-parse", "--short", "HEAD"), uncommitted: git("status", "--porcelain") !== "",
-        paid: !Object.hasOwn(scripts, model), run: models.model(model) };
+        paid: !Object.hasOwn(scripts, model), model: models.model(model).model, runs: [] as Run[], costs: [] as Array<() => number> };
     });
     return { models, sides };
   } catch (error) {
@@ -44,49 +46,59 @@ function readCommand() {
 const { models, sides } = readCommand();
 // However this ends, the user must know what is left of their limit.
 process.once("exit", () => { if (sides.some((side) => side.paid)) console.log(`Spent $${models.spent().toFixed(4)}.`); });
-process.once("SIGINT", () => process.exit(130));
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const) process.once(signal, () => process.exit(code));
 
-type Run = Side["runs"][number];
-async function runCase({ checkout, run, paid }: (typeof sides)[number], index: number): Promise<Run> {
-  const spentUp = { case: index, unfinished: "The spending limit was reached." };
-  if (paid && models.ranOut()) return spentUp;
+async function runCase({ checkout, model, paid, costs }: (typeof sides)[number], index: number): Promise<Run> {
+  const run = models.model(model);
+  costs.push(run.spent);
+  // Neither says anything about the version, so such a run is not judged, and not paid for any longer.
+  const stopped = () => paid && models.ranOut() ? "The spending limit was reached."
+    : run.waited() ? "It had to wait until the spending limit had room for its next request, which makes Relay look slow." : undefined;
+  if (stopped()) return { case: index, unfinished: stopped()! };
   try {
     const { projects, steps } = cases[index], relay = await startRelay({ checkout, projects, ...run });
     try {
       const replies: Reply[] = [];
-      for (const { chat, text, after } of steps) replies.push(await relay.say(chat, text, after));
+      for (const { chat, text, after } of steps) {
+        replies.push(await relay.say(chat, text, after));
+        if (stopped()) return { case: index, unfinished: stopped()! };
+      }
       const evidence = await relay.evidence();
-      return paid && models.ranOut() ? spentUp : { case: index, replies, evidence, checks: score(cases[index], replies, evidence) };
+      return stopped() ? { case: index, unfinished: stopped()! } : { case: index, replies, evidence, checks: score(cases[index], replies, evidence) };
     } finally {
       await relay.close();
     }
   } catch (error) {
-    if (paid && models.ranOut()) return spentUp;
-    return { case: index, unfinished: (error as Error).message };
+    return { case: index, unfinished: stopped() ?? (error as Error).message };
   }
 }
 
 const date = new Date().toISOString();
-const runs: Run[][] = sides.map(() => []);
+const folder = resolve("tmp/memory-eval", date.replace(/[:.]/g, "-"));
+mkdirSync(folder, { recursive: true });
+/** Writes what there is so far, so that a stop loses no answer that was paid for. */
+function save(): Result {
+  const result: Result = { date, cases, sides: sides.map(({ name, model, commit, uncommitted, costs, runs }) =>
+    ({ name, model, commit, uncommitted, usd: costs.reduce((sum, cost) => sum + cost(), 0), runs })) };
+  writeFileSync(join(folder, "result.json"), JSON.stringify(result, (_, value) => value instanceof RegExp ? value.source : value, 2) + "\n");
+  return result;
+}
+
 // Round by round, so that the sides run side by side and a limit that is reached leaves each about as far.
 const waiting = Array.from({ length: Math.max(...sides.map((side) => side.times)) }, (_, round) => cases.flatMap((_, index) =>
-  sides.flatMap((side, at) => round < side.times ? [async () => { runs[at].push(await runCase(side, index)); }] : []))).flat();
+  sides.flatMap((side) => round < side.times ? [async () => { side.runs.push(await runCase(side, index)); save(); }] : []))).flat();
 // Four Relays at once.
 await Promise.all(Array.from({ length: 4 }, async () => { for (let next = waiting.shift(); next; next = waiting.shift()) await next(); }));
 
-const result: Result = { date, cases, sides: sides.map(({ name, commit, uncommitted, run }, at) =>
-  ({ name, model: run.model, commit, uncommitted, usd: run.spent(), runs: runs[at] })) };
-const folder = resolve("tmp/memory-eval", date.replace(/[:.]/g, "-"));
-mkdirSync(folder, { recursive: true });
-writeFileSync(join(folder, "result.json"), JSON.stringify(result, (_, value) => value instanceof RegExp ? value.source : value, 2) + "\n");
+const result = save();
 writeFileSync(join(folder, "report.html"), page(result));
 
-const { rows, changed } = compare(result);
+const { rows, changed, reasons } = compare(result);
 result.sides.forEach(({ name, runs }, side) => {
   const { passed, of } = total(rows, side), unfinished = runs.flatMap((run) => "unfinished" in run ? [run.unfinished] : []);
   console.log(`${name}: ${passed} of ${of} checks right${unfinished.length ? `; ${runs.length - unfinished.length} of ${runs.length} runs finished: ${[...new Set(unfinished)].join(" ")}` : ""}`);
 });
-for (const row of changed) {
+for (const row of [...changed, ...reasons]) {
   console.log(`\nDiffers: "${cases[row.case].steps[row.step].text}" (${row.kind})`);
   row.sides.forEach((checks, side) => {
     const wrong = new Set(checks.flatMap((check) => check.failure ? [failures[check.failure]] : []));

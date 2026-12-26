@@ -45,18 +45,29 @@ export interface Evidence {
 
 /** How long after the last provider request and the last reply Relay counts as quiet. A check after a reply starts well within it. */
 const quietMs = 1000;
+/** How long after a failed request it may be sent again: a check after a reply takes 30 s at most. */
+const retryMs = 35_000;
 const longestReplyMs = 120_000;
 
 export async function startRelay({ checkout, provider, model, connection, projects }: RelayOptions) {
   let open = 0, lastChange = 0;
+  /** When each request that failed did, by its body, until the same one succeeds. */
+  const failed = new Map<string, number>();
   const gateway = await startProviderGateway(provider, {
     ...connection,
-    send(mode, path, request) {
+    async send(mode, path, request) {
       open++;
       lastChange = Date.now();
       // The gateway aborts each request's signal once its answer has gone out or was cut off.
       request.signal!.addEventListener("abort", () => { open--; lastChange = Date.now(); }, { once: true });
-      return connection.send(mode, path, request);
+      const body = Buffer.from(request.body!).toString();
+      const answer = await connection.send(mode, path, request).catch((error) => {
+        failed.set(body, Date.now());
+        throw error;
+      });
+      if (answer.ok) failed.delete(body);
+      else failed.set(body, Date.now());
+      return answer;
     },
   });
   const dataDir = mkdtempSync(join(tmpdir(), "relay-memory-eval-"));
@@ -114,7 +125,7 @@ export async function startRelay({ checkout, provider, model, connection, projec
   let lastReplyEnded = 0;
 
   async function quiet() {
-    while (open || Date.now() - Math.max(lastChange, lastReplyEnded) < quietMs) await delay(50);
+    while (open || Date.now() - Math.max(lastChange, lastReplyEnded) < quietMs || [...failed.values()].some((at) => Date.now() - at < retryMs)) await delay(50);
   }
 
   return {

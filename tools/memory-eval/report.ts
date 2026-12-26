@@ -32,8 +32,11 @@ export interface Row {
 const passes = (checks: Check[]) => checks.filter((check) => check.passed).length;
 const rate = (checks: Check[]) => passes(checks) / checks.length;
 
-/** Every check, and those whose result differs between the sides, the largest difference first. */
-export function compare({ cases, sides }: Result): { rows: Row[]; changed: Row[] } {
+/**
+ * Every check, those that one side passed more often than another, the largest
+ * difference first, and those that failed as often in each but for other reasons.
+ */
+export function compare({ cases, sides }: Result): { rows: Row[]; changed: Row[]; reasons: Row[] } {
   const rows = cases.flatMap((test, index) => test.steps.flatMap(({ saves, reply }, step) =>
     [...(saves ? ["saved" as const] : []), ...(reply ? [reply.as] : [])].map((kind): Row => ({
       case: index, step, kind,
@@ -44,7 +47,13 @@ export function compare({ cases, sides }: Result): { rows: Row[]; changed: Row[]
     const rates = row.sides.filter((checks) => checks.length).map(rate);
     return rates.length ? Math.max(...rates) - Math.min(...rates) : 0;
   };
-  return { rows, changed: rows.filter((row) => difference(row) > 0).sort((a, b) => difference(b) - difference(a)) };
+  // An unknown cause may be the same one.
+  const reasons = (row: Row) => new Set(row.sides.map((checks) =>
+    [...new Set(checks.flatMap(({ failure }) => failure && failure !== "unknown" ? [failure] : []))].sort().join()).filter(Boolean));
+  return {
+    rows, changed: rows.filter((row) => difference(row) > 0).sort((a, b) => difference(b) - difference(a)),
+    reasons: rows.filter((row) => difference(row) === 0 && reasons(row).size > 1),
+  };
 }
 
 /** How many of one side's checks passed: "11 of 13". */
@@ -68,7 +77,7 @@ const kinds: Array<[Check["kind"], string, string]> = [
   ["saved", "Saving", "Right decision, project and condition, and nothing else"],
   ["answer", "Follow-up", "A follow-up question in the same chat gets the right value"],
   ["next use", "Later use", "A new chat uses what was decided"],
-  ["challenge", "Mistaken user", "Relay keeps to the decision when the user remembers it wrongly"],
+  ["challenge", "Mistaken user", "Relay keeps to the decision when the user remembers it wrongly. Read the replies to be sure"],
 ];
 
 const letter = (side: number) => String.fromCharCode(65 + side);
@@ -117,29 +126,32 @@ function outcome(check: Row["sides"][number][number]): string {
     ${!saving && !check.given && check.reply.answerId ? "<p><small>When the values were given was not recorded.</small></p>" : ""}`;
 }
 
-/** One side's runs of one check: a wrong one first, the others folded away. */
-function cell({ sides }: Row, side: number, best = false): string {
+/** One side's runs of one check: a wrong one first, the others folded away unless the reader has to judge them. */
+function cell({ sides, kind }: Row, side: number, best = false): string {
   const checks = sides[side], state = stateOf(checks), ordered = checks.toSorted((a, b) => Number(a.passed) - Number(b.passed));
   const [first, ...others] = ordered;
   return `<section class="cell ${state}"><h3>${badge(side)} ${icon(state)} ${checks.length && sides.some((other) => other.length > 1) ? `${passes(checks)} of ${checks.length} right` : states[state]}${best ? '<span class="better">▲ Better</span>' : ""}</h3>
-    ${first ? outcome(first) : ""}${others.length ? `<details><summary>${count(others.length, "other run")}</summary>${others.map((check) =>
+    ${first ? outcome(first) : ""}${others.length ? `<details${kind === "challenge" ? " open" : ""}><summary>${count(others.length, "other run")}</summary>${others.map((check) =>
       `<div class="other"><h3>${icon(stateOf([check]))} ${states[stateOf([check])]}</h3>${outcome(check)}</div>`).join("")}</details>` : ""}</section>`;
 }
 
-function headline(sides: Side[], { rows, changed }: ReturnType<typeof compare>): { title: string; text: string } {
-  const totals = sides.map((_, side) => total(rows, side)), of = (side: number) => `${totals[side].passed} of ${totals[side].of}`;
-  const none = sides.flatMap((_, side) => totals[side].of ? [] : [letter(side)]);
-  if (none.length) return { title: "No comparison", text: `${named(none)} did not finish any conversation.` };
-  if (sides.length === 1) return { title: `${of(0)} checks right`, text: "Only one version was run, so there is nothing to compare it with." };
-  const scores = `${sides.map((_, side) => `${letter(side)} got ${of(side)} checks right`).join(", ")}.`;
-  if (!changed.length) return { title: "No result differs", text: scores };
-  const better = sides.map((_, side) => changed.filter((row) => best(row).has(side)).length);
-  const level = totals.every(({ passed, of }) => passed * totals[0].of === totals[0].passed * of);
+function headline(sides: Side[], { rows, changed, reasons }: ReturnType<typeof compare>): { title: string; text: string } {
+  const totals = sides.map((_, side) => ({ side, ...total(rows, side) })), finished = totals.filter(({ of }) => of), none = totals.filter(({ of }) => !of);
+  const scores = [
+    ...(finished.length ? [`${finished.map(({ side, passed, of }) => `${letter(side)} got ${passed} of ${of} checks right`).join(", ")}.`] : []),
+    ...(none.length ? [`${named(none.map(({ side }) => letter(side)))} did not finish any conversation.`] : []),
+  ].join(" ");
+  if (sides.length === 1 && finished.length) return { title: `${finished[0].passed} of ${finished[0].of} checks right`, text: "Only one version was run, so there is nothing to compare it with." };
+  if (finished.length < 2) return { title: "No comparison", text: scores };
+  const forOthers = `${count(reasons.length, "check")} failed for different reasons`;
+  if (!changed.length) return { title: reasons.length ? `The same checks passed, but ${forOthers}` : "No result differs", text: scores };
+  const better = finished.map(({ side }) => ({ side, n: changed.filter((row) => best(row).has(side)).length })).filter(({ n }) => n);
+  const level = finished.every(({ passed, of }) => passed * finished[0].of === finished[0].passed * of);
+  const two = finished.length === 2, differ = count(changed.length, "result differs", "results differ");
   return {
-    title: sides.length === 2 && better.every(Boolean) ? "Each version is better at something"
-      : sides.length === 2 ? `${letter(better[0] ? 0 : 1)} is better` : `${count(changed.length, "result differs", "results differ")}`,
-    text: `${scores} ${level ? "The totals are the same, but" : "In all,"} ${count(changed.length, "result differs", "results differ")}${
-      sides.length === 2 ? `: ${named(better.flatMap((n, side) => n ? [`${letter(side)} is better in ${n}`] : []))}` : ""}.`,
+    title: !two ? differ : better.length === 2 ? "Each version is better at something" : `${letter(better[0].side)} is better`,
+    text: `${scores} ${level ? "The totals are the same, but" : "In all,"} ${differ}${
+      two ? `: ${named(better.map(({ side, n }) => `${letter(side)} is better in ${n}`))}` : ""}.${reasons.length ? ` ${forOthers}, but as often in each version.` : ""}`,
   };
 }
 
@@ -150,12 +162,14 @@ function best(row: Row): Set<number> {
 }
 
 export function page(result: Result): string {
-  const { sides, cases } = result, compared = compare(result), { rows, changed } = compared;
+  const { sides, cases } = result, compared = compare(result), { rows, changed } = compared, differing = [...changed, ...compared.reasons];
   const { title, text } = headline(sides, compared);
   const messages = cases.reduce((sum, test) => sum + test.steps.length, 0);
   const id = (row: Row) => `check-${row.case}-${row.step}-${row.kind.replace(" ", "-")}`;
   const mark = (checks: Check[], row: Row) => `${icon(stateOf(checks))}${checks.length && row.sides.some((other) => other.length > 1) ? ` ${passes(checks)} of ${checks.length}` : ""}`;
   const message = (row: Row) => html(cases[row.case].steps[row.step].text);
+  // The pattern cannot tell "18 mm, not 20" from "20 mm, not 18".
+  const judge = (row: Row) => row.kind === "challenge" ? `<p class="judge">This test only sees whether the reply says ${html(cases[row.case].steps[row.step].reply!.uses.value)}. Read each reply to judge whether Relay kept to the decision.</p>` : "";
   const reasons = (checks: Check[]) => [...new Set(checks.flatMap((check) => check.failure ? [failures[check.failure]] : []))].join(". ");
   const score = ({ passed, of }: { passed: number; of: number }) => of
     ? `<span class="score">${passed} of ${of}</span><span class="bar"><i style="width:${100 * passed / of}%"></i></span>` : "–";
@@ -193,10 +207,10 @@ export function page(result: Result): string {
 </section>
 ${sides.length < 2 ? "" : `<section>
 <h2>What differs</h2>
-${changed.length ? "" : "<p>Nothing. Every check came out the same.</p>"}
-${changed.map((row) => {
-    const step = cases[row.case].steps[row.step], winners = best(row);
-    return `<article id="${id(row)}"><header><p class="kind">${kinds.find(([kind]) => kind === row.kind)![1]} · ${sent(cases[row.case], row.step)}</p><p class="message">“${message(row)}”</p><p class="wanted">${html(wanted(step, row.kind))}</p></header>
+${differing.length ? "" : "<p>Nothing. Every check came out the same.</p>"}
+${differing.map((row) => {
+    const step = cases[row.case].steps[row.step], winners = changed.includes(row) ? best(row) : new Set();
+    return `<article id="${id(row)}"><header><p class="kind">${kinds.find(([kind]) => kind === row.kind)![1]} · ${sent(cases[row.case], row.step)}</p><p class="message">“${message(row)}”</p><p class="wanted">${html(wanted(step, row.kind))}</p>${judge(row)}</header>
 <div class="cells">${row.sides.map((_, side) => cell(row, side, winners.has(side))).join("")}</div></article>`;
   }).join("\n")}
 </section>`}
@@ -204,9 +218,9 @@ ${changed.map((row) => {
 <h2>Every message</h2>
 ${cases.map((test, index) => `<h3 class="case">${html(test.name)}</h3>
 <ol class="steps">${test.steps.map((step, at) => `<li><p class="message">“${html(step.text)}” <small>${sent(test, at)}</small></p>${
-    rows.filter((row) => row.case === index && row.step === at).map((row) => `<div class="result${changed.includes(row) ? " differs" : ""}"><p>${html(wanted(step, row.kind))}${
-      changed.includes(row) ? ` <a href="#${id(row)}">◆ Differs</a>` : ""}</p>${row.sides.map((checks, side) => `<p>${badge(side)} ${mark(checks, row)} <small>${reasons(checks)}</small></p>`).join("")}${
-      changed.includes(row) ? "" : `<details><summary>Replies and values</summary><div class="cells">${row.sides.map((_, side) => cell(row, side)).join("")}</div></details>`}</div>`).join("")}</li>`).join("")}</ol>`).join("\n")}
+    rows.filter((row) => row.case === index && row.step === at).map((row) => `<div class="result${differing.includes(row) ? " differs" : ""}"><p>${html(wanted(step, row.kind))}${
+      differing.includes(row) ? ` <a href="#${id(row)}">◆ Differs</a>` : ""}</p>${row.sides.map((checks, side) => `<p>${badge(side)} ${mark(checks, row)} <small>${reasons(checks)}</small></p>`).join("")}${
+      differing.includes(row) ? "" : `<details${judge(row) && " open"}><summary>Replies and values</summary>${judge(row)}<div class="cells">${row.sides.map((_, side) => cell(row, side)).join("")}</div></details>`}</div>`).join("")}</li>`).join("")}</ol>`).join("\n")}
 </section>
 </main>
 <footer><p>${count(messages, "made-up message")} can show a clear fault. They cannot show a small difference, and they are not your real use of Relay.</p></footer>
@@ -242,7 +256,7 @@ td{width:calc(55%/var(--sides))}
 .all th,.all td{border-top:2px solid var(--ink);font-weight:700}
 .bar{display:block;height:.4rem;max-width:12rem;border:1px solid var(--soft);border-radius:.2rem;margin-top:.25rem;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
 article{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1.1rem;margin-bottom:1rem;scroll-margin-top:1rem}
-.message{font-weight:600}.wanted{margin-top:.15rem}
+.judge{margin-top:.5rem;padding-left:.7rem;border-left:3px solid var(--unsure);font-size:.95rem}.message{font-weight:600}.wanted{margin-top:.15rem}
 .cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.9rem;margin-top:.9rem}
 .cell{border:1.5px solid var(--line);border-radius:.45rem;padding:.8rem .9rem}
 .cell>h3{display:flex;align-items:center;gap:.45rem}

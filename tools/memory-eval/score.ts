@@ -77,8 +77,12 @@ export function score(test: Case, replies: Reply[], { reviews, memories }: Evide
   function savedCheck(step: number, facts: Fact[]): Check {
     const reply = replies[step], found = values.filter((value) => value.from === reply.questionId);
     const missing = facts.filter((fact) => !found.some((value) => states(value, fact)));
-    const extra = found.filter((value) => !facts.some((fact) => states(value, fact)));
+    // Saving an earlier decision again is harmless, but not beside another number: "20 mm, not 18 mm".
+    const again = (value: Saved) => test.steps.slice(0, step).some((earlier) => earlier.saves?.some((fact) =>
+      states(value, fact) && (value.content.match(/\d+/g) ?? []).every((number) => fact.value.includes(number))));
+    const extra = found.filter((value) => !facts.some((fact) => states(value, fact)) && !again(value));
     const check = { step, kind: "saved" as const, values: found.map(shown), said: reply.startedAt, saved: found.map((value) => value.savedAt).sort()[0] };
+    if (reply.status !== "completed") return { ...check, passed: false, failure: "no answer", detail: reply.error };
     if (!missing.length && !extra.length) return { ...check, passed: true };
     if (!extra.length) return { ...check, passed: false, failure: "not saved", detail: checkEnded(reviewOf(reply)) };
     const misplaced = extra.some((value) => facts.some((fact) => says(value, fact)));
@@ -131,7 +135,7 @@ const listed = (values: Value[]) => values.map(({ project, content, appliesTo })
 /** Why a message saved nothing, from the check after its reply. */
 function checkEnded(review: AnswerReview | undefined): string {
   if (!review) return "The message got no answer.";
-  if (review.memoryChecks === "not recorded") return "This version of Relay did not record how its check after the reply ended.";
+  if (review.memoryChecks === "not recorded") return "How the check after the reply ended was not recorded.";
   const check = review.memoryChecks.at(-1);
   switch (check?.outcome) {
     case undefined: return "Relay did not check the message after its reply.";

@@ -87,19 +87,33 @@ test("a throwaway Relay ends with the program that started it, and all of it whe
   }));
 });
 
-test("a version's request to an address off this computer is refused", async () => {
-  // A version whose only act is such a request: it starts only when that is refused.
+test("a version's request off this computer is refused, and a failed one keeps Relay from being quiet until it was sent again", { timeout: 20_000 }, async () => {
+  // A version that starts only when its request outside is refused, and then asks its model something, again after 2 s when that failed.
   const version = await mkdtemp(join(tmpdir(), "relay-version-"));
   try {
     await mkdir(join(version, "server"));
     await writeFile(join(version, "package.json"), '{"type":"module"}');
-    await writeFile(join(version, "server/runtime.ts"), `export async function startWorkspace() {
+    await writeFile(join(version, "server/runtime.ts"), `import { readFileSync } from "node:fs";
+    export async function startWorkspace(dataDir: string) {
       const refused = await fetch("https://192.0.2.1/").then(() => false, (error: Error) => error.message.includes("refused a request to https://192.0.2.1"));
       if (!refused) throw new Error("The request went out.");
-      return { app: { fetch: () => new Response() }, close: async () => {} };
+      const authorization = "Bearer " + readFileSync(dataDir + "/key-gate/deepseek", "utf8");
+      const ask = async () => {
+        const answer = await fetch("http://127.0.0.1:3280/v1/ask", { method: "POST", headers: { authorization }, body: "{}" });
+        if (!answer.ok) setTimeout(ask, 2000);
+      };
+      await ask();
+      return { app: { fetch: () => Response.json([]) }, close: async () => {} };
     }`);
-    const relay = await startRelay({ checkout: version, provider: "deepseek", model: "none", connection: {} as ProviderConnection, projects: [] });
-    await relay.close();
+    let sent = 0;
+    const connection = { send: async () => sent++ ? new Response("ok") : Response.json({}, { status: 529 }) } as unknown as ProviderConnection;
+    const relay = await startRelay({ checkout: version, provider: "deepseek", model: "none", connection, projects: [] });
+    try {
+      await relay.evidence();
+      assert.equal(sent, 2);
+    } finally {
+      await relay.close();
+    }
   } finally {
     await rm(version, { recursive: true });
   }

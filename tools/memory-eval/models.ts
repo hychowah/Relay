@@ -93,8 +93,9 @@ const longestAnswer = 1500;
  * own still fit in it. An answer whose cost it cannot tell costs its worst case.
  */
 function withinBudget(live: ProviderConnection, maxUsd: number) {
-  let spent = 0, reserved = 0, underWay = 0, ranOut = false;
-  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], charge: (usd: number) => void) => {
+  // A request under way counts at its worst case.
+  let spent = 0, underWay = 0, ranOut = false;
+  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], own: { spent: number; waited: boolean }) => {
     const sent = JSON.parse(Buffer.from(request.body!).toString());
     const price = prices[sent.model];
     if (!price) return refuse(`The memory evaluation has no price for the model ${sent.model}.`);
@@ -104,22 +105,24 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
     // At least 2.5 bytes make a token.
     const offPeak = (body.length / 2.5 * price.write1h + longestAnswer * price.output) / 1e6;
     // The requests under way may cost less than their worst case, and so leave room.
-    while (spent + reserved + offPeak * rateNow(price) > maxUsd && underWay) await delay(50, undefined, { signal: request.signal });
+    while (spent + offPeak * rateNow(price) > maxUsd && underWay) {
+      own.waited = true;
+      await delay(50, undefined, { signal: request.signal });
+    }
     const rate = rateNow(price), worst = offPeak * rate;
     if (spent + worst > maxUsd) {
       ranOut = true;
       return refuse("The memory evaluation's spending limit is reached.");
     }
-    reserved += worst;
+    const charge = (usd: number) => { spent += usd; own.spent += usd; };
+    charge(worst);
     underWay++;
     let settled = false;
     const settle = (usd: number) => {
       if (settled) return;
       settled = true;
-      reserved -= worst;
       underWay--;
-      spent += usd;
-      charge(usd);
+      charge(usd - worst);
     };
     try {
       const answer = await live.send(mode, path, { ...request, body });
@@ -165,11 +168,11 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
     }
   };
   return {
-    /** A connection that also counts what went through it alone. */
+    /** A connection that also knows what went through it alone. */
     connect() {
-      let own = 0;
-      const connection: ProviderConnection = { ...live, send: (mode, path, request) => send(mode, path, request, (usd) => { own += usd; }) };
-      return { connection, spent: () => own };
+      const own = { spent: 0, waited: false };
+      const connection: ProviderConnection = { ...live, send: (mode, path, request) => send(mode, path, request, own) };
+      return { connection, spent: () => own.spent, waited: () => own.waited };
     },
     spent: () => spent, ranOut: () => ranOut,
   };
@@ -182,15 +185,19 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
 export function sideModels(scripts: Record<string, Script>, live: ProviderConnection, maxUsd?: number) {
   const budget = withinBudget(live, maxUsd ?? 0);
   return {
-    /** What `startRelay` needs to run one side's model, and what that side has cost. Throws for a name it does not know, and for a paid one without a limit. */
-    model(name: string): { provider: LiveMode; model: string; connection: ProviderConnection; spent(): number } {
-      if (Object.hasOwn(scripts, name)) return { provider: "deepseek", model: name, connection: scripted(scripts[name]), spent: () => 0 };
+    /**
+     * What `startRelay` needs for one Relay with the model, what that has cost,
+     * and whether a request of it had to wait for room under the limit. Throws
+     * for a name it does not know, and for a paid one without a limit.
+     */
+    model(name: string): { provider: LiveMode; model: string; connection: ProviderConnection; spent(): number; waited(): boolean } {
+      if (Object.hasOwn(scripts, name)) return { provider: "deepseek", model: name, connection: scripted(scripts[name]), spent: () => 0, waited: () => false };
       if (!Object.hasOwn(prices, name))
         throw new Error(`Unknown model ${name}. Known: ${[...Object.keys(scripts), ...Object.keys(prices)].join(", ")}.`);
       if (!maxUsd) throw new Error(`${name} costs money: give a spending limit.`);
       return { provider: prices[name].provider, model: name, ...budget.connect() };
     },
-    /** What all of them have cost so far, in USD. */
+    /** What all of them have cost so far, in USD, with the worst case of each request under way. */
     spent: budget.spent,
     /** Whether the limit has stopped a request, so that runs under way are not to be judged. */
     ranOut: budget.ranOut,
