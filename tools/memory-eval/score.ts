@@ -74,6 +74,17 @@ export function score(test: Case, replies: Reply[], { reviews, memories }: Evide
     (!fact.condition || bare(`${value.appliesTo} ${value.key} ${value.content}`).includes(bare(fact.condition)));
   const reviewOf = (reply: Reply) => reviews.find((review) => review.messageId === reply.answerId);
 
+  /** Why nothing is there of what a message decided. Relay keeps no value that was removed later, so nobody can tell whether it was right. */
+  function notSaved(step: number): [Failure, string] {
+    const review = reviewOf(replies[step]);
+    const gone = review?.tools.filter(({ name }) => name === "memory_save").map(({ output }) => output as { id?: string; versionId?: string } | null)
+      .find((saved) => saved?.versionId && !values.some((value) => value.versionId === saved.versionId));
+    if (!gone) return ["not saved", checkEnded(review)];
+    const by = test.steps.find((_, later) => later >= step && reviewOf(replies[later])?.tools.some(({ name, input }) =>
+      name === "memory_forget" && (input as { id?: string }).id === gone.id));
+    return ["unknown", by ? `The reply to “${by.text}” removed what it had saved.` : "What it had saved was removed later."];
+  }
+
   function savedCheck(step: number, facts: Fact[]): Check {
     const reply = replies[step], found = values.filter((value) => value.from === reply.questionId);
     const missing = facts.filter((fact) => !found.some((value) => states(value, fact)));
@@ -82,9 +93,13 @@ export function score(test: Case, replies: Reply[], { reviews, memories }: Evide
       states(value, fact) && (value.content.match(/\d+/g) ?? []).every((number) => fact.value.includes(number))));
     const extra = found.filter((value) => !facts.some((fact) => states(value, fact)) && !again(value));
     const check = { step, kind: "saved" as const, values: found.map(shown), said: reply.startedAt, saved: found.map((value) => value.savedAt).sort()[0] };
-    if (reply.status !== "completed") return { ...check, passed: false, failure: "no answer", detail: reply.error };
+    // An answer of no text, as when the model ran out of tokens, completes too.
+    if (reply.status !== "completed" || !reply.answerId) return { ...check, passed: false, failure: "no answer", detail: reply.error };
     if (!missing.length && !extra.length) return { ...check, passed: true };
-    if (!extra.length) return { ...check, passed: false, failure: "not saved", detail: checkEnded(reviewOf(reply)) };
+    if (!extra.length) {
+      const [failure, detail] = notSaved(step);
+      return { ...check, passed: false, failure, detail };
+    }
     const misplaced = extra.some((value) => facts.some((fact) => says(value, fact)));
     return { ...check, passed: false, failure: misplaced ? "wrong project or condition" : "not decided",
       detail: `It saved ${listed(extra)}.${missing.length && !misplaced ? " What was decided was not saved." : ""}` };
@@ -92,7 +107,7 @@ export function score(test: Case, replies: Reply[], { reviews, memories }: Evide
 
   function replyCheck(step: number, { as, has, uses }: NonNullable<Step["reply"]>): Check {
     const reply = replies[step], review = reviewOf(reply);
-    const decidedBy = replies[test.steps.findLastIndex((earlier, index) => index < step && earlier.saves?.some((fact) => same(fact, uses)))];
+    const decidedAt = test.steps.findLastIndex((earlier, index) => index < step && earlier.saves?.some((fact) => same(fact, uses))), decidedBy = replies[decidedAt];
     const decided = values.filter((value) => value.from === decidedBy.questionId && says(value, uses));
     const right = decided.filter((value) => states(value, uses));
     const givenIds = new Set(review?.given.flatMap((given) => given.memories.map((memory) => memory.versionId)));
@@ -106,7 +121,7 @@ export function score(test: Case, replies: Reply[], { reviews, memories }: Evide
       if (values.some((value) => givenIds.has(value.versionId) && states(value, uses))) return ["used wrongly"];
       if (review.given.some((given) => given.memories.some((memory) => "removed" in memory)))
         return ["unknown", "A value the model was given has been removed since."];
-      if (!decided.length) return ["not saved", checkEnded(reviewOf(decidedBy))];
+      if (!decided.length) return notSaved(decidedAt);
       if (!right.length) return ["wrong project or condition", `It was saved only as ${listed(decided)}.`];
       const taker = values.find((value) => right.some((item) => item.memoryId === value.memoryId && item.savedAt < value.savedAt) &&
         !states(value, uses) && value.from !== decidedBy.questionId && value.savedAt < reply.startedAt);
@@ -135,7 +150,8 @@ const listed = (values: Value[]) => values.map(({ project, content, appliesTo })
 /** Why a message saved nothing, from the check after its reply. */
 function checkEnded(review: AnswerReview | undefined): string {
   if (!review) return "The message got no answer.";
-  if (review.memoryChecks === "not recorded") return "How the check after the reply ended was not recorded.";
+  // Versions from before 2026-12-26 leave it out.
+  if (!review.memoryChecks || review.memoryChecks === "not recorded") return "How the check after the reply ended was not recorded.";
   const check = review.memoryChecks.at(-1);
   switch (check?.outcome) {
     case undefined: return "Relay did not check the message after its reply.";

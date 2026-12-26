@@ -369,8 +369,12 @@ step that failed: no answer came, the decision was not saved, it was saved in
 the wrong project or for the wrong case, something was saved that was not
 decided, it was saved too late, it was not given to the model, or it was given
 but not used. When that version did not record the step, the cause is unknown.
-A run that did not finish counts nowhere, such as one at the spending limit or
-one that had to wait for room under it, and the command then exits with 1.
+A run that did not finish counts nowhere, and the command then exits with 1.
+That is one whose provider kept failing, or one with a request that the
+connection refused or that did not fit under the spending limit. A request
+under way counts at its worst case, so leave room for four conversations.
+After a refusal no new paid run starts: with that provider, or at the limit
+with any.
 
 After a change to the command, also run its tests that start Relays, which
 `npm test` leaves out:

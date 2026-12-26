@@ -1,6 +1,5 @@
 // The models a side can name, each as the connection `startRelay` answers
 // Relay's provider requests with: scripted, or paid within one budget.
-import { setTimeout as delay } from "node:timers/promises";
 import { type LiveMode, type ProviderConnection, refusal, refuse, type Service } from "../../server/provider-connection.ts";
 
 /** One request of Relay's to its model, as a script sees it. */
@@ -94,8 +93,10 @@ const longestAnswer = 1500;
  */
 function withinBudget(live: ProviderConnection, maxUsd: number) {
   // A request under way counts at its worst case.
-  let spent = 0, underWay = 0, ranOut = false;
-  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], own: { spent: number; waited: boolean }) => {
+  let spent = 0, overLimit: string | undefined;
+  /** Why the connection sends nothing more to a provider. */
+  const refusedBy = new Map<Service, string>();
+  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], own: { spent: number }) => {
     const sent = JSON.parse(Buffer.from(request.body!).toString());
     const price = prices[sent.model];
     if (!price) return refuse(`The memory evaluation has no price for the model ${sent.model}.`);
@@ -103,25 +104,14 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
     sent[length] = Math.min(sent[length] ?? longestAnswer, longestAnswer);
     const body = new TextEncoder().encode(JSON.stringify(sent));
     // At least 2.5 bytes make a token.
-    const offPeak = (body.length / 2.5 * price.write1h + longestAnswer * price.output) / 1e6;
-    // The requests under way may cost less than their worst case, and so leave room.
-    while (spent + offPeak * rateNow(price) > maxUsd && underWay) {
-      own.waited = true;
-      await delay(50, undefined, { signal: request.signal });
-    }
-    const rate = rateNow(price), worst = offPeak * rate;
-    if (spent + worst > maxUsd) {
-      ranOut = true;
-      return refuse("The memory evaluation's spending limit is reached.");
-    }
+    const rate = rateNow(price), worst = (body.length / 2.5 * price.write1h + longestAnswer * price.output) / 1e6 * rate;
+    if (spent + worst > maxUsd) return refuse(overLimit = "The memory evaluation's spending limit is reached.");
     const charge = (usd: number) => { spent += usd; own.spent += usd; };
     charge(worst);
-    underWay++;
     let settled = false;
     const settle = (usd: number) => {
       if (settled) return;
       settled = true;
-      underWay--;
       charge(usd - worst);
     };
     try {
@@ -131,6 +121,7 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
         const again = new Response(text, { status: answer.status, headers: answer.headers });
         // Providers charge nothing for an error of their own; the connection's says when nothing was sent.
         const refused = await refusal(again.clone());
+        if (refused && !refused.retry) refusedBy.set(mode, refused.reason);
         settle(!answer.ok && (!refused || refused.reason.includes("No API request was sent.")) ? 0 : worst);
         return again;
       }
@@ -168,13 +159,13 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
     }
   };
   return {
-    /** A connection that also knows what went through it alone. */
+    /** A connection that also counts what went through it alone. */
     connect() {
-      const own = { spent: 0, waited: false };
+      const own = { spent: 0 };
       const connection: ProviderConnection = { ...live, send: (mode, path, request) => send(mode, path, request, own) };
-      return { connection, spent: () => own.spent, waited: () => own.waited };
+      return { connection, spent: () => own.spent };
     },
-    spent: () => spent, ranOut: () => ranOut,
+    spent: () => spent, stopped: (provider: LiveMode) => overLimit ?? refusedBy.get(provider),
   };
 }
 
@@ -185,13 +176,9 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
 export function sideModels(scripts: Record<string, Script>, live: ProviderConnection, maxUsd?: number) {
   const budget = withinBudget(live, maxUsd ?? 0);
   return {
-    /**
-     * What `startRelay` needs for one Relay with the model, what that has cost,
-     * and whether a request of it had to wait for room under the limit. Throws
-     * for a name it does not know, and for a paid one without a limit.
-     */
-    model(name: string): { provider: LiveMode; model: string; connection: ProviderConnection; spent(): number; waited(): boolean } {
-      if (Object.hasOwn(scripts, name)) return { provider: "deepseek", model: name, connection: scripted(scripts[name]), spent: () => 0, waited: () => false };
+    /** What `startRelay` needs for one Relay with the model, and what that has cost. Throws for a name it does not know, and for a paid one without a limit. */
+    model(name: string): { provider: LiveMode; model: string; connection: ProviderConnection; spent(): number } {
+      if (Object.hasOwn(scripts, name)) return { provider: "deepseek", model: name, connection: scripted(scripts[name]), spent: () => 0 };
       if (!Object.hasOwn(prices, name))
         throw new Error(`Unknown model ${name}. Known: ${[...Object.keys(scripts), ...Object.keys(prices)].join(", ")}.`);
       if (!maxUsd) throw new Error(`${name} costs money: give a spending limit.`);
@@ -199,7 +186,7 @@ export function sideModels(scripts: Record<string, Script>, live: ProviderConnec
     },
     /** What all of them have cost so far, in USD, with the worst case of each request under way. */
     spent: budget.spent,
-    /** Whether the limit has stopped a request, so that runs under way are not to be judged. */
-    ranOut: budget.ranOut,
+    /** Why no new paid run may start with this provider: a request did not fit under the limit, or the connection refused to send one. */
+    stopped: budget.stopped,
   };
 }

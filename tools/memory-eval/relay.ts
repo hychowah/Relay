@@ -5,9 +5,10 @@ import { fork } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ReadableStream } from "node:stream/web";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import type { LiveMode, ProviderConnection } from "../../server/provider-connection.ts";
+import { type LiveMode, type ProviderConnection, refusal } from "../../server/provider-connection.ts";
 import { startProviderGateway } from "../../server/provider-gateway.ts";
 import type { AnswerReview } from "../../server/wrong-answers.ts";
 import { liveProviders } from "../../shared/provider.ts";
@@ -45,14 +46,16 @@ export interface Evidence {
 
 /** How long after the last provider request and the last reply Relay counts as quiet. A check after a reply starts well within it. */
 const quietMs = 1000;
-/** How long after a failed request it may be sent again: a check after a reply takes 30 s at most. */
+/** How long after a failed request it may be sent again: a check after a reply ends after 30 s, by the timeout in `afterReply` of server/memories.ts. */
 const retryMs = 35_000;
 const longestReplyMs = 120_000;
 
 export async function startRelay({ checkout, provider, model, connection, projects }: RelayOptions) {
   let open = 0, lastChange = 0;
-  /** When each request that failed did, by its body, until the same one succeeds. */
-  const failed = new Map<string, number>();
+  /** When and why each request failed, by its body, until the same one is answered whole. */
+  const failed = new Map<string, { at: number; reason: string }>();
+  /** Why the connection sends nothing, once it has said that asking again cannot help. */
+  let refused: string | undefined;
   const gateway = await startProviderGateway(provider, {
     ...connection,
     async send(mode, path, request) {
@@ -61,13 +64,30 @@ export async function startRelay({ checkout, provider, model, connection, projec
       // The gateway aborts each request's signal once its answer has gone out or was cut off.
       request.signal!.addEventListener("abort", () => { open--; lastChange = Date.now(); }, { once: true });
       const body = Buffer.from(request.body!).toString();
+      const fail = (reason: string) => {
+        // Relay itself may have hung up, which is no failure of the provider's.
+        if (!request.signal!.aborted) failed.set(body, { at: Date.now(), reason });
+      };
       const answer = await connection.send(mode, path, request).catch((error) => {
-        failed.set(body, Date.now());
+        fail("The provider could not be reached.");
         throw error;
       });
-      if (answer.ok) failed.delete(body);
-      else failed.set(body, Date.now());
-      return answer;
+      if (!answer.ok) {
+        const refusing = await refusal(answer.clone());
+        if (refusing && !refusing.retry) refused = refusing.reason;
+        fail(refusing?.reason ?? `The provider failed with status ${answer.status}.`);
+        return answer;
+      }
+      async function* whole() {
+        try {
+          if (answer.body) yield* answer.body;
+          failed.delete(body);
+        } catch (error) {
+          fail("The provider's answer broke off.");
+          throw error;
+        }
+      }
+      return new Response(ReadableStream.from(whole()) as BodyInit, { headers: answer.headers });
     },
   });
   const dataDir = mkdtempSync(join(tmpdir(), "relay-memory-eval-"));
@@ -124,8 +144,11 @@ export async function startRelay({ checkout, provider, model, connection, projec
   const answers: Array<{ chatId: string; answerId: string }> = [];
   let lastReplyEnded = 0;
 
+  /** Throws when the provider or the connection failed for good: what Relay did then says nothing about the version. */
   async function quiet() {
-    while (open || Date.now() - Math.max(lastChange, lastReplyEnded) < quietMs || [...failed.values()].some((at) => Date.now() - at < retryMs)) await delay(50);
+    while (!refused && (open || Date.now() - Math.max(lastChange, lastReplyEnded) < quietMs || [...failed.values()].some(({ at }) => Date.now() - at < retryMs))) await delay(50);
+    const reason = refused ?? [...failed.values()][0]?.reason;
+    if (reason) throw new Error(reason);
   }
 
   return {
@@ -133,6 +156,7 @@ export async function startRelay({ checkout, provider, model, connection, projec
      * Sends `text` in the chat called `chat`, new the first time it is named,
      * and waits for the reply, not for the check after it. It is sent `after`
      * seconds after the last reply ended, or without `after` once Relay is quiet.
+     * Throws, as `evidence` does, when the provider or the connection failed for good.
      */
     async say(chat: string, text: string, after?: number): Promise<Reply> {
       if (!chats.has(chat)) chats.set(chat, (await call<Conversation>("/api/conversations", "POST", {})).id);
@@ -150,6 +174,7 @@ export async function startRelay({ checkout, provider, model, connection, projec
           await delay(50);
           continue;
         }
+        if (refused) throw new Error(refused);
         lastReplyEnded = Date.parse(run.finishedAt!);
         const question = messages.findLastIndex((message) => message.role === "user");
         const reply = messages.slice(question + 1);

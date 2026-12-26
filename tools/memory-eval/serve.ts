@@ -1,6 +1,7 @@
 // One throwaway Relay, as relay.ts's child: `serve.ts <checkout> <data folder>
-// <provider address>`. The only file that knows the inside of a version, which
-// is one function: `startWorkspace(dataDir, apps)` in its server/runtime.ts.
+// <provider address>`. The only file that knows a version's code, which is one
+// function: `startWorkspace(dataDir, apps)` in its server/runtime.ts. relay.ts
+// gives it what a version reads: its environment and the pass in its data folder.
 // It ends, and its data folder goes, when its parent ends or lets go of it.
 import { rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";

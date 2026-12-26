@@ -10,7 +10,7 @@ import { providerConnection } from "../server/runtime.ts";
 import { cases } from "../tests/fixtures/memory-eval/cases.ts";
 import { scripts } from "../tests/fixtures/memory-eval/scripts.ts";
 import { sideModels } from "./memory-eval/models.ts";
-import { type Reply, startRelay } from "./memory-eval/relay.ts";
+import { type Evidence, type Reply, startRelay } from "./memory-eval/relay.ts";
 import { compare, failures, page, type Result, type Side, total } from "./memory-eval/report.ts";
 import { score } from "./memory-eval/score.ts";
 
@@ -49,27 +49,22 @@ process.once("exit", () => { if (sides.some((side) => side.paid)) console.log(`S
 for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const) process.once(signal, () => process.exit(code));
 
 async function runCase({ checkout, model, paid, costs }: (typeof sides)[number], index: number): Promise<Run> {
-  const run = models.model(model);
+  const run = models.model(model), stopped = paid && models.stopped(run.provider);
   costs.push(run.spent);
-  // Neither says anything about the version, so such a run is not judged, and not paid for any longer.
-  const stopped = () => paid && models.ranOut() ? "The spending limit was reached."
-    : run.waited() ? "It had to wait until the spending limit had room for its next request, which makes Relay look slow." : undefined;
-  if (stopped()) return { case: index, unfinished: stopped()! };
+  if (stopped) return { case: index, unfinished: stopped };
+  // Kept whatever happens, because it was paid for.
+  const got: { replies: Reply[]; evidence?: Evidence } = { replies: [] };
   try {
     const { projects, steps } = cases[index], relay = await startRelay({ checkout, projects, ...run });
     try {
-      const replies: Reply[] = [];
-      for (const { chat, text, after } of steps) {
-        replies.push(await relay.say(chat, text, after));
-        if (stopped()) return { case: index, unfinished: stopped()! };
-      }
-      const evidence = await relay.evidence();
-      return stopped() ? { case: index, unfinished: stopped()! } : { case: index, replies, evidence, checks: score(cases[index], replies, evidence) };
+      for (const { chat, text, after } of steps) got.replies.push(await relay.say(chat, text, after));
+      got.evidence = await relay.evidence();
     } finally {
       await relay.close();
     }
+    return { case: index, replies: got.replies, evidence: got.evidence, checks: score(cases[index], got.replies, got.evidence) };
   } catch (error) {
-    return { case: index, unfinished: stopped() ?? (error as Error).message };
+    return { case: index, ...got, unfinished: (error as Error).message };
   }
 }
 

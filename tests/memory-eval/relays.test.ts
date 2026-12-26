@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { ProviderConnection } from "../../server/provider-connection.ts";
+import { type ProviderConnection, refuse } from "../../server/provider-connection.ts";
 import { startRelay } from "../../tools/memory-eval/relay.ts";
 import { compare, type Result, total } from "../../tools/memory-eval/report.ts";
 
@@ -45,7 +45,7 @@ test("the command names the first failure of each scripted fault, and what diffe
     assert.doesNotMatch(html, /https?:/, "The page loads nothing");
 
     const late = result.sides[0].runs.find((run) => run.case === 0)!;
-    assert.ok("replies" in late);
+    assert.ok("checks" in late);
     const wait = (step: number) => Date.parse(late.replies[step].startedAt) - Date.parse(late.replies[step - 1].endedAt);
     assert.ok(wait(4) >= 3000 && wait(4) < 4500 && wait(5) < 1000, `sent ${wait(4)} and ${wait(5)} ms after the last reply`);
     const saved = late.checks.find((check) => check.step === 3)!.saved!;
@@ -87,8 +87,8 @@ test("a throwaway Relay ends with the program that started it, and all of it whe
   }));
 });
 
-test("a version's request off this computer is refused, and a failed one keeps Relay from being quiet until it was sent again", { timeout: 20_000 }, async () => {
-  // A version that starts only when its request outside is refused, and then asks its model something, again after 2 s when that failed.
+test("a version's request off this computer is refused, and a failed one keeps Relay from being quiet until it was answered whole", { timeout: 20_000 }, async () => {
+  // A version that starts only when its request outside is refused, and then asks its model something, again 2 s after each failure.
   const version = await mkdtemp(join(tmpdir(), "relay-version-"));
   try {
     await mkdir(join(version, "server"));
@@ -100,19 +100,27 @@ test("a version's request off this computer is refused, and a failed one keeps R
       const authorization = "Bearer " + readFileSync(dataDir + "/key-gate/deepseek", "utf8");
       const ask = async () => {
         const answer = await fetch("http://127.0.0.1:3280/v1/ask", { method: "POST", headers: { authorization }, body: "{}" });
-        if (!answer.ok) setTimeout(ask, 2000);
+        if (!await answer.text().then(() => answer.ok, () => false)) setTimeout(ask, 2000);
       };
       await ask();
       return { app: { fetch: () => Response.json([]) }, close: async () => {} };
     }`);
     let sent = 0;
-    const connection = { send: async () => sent++ ? new Response("ok") : Response.json({}, { status: 529 }) } as unknown as ProviderConnection;
-    const relay = await startRelay({ checkout: version, provider: "deepseek", model: "none", connection, projects: [] });
+    const broken = () => new Response(new ReadableStream({ start(stream) { stream.enqueue(new Uint8Array(1)); setTimeout(() => stream.error(new Error("cut")), 100); } }));
+    const start = (send: () => Response) => startRelay({ checkout: version, provider: "deepseek", model: "none", projects: [],
+      connection: { send: async () => send() } as unknown as ProviderConnection });
+    const relay = await start(() => [() => Response.json({}, { status: 529 }), broken, () => new Response("ok")][sent++]());
     try {
       await relay.evidence();
-      assert.equal(sent, 2);
+      assert.equal(sent, 3);
     } finally {
       await relay.close();
+    }
+    const refused = await start(() => refuse("Relay has no pass."));
+    try {
+      await assert.rejects(refused.evidence(), /Relay has no pass/);
+    } finally {
+      await refused.close();
     }
   } finally {
     await rm(version, { recursive: true });

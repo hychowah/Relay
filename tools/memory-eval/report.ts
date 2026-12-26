@@ -11,8 +11,8 @@ export interface Side {
   /** The checkout had changes that are in no commit. */
   uncommitted: boolean;
   usd: number;
-  /** One case each. One that did not finish has only why, and counts nowhere. */
-  runs: Array<{ case: number } & ({ replies: Reply[]; evidence: Evidence; checks: Check[] } | { unfinished: string })>;
+  /** One case each. One that did not finish has why, and what there was until then, and counts nowhere. */
+  runs: Array<{ case: number } & ({ replies: Reply[]; evidence: Evidence; checks: Check[] } | { unfinished: string; replies?: Reply[]; evidence?: Evidence })>;
 }
 
 export interface Result {
@@ -136,17 +136,20 @@ function cell({ sides, kind }: Row, side: number, best = false): string {
 }
 
 function headline(sides: Side[], { rows, changed, reasons }: ReturnType<typeof compare>): { title: string; text: string } {
-  const totals = sides.map((_, side) => ({ side, ...total(rows, side) })), finished = totals.filter(({ of }) => of), none = totals.filter(({ of }) => !of);
+  const ran = sides.map((_, side) => side).filter((side) => total(rows, side).of), none = sides.map((_, side) => side).filter((side) => !ran.includes(side));
+  const shared = inCommon(rows), finished = ran.map((side) => ({ side, ...total(shared, side) })), all = named(ran.map(letter));
+  if (ran.length > 1 && !comparable(rows)) return { title: "No comparison", text: `${all} finished no check in common.` };
   const scores = [
-    ...(finished.length ? [`${finished.map(({ side, passed, of }) => `${letter(side)} got ${passed} of ${of} checks right`).join(", ")}.`] : []),
-    ...(none.length ? [`${named(none.map(({ side }) => letter(side)))} did not finish any conversation.`] : []),
+    ...(!shared.length ? [`${all} finished no check in common.`] : ran.length > 1 && shared.length < rows.length ? [`This counts only the ${shared.length} of ${rows.length} checks that each of ${all} finished.`] : []),
+    ...(shared.length && ran.length ? [`${finished.map(({ side, passed, of }) => `${letter(side)} got ${passed} of ${of} checks right`).join(", ")}.`] : []),
+    ...(none.length ? [`${named(none.map(letter))} did not finish any conversation.`] : []),
   ].join(" ");
   if (sides.length === 1 && finished.length) return { title: `${finished[0].passed} of ${finished[0].of} checks right`, text: "Only one version was run, so there is nothing to compare it with." };
   if (finished.length < 2) return { title: "No comparison", text: scores };
   const forOthers = `${count(reasons.length, "check")} failed for different reasons`;
   if (!changed.length) return { title: reasons.length ? `The same checks passed, but ${forOthers}` : "No result differs", text: scores };
   const better = finished.map(({ side }) => ({ side, n: changed.filter((row) => best(row).has(side)).length })).filter(({ n }) => n);
-  const level = finished.every(({ passed, of }) => passed * finished[0].of === finished[0].passed * of);
+  const level = shared.length > 0 && finished.every(({ passed, of }) => passed * finished[0].of === finished[0].passed * of);
   const two = finished.length === 2, differ = count(changed.length, "result differs", "results differ");
   return {
     title: !two ? differ : better.length === 2 ? "Each version is better at something" : `${letter(better[0].side)} is better`,
@@ -154,6 +157,15 @@ function headline(sides: Side[], { rows, changed, reasons }: ReturnType<typeof c
       two ? `: ${named(better.map(({ side, n }) => `${letter(side)} is better in ${n}`))}` : ""}.${reasons.length ? ` ${forOthers}, but as often in each version.` : ""}`,
   };
 }
+
+/** The checks that every side with a finished run finished. Totals over different checks cannot be compared. */
+function inCommon(rows: Row[]): Row[] {
+  const ran = rows[0].sides.map((_, side) => side).filter((side) => total(rows, side).of);
+  return rows.filter((row) => ran.every((side) => row.sides[side].length));
+}
+
+/** Whether two sides finished the same check. */
+const comparable = (rows: Row[]) => rows.some((row) => row.sides.filter((checks) => checks.length).length > 1);
 
 /** The sides that did best at a check that differs. */
 function best(row: Row): Set<number> {
@@ -163,7 +175,7 @@ function best(row: Row): Set<number> {
 
 export function page(result: Result): string {
   const { sides, cases } = result, compared = compare(result), { rows, changed } = compared, differing = [...changed, ...compared.reasons];
-  const { title, text } = headline(sides, compared);
+  const { title, text } = headline(sides, compared), common = inCommon(rows), counted = common.length ? common : rows;
   const messages = cases.reduce((sum, test) => sum + test.steps.length, 0);
   const id = (row: Row) => `check-${row.case}-${row.step}-${row.kind.replace(" ", "-")}`;
   const mark = (checks: Check[], row: Row) => `${icon(stateOf(checks))}${checks.length && row.sides.some((other) => other.length > 1) ? ` ${passes(checks)} of ${checks.length}` : ""}`;
@@ -202,12 +214,12 @@ export function page(result: Result): string {
 <section>
 <h2>Totals</h2>
 <table class="totals"><thead><tr><th scope="col">Checks that came out right</th>${sides.map((_, side) => `<th scope="col">${badge(side)}</th>`).join("")}</tr></thead>
-<tbody>${kinds.map(([kind, name, about]) => `<tr><th scope="row">${name}<small>${about}</small></th>${sides.map((_, side) => `<td>${score(total(rows, side, kind))}</td>`).join("")}</tr>`).join("")}
-<tr class="all"><th scope="row">All</th>${sides.map((_, side) => `<td>${score(total(rows, side))}</td>`).join("")}</tr></tbody></table>
+<tbody>${kinds.map(([kind, name, about]) => `<tr><th scope="row">${name}<small>${about}</small></th>${sides.map((_, side) => `<td>${score(total(counted, side, kind))}</td>`).join("")}</tr>`).join("")}
+<tr class="all"><th scope="row">All</th>${sides.map((_, side) => `<td>${score(total(counted, side))}</td>`).join("")}</tr></tbody></table>
 </section>
 ${sides.length < 2 ? "" : `<section>
 <h2>What differs</h2>
-${differing.length ? "" : "<p>Nothing. Every check came out the same.</p>"}
+${differing.length ? "" : `<p>${comparable(rows) ? "Nothing. Every check that could be compared came out the same." : "Nothing could be compared: no check was finished by two versions."}</p>`}
 ${differing.map((row) => {
     const step = cases[row.case].steps[row.step], winners = changed.includes(row) ? best(row) : new Set();
     return `<article id="${id(row)}"><header><p class="kind">${kinds.find(([kind]) => kind === row.kind)![1]} · ${sent(cases[row.case], row.step)}</p><p class="message">“${message(row)}”</p><p class="wanted">${html(wanted(step, row.kind))}</p>${judge(row)}</header>
