@@ -102,8 +102,7 @@ Open items only.
   style; the Remembered line and its Undo; earlier and planned
   values in the Memory dialog; **This was wrong**.
 - Mac, Windows, Android: a project's button, screen, page and suggestion card
-  (R09); with the real model, whether decisions go to the project and whether
-  it asks for one when a chat has none.
+  (R09).
 - Mac: Spotify and YouTube video load after a restart or new build.
 - Mac: bug recordings omit keys typed in password fields.
 - Mac, Windows, Android: **Report a bug you just saw** saves the last two

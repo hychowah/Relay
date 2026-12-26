@@ -66,7 +66,7 @@ export function agentProjects(store: Store) {
     suggestPage(run: SavedRun, input: Record<string, unknown>) {
       const project = run.projectId ? store.projects.get(run.projectId)! : undefined;
       if (!project) throw new Error("This conversation has no project. Only the user can choose one.");
-      if (!project.page.version) throw new Error("The user writes the first version of the page. Offer them a draft in your reply.");
+      if (!project.page.version) throw new Error("The user writes the first version of the page. Offer a draft only if they ask for one.");
       const suggestion = store.projects.suggest(project.id, Number(input.version), pageField(input.text), run.conversationId);
       if (!suggestion) throw new Error("The page has changed. Start again from the page as it is now.");
       return { suggestionId: suggestion.id, projectId: project.id, projectName: project.name };

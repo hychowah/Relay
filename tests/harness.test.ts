@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
+import { agentTools } from "../server/agent-tools.ts";
 import { Harness } from "../server/harness.ts";
+import { Schema } from "effect";
 
 test("DeepSeek adapter sends every supported thinking effort and clears it on provider default", { timeout: 45_000 }, async () => {
   await mkdir(resolve("tmp"), { recursive: true });
@@ -570,4 +572,9 @@ test("complete runs one prompt without tools or workspace state and leaves no se
     await harness.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("no agent tool offers the model text where it reads a number", () => {
+  for (const [name, { input }] of Object.entries(agentTools))
+    assert.doesNotMatch(JSON.stringify(Schema.toJsonSchemaDocument(input)), /"NaN"/, name);
 });
