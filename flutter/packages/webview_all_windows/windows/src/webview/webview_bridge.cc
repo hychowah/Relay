@@ -3,6 +3,12 @@
 #include <flutter/event_stream_handler_functions.h>
 #include <flutter/method_result_functions.h>
 
+#include <wincodec.h>
+#include <wil/result.h>
+
+#pragma comment(lib, "windowscodecs.lib")
+
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -100,6 +106,74 @@ WindowsRenderingError RenderingError(const std::string &code,
                                      const std::string &message,
                                      HRESULT hresult) {
   return WindowsRenderingError{code, stage, message, hresult};
+}
+
+// Relay: resize the captured pixels. A scaled DevTools screenshot shrinks
+// the live WebView2 surface for a frame, leaving a white flash behind it.
+HRESULT PictureJpeg(std::vector<uint8_t> &bytes, UINT max_width, int quality) {
+  std::vector<uint8_t> result;
+  wil::com_ptr<IWICImagingFactory> factory;
+  RETURN_IF_FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                                    CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(&factory)));
+  wil::com_ptr<IWICStream> input;
+  RETURN_IF_FAILED(factory->CreateStream(&input));
+  RETURN_IF_FAILED(input->InitializeFromMemory(
+      bytes.data(), static_cast<DWORD>(bytes.size())));
+  wil::com_ptr<IWICBitmapDecoder> decoder;
+  RETURN_IF_FAILED(factory->CreateDecoderFromStream(
+      input.get(), nullptr, WICDecodeMetadataCacheOnLoad, &decoder));
+  wil::com_ptr<IWICBitmapFrameDecode> frame;
+  RETURN_IF_FAILED(decoder->GetFrame(0, &frame));
+  UINT width, height;
+  RETURN_IF_FAILED(frame->GetSize(&width, &height));
+  wil::com_ptr<IWICBitmapScaler> scaler;
+  IWICBitmapSource *source = frame.get();
+  if (width > max_width) {
+    height = (std::max)(1, MulDiv(height, max_width, width));
+    width = max_width;
+    RETURN_IF_FAILED(factory->CreateBitmapScaler(&scaler));
+    RETURN_IF_FAILED(scaler->Initialize(source, width, height,
+                                        WICBitmapInterpolationModeFant));
+    source = scaler.get();
+  }
+
+  wil::com_ptr<IStream> output;
+  RETURN_IF_FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &output));
+  wil::com_ptr<IWICBitmapEncoder> encoder;
+  RETURN_IF_FAILED(
+      factory->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, &encoder));
+  RETURN_IF_FAILED(encoder->Initialize(output.get(), WICBitmapEncoderNoCache));
+  wil::com_ptr<IWICBitmapFrameEncode> jpeg;
+  wil::com_ptr<IPropertyBag2> options;
+  RETURN_IF_FAILED(encoder->CreateNewFrame(&jpeg, &options));
+  PROPBAG2 property{};
+  wchar_t name[] = L"ImageQuality";
+  property.pstrName = name;
+  VARIANT value{};
+  value.vt = VT_R4;
+  value.fltVal = quality / 100.0f;
+  RETURN_IF_FAILED(options->Write(1, &property, &value));
+  RETURN_IF_FAILED(jpeg->Initialize(options.get()));
+  RETURN_IF_FAILED(jpeg->SetSize(width, height));
+  WICPixelFormatGUID format = GUID_WICPixelFormat24bppBGR;
+  RETURN_IF_FAILED(jpeg->SetPixelFormat(&format));
+  wil::com_ptr<IWICBitmapSource> pixels;
+  RETURN_IF_FAILED(WICConvertBitmapSource(format, source, &pixels));
+  RETURN_IF_FAILED(jpeg->WriteSource(pixels.get(), nullptr));
+  RETURN_IF_FAILED(jpeg->Commit());
+  RETURN_IF_FAILED(encoder->Commit());
+
+  STATSTG info{};
+  RETURN_IF_FAILED(output->Stat(&info, STATFLAG_NONAME));
+  RETURN_IF_FAILED(output->Seek({}, STREAM_SEEK_SET, nullptr));
+  result.resize(info.cbSize.LowPart);
+  ULONG read = 0;
+  RETURN_IF_FAILED(output->Read(result.data(), info.cbSize.LowPart, &read));
+  if (read != result.size())
+    return E_FAIL;
+  bytes.swap(result);
+  return S_OK;
 }
 
 } // namespace
@@ -309,17 +383,36 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
             }
             return std::numeric_limits<double>::quiet_NaN();
           };
-          // Relay: see WindowsWebViewController.capturePicture. The clip is the
-          // visible part of the page, in CSS pixels; Dart gives every number.
-          // A hidden view draws for it (see pictures_in_flight_).
-          const bool picture = call.method_name() == "capturePicture";
-          if (picture) {
+          if (call.method_name() == "capturePicture") {
+            const auto width = number("width"), quality = number("quality");
+            if (!(width > 0 && width <= INT_MAX && quality >= 1 && quality <= 100)) {
+              result->Error("invalid_argument", "Invalid picture width or quality.");
+              return;
+            }
+            auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(
+                std::move(result));
+            // A hidden view draws for the capture (see pictures_in_flight_).
             ++pictures_in_flight_;
             webview_->SetVisible(true);
-            parameters = "{\"format\":\"jpeg\",\"quality\":" + std::to_string(static_cast<int>(number("quality"))) +
-              ",\"fromSurface\":true,\"clip\":{\"x\":" + std::to_string(number("x")) + ",\"y\":" + std::to_string(number("y")) +
-              ",\"width\":" + std::to_string(number("width")) + ",\"height\":" + std::to_string(number("height")) +
-              ",\"scale\":" + std::to_string(number("scale")) + "}}";
+            webview_->CapturePage(
+                Webview::CaptureKind::Picture,
+                [this, alive = alive_, reply, active = async_replies_enabled_,
+                 width = static_cast<UINT>(width), quality = static_cast<int>(quality)](
+                    std::vector<uint8_t> bytes, const std::string &error) {
+                  if (!*active)
+                    return;
+                  if (*alive && --pictures_in_flight_ == 0 &&
+                      !(surface_attached_ && surface_size_set_ && !suspended_)) {
+                    webview_->SetVisible(false);
+                  }
+                  if (!error.empty())
+                    reply->Error("capture_failed", error);
+                  else if (FAILED(PictureJpeg(bytes, width, quality)))
+                    reply->Error("capture_failed", "Encoding the page picture failed.");
+                  else
+                    reply->Success(flutter::EncodableValue(std::move(bytes)));
+                });
+            return;
           }
           if (call.method_name() == "captureFullDocument") {
             const double width = std::ceil(number("width"));
@@ -332,11 +425,8 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
           }
           auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
           webview_->CallBrowserProtocol(call.method_name() == "captureLayoutMetrics" ? "Page.getLayoutMetrics" : "Page.captureScreenshot",
-            parameters, [this, alive = alive_, picture, reply, active = async_replies_enabled_](bool success, const std::string& data) {
+            parameters, [reply, active = async_replies_enabled_](bool success, const std::string& data) {
               if (!*active) return;
-              if (picture && *alive && --pictures_in_flight_ == 0 && !(surface_attached_ && surface_size_set_ && !suspended_)) {
-                webview_->SetVisible(false);
-              }
               if (!success || data.size() > 90 * 1024 * 1024) reply->Error("capture_failed", "Native full-document capture failed or exceeded its output limit.");
               else reply->Success(flutter::EncodableValue(data));
             }); return;
@@ -373,7 +463,8 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
               std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(
                   std::move(result));
           webview_->CapturePage(
-              call.method_name() == "createPdf",
+              call.method_name() == "createPdf" ? Webview::CaptureKind::Pdf
+                                                : Webview::CaptureKind::Screenshot,
               [reply, active = async_replies_enabled_](
                   std::vector<uint8_t> bytes, const std::string &error) {
                 if (!*active) return;

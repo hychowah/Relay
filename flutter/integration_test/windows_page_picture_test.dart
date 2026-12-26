@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,13 +46,17 @@ void main() {
     await controller.setNavigationDelegate(
       NavigationDelegate(onPageFinished: (_) => loaded = true),
     );
+    final boundary = GlobalKey();
     // Hidden as PageStack hides a tab off screen.
     Future<void> show({bool hidden = false}) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Offstage(
             offstage: hidden,
-            child: WebViewWidget(controller: controller),
+            child: RepaintBoundary(
+              key: boundary,
+              child: WebViewWidget(controller: controller),
+            ),
           ),
         ),
       ),
@@ -75,12 +80,23 @@ void main() {
     await controller.runJavaScript('scrollTo(0, 3200)');
     await wait(const Duration(milliseconds: 500));
 
+    Future<void> green(ui.Image image, String when) async {
+      final pixels = (await image.toByteData())!;
+      final at = 4 * (image.height ~/ 2 * image.width + image.width ~/ 2);
+      final [r, g, b] = [for (var i = 0; i < 3; i++) pixels.getUint8(at + i)];
+      expect(
+        g > 180 && r < 80 && b < 80,
+        isTrue,
+        reason: 'Expected green $when, got ($r, $g, $b).',
+      );
+    }
+
     // Within TabPictures' two seconds; prints its size and time.
-    Future<ui.Image> take(String when) async {
+    Future<void> take(String when, {int width = 1000}) async {
       final watch = Stopwatch()..start();
       final jpeg = await windowsPageJpeg(
         controller.platform,
-        width: 1000,
+        width: width,
         quality: 60,
       ).timeout(const Duration(seconds: 2));
       expect(jpeg, isNotNull, reason: 'No picture $when.');
@@ -91,35 +107,45 @@ void main() {
       );
       expect(jpeg.sublist(0, 2), [0xFF, 0xD8], reason: 'A JPEG $when.');
       final codec = await ui.instantiateImageCodec(jpeg);
-      return (await codec.getNextFrame()).image;
-    }
-
-    Future<void> green(ui.Image image, String when) async {
-      final pixels = (await image.toByteData())!;
-      final at = 4 * (image.height ~/ 2 * image.width + image.width ~/ 2);
-      final [r, g, b] = [for (var i = 0; i < 3; i++) pixels.getUint8(at + i)];
+      final image = (await codec.getNextFrame()).image;
+      codec.dispose();
       expect(
-        g > 180 && r < 80 && b < 80,
-        isTrue,
-        reason: 'The visible green band $when, not ($r, $g, $b).',
+        image.width,
+        closeTo(min(width, tester.view.physicalSize.width), 2),
       );
+      await green(image, when);
+      image.dispose();
     }
 
-    final shown = await take('on screen');
-    final pageWidth = tester.view.physicalSize.width;
-    expect(
-      shown.width,
-      closeTo(min(1000, pageWidth), 2),
-      reason: '1000 pixels wide, or the page\'s own width if narrower.',
+    // A scaled capture used to turn the live texture white outside the
+    // smaller picture for a frame. The returned JPEG was correct throughout.
+    final live =
+        boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    await controller.runJavaScript(
+      'window.scrolling=setInterval(()=>scrollBy(0,1),30)',
     );
-    await green(shown, 'on screen');
+    for (var i = 0; i < 4; i++) {
+      final taking = take('while scrolling', width: 400);
+      for (var j = 0; j < 12; j++) {
+        final frame = await live.toImage(pixelRatio: 0.05);
+        await green(frame, 'in the live view during capture');
+        frame.dispose();
+        await Future<void>.delayed(const Duration(milliseconds: 8));
+      }
+      await taking;
+    }
+    await controller.runJavaScript('clearInterval(window.scrolling)');
+    await take('on screen');
 
-    final asked = take('hidden just after it was asked for');
+    final asked = Future.wait([
+      take('hidden just after it was asked for'),
+      take('overlapping the first capture', width: 400),
+    ]);
     await show(hidden: true);
-    await green(await asked, 'hidden just after it was asked for');
+    await asked;
 
     await wait(const Duration(seconds: 2));
-    await green(await take('hidden'), 'hidden');
+    await take('hidden');
 
     await tester.pumpWidget(const SizedBox());
     try {

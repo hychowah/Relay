@@ -393,7 +393,7 @@ Webview::~Webview() {
     active_profiles.erase(this);
   }
   SetNewWindowDelegateEnabled(false);
-  CompleteCapture(pending_capture_, nullptr, "The WebView was disposed.");
+  FailCaptures("The WebView was disposed.");
   ClearFind();
   resource_bridge_.reset();
   DisposeDownloads();
@@ -1311,7 +1311,7 @@ void Webview::RegisterEventHandlers() {
                 kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) {
               while (!pending_windows_.empty())
                 CompleteNewWindow(pending_windows_.begin()->first, nullptr);
-              CompleteCapture(pending_capture_, nullptr, "The renderer process exited.");
+              FailCaptures("The renderer process exited.");
               ClearFind();
               InvalidatePendingNavigationRequests();
             }
@@ -2278,10 +2278,21 @@ bool Webview::SupportsPdf() {
   return IsValid() && !!webview_.try_query<ICoreWebView2_16>();
 }
 
+bool Webview::ExportPending() const {
+  return std::any_of(pending_captures_.begin(), pending_captures_.end(),
+                     [](const auto &request) {
+                       return request->kind != CaptureKind::Picture;
+                     });
+}
+
+void Webview::FailCaptures(const std::string &error) {
+  while (!pending_captures_.empty())
+    CompleteCapture(*pending_captures_.begin(), nullptr, error);
+}
+
 void Webview::CompleteCapture(std::shared_ptr<PendingCapture> request,
                               IStream *stream, const std::string &error) {
-  if (!request || pending_capture_ != request) return;
-  pending_capture_.reset();
+  if (!pending_captures_.erase(request)) return;
   CancelWebviewTimeout(request->timeout);
   std::vector<uint8_t> bytes;
   std::string failure = error;
@@ -2310,14 +2321,15 @@ void Webview::CompleteCapture(std::shared_ptr<PendingCapture> request,
   completion(std::move(bytes), failure);
 }
 
-void Webview::CapturePage(bool pdf, CaptureCallback callback,
+void Webview::CapturePage(CaptureKind kind, CaptureCallback callback,
                           std::optional<PdfOptions> options) {
-  if (!IsValid() || pending_capture_) {
+  if (!IsValid() || (kind != CaptureKind::Picture && ExportPending())) {
     callback({}, "The WebView is closed or another capture is in progress.");
     return;
   }
   const double pixel_width = std::ceil(surface_width_ * scale_factor_);
   const double pixel_height = std::ceil(surface_height_ * scale_factor_);
+  const bool pdf = kind == CaptureKind::Pdf;
   if (!pdf && (pixel_width <= 0 || pixel_height <= 0 ||
                pixel_width > 16 * 1024 * 1024 / pixel_height)) {
     callback({}, "The viewport is empty or exceeds the capture size limit.");
@@ -2325,7 +2337,8 @@ void Webview::CapturePage(bool pdf, CaptureCallback callback,
   }
   auto request = std::make_shared<PendingCapture>();
   request->completion = std::move(callback);
-  pending_capture_ = request;
+  request->kind = kind;
+  pending_captures_.insert(request);
   const std::weak_ptr<LifetimeState> weak = lifetime_state_;
   request->timeout = ScheduleWebviewTimeout(
       [weak, request]() {
@@ -2400,7 +2413,7 @@ bool Webview::SupportsFind() {
 }
 
 bool Webview::ShowPrintUI() {
-  if (!IsValid() || pending_capture_) return false;
+  if (!IsValid() || ExportPending()) return false;
   auto view = webview_.try_query<ICoreWebView2_16>();
   return view && SUCCEEDED(view->ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM));
 }

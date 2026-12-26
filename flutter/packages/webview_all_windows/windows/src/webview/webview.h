@@ -368,7 +368,10 @@ public:
     double width, height, top, bottom, left, right;
     bool landscape;
   };
-  void CapturePage(bool pdf, CaptureCallback callback,
+  // Relay pictures can overlap each other and an export. Only one export
+  // (screenshot or PDF) may be in progress at a time.
+  enum class CaptureKind { Picture, Screenshot, Pdf };
+  void CapturePage(CaptureKind kind, CaptureCallback callback,
                    std::optional<PdfOptions> options = std::nullopt);
   using FindCallback =
       std::function<void(bool available, int count, int active)>;
@@ -594,11 +597,14 @@ private:
   }
   std::function<void()> window_close_callback_;
   struct PendingCapture {
+    CaptureKind kind;
     CaptureCallback completion;
     UINT_PTR timeout = 0;
     wil::com_ptr<IStream> stream;
   };
-  std::shared_ptr<PendingCapture> pending_capture_;
+  std::unordered_set<std::shared_ptr<PendingCapture>> pending_captures_;
+  bool ExportPending() const;
+  void FailCaptures(const std::string &error);
   void CompleteCapture(std::shared_ptr<PendingCapture> request, IStream *stream,
                        const std::string &error);
   struct PendingFind {

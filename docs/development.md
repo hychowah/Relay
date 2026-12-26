@@ -448,9 +448,13 @@ keyboard handlers. And
 `IsDocumentPlayingAudio` (`windowsPlayingAudio`), which hears every frame and
 player, so a hidden tab playing music stays loaded. And
 `WindowsWebViewController.capturePicture` gives the visible part of a page as
-a JPEG of a set width (`windowsPageJpeg`, for tab pictures), through the
-DevTools call `Page.captureScreenshot` that the full-document capture already
-uses. And `WindowsWebViewController.readMemory` reads Relay's memory and each
+a JPEG up to the requested width (`windowsPageJpeg`). WebView2's
+`CapturePreview` takes the picture at the page's current size. The Windows
+Imaging Component then scales and encodes it. Asking DevTools to scale the
+page during capture can flash white in the live view. The native capture
+limit of 16,777,216 physical pixels applies to the viewport before scaling,
+even for a small JPEG.
+And `WindowsWebViewController.readMemory` reads Relay's memory and each
 initialized web view's renderer process memory in one `memory` call on the
 package's `/browser` channel (`windowsReadMemory`): `windows_host_api.cc`
 groups views by their owning WebView2 environment (shared and VPN), calls
@@ -929,7 +933,9 @@ on Windows as on the Mac (above).
 `integration_test/windows_page_picture_test.dart`, run the same way, checks
 that WebView2 gives a tab's picture, a JPEG of the visible part of the page
 at most 1000 pixels wide, on screen, hidden, and hidden just after it was
-asked for, and prints each picture's size and time.
+asked for. It also checks the live texture during capture while scrolling and
+two overlapping requests at different widths. It prints each picture's size
+and time.
 `integration_test/windows_tab_memory_test.dart`, run the same way, checks
 in-app tab memory readings for an empty list, distinct normal tabs (light vs
 200 MB heavy), a VPN tab in a second WebView2 environment read in the same
