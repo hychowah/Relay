@@ -339,6 +339,37 @@ only on a broken set: a model's misses are reported, not fixed by changing
 the set or the threshold. The current numbers are in the [model
 decision](plans/prototype/phases/phase-02/decisions/0001-tab-search-model.md).
 
+## Memory evaluation
+
+Shows what a change to Relay's memory, or another model, makes better and
+worse, before you keep it. It holds the made-up conversations in
+`tests/fixtures/memory-eval/cases.ts` with each side, and compares what each
+saved and answered:
+
+```sh
+node --import tsx tools/memory-eval.ts [--max-usd 1.50] <side> [<side> ...]
+```
+
+A side is `model[:times][@checkout]`: how often to run each conversation (1)
+and the folder of the version of Relay (this one), which needs its own `npm ci`.
+So `deepseek-flash:4@../old deepseek-flash:4` compares two versions, and
+`script-late script-broad` is a free try with scripted models. The paid models
+and their prices are in `tools/memory-eval/models.ts`. They need `--max-usd`,
+which holds for the whole command, and `RELAY_DATA_DIR`, where Relay's provider
+pass is read; nothing else there is. Look up the prices before a paid run. The
+command prints what it spent, however it ends.
+
+Each conversation gets an empty Relay of its own, four at a time (about 1.5 GB
+in all), that can reach neither the live data nor any address off this
+computer except its model. It writes `report.html`, the page to decide from,
+and `result.json`, with every reply and what Relay recorded, to
+`tmp/memory-eval/<time>/`. For each wrong result the page names the first
+step that failed: no answer came, the decision was not saved, it was saved in
+the wrong project or for the wrong case, it was saved too late, it was not
+given to the model, or it was given but not used. When that version did not
+record the step, the cause is unknown. A run that did not finish, such as at
+the spending limit, counts nowhere, and the command then exits with 1.
+
 ## Flutter client
 
 The client's features are in its [README](../flutter/README.md). Flutter owns

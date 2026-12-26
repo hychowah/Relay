@@ -1,7 +1,7 @@
 // The models a side can name, each as the connection `startRelay` answers
 // Relay's provider requests with: scripted, or paid within one budget.
 import { setTimeout as delay } from "node:timers/promises";
-import { type LiveMode, type ProviderConnection, refusal, refuse } from "../../server/provider-connection.ts";
+import { type LiveMode, type ProviderConnection, refusal, refuse, type Service } from "../../server/provider-connection.ts";
 
 /** One request of Relay's to its model, as a script sees it. */
 export interface Asked {
@@ -56,11 +56,17 @@ interface Price {
 
 /** The paid models a side can name. Add one with its prices; without them it cannot be kept within a budget. */
 const prices: Record<string, Price> = {
-  // The weekend prices.
+  // The off-peak prices; `rateNow` doubles them in peak hours.
   "deepseek-flash": { provider: "deepseek", checked: "2026-12-26", input: 0.15, output: 0.6, write: 0.15, write1h: 0.15, read: 0.003 },
   "gpt-6.2-sol": { provider: "openai", checked: "2026-12-26", input: 2, output: 10, write: 2.5, write1h: 2.5, read: 0.1 },
   "claude-sonnet-5-6": { provider: "anthropic", checked: "2026-12-26", input: 2, output: 10, write: 2.5, write1h: 4, read: 0.1 },
 };
+
+/** DeepSeek costs double in peak hours, 01:00 to 04:00 and 06:00 to 10:00 UTC from Monday to Friday. Chinese holidays, which are off-peak, count as peak. */
+function rateNow({ provider }: Price): number {
+  const now = new Date(), day = now.getUTCDay(), hour = now.getUTCHours();
+  return provider === "deepseek" && day >= 1 && day <= 5 && ((hour >= 1 && hour < 4) || (hour >= 6 && hour < 10)) ? 2 : 1;
+}
 
 function cost(price: Price, usage: any): number {
   if (price.provider === "deepseek") {
@@ -88,7 +94,7 @@ const longestAnswer = 1500;
  */
 function withinBudget(live: ProviderConnection, maxUsd: number) {
   let spent = 0, reserved = 0, underWay = 0, ranOut = false;
-  const send: ProviderConnection["send"] = async (mode, path, request) => {
+  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], charge: (usd: number) => void) => {
     const sent = JSON.parse(Buffer.from(request.body!).toString());
     const price = prices[sent.model];
     if (!price) return refuse(`The memory evaluation has no price for the model ${sent.model}.`);
@@ -96,9 +102,10 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
     sent[length] = Math.min(sent[length] ?? longestAnswer, longestAnswer);
     const body = new TextEncoder().encode(JSON.stringify(sent));
     // At least 2.5 bytes make a token.
-    const worst = (body.length / 2.5 * price.write1h + longestAnswer * price.output) / 1e6;
+    const offPeak = (body.length / 2.5 * price.write1h + longestAnswer * price.output) / 1e6;
     // The requests under way may cost less than their worst case, and so leave room.
-    while (spent + reserved + worst > maxUsd && underWay) await delay(50, undefined, { signal: request.signal });
+    while (spent + reserved + offPeak * rateNow(price) > maxUsd && underWay) await delay(50, undefined, { signal: request.signal });
+    const rate = rateNow(price), worst = offPeak * rate;
     if (spent + worst > maxUsd) {
       ranOut = true;
       return refuse("The memory evaluation's spending limit is reached.");
@@ -112,6 +119,7 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
       reserved -= worst;
       underWay--;
       spent += usd;
+      charge(usd);
     };
     try {
       const answer = await live.send(mode, path, { ...request, body });
@@ -136,7 +144,7 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
         } catch { /* Not JSON, such as [DONE]. */ }
       };
       const end = () => {
-        const usd = usage ? cost(price, usage) : worst;
+        const usd = usage ? cost(price, usage) * rate : worst;
         settle(Number.isFinite(usd) ? usd : worst);
       };
       // Cancelled when either side hangs up before the end, which the DOM's type does not know yet.
@@ -156,7 +164,15 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
       throw error;
     }
   };
-  return { connection: { ...live, send }, spent: () => spent, ranOut: () => ranOut };
+  return {
+    /** A connection that also counts what went through it alone. */
+    connect() {
+      let own = 0;
+      const connection: ProviderConnection = { ...live, send: (mode, path, request) => send(mode, path, request, (usd) => { own += usd; }) };
+      return { connection, spent: () => own };
+    },
+    spent: () => spent, ranOut: () => ranOut,
+  };
 }
 
 /**
@@ -166,15 +182,15 @@ function withinBudget(live: ProviderConnection, maxUsd: number) {
 export function sideModels(scripts: Record<string, Script>, live: ProviderConnection, maxUsd?: number) {
   const budget = withinBudget(live, maxUsd ?? 0);
   return {
-    /** What `startRelay` needs to run the model. Throws for a name it does not know, and for a paid one without a limit. */
-    model(name: string): { provider: LiveMode; model: string; connection: ProviderConnection } {
-      if (Object.hasOwn(scripts, name)) return { provider: "deepseek", model: name, connection: scripted(scripts[name]) };
+    /** What `startRelay` needs to run one side's model, and what that side has cost. Throws for a name it does not know, and for a paid one without a limit. */
+    model(name: string): { provider: LiveMode; model: string; connection: ProviderConnection; spent(): number } {
+      if (Object.hasOwn(scripts, name)) return { provider: "deepseek", model: name, connection: scripted(scripts[name]), spent: () => 0 };
       if (!Object.hasOwn(prices, name))
         throw new Error(`Unknown model ${name}. Known: ${[...Object.keys(scripts), ...Object.keys(prices)].join(", ")}.`);
       if (!maxUsd) throw new Error(`${name} costs money: give a spending limit.`);
-      return { provider: prices[name].provider, model: name, connection: budget.connection };
+      return { provider: prices[name].provider, model: name, ...budget.connect() };
     },
-    /** What the paid models have cost so far, in USD. */
+    /** What all of them have cost so far, in USD. */
     spent: budget.spent,
     /** Whether the limit has stopped a request, so that runs under way are not to be judged. */
     ranOut: budget.ranOut,

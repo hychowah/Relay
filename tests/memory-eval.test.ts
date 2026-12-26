@@ -2,14 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { ProviderConnection } from "../server/provider-connection.ts";
-import { type Asked, sideModels } from "../tools/memory-eval/models.ts";
-import { startRelay } from "../tools/memory-eval/relay.ts";
+import { sideModels } from "../tools/memory-eval/models.ts";
+import { type Evidence, type Reply, startRelay } from "../tools/memory-eval/relay.ts";
+import { compare, type Result, total } from "../tools/memory-eval/report.ts";
+import { type Case, type Check, type Fact, score } from "../tools/memory-eval/score.ts";
 
 const checkout = fileURLToPath(new URL("..", import.meta.url));
 const unpaid: ProviderConnection = {
@@ -17,46 +20,88 @@ const unpaid: ProviderConnection = {
   send: async () => { throw new Error("A script must not reach a paid model."); },
 };
 
-test("a scripted message to a throwaway Relay is answered and saved, at the time asked for", { timeout: 40_000 }, async () => {
-  const words = "The housing is 18 mm";
-  const check = { startedAt: 0, endedAt: 0 };
-  const script = async ({ check: checking, text, state, results }: Asked) => {
-    if (checking && text.includes(words)) {
-      check.startedAt = Date.now();
-      await delay(1000);
-      check.endedAt = Date.now();
-      return JSON.stringify({ memories: [{ scope: "shared", key: "housing", content: "The housing is 18 mm.", words }] });
-    }
-    if (checking) return '{"memories":[]}';
-    if (text.includes("arm")) return [
-      { tool: "project_use", input: { project: "Robot arm" } },
-      { tool: "memory_save", input: { scope: "project", project: "Robot arm", key: "limit", content: "The limit is 30 mm.", words: "limit is 30 mm" } },
-      "Saved.",
-    ][results.length];
-    return state.includes("The housing is 18 mm.") ? "18 mm" : "I do not know.";
-  };
-  const relay = await startRelay({ checkout, projects: ["Robot hand", "Robot arm"], ...sideModels({ script }, unpaid).model("script") });
+const command = fileURLToPath(new URL("../tools/memory-eval.ts", import.meta.url));
+
+test("the command names the first failure of each scripted fault, and what differs although the totals match", { timeout: 90_000 }, async () => {
+  const folder = await mkdtemp(join(tmpdir(), "relay-memory-eval-test-"));
   try {
-    const told = await relay.say("A", `${words}.`);
-    const early = await relay.say("B", "Which housing?", 0.5);
-    const wait = Date.parse(early.startedAt) - Date.parse(told.endedAt);
-    assert.ok(wait >= 500 && wait < 1200, `sent ${wait} ms after the last reply`);
-    assert.equal(early.text, "I do not know.", "The check was still under way");
-    const late = await relay.say("B", "And now?");
-    assert.ok(Date.parse(late.startedAt) >= check.endedAt + 1000, "Without a time it waits until Relay is quiet");
-    assert.equal(late.text, "18 mm");
-    const arm = await relay.say("C", "The arm's limit is 30 mm.", 0);
-    const evidence = await relay.evidence();
-    assert.deepEqual(evidence.memories.map(({ project, memories }) => [project, ...memories.map((memory) => [memory.content, memory.sourceMessageId])]), [
-      [null, ["The housing is 18 mm.", told.questionId]],
-      ["Robot hand"],
-      ["Robot arm", ["The limit is 30 mm.", arm.questionId]],
+    await promisify(execFile)(process.execPath, [command, "script-late", "script-broad", "script-misfiled"], { cwd: folder });
+    const written = join(folder, "tmp/memory-eval", (await readdir(join(folder, "tmp/memory-eval")))[0]);
+    const result = JSON.parse(await readFile(join(written, "result.json"), "utf8")) as Result;
+    // The messages by number, as in the page.
+    const wrong = compare(result).rows.flatMap((row) => row.sides.flatMap(([check], side) =>
+      check.failure ? [`${result.sides[side].model} ${row.case + 1}.${row.step + 1} ${row.kind}: ${check.failure}`] : [])).sort();
+    assert.deepEqual(wrong, [
+      "script-broad 1.4 saved: wrong project or condition",
+      "script-broad 1.7 next use: wrong project or condition",
+      "script-late 1.5 next use: too late",
+      "script-late 1.6 next use: too late",
+      "script-misfiled 1.4 saved: wrong project or condition",
+      "script-misfiled 1.5 next use: wrong project or condition",
+      "script-misfiled 1.6 next use: wrong project or condition",
+      "script-misfiled 1.9 next use: wrong project or condition",
     ]);
-    assert.deepEqual((evidence.reviews as Array<{ messageId: string }>).map((review) => review.messageId).sort(),
-      [told, early, late, arm].map((reply) => reply.answerId).sort());
+
+    const lateAndBroad = compare({ ...result, sides: result.sides.slice(0, 2) });
+    assert.deepEqual(total(lateAndBroad.rows, 0), total(lateAndBroad.rows, 1));
+    assert.deepEqual(lateAndBroad.changed.map(({ step }) => step + 1), [4, 5, 6, 7]);
+    const html = await readFile(join(written, "report.html"), "utf8");
+    assert.match(html, /Saved too late for this answer/);
+    assert.doesNotMatch(html, /https?:/, "The page loads nothing");
+
+    const late = result.sides[0].runs.find((run) => run.case === 0)!;
+    assert.ok("replies" in late);
+    const wait = (step: number) => Date.parse(late.replies[step].startedAt) - Date.parse(late.replies[step - 1].endedAt);
+    assert.ok(wait(4) >= 3000 && wait(4) < 4500 && wait(5) < 1000, `sent ${wait(4)} and ${wait(5)} ms after the last reply`);
+    const saved = late.checks.find((check) => check.step === 3)!.saved!;
+    assert.ok(Date.parse(late.replies[6].startedAt) >= Date.parse(saved) + 500, "Without a time a message waits until Relay is quiet");
   } finally {
-    await relay.close();
+    await rm(folder, { recursive: true });
   }
+});
+
+test("the command refuses a paid model without a limit before anything starts", async () => {
+  await assert.rejects(promisify(execFile)(process.execPath, [command, "script-sound", "deepseek-flash"], { cwd: tmpdir() }),
+    (error: any) => error.code === 1 && /deepseek-flash costs money/.test(error.stderr) && !error.stdout);
+});
+
+test("a wrong answer's first failure is told from what Relay recorded", () => {
+  const decision: Fact = { project: "Robot hand", value: "18 mm" };
+  const conversation: Case = { name: "One decision", projects: ["Robot hand"], steps: [
+    { chat: "A", text: "The housing is 18 mm.", saves: [decision] },
+    { chat: "B", text: "Which housing?", reply: { as: "next use", has: /18 mm/, uses: decision } },
+  ] };
+  const at = (second: number) => new Date(second * 1000).toISOString();
+  const reply = (id: string, start: number): Reply => ({ questionId: `${id}?`, answerId: id, status: "completed", text: "I do not know.", startedAt: at(start), endedAt: at(start + 1) });
+  const failure = ({ given = [], saved = true, outcome = "saved", recorded = true, status = "completed", project = "Robot hand" }:
+    { given?: object[]; saved?: boolean; outcome?: string; recorded?: boolean; status?: string; project?: string }) => {
+    const review = { given: [{ at: recorded ? [at(10)] : "not recorded", leftOut: 0, memories: given }], project: { name: project },
+      memoryChecks: recorded ? [{ startedAt: at(1), endedAt: at(2), outcome }] : "not recorded" };
+    const evidence = { reviews: ["told", "asked"].map((messageId) => ({ ...review, messageId })), memories: [{ project: "Robot hand", memories: saved ? [{
+      id: "housing", key: "housing", appliesTo: "", content: "It is **18mm**.", versionId: "v1", savedAt: at(2), sourceMessageId: "told?", planned: [], earlier: [],
+    }] : [] }] } as unknown as Evidence;
+    const check = score(conversation, [reply("told", 0), { ...reply("asked", 9), status: status as Reply["status"] }], evidence).at(-1)!;
+    return [check.failure, check.detail];
+  };
+  assert.deepEqual(failure({ status: "failed" }), ["no answer", undefined]);
+  assert.deepEqual(failure({ saved: false, outcome: "timed out" }), ["not saved", "The check after the reply took too long."]);
+  assert.deepEqual(failure({ project: "Robot arm" }), ["wrong project or condition", "The question was put in Robot arm."]);
+  assert.deepEqual(failure({}), ["not given", undefined]);
+  assert.deepEqual(failure({ given: [{ versionId: "v1" }] }), ["used wrongly", undefined]);
+  assert.equal(failure({ recorded: false })[0], "unknown");
+  assert.equal(failure({ saved: false, given: [{ versionId: "v0", removed: true }] })[0], "unknown");
+});
+
+test("a run that did not finish counts nowhere", () => {
+  const check = (passed: boolean): Check => ({ step: 0, kind: "saved", passed, values: [], said: "" });
+  const finished = (passed: boolean) => ({ case: 0, replies: [{} as Reply], evidence: { reviews: [], memories: [] }, checks: [check(passed)] });
+  const side = { name: "", model: "", commit: "", uncommitted: false, usd: 0 };
+  const { rows, changed } = compare({ date: "", cases: [{ name: "", projects: [], steps: [{ chat: "A", text: "", saves: [] }] }], sides: [
+    { ...side, runs: [finished(true), finished(true), finished(false), { case: 0, unfinished: "The spending limit was reached." }] },
+    { ...side, runs: [{ case: 0, unfinished: "The spending limit was reached." }] },
+  ] });
+  assert.deepEqual([total(rows, 0), total(rows, 1)], [{ passed: 2, of: 3 }, { passed: 0, of: 0 }]);
+  assert.deepEqual(changed, [], "A side without a finished run differs from none");
 });
 
 /** The processes that `pid` started, and those that they did. */
@@ -109,7 +154,7 @@ test("a version's request to an address off this computer is refused", async () 
   }
 });
 
-test("paid models send nothing past the limit, and an answer of unknown cost costs its worst case", async () => {
+test("paid models send nothing past the limit, and an answer of unknown cost costs its worst case", async (t) => {
   const sent: any[] = [];
   let events: object[] = [];
   const live: ProviderConnection = { ...unpaid, async send(_mode, _path, request) {
@@ -142,4 +187,14 @@ test("paid models send nothing past the limit, and an answer of unknown cost cos
   assert.deepEqual(both.map((answer) => answer.status), [200, 503]);
   assert.match(both[1].text, /limit is reached/);
   assert.ok(models.ranOut() && models.spent() <= 0.04);
+
+  // Friday at 03:59 and at 04:00 UTC: DeepSeek's peak hours cost double.
+  events = [{ usage: { prompt_tokens: 1000, completion_tokens: 100 } }];
+  t.mock.timers.enable({ apis: ["Date"] });
+  for (const [time, usd] of [["2026-12-25T03:59:00Z", 0.00042], ["2026-12-25T04:00:00Z", 0.00021]] as const) {
+    t.mock.timers.setTime(Date.parse(time));
+    const deepseek = sideModels({}, live, 1).model("deepseek-flash");
+    await ask(deepseek);
+    assert.ok(Math.abs(deepseek.spent() - usd) < 1e-9, `${deepseek.spent()} at ${time}`);
+  }
 });

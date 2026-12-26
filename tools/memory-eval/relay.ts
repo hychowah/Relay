@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { LiveMode, ProviderConnection } from "../../server/provider-connection.ts";
 import { startProviderGateway } from "../../server/provider-gateway.ts";
+import type { AnswerReview } from "../../server/wrong-answers.ts";
 import { liveProviders } from "../../shared/provider.ts";
 import type { Conversation, Memory, Message, Project, Run } from "../../shared/types.ts";
 
@@ -36,13 +37,13 @@ export interface Reply {
 }
 
 export interface Evidence {
-  /** What `GET /api/wrong-answers` gives for every answer. */
-  reviews: unknown[];
+  /** What Relay recorded about every answer. */
+  reviews: AnswerReview[];
   /** Each project's values with their history, and under null those of no project. */
   memories: Array<{ project: string | null; memories: Memory[] }>;
 }
 
-/** How long no provider request may be open, start or end before Relay counts as quiet. A check after a reply starts well within it. */
+/** How long after the last provider request and the last reply Relay counts as quiet. A check after a reply starts well within it. */
 const quietMs = 1000;
 const longestReplyMs = 120_000;
 
@@ -113,7 +114,7 @@ export async function startRelay({ checkout, provider, model, connection, projec
   let lastReplyEnded = 0;
 
   async function quiet() {
-    while (open || Date.now() - lastChange < quietMs) await delay(50);
+    while (open || Date.now() - Math.max(lastChange, lastReplyEnded) < quietMs) await delay(50);
   }
 
   return {
