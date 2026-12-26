@@ -2393,7 +2393,10 @@ void Webview::CapturePage(CaptureKind kind, CaptureCallback callback,
     hr = CreateStreamOnHGlobal(nullptr, TRUE, request->stream.put());
     if (SUCCEEDED(hr))
       hr = webview_->CapturePreview(
-          COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, request->stream.get(),
+          kind == CaptureKind::Picture
+              ? COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG
+              : COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+          request->stream.get(),
           Callback<ICoreWebView2CapturePreviewCompletedHandler>(
               [complete, request](HRESULT error) {
                 complete(error, request->stream.get());

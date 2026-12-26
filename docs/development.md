@@ -449,9 +449,13 @@ keyboard handlers. And
 player, so a hidden tab playing music stays loaded. And
 `WindowsWebViewController.capturePicture` gives the visible part of a page as
 a JPEG up to the requested width (`windowsPageJpeg`). WebView2's
-`CapturePreview` takes the picture at the page's current size. The Windows
-Imaging Component then scales and encodes it. Asking DevTools to scale the
-page during capture can flash white in the live view. The native capture
+`CapturePreview` takes a JPEG at the page's current size. Scaling the live
+page in DevTools can flash white. The Windows Imaging Component scales
+and re-encodes the picture on the UI thread. In a Windows debug build,
+`PictureJpeg` took 17–26 ms with JPEG input and 30–43 ms with PNG input
+over ten captures each of a scrolling text and graphics fixture at
+2560 × 1317, output 1000 pixels wide. The second JPEG pass can soften
+detail, including in 2048-pixel agent snapshots. The native capture
 limit of 16,777,216 physical pixels applies to the viewport before scaling,
 even for a small JPEG.
 And `WindowsWebViewController.readMemory` reads Relay's memory and each
