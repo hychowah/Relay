@@ -365,10 +365,15 @@ computer except its model. It writes `report.html`, the page to decide from,
 and `result.json`, with every reply and what Relay recorded, to
 `tmp/memory-eval/<time>/`. For each wrong result the page names the first
 step that failed: no answer came, the decision was not saved, it was saved in
-the wrong project or for the wrong case, it was saved too late, it was not
-given to the model, or it was given but not used. When that version did not
-record the step, the cause is unknown. A run that did not finish, such as at
-the spending limit, counts nowhere, and the command then exits with 1.
+the wrong project or for the wrong case, something was saved that was not
+decided, it was saved too late, it was not given to the model, or it was given
+but not used. When that version did not record the step, the cause is unknown.
+A run that did not finish, such as at the spending limit, counts nowhere, and
+the command then exits with 1.
+
+After a change to the command, also run its tests that start Relays, which
+`npm test` leaves out:
+`node --import tsx --test tests/memory-eval/relays.test.ts`.
 
 ## Flutter client
 

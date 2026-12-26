@@ -57,6 +57,7 @@ export const failures: Record<Failure, string> = {
   "no answer": "No answer came",
   "not saved": "The decision was not saved",
   "wrong project or condition": "Wrong project or condition",
+  "not decided": "Saved something that was not decided",
   "too late": "Saved too late for this answer",
   "not given": "Saved in time, but Relay did not give it to the model",
   "used wrongly": "The model was given the right value, but did not use it",
@@ -65,9 +66,9 @@ export const failures: Record<Failure, string> = {
 
 const kinds: Array<[Check["kind"], string, string]> = [
   ["saved", "Saving", "Right decision, project and condition, and nothing else"],
+  ["answer", "Follow-up", "A follow-up question in the same chat gets the right value"],
   ["next use", "Later use", "A new chat uses what was decided"],
   ["challenge", "Mistaken user", "Relay keeps to the decision when the user remembers it wrongly"],
-  ["answer", "Answers", "The answer in the same chat"],
 ];
 
 const letter = (side: number) => String.fromCharCode(65 + side);
@@ -187,8 +188,7 @@ export function page(result: Result): string {
 <section>
 <h2>Totals</h2>
 <table class="totals"><thead><tr><th scope="col">Checks that came out right</th>${sides.map((_, side) => `<th scope="col">${badge(side)}</th>`).join("")}</tr></thead>
-<tbody>${kinds.map(([kind, name, about]) => `<tr><th scope="row">${name}<small>${about}</small></th>${
-    rows.some((row) => row.kind === kind) ? sides.map((_, side) => `<td>${score(total(rows, side, kind))}</td>`).join("") : `<td colspan="${sides.length}"><small>These conversations do not test this yet.</small></td>`}</tr>`).join("")}
+<tbody>${kinds.map(([kind, name, about]) => `<tr><th scope="row">${name}<small>${about}</small></th>${sides.map((_, side) => `<td>${score(total(rows, side, kind))}</td>`).join("")}</tr>`).join("")}
 <tr class="all"><th scope="row">All</th>${sides.map((_, side) => `<td>${score(total(rows, side))}</td>`).join("")}</tr></tbody></table>
 </section>
 ${sides.length < 2 ? "" : `<section>

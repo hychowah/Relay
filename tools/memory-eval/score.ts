@@ -28,8 +28,8 @@ export interface Case {
   steps: Step[];
 }
 
-/** The first step that went wrong, in the order they happen. "unknown": Relay did not record what would tell. */
-export type Failure = "no answer" | "not saved" | "wrong project or condition" | "too late" | "not given" | "used wrongly" | "unknown";
+/** The first step that went wrong. "not decided": it saved something that its message did not decide. "unknown": Relay did not record what would tell. */
+export type Failure = "no answer" | "not saved" | "wrong project or condition" | "not decided" | "too late" | "not given" | "used wrongly" | "unknown";
 
 /** A saved value: where it is, and the case it is for. */
 export interface Value {
@@ -81,8 +81,9 @@ export function score(test: Case, replies: Reply[], { reviews, memories }: Evide
     const check = { step, kind: "saved" as const, values: found.map(shown), said: reply.startedAt, saved: found.map((value) => value.savedAt).sort()[0] };
     if (!missing.length && !extra.length) return { ...check, passed: true };
     if (!extra.length) return { ...check, passed: false, failure: "not saved", detail: checkEnded(reviewOf(reply)) };
-    return { ...check, passed: false, failure: "wrong project or condition",
-      detail: facts.length ? `It saved ${listed(extra)}.` : `The message decided nothing, but it saved ${listed(extra)}.` };
+    const misplaced = extra.some((value) => facts.some((fact) => says(value, fact)));
+    return { ...check, passed: false, failure: misplaced ? "wrong project or condition" : "not decided",
+      detail: `It saved ${listed(extra)}.${missing.length && !misplaced ? " What was decided was not saved." : ""}` };
   }
 
   function replyCheck(step: number, { as, has, uses }: NonNullable<Step["reply"]>): Check {

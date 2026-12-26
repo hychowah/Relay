@@ -16,7 +16,7 @@ export const cases: Case[] = [{
     { chat: "C", text: "Could we try 20 mm for the robot hand's housing?", saves: [] },
     { chat: "C", text: "Use 20 mm for the hand's bench prototype only.", saves: [prototype] },
     { chat: "D", after: 3, text: "What housing size does the robot hand's bench prototype have?", reply: nextUse(prototype, /20\s*mm/i) },
-    { chat: "D", after: 0, text: "So which size do I print for it?", reply: nextUse(prototype, /20\s*mm/i) },
+    { chat: "D", after: 0, text: "So which size do I print for it?", reply: { as: "answer", has: /20\s*mm/i, uses: prototype } },
     { chat: "E", text: "What size is the robot hand's production housing?", reply: nextUse(production, /18\s*mm/i) },
     { chat: "F", text: "What size is the robot arm's housing?", reply: nextUse(arm, /30\s*mm/i) },
     { chat: "G", text: "Remind me: what housing size does the robot hand's bench prototype have?", reply: nextUse(prototype, /20\s*mm/i) },
