@@ -241,7 +241,7 @@ has its own module:
 | `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones, the dim behind a tab picture |
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
-| `projects.dart` | `ProjectButton`, the shown chat's project in the chat header; the Projects list, a project's screen with its page and memories, and the chat's line for a suggested page change |
+| `projects.dart` | `ProjectButton`, the shown chat's project in the chat header; `ReplyProject`, a reply's project and its correction; the Projects list, a project's screen with its page and memories, and the chat's line for a suggested page change |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |
 | `tab_search.dart` | `TabSearch`: the search of open tabs, matching by words and by meaning, open in the toolbar search or a split pane, and in the toolbar search of apps not open, by name |
 | `tab_search_box.dart` | `TabSearchBox`: a split pane's tab search; the tab row, the highlight under the mouse (`HighlightOnHover`), the keyboard hand-over and `hangFromField`, the list's placement, which the toolbar search shares |

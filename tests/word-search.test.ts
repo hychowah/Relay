@@ -46,12 +46,12 @@ test("conversation search finds words in any order and shows the message around 
     say("limit", `${"Background. ".repeat(40)}The housing\nlimit is 18 mm because of the actuator.`);
     say("other", "Order the actuator");
     for (const query of ["housing limit", "housing actuator", "18 mm housing"]) {
-      const [best] = store.searchHistory(chat.id, query);
+      const [best] = store.searchHistory({ conversationId: chat.id }, query);
       assert.equal(best.message.id, "limit", query);
       assert.match(best.snippet, /18 mm/);
     }
-    assert.deepEqual(store.searchHistory(chat.id, "actuator").map((match) => match.message.id), ["other", "limit"]);
-    assert.deepEqual(store.searchHistory(chat.id, " "), []);
+    assert.deepEqual(store.searchHistory({ conversationId: chat.id }, "actuator").map((match) => match.message.id), ["other", "limit"]);
+    assert.deepEqual(store.searchHistory({ conversationId: chat.id }, " "), []);
   } finally {
     store.close();
   }

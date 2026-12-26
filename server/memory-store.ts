@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Memory, MemoryValue, MemoryVersion, SavedMemory, Snapshot, ToolRecord } from "../shared/types.ts";
+import type { Memory, MemoryValue, MemoryVersion, Run, SavedMemory, Snapshot, ToolRecord } from "../shared/types.ts";
 import type { ProjectStore } from "./project-store.ts";
 
 /** Keys and cases compare trimmed, in lowercase and with single spaces. */
@@ -80,7 +80,7 @@ export class MemoryStore {
       );
       CREATE TABLE IF NOT EXISTS run_memories (
         run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, model TEXT NOT NULL, versions TEXT NOT NULL,
-        characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL, page_version INTEGER
+        characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL, page_version INTEGER, project_id TEXT
       );
       CREATE INDEX IF NOT EXISTS run_memories_run ON run_memories(run_id);
     `);
@@ -99,6 +99,7 @@ export class MemoryStore {
     if (!has("forgotten_memories", "forgotten_at")) this.db.exec("ALTER TABLE forgotten_memories ADD COLUMN forgotten_at TEXT");
     if (!has("memories", "project_id")) this.db.exec("ALTER TABLE memories ADD COLUMN project_id TEXT REFERENCES projects(id)");
     if (!has("run_memories", "page_version")) this.db.exec("ALTER TABLE run_memories ADD COLUMN page_version INTEGER");
+    if (!has("run_memories", "project_id")) this.db.exec("ALTER TABLE run_memories ADD COLUMN project_id TEXT");
     if (!has("memories", "data")) return;
     this.atomic(() => {
       this.db.exec(`
@@ -222,6 +223,35 @@ export class MemoryStore {
   }
 
   /**
+   * Takes what a run saved in project `from`, and what was saved there from its
+   * question, to project `to`, as said when it was said, or takes it back when
+   * `to` is null. The values before it stand again in `from`, where nothing
+   * counts as forgotten. In `to` it is not saved when the user has said
+   * something newer there. False when there was nothing to take.
+   */
+  move(run: Pick<Run, "id" | "messageId">, from: string, to: { id: string; name: string } | null): boolean {
+    const saved = this.db.prepare(`SELECT memories.id, key, applies_to AS appliesTo, memory_versions.data FROM memory_versions
+      JOIN memories ON memories.id = memory_id WHERE project_id = ? AND (json_extract(data, '$.sourceMessageId') = ? OR memory_versions.id IN (
+        SELECT json_extract(data, '$.output.versionId') FROM tools WHERE run_id = ?)) ORDER BY memory_versions.rowid`)
+      .all(from, run.messageId ?? null, run.id);
+    for (const { id, key, appliesTo, data } of saved) {
+      const { versionId, savedAt: _, ...value } = JSON.parse(data as string) as MemoryVersion;
+      let now: object = { takenBack: true };
+      try {
+        if (to) now = { ...this.save({ projectId: to.id, key: key as string, appliesTo: appliesTo as string }, value), projectName: to.name };
+      } catch { /* It does not stand there. */ }
+      // The chat's line for the save says where it is now.
+      this.db.prepare("UPDATE tools SET data = json_set(data, '$.output', json(?)) WHERE json_extract(data, '$.name') = 'memory_save' AND json_extract(data, '$.output.versionId') = ?")
+        .run(JSON.stringify(now), versionId);
+      this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
+      const gone = this.db.prepare("DELETE FROM memories WHERE id = ? AND NOT EXISTS (SELECT 1 FROM memory_versions WHERE memory_id = memories.id)").run(id).changes > 0;
+      // Forgetting it in `to` later would not reach the records of it here, such as a search that found it.
+      this.clearRecords((entry) => entry.id === id && (gone || entry.versionId === undefined));
+    }
+    return saved.length > 0;
+  }
+
+  /**
    * Forgets a memory with every value it had, or, when the user asked at
    * `asked` and the agent does it later, every value but those they said since.
    */
@@ -296,21 +326,23 @@ export class MemoryStore {
   given(runId: string) {
     const value = this.db.prepare(`SELECT memories.key, memory_versions.data FROM memory_versions
       JOIN memories ON memories.id = memory_versions.memory_id WHERE memory_versions.id = ?`);
-    return this.db.prepare(`SELECT model, versions, characters, left_out AS leftOut, steps, page_version AS pageVersion FROM run_memories
-      WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, pageVersion, ...row }) => ({
-      ...row, pageVersion: pageVersion as number | null, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
+    return this.db.prepare(`SELECT model, versions, characters, left_out AS leftOut, steps,
+      page_version AS pageVersion, project_id AS projectId FROM run_memories
+      WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, pageVersion, projectId, ...row }) => ({
+      ...row, pageVersion: pageVersion as number | null, projectId: projectId as string | null, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
         const found = value.get(versionId);
         return found ? { key: found.key, ...JSON.parse(found.data as string) as MemoryVersion } : { versionId, removed: true };
       }),
     }));
   }
 
-  /** Records what one step of a run gave the model: memories, and the version of its project's page. Steps in a row given the same share a row. */
-  recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number }, pageVersion: number | null = null) {
+  /** Records what one step of a run gave the model: memories, and its project then with the page's version. Steps in a row given the same share a row. */
+  recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number },
+    projectId: string | null = null, pageVersion: number | null = null) {
     const versions = JSON.stringify(given.versionIds);
-    const last = this.db.prepare("SELECT rowid, versions, left_out, page_version FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
-    if (last?.versions === versions && last.left_out === given.leftOut && last.page_version === pageVersion) this.db.prepare("UPDATE run_memories SET steps = steps + 1 WHERE rowid = ?").run(last.rowid);
-    else this.db.prepare(`INSERT INTO run_memories (run_id, model, versions, characters, left_out, steps, page_version)
-      VALUES (?, ?, ?, ?, ?, 1, ?)`).run(runId, model, versions, given.characters, given.leftOut, pageVersion);
+    const last = this.db.prepare("SELECT rowid, versions, left_out, page_version, project_id FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
+    if (last?.versions === versions && last.left_out === given.leftOut && last.page_version === pageVersion && last.project_id === projectId) this.db.prepare("UPDATE run_memories SET steps = steps + 1 WHERE rowid = ?").run(last.rowid);
+    else this.db.prepare(`INSERT INTO run_memories (run_id, model, versions, characters, left_out, steps, page_version, project_id)
+      VALUES (?, ?, ?, ?, ?, 1, ?, ?)`).run(runId, model, versions, given.characters, given.leftOut, pageVersion, projectId);
   }
 }

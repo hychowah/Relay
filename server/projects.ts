@@ -1,6 +1,8 @@
 import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { tidy } from "./memory-store.ts";
 import type { SavedRun, Store } from "./store.ts";
+import { namesOne } from "./word-search.ts";
 
 /** The most a page holds: about one screen, and it is given to the model at every step. */
 const pageLimit = 4000;
@@ -53,24 +55,84 @@ export function addProjects(app: Hono, store: Store) {
   });
 }
 
-/** The agent's side of projects: it reads its conversation's own project and suggests changes to the page. */
+/**
+ * The agent's side of projects: it puts each question in one, unless the user
+ * chose one for the conversation, reads another that the user names, and
+ * suggests changes to its own project's page. `correct` is the user's say on
+ * where a question was put.
+ */
 export function agentProjects(store: Store) {
+  const named = (name: unknown) => {
+    const projects = store.projects.list();
+    const found = projects.find((project) => tidy(project.name) === tidy(String(name)));
+    if (!found) throw new Error(`There is no project of that name. The projects: ${projects.map((project) => project.name).join(", ") || "none"}.`);
+    return found;
+  };
+  /** What a page says first, for the agent to know the project by. */
+  const about = (page: string) => page.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#"))?.slice(0, 200) ?? "";
+
   return {
-    /**
-     * The run's project with its page or, in a conversation with none, the
-     * names the agent may suggest one from. A waiting suggestion is left out,
-     * so that no answer takes a draft for a decision.
-     */
+    /** The question's project with its page, and the others by name. A waiting suggestion is left out, so that no answer takes a draft for a decision. */
     given(run: SavedRun) {
-      if (!run.projectId) return { project: null, projects: store.projects.list().map((project) => project.name) };
-      const { name, page } = store.projects.get(run.projectId)!;
-      return { project: { name, page } };
+      const all = store.projects.list(), own = all.find((project) => project.id === run.projectId);
+      return {
+        project: own ? { name: own.name, chosenBy: store.conversation(run.conversationId)!.projectId ? "user" : "relay", page: own.page } : null,
+        otherProjects: all.filter((project) => project !== own).map(({ name, page }) => ({ name, about: about(page.text) })),
+      };
+    },
+
+    /**
+     * Puts the running question in a project or, with no name, in none. Once
+     * only, and not after a save, so that going from one project to the next
+     * never shows the agent one that the user did not name.
+     */
+    use(run: SavedRun, input: Record<string, unknown>) {
+      const chosen = store.conversation(run.conversationId)!.projectName;
+      if (chosen) throw new Error(`The user chose ${chosen} for this chat. Only they can change it, at the top of the chat.`);
+      const project = String(input.project).trim() ? named(input.project) : null;
+      const settled = run.projectBy === "agent" || store.snapshot(run.conversationId)!.tools.some((tool) =>
+        tool.runId === run.id && (tool.output as { projectId?: string } | null)?.projectId);
+      if (settled && (project?.id ?? null) !== (run.projectId ?? null))
+        throw new Error("You already settled this message's project, and a message has one. Ask the user to send what is for another project in a message of its own or, if you settled it wrongly, to press Wrong project under your reply.");
+      store.projects.place(run.id, project?.id ?? null, "agent");
+      return { project: project?.name ?? null };
+    },
+
+    /** Another project to compare with, by `read`. The user's message must name it, whatever else asks for it. */
+    other(run: SavedRun, input: Record<string, unknown>) {
+      const project = named(input.project), { text } = store.snapshot(run.conversationId)!.messages.find((message) => message.id === run.messageId)!;
+      const others = store.projects.list().filter(({ id }) => id !== project.id).map(({ name }) => name);
+      if (project.id !== run.projectId && !namesOne(text, project.name, others))
+        throw new Error(`The user's latest message does not name ${project.name}. If the answer needs it, ask them.`);
+      return project;
+    },
+
+    /**
+     * Moves an ended question, with what it saved in its project, to the one
+     * the user says is right. True when it is still to be checked there: it had
+     * saved nothing in a project, and nothing that the user has since forgotten.
+     */
+    correct(run: SavedRun, projectId: string | null): boolean {
+      const project = projectId === null ? null : store.projects.get(projectId);
+      if (project === undefined) throw new HTTPException(404, { message: "Project not found." });
+      if (store.conversation(run.conversationId)!.projectId)
+        throw new HTTPException(409, { message: "You chose this chat's project. Change it at the top of the chat." });
+      const from = run.projectId ?? null;
+      if (from === projectId) return false;
+      const { tools, memoryVersions } = store.snapshot(run.conversationId)!;
+      const made = (name: string) => tools.filter((tool) => tool.runId === run.id && tool.name === name).map(({ input, output }) =>
+        ({ ...input as { scope?: string }, ...output as { versionId?: string; suggestionId?: string } | null }));
+      const settled = made("memory_save").some(({ scope, versionId }) => versionId && (scope === "project" || !memoryVersions[versionId]));
+      for (const { suggestionId } of made("project_page_suggest")) if (from && suggestionId) store.projects.dismissSuggestion(from, suggestionId);
+      const moved = from !== null && store.memory.move(run, from, project);
+      store.projects.place(run.id, projectId, "user");
+      return project !== null && !moved && !settled;
     },
 
     /** Suggests a page, or gives the one that waits, which the agent must name to replace it. */
     suggestPage(run: SavedRun, input: Record<string, unknown>) {
       const project = run.projectId ? store.projects.get(run.projectId)! : undefined;
-      if (!project) throw new Error("This conversation has no project. Only the user can choose one.");
+      if (!project) throw new Error("This message is in no project. Call project_use first, or ask the user which project they mean.");
       if (!project.page.version) throw new Error("The user writes the first version of the page. Offer a draft only if they ask for one.");
       if (project.suggestion && project.suggestion.id !== input.replaces) return {
         waitingId: project.suggestion.id, waitingText: project.suggestion.text,

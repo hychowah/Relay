@@ -176,7 +176,7 @@ export function createWorkspace(
     const inScope = appScope(run.conversationId);
     const registered = apps().filter((entry) => inScope(entry.id));
     const given = memories.given(run), project = projects.given(run);
-    store.memory.recordGiven(run.id, provider.model, given, project.project?.page.version);
+    store.memory.recordGiven(run.id, provider.model, given, run.projectId, project.project?.page.version);
     const view = run.navigationSurface ? undefined : run.context;
     const currentApp: AppContext | undefined = run.navigationSurface
       ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
@@ -198,17 +198,17 @@ export function createWorkspace(
       memoriesLeftOut: given.leftOut,
       forgottenKeys: store.memory.forgottenKeys({ botId: bot?.id ?? null, projectId: run.projectId ?? null }),
       checkpoint: snapshot.checkpoint,
-      forwardedConversations: snapshot.forwards.map((forward) => {
-        const ids = [...new Set([...forward.messageIds.slice(0, 2), ...forward.messageIds.slice(-2)])];
+      forwardedConversations: snapshot.forwards.flatMap((forward) => {
+        const messages = forward.messageIds.flatMap((id) => store.historyMessage(run, forward.sourceConversationId, id) ?? []);
+        // Its messages may all be in other projects than this question.
+        if (!messages.length) return [];
         return {
           sourceConversationId: forward.sourceConversationId,
           title: forward.sourceTitle,
           handoff: forward.note,
-          messageCount: forward.messageIds.length,
-          excerpts: ids.map((id) => {
-            const message = store.historyMessage(run.conversationId, forward.sourceConversationId, id)!;
-            return { id, role: message.role, text: message.text.slice(0, 1000) };
-          }),
+          messageCount: messages.length,
+          excerpts: [...new Set([...messages.slice(0, 2), ...messages.slice(-2)])]
+            .map(({ id, role, text }) => ({ id, role, text: text.slice(0, 1000) })),
         };
       }),
     };
@@ -256,19 +256,19 @@ export function createWorkspace(
 
   const handlers: Record<ToolName, ToolHandler> = {
     history_search({ run, input }) {
-      return store.searchHistory(run.conversationId, textField(input.query, "query"))
+      return store.searchHistory(run, textField(input.query, "query"))
         .slice(0, 12).map(({ message, ...match }) => ({ ...match, messageId: message.id, role: message.role, createdAt: message.createdAt }));
     },
     history_read({ run, input }) {
       const targetId = textField(input.conversationId, "conversationId");
       if (typeof input.messageId === "string") {
-        const message = store.historyMessage(run.conversationId, targetId, input.messageId);
+        const message = store.historyMessage(run, targetId, input.messageId);
         if (!message) throw new Error("Message is unavailable in this conversation's scope.");
         const start = Math.max(0, Math.trunc(Number(input.textOffset)) || 0);
         return { ...message, text: message.text.slice(start, start + 8000),
           ...(message.text.length > start + 8000 ? { nextTextOffset: start + 8000 } : {}) };
       } else {
-        const page = store.readHistory(run.conversationId, targetId, Number(input.offset) || 0, Math.min(10, Number(input.limit) || 10));
+        const page = store.readHistory(run, targetId, Number(input.offset) || 0, Math.min(10, Number(input.limit) || 10));
         return { ...page, messages: page.messages.map((message) => ({ ...message, text: message.text.slice(0, 2000),
           ...(message.text.length > 2000 ? { nextTextOffset: 2000 } : {}) })) };
       }
@@ -277,11 +277,19 @@ export function createWorkspace(
       return memories.search(run, typeof input.query === "string" ? input.query : "");
     },
     memory_save({ run, input }) {
-      const source = store.snapshot(run.conversationId)!.messages.findLast((message) => message.role === "user")!;
-      return memories.save(run, source, input);
+      return memories.saveSaid(run, input);
     },
     memory_forget({ run, input }) {
       return memories.forget(run, input);
+    },
+    project_use({ run, input }) {
+      return projects.use(run, input);
+    },
+    project_read({ run, input }) {
+      const { id, name, page } = projects.other(run, input);
+      const given = memories.given({ ...run, projectId: id });
+      store.memory.recordGiven(run.id, provider.model, given, id, page.version);
+      return { project: name, page: page.text, memories: given.memories.filter((memory) => memory.scope === "project"), memoriesLeftOut: given.leftOut };
     },
     project_page_suggest({ run, input }) {
       return projects.suggestPage(run, input);
@@ -378,8 +386,8 @@ export function createWorkspace(
     const run = store.activeSessionRun(sessionId);
     if (!run) throw new Error("No active Relay request for this session.");
     const input = raw as Record<string, unknown>;
-    // A suggested page is kept once, with its project, where forgetting reaches it.
-    const suggests = name === "project_page_suggest";
+    // A page and a project's memories are kept once, with the project, where forgetting reaches them.
+    const suggests = name === "project_page_suggest", reads = name === "project_read";
     const tool = store.startTool(run.id, name, suggests ? { version: input.version } : input);
     let output: unknown;
     const signal = runs.signal(run.id);
@@ -395,7 +403,7 @@ export function createWorkspace(
     }
     if (name !== "app_call") {
       store.finishTool(tool.id, name === "app_screen" ? operationToolResult(output).output
-        : suggests ? { ...output as object, waitingText: undefined } : output);
+        : suggests || reads ? { ...output as object, waitingText: undefined, page: undefined, memories: undefined } : output);
       return output;
     }
     // A kept file stays in the conversation; the model gets only its relayFile id.
@@ -665,6 +673,15 @@ export function createWorkspace(
         message: "Wait for the current reply or cancel it first.",
       });
     return c.json(runs.start(id, { text, deviceId, tabId, context, appContext, image, responseStyle: body.responseStyle }), 202);
+  });
+
+  // "Wrong project" on a reply.
+  app.put("/api/runs/:id/project", async (c) => {
+    const run = store.run(c.req.param("id")), { projectId } = await c.req.json() as Record<string, unknown>;
+    if (!run?.messageId) throw new HTTPException(404, { message: "Reply not found." });
+    if (runs.busy(run.id) || changingProvider) throw new HTTPException(409, { message: "Wait for the current reply or settings change before changing the project." });
+    if (projects.correct(run, projectId === null ? null : textField(projectId, "projectId"))) runs.recheck(run.id);
+    return c.json(store.run(run.id));
   });
 
   app.post("/api/runs/:id/cancel", async (c) => {

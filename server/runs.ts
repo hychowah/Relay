@@ -119,6 +119,12 @@ export function createRuns(
     }
   }
 
+  /** Keeps `task`, the turn or check of a run, until it settles. */
+  function track(runId: string, task: Promise<void>) {
+    turns.add(task);
+    void task.finally(() => { turns.delete(task); controllers.delete(runId); });
+  }
+
   return {
     /**
      * Records the question (naming a new conversation after it), starts the
@@ -136,10 +142,19 @@ export function createRuns(
         question.responseStyle);
       controllers.set(run.id, new AbortController());
       const recoverBefore = previous && previous.status !== "completed" ? messageId : undefined;
-      const task = turn(run.id, store.sessionId(conversationId)!, recoverBefore, messageId, question);
-      turns.add(task);
-      void task.finally(() => { turns.delete(task); controllers.delete(run.id); });
+      track(run.id, turn(run.id, store.sessionId(conversationId)!, recoverBefore, messageId, question));
       return run;
+    },
+
+    /** Whether a run's turn or its check after the reply is still under way. */
+    busy: (runId: string) => controllers.has(runId),
+
+    /** Starts the check after the reply again, once the user has put an ended run in another project. */
+    recheck(runId: string) {
+      const run = store.run(runId)!, controller = new AbortController();
+      const question = store.snapshot(run.conversationId)!.messages.find((message) => message.id === run.messageId)!;
+      controllers.set(runId, controller);
+      track(runId, memories.afterReply(run, question, (prompt, signal) => agent().complete(prompt, signal), controller.signal, true));
     },
 
     /**

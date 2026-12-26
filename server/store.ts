@@ -102,18 +102,24 @@ const conversationColumns = `id, title, bot_id AS botId, project_id AS projectId
   (SELECT name FROM projects WHERE projects.id = project_id) AS projectName,
   reasoning_effort AS reasoningEffort, created_at AS createdAt`;
 
+/** Whose question reads old messages: its conversation, and the project it is about. */
+type Reader = Pick<SavedRun, "conversationId" | "projectId">;
+
 /**
- * Which messages, joined to their conversations, a conversation may read: those
- * of its own bot or forwarded to it, and in either case only of its own project
- * or of none. A forward lifts the bot rule, never the project rule. Its values
- * are the reader's project, bot and id.
+ * Which messages, joined to their conversations, a question may read: its own
+ * conversation's, and those of its bot or forwarded to it, in either case only
+ * of its own project or of none. A message is in the project the user chose for
+ * its conversation, or else in its own. A forward lifts the bot rule, never the
+ * project rule. `reads` gives its values.
  */
-const readable = `conversations.trashed_at IS NULL
-  AND (conversations.project_id IS NULL OR conversations.project_id = ?)
+const readable = `conversations.trashed_at IS NULL AND (conversations.id = ? OR (
+  COALESCE(conversations.project_id, messages.project_id, ?) IS ?
   AND (conversations.bot_id IS ? OR EXISTS (
     SELECT 1 FROM forwards, json_each(forwards.data, '$.messageIds') AS forwarded
     WHERE forwards.target_id = ? AND forwards.source_id = conversations.id AND forwarded.value = messages.id
-  ))`;
+  ))))`;
+const reads = ({ conversationId, projectId = null }: Reader, { botId }: Conversation) =>
+  [conversationId, projectId, projectId, botId, conversationId];
 
 /** How long a conversation in Trash can be restored; then the purge deletes it for good. */
 const trashWindow = 24 * 60 * 60 * 1000;
@@ -198,6 +204,10 @@ export class Store {
     }
     if (!columns.some((column) => column.name === "project_id")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN project_id TEXT REFERENCES projects(id)");
+    }
+    if (!this.db.prepare("PRAGMA table_info(messages)").all().some((column) => column.name === "project_id")) {
+      this.db.exec(`ALTER TABLE messages ADD COLUMN project_id TEXT REFERENCES projects(id);
+        UPDATE messages SET project_id = (SELECT project_id FROM conversations WHERE conversations.id = conversation_id)`);
     }
     if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {
       this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
@@ -322,7 +332,7 @@ export class Store {
     return this.conversation(id)!;
   }
 
-  /** Moves the conversation, and so its messages, to another project or to none. */
+  /** Puts the conversation, and so all its messages, in a project or, with null, leaves each question in its own. */
   setProject(id: string, projectId: string | null): Conversation {
     this.requireConversation(id);
     this.db.prepare("UPDATE conversations SET project_id = ? WHERE id = ?").run(projectId, id);
@@ -490,18 +500,17 @@ export class Store {
   forwards(conversationId: string): Forward[] {
     return this.db.prepare(`SELECT forwards.data FROM forwards JOIN conversations ON conversations.id = forwards.source_id
       WHERE target_id = ? AND conversations.trashed_at IS NULL AND (conversations.project_id IS NULL
-        OR conversations.project_id = (SELECT project_id FROM conversations WHERE id = target_id)) ORDER BY forwards.rowid`)
+        OR conversations.project_id = COALESCE((SELECT project_id FROM conversations WHERE id = target_id), conversations.project_id)) ORDER BY forwards.rowid`)
       .all(conversationId).map((row) => JSON.parse(row.data as string));
   }
 
-  /** The messages this conversation may read that best match the words of `query`; the newest first among equals. */
-  searchHistory(requesterConversationId: string, query: string): HistoryMatch[] {
-    const requester = this.requireConversation(requesterConversationId);
+  /** The messages `reader` may read that best match the words of `query`; the newest first among equals. */
+  searchHistory(reader: Reader, query: string): HistoryMatch[] {
     const rows = this.db.prepare(`
       SELECT messages.data, json_extract(messages.data, '$.text') AS text, conversations.id, conversations.title FROM messages
       JOIN conversations ON conversations.id = messages.conversation_id
       WHERE ${readable} ORDER BY messages.rowid DESC
-    `).iterate(requester.projectId, requester.botId, requester.id);
+    `).iterate(...reads(reader, this.requireConversation(reader.conversationId)));
     return searchWords(query, rows, (row) => row.text as string).slice(0, 30).map(({ item: row, term }) => {
       const message = JSON.parse(row.data as string) as Message;
       // The search reads past line breaks and curly quotes, so the term may not stand in the text as it is.
@@ -515,15 +524,14 @@ export class Store {
     });
   }
 
-  /** A page of the messages this conversation may read in another. */
-  readHistory(requesterId: string, targetId: string, offset = 0, limit = 10): HistoryPage {
-    const requester = this.requireConversation(requesterId);
+  /** A page of the messages `reader` may read in a conversation. */
+  readHistory(reader: Reader, targetId: string, offset = 0, limit = 10): HistoryPage {
     const conversation = this.requireConversation(targetId);
     const start = Math.max(0, Math.trunc(offset) || 0);
     const size = Math.min(50, Math.max(1, Math.trunc(limit) || 10));
     const from = `FROM messages JOIN conversations ON conversations.id = messages.conversation_id
       WHERE conversation_id = ? AND ${readable}`;
-    const parameters = [targetId, requester.projectId, requester.botId, requester.id];
+    const parameters = [targetId, ...reads(reader, this.requireConversation(reader.conversationId))];
     const total = this.db.prepare(`SELECT count(*) AS total ${from}`).get(...parameters)!.total as number;
     if (!total) throw new Error("Conversation is outside this scope");
     const page = this.db.prepare(`SELECT messages.data ${from} ORDER BY messages.rowid LIMIT ? OFFSET ?`)
@@ -534,12 +542,11 @@ export class Store {
     };
   }
 
-  /** One message of another conversation, if this conversation may read it. */
-  historyMessage(requesterId: string, targetId: string, messageId: string): Message | undefined {
-    const requester = this.requireConversation(requesterId);
+  /** One message of a conversation, if `reader` may read it. */
+  historyMessage(reader: Reader, targetId: string, messageId: string): Message | undefined {
     const row = this.db.prepare(`SELECT messages.data FROM messages JOIN conversations ON conversations.id = messages.conversation_id
       WHERE conversation_id = ? AND messages.id = ? AND ${readable}`)
-      .get(targetId, messageId, requester.projectId, requester.botId, requester.id);
+      .get(targetId, messageId, ...reads(reader, this.requireConversation(reader.conversationId)));
     return row ? JSON.parse(row.data as string) : undefined;
   }
 
@@ -562,12 +569,15 @@ export class Store {
     return conversation;
   }
 
-  message(conversationId: string, message: Message) {
+  /** A new message is in `projectId` or, as a reply is, in the project of the message before it. */
+  message(conversationId: string, message: Message, projectId?: string | null) {
+    const project = projectId !== undefined ? projectId
+      : this.db.prepare("SELECT project_id FROM messages WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 1").get(conversationId)?.project_id ?? null;
     this.db
       .prepare(
-        "INSERT INTO messages VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+        "INSERT INTO messages (id, conversation_id, data, project_id) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data",
       )
-      .run(message.id, conversationId, JSON.stringify(message));
+      .run(message.id, conversationId, JSON.stringify(message), project);
   }
 
   /**
@@ -594,11 +604,13 @@ export class Store {
     // and any of its replies after text recovered from the preceding turn.
     const current = this.db.prepare(`SELECT id FROM messages WHERE conversation_id = ?
       AND rowid >= (SELECT rowid FROM messages WHERE id = ?) ORDER BY rowid`).all(conversationId, questionId);
+    const before = this.db.prepare(`SELECT project_id FROM messages WHERE conversation_id = ?
+      AND rowid < (SELECT rowid FROM messages WHERE id = ?) ORDER BY rowid DESC LIMIT 1`).get(conversationId, questionId);
     const move = this.db.prepare("UPDATE messages SET rowid = (SELECT max(rowid) + 1 FROM messages) WHERE id = ?");
     this.db.exec("BEGIN");
     try {
       for (const message of history)
-        if (message.role === "assistant") this.message(conversationId, message);
+        if (message.role === "assistant") this.message(conversationId, message, before?.project_id as string | null | undefined);
       for (const row of current) move.run(row.id);
       this.db.exec("COMMIT");
     } catch (error) {
@@ -629,7 +641,7 @@ export class Store {
       status: "running",
       startedAt: new Date().toISOString(),
       responseStyle,
-      projectId: this.requireConversation(conversationId).projectId,
+      ...this.projects.startOf(this.requireConversation(conversationId)),
     };
     this.db.exec("BEGIN");
     try {
@@ -641,7 +653,7 @@ export class Store {
         context,
         appContext,
         createdAt: run.startedAt,
-      });
+      }, run.projectId);
       if (capture) this.db.prepare("INSERT INTO captures VALUES (?, ?)").run(messageId, capture);
       this.db
         .prepare("INSERT INTO runs VALUES (?, ?, ?, ?)")
@@ -907,9 +919,8 @@ export class Store {
       ),
       wrongAnswers: read<WrongAnswer>(`SELECT wrong_answers.data FROM wrong_answers
         JOIN messages ON messages.id = wrong_answers.message_id WHERE messages.conversation_id = ? ORDER BY messages.rowid`),
-      runs: read<Run>(
-        "SELECT data FROM runs WHERE conversation_id = ? ORDER BY rowid",
-      ),
+      runs: read<Run>(`SELECT json_set(data, '$.projectName', (SELECT name FROM projects
+        WHERE projects.id = json_extract(runs.data, '$.projectId'))) AS data FROM runs WHERE conversation_id = ? ORDER BY rowid`),
       tools: read<ToolRecord>(
         "SELECT tools.data FROM tools JOIN runs ON tools.run_id = runs.id WHERE runs.conversation_id = ? ORDER BY tools.rowid",
       ),

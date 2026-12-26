@@ -34,6 +34,15 @@ const tellingWords = (text: string) => {
   return searchTerms(words.join(" ")).filter((word) => !filler.has(word));
 };
 
+/** Words a project's name can hold that do not tell which project is meant. */
+const nameless = new Set("my our your this that new old test work project projects".split(" "));
+/** Whether `text` has `name`, or a word of it that none of the `others` has. */
+export function namesOne(text: string, name: string, others: string[]): boolean {
+  const said = new Set(tellingWords(text)), taken = new Set(others.flatMap(tellingWords)), words = tellingWords(name);
+  return words.length > 0 && words.every((word) => said.has(word)) ||
+    words.some((word) => said.has(word) && !taken.has(word) && !nameless.has(word));
+}
+
 /**
  * Whether `line` plainly says what `value` says of `name`: it has one of the
  * value's numbers, in the same unit, and another of its words, or has no number

@@ -334,6 +334,8 @@ class ConversationMessages extends StatelessWidget {
               ...turn.messages
                   .where((m) => m.role != 'user')
                   .map((m) => _message(context, m, citations, commands)),
+              if (latestRun case final run? when run.placed)
+                ReplyProject(workspace, run),
               MemorySaves(
                 tools: tools,
                 memoryIds: snapshot.memoryIds,

@@ -189,6 +189,8 @@ test(
           "memory_save",
           "memory_search",
           "project_page_suggest",
+          "project_read",
+          "project_use",
         ]);
       assert.ok(requests.every(({ messages }) => messages.some((message) =>
         message.role === "system" && String(message.content).includes(memory))));

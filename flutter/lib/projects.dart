@@ -1,6 +1,6 @@
-// Projects: the one a chat belongs to, the user's page on it, and the
-// decisions kept in it. Only the user chooses a project and changes its page;
-// the agent suggests.
+// Projects: the one each message is about, the user's page on it, and the
+// decisions kept in it. Relay puts each message in a project unless the user
+// chose one for the chat. Only the user changes the page; the agent suggests.
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -12,22 +12,15 @@ import 'workspace_dialogs.dart';
 import 'workspace_style.dart';
 
 const projectIcon = Icons.inventory_2_outlined;
+const relayChoosesIcon = Icons.auto_awesome_outlined;
 
 /// The most characters the server lets a page hold.
 const _pageLimit = 4000;
 
-/// The project of the shown chat, in its header, with a menu to choose another.
-class ProjectButton extends StatefulWidget {
-  const ProjectButton(this.workspace, this.onSelected, {super.key});
-  final Workspace workspace;
-  final VoidCallback onSelected;
-  @override
-  State<ProjectButton> createState() => _ProjectButtonState();
-}
-
-class _ProjectButtonState extends State<ProjectButton> {
+/// A menu of the user's projects, asked for each time it opens.
+mixin _ProjectMenu<T extends StatefulWidget> on State<T> {
   List<Project> projects = [];
-  Workspace get w => widget.workspace;
+  Workspace get w;
 
   /// Runs [act], and shows why it failed where the chat shows its errors.
   Future<void> attempt(Future<void> Function() act) async {
@@ -39,10 +32,32 @@ class _ProjectButtonState extends State<ProjectButton> {
     }
   }
 
-  Future<void> load() async {
+  Future<void> _load() async {
     final result = await w.api.projects();
     if (mounted) setState(() => projects = result);
   }
+
+  void toggle(MenuController menu) {
+    if (menu.isOpen) return menu.close();
+    menu.open();
+    unawaited(attempt(_load));
+  }
+}
+
+/// The project of the shown chat, in its header, with a menu to choose one for
+/// all of it. Filled when the user chose it; in outline, with Relay's mark,
+/// when Relay chooses for each message, and then it is the last message's.
+class ProjectButton extends StatefulWidget {
+  const ProjectButton(this.workspace, this.onSelected, {super.key});
+  final Workspace workspace;
+  final VoidCallback onSelected;
+  @override
+  State<ProjectButton> createState() => _ProjectButtonState();
+}
+
+class _ProjectButtonState extends State<ProjectButton> with _ProjectMenu {
+  @override
+  Workspace get w => widget.workspace;
 
   Future<void> create() async {
     final conversation = w.conversationId;
@@ -60,37 +75,38 @@ class _ProjectButtonState extends State<ProjectButton> {
     onPressed: w.busy
         ? null
         : () => attempt(() => w.changeProject(w.conversationId, project)),
-    child: Text(project?.name ?? 'No project'),
+    child: Text(project?.name ?? 'Relay chooses'),
   );
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final project = w.project;
-    final color = project == null ? colors.onSurfaceVariant : colors.primary;
+    final chosen = w.project;
+    final project = chosen ?? w.snapshot?.runs.lastOrNull?.project;
+    final color = chosen == null ? colors.onSurfaceVariant : colors.primary;
     return MenuAnchor(
       animated: !MediaQuery.disableAnimationsOf(context),
       builder: (context, controller, child) => Tooltip(
-        message: project == null ? 'Choose a project' : 'Project of this chat',
+        message: chosen != null
+            ? 'You chose this project for the chat'
+            : project != null
+            ? 'Relay chose this project for the last message'
+            : 'Relay chooses a project for each message',
         child: OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             foregroundColor: color,
-            backgroundColor: project == null
+            backgroundColor: chosen == null
                 ? null
                 : colors.primary.withValues(alpha: .08),
-            side: BorderSide(color: project == null ? colors.outline : color),
+            side: BorderSide(color: chosen == null ? colors.outline : color),
             minimumSize: const Size(0, 28),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          onPressed: () {
-            if (controller.isOpen) return controller.close();
-            controller.open();
-            unawaited(attempt(load));
-          },
-          icon: const Icon(projectIcon, size: 14),
+          onPressed: () => toggle(controller),
+          icon: Icon(chosen == null ? relayChoosesIcon : projectIcon, size: 14),
           label: Text(
-            project?.name ?? 'No project',
+            project?.name ?? 'Relay chooses',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11),
@@ -114,16 +130,84 @@ class _ProjectButtonState extends State<ProjectButton> {
           onPressed: w.busy ? null : () => attempt(create),
           child: const Text('New project'),
         ),
-        if (project != null && w.conversationId != null)
+        if (chosen != null && w.conversationId != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 240),
               child: Text(
-                'In another project, this chat keeps its messages and what the agent found for it. What it saved stays in ${project.name}.',
+                'In another project, this chat keeps its messages and what the agent found for it. What it saved stays in ${chosen.name}.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The project a reply was given in and, where Relay chose it, a menu to put it
+/// right.
+class ReplyProject extends StatefulWidget {
+  const ReplyProject(this.workspace, this.run, {super.key});
+  final Workspace workspace;
+  final ConversationRun run;
+  @override
+  State<ReplyProject> createState() => _ReplyProjectState();
+}
+
+class _ReplyProjectState extends State<ReplyProject> with _ProjectMenu {
+  bool moving = false;
+  @override
+  Workspace get w => widget.workspace;
+
+  Future<void> correct(String? project) async {
+    setState(() => moving = true);
+    await attempt(() => w.api.correctProject(widget.run.id, project));
+    await w.refresh();
+    if (mounted) setState(() => moving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    final style = TextStyle(fontSize: 12, color: color);
+    final project = widget.run.project;
+    return Row(
+      children: [
+        Icon(projectIcon, size: 16, color: color),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            project?.name ?? 'No project',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+        if (w.project == null && widget.run.status != 'running')
+          MenuAnchor(
+            animated: !MediaQuery.disableAnimationsOf(context),
+            builder: (context, controller, child) => TextButton(
+              onPressed: moving ? null : () => toggle(controller),
+              child: Text(project == null ? 'Choose project' : 'Wrong project'),
+            ),
+            menuChildren: [
+              const MenuLabel('THIS REPLY IS ABOUT'),
+              for (final item in projects)
+                if (item.id != project?.id)
+                  MenuItemButton(
+                    leadingIcon: const Icon(projectIcon, size: 16),
+                    onPressed: () => correct(item.id),
+                    child: Text(item.name),
+                  ),
+              if (project != null)
+                MenuItemButton(
+                  leadingIcon: const Icon(null, size: 16),
+                  onPressed: () => correct(null),
+                  child: const Text('No project'),
+                ),
+            ],
           ),
       ],
     );

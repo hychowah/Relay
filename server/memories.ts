@@ -43,7 +43,7 @@ export function addMemories(app: Hono, store: Store) {
 }
 
 const checkPrompt = (message: string, bot: { name: string; objective: string } | undefined,
-  project: string | undefined, projects: string[], memories: unknown[]) => `<relay_memory_check>
+  project: string | undefined, others: string[], memories: unknown[]) => `<relay_memory_check>
 Decide what a personal assistant should remember about its user from the one message below. Save only what will still be true next time and will change later answers. Most messages hold nothing to save. Read the message like this:
 ${memoryReading}
 - A message that makes sense only with the reply before it, such as "Yes, do that": save nothing.
@@ -51,7 +51,8 @@ ${memoryReading}
 
 Today: ${localDay()}
 Bot: ${bot ? `${bot.name}: ${bot.objective}` : "none, so scope is never bot"}
-Project: ${project ?? `none, so scope is never project${projects.length ? `. The user's projects: ${projects.join(", ")}` : ""}`}
+Project: ${project ? `${project}. Scope project saves there: add "project":${JSON.stringify(project)}` : "none, so scope is never project"}
+The user's other projects: ${others.length ? `${others.join(", ")}. If the message is, or may be, about one of these, save nothing of it` : "none"}
 Saved memories, one per line:
 ${memories.map((memory) => JSON.stringify(memory)).join("\n") || "none"}
 
@@ -108,7 +109,7 @@ const givenLimit = 24_000;
  * The agent's side of memory. Every save the agent makes goes through `save`,
  * so the scope rule, the check of the user's words and the store's rule on
  * which value stands apply the same way to each. All of it is for one run,
- * which sees and saves in the project its question was sent in, though the user
+ * which sees and saves in the project its question is about, though the user
  * may move the conversation before the after-reply check ends. That check records
  * each save as a completed memory_save tool record on the run, the same shape
  * as the agent's own, so the chat shows both alike.
@@ -127,7 +128,13 @@ export function agentMemories(store: Store) {
     const { botId, projectId } = scope(run);
     const owner = input.scope === "shared" ? {} : input.scope === "bot" && botId ? { botId }
       : input.scope === "project" && projectId ? { projectId } : undefined;
-    if (!owner) throw new Error("Choose shared preferences, or the memory of this conversation's own bot or project.");
+    if (!owner) throw new Error("Choose shared preferences, or the memory of this conversation's own bot or this message's project.");
+    if (input.scope === "project") {
+      // Named, so that a save never lands in a project the agent did not mean, such as the last question's.
+      const { name } = store.projects.get(projectId!)!, named = typeof input.project === "string" ? input.project : "";
+      if (tidy(named) !== tidy(name) && (named || !store.conversation(run.conversationId)!.projectId))
+        throw new Error(`This message is in the project ${name}. Give that name as project or, if the message is about another project, call project_use first.`);
+    }
     const words = required(input.words, "words").trim();
     if (!plain(message.text).includes(plain(words)))
       throw new Error("words must be copied exactly from the user's latest message. Save nothing the user did not say.");
@@ -162,8 +169,26 @@ export function agentMemories(store: Store) {
     return { memories, versionIds, characters, leftOut };
   }
 
+  /**
+   * The agent's own save, from the run's question. Once the user has said which
+   * project they meant, it may be from the question before, which was left in
+   * none and joins the run's project.
+   */
+  function saveSaid(run: SavedRun, input: Record<string, unknown>) {
+    const { messages, runs } = store.snapshot(run.conversationId)!;
+    const asked = (item: { messageId?: string } | undefined) => messages.find((message) => message.id === item?.messageId);
+    const holds = (message: Message | undefined) => message && plain(message.text).includes(plain(String(input.words)));
+    const question = asked(run)!, before = runs[runs.findIndex((item) => item.id === run.id) - 1];
+    if (!run.projectId || input.scope !== "project" || !before || before.projectId || holds(question) || !holds(asked(before)))
+      return save(run, question, input);
+    const memory = save(run, asked(before)!, input);
+    store.projects.place(before.id, run.projectId, "agent");
+    return memory;
+  }
+
   return {
     save,
+    saveSaid,
     given,
 
     /** The 20 memories that best match the words of `query`, or the newest, with their history and where each value came from. */
@@ -210,16 +235,19 @@ export function agentMemories(store: Store) {
      * model once, by `complete`, whether `message` (the run's own user message)
      * holds something lasting, and saves what it proposes, as said when the
      * message was sent. Never throws: a check that fails or times out saves
-     * nothing, and so does a save that is refused.
+     * nothing, and so does a save that is refused. `again` checks whatever the
+     * agent changed, for a question since put in another project.
      */
     async afterReply(run: SavedRun, message: { id: string; text: string },
-      complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal) {
+      complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again = false) {
       try {
-        if (store.snapshot(run.conversationId)!.tools.some((tool) => tool.runId === run.id &&
+        if (!again && store.snapshot(run.conversationId)!.tools.some((tool) => tool.runId === run.id &&
           ["memory_save", "memory_forget"].includes(tool.name))) return;
         const { botId, projectId } = scope(run);
+        const projects = store.projects.list();
         const reply = await complete(checkPrompt(message.text, botId ? store.bot(botId) : undefined,
-          projectId ? store.projects.get(projectId)!.name : undefined, store.projects.list().map((project) => project.name), given(run).memories),
+          projects.find((project) => project.id === projectId)?.name,
+          projects.filter((project) => project.id !== projectId).map((project) => project.name), given(run).memories),
           AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
         for (const input of proposals(reply, store.memory.visible(scope(run)))) {
           let memory: SavedMemory;

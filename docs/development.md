@@ -216,10 +216,11 @@ the receiving app's copies and sessions intact.
 ### Answers marked wrong
 
 `GET /api/wrong-answers` lists the answers marked with **This was wrong**, by
-the user or the agent, newest first. Each has its question, the note, the
-memory values, project page and model of each step (`given`), the run's
-project, and the run's tool calls. Look
-for the first step that failed: was it saved, saved in time, in scope,
+the user or the agent, and those whose project the user corrected, newest
+first. Each has its question, the note, the memory values, project page and
+model of each step (`given`), the run's project with who chose it and what it
+was before a correction (`first`), and the run's tool calls. Look for the first
+step that failed: was it saved, saved in time, in scope,
 searched for, found, given to the model, read correctly? Judge the answer by
 what was available then. An empty `given` means that Relay recorded nothing,
 as for runs before 2026-12-25; a value undone or forgotten since shows only

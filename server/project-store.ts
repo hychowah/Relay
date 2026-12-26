@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Project } from "../shared/types.ts";
+import type { Conversation, Project, Run } from "../shared/types.ts";
 import { lineSays } from "./word-search.ts";
 
 /**
@@ -50,6 +50,30 @@ export class ProjectStore {
   rename(id: string, name: string): Project | undefined {
     this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run(name, id);
     return this.get(id);
+  }
+
+  /**
+   * The project a new question starts in: the one the user chose for its
+   * conversation, or else the last question's, which for a new forward is the
+   * last of those forwarded.
+   */
+  startOf({ id, projectId }: Conversation): Pick<Run, "projectId" | "projectBy"> {
+    if (projectId) return { projectId, projectBy: "user" };
+    const last = this.db.prepare(`SELECT json_extract(data, '$.projectId') AS id FROM runs
+      WHERE conversation_id = ?1 OR conversation_id IN (SELECT source_id FROM forwards WHERE target_id = ?1)
+      ORDER BY conversation_id = ?1 DESC, rowid DESC LIMIT 1`).get(id)?.id as string | null | undefined;
+    return { projectId: last ?? null, ...(this.list().length ? { projectBy: "carried" as const } : {}) };
+  }
+
+  /** Puts a question in another project or in none: its run, and its messages, by which other conversations find them. */
+  place(runId: string, projectId: string | null, by: Run["projectBy"]) {
+    const run = JSON.parse(this.db.prepare("SELECT data FROM runs WHERE id = ?").get(runId)!.data as string) as Run;
+    const projectFirst = run.projectFirst ?? (by === "user" ? { id: run.projectId ?? null, by: run.projectBy, at: new Date().toISOString() } : undefined);
+    this.db.prepare("UPDATE runs SET data = ? WHERE id = ?").run(JSON.stringify({ ...run, projectId, projectBy: by, projectFirst }), runId);
+    this.db.prepare(`UPDATE messages SET project_id = ?1 WHERE conversation_id = ?2
+      AND rowid >= (SELECT rowid FROM messages WHERE id = ?3) AND NOT EXISTS (SELECT 1 FROM messages AS next
+        WHERE next.conversation_id = ?2 AND next.rowid > (SELECT rowid FROM messages WHERE id = ?3) AND next.rowid <= messages.rowid
+        AND json_extract(next.data, '$.role') = 'user')`).run(projectId, run.conversationId, run.messageId ?? null);
   }
 
   /** Puts `text` in place of page `version`. Undefined when that is no longer the page. */

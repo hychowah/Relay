@@ -196,6 +196,10 @@ class RelayApi {
     'PUT',
   );
 
+  /// Puts one reply, with what it saved, in another project or in none.
+  Future<void> correctProject(String run, String? project) =>
+      _request('/api/runs/$run/project', {'projectId': project}, 'PUT');
+
   Future<List<Json>> memories(MemoryOwner owner) async =>
       (await _request<List>(switch (owner) {
         (:final String projectId, botId: _) =>

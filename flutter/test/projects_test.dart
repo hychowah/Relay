@@ -86,7 +86,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('No project'));
+    await tester.tap(find.text('Relay chooses'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Arm'));
     await tester.pumpAndSettle();
@@ -108,6 +108,63 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     f.w.dispose();
   });
+
+  testWidgets(
+    'a reply shows the project Relay chose, and the user puts it right',
+    (tester) async {
+      final f = Fixture(), server = Projects(f);
+      await f.w.start();
+      void show(Json run, [Json? chosen]) {
+        f.w.snapshot = ConversationSnapshot.fromJson({
+          'conversation': {'id': 'conversation', ...?chosen},
+          'messages': [],
+          'runs': [
+            {'id': 'run', 'status': 'completed', ...run},
+          ],
+        });
+        f.w.project = f.w.snapshot!.conversation!.project;
+        f.w.changed();
+      }
+
+      show({'projectId': 'hand', 'projectName': 'Hand', 'projectBy': 'agent'});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: f.w,
+              builder: (_, _) => Column(
+                children: [
+                  ProjectButton(f.w, () {}),
+                  ReplyProject(f.w, f.w.snapshot!.runs.last),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Hand'), findsNWidgets(2));
+      expect(find.byIcon(relayChoosesIcon), findsOneWidget);
+      await tester.tap(find.text('Wrong project'));
+      await tester.pumpAndSettle();
+      expect(find.text('No project'), findsOneWidget);
+      await tester.tap(find.text('Arm'));
+      await tester.pumpAndSettle();
+      expect(server.asked, ['PUT /api/runs/run/project {"projectId":"arm"}']);
+
+      show({'projectBy': 'carried'});
+      await tester.pumpAndSettle();
+      expect(find.text('Relay chooses'), findsOneWidget);
+      expect(find.text('Choose project'), findsOneWidget);
+
+      const arm = {'projectId': 'arm', 'projectName': 'Arm'};
+      show({...arm, 'projectBy': 'user'}, arm);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(relayChoosesIcon), findsNothing);
+      expect(find.text('Wrong project'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      f.w.dispose();
+    },
+  );
 
   testWidgets(
     'the user accepts a suggestion as shown, and a stale edit keeps its text',

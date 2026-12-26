@@ -54,9 +54,9 @@ test("Trash hides normal and bot chat history; restore keeps the session, settin
     assert.equal((await post(route + "/messages", { text: "No reply", deviceId: "device", tabId: "tab" })).status, 404);
     assert.equal((await post(route + "/forward", { botId: bot.id })).status, 404);
     assert.deepEqual(store.conversations("Unique trash content"), []);
-    assert.deepEqual(store.searchHistory(target.id, "Unique trash content"), []);
+    assert.deepEqual(store.searchHistory({ conversationId: target.id }, "Unique trash content"), []);
     assert.deepEqual(store.forwards(target.id), []);
-    assert.throws(() => store.readHistory(target.id, source.id), /not found/);
+    assert.throws(() => store.readHistory({ conversationId: target.id }, source.id), /not found/);
     assert.equal((await post(`/api/memories/${memory.id}`, { content: "Edited while source is in Trash" })).status, 200);
     await workspace.purgeTrash();
     assert.equal((await post(route + "/restore")).status, 200);
@@ -65,7 +65,7 @@ test("Trash hides normal and bot chat history; restore keeps the session, settin
     assert.equal(store.snapshot(source.id)!.messages[0].text, "Unique trash content");
     assert.deepEqual(new Uint8Array(await (await workspace.app.request(capture)).arrayBuffer()), png);
     assert.equal(store.forwards(target.id).length, 1);
-    assert.equal(store.searchHistory(target.id, "Unique trash content").length, 1);
+    assert.equal(store.searchHistory({ conversationId: target.id }, "Unique trash content").length, 1);
     await workspace.app.request(`/api/conversations/${target.id}`, { method: "DELETE" });
     assert.equal(store.trash()[0].botId, bot.id);
     assert.equal((await post(`/api/conversations/${target.id}/restore`)).status, 200);

@@ -17,6 +17,30 @@ const nobody = { botId: null, projectId: null };
 const said = (content: string, day: string, extra: Partial<MemoryValue> = {}): MemoryValue =>
   ({ content, origin: "stated", words: content, statedAt: `${day}T09:00:00.000Z`, ...extra });
 
+test("messages from before each had a project are in the one their conversation had", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "relay-memory-")), path = join(directory, "relay.sqlite");
+  const legacy = new DatabaseSync(path);
+  legacy.exec(`
+    CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL,
+      page TEXT NOT NULL DEFAULT '', page_version INTEGER NOT NULL DEFAULT 0, suggestion TEXT);
+    CREATE TABLE conversations (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, title TEXT NOT NULL, created_at TEXT NOT NULL, project_id TEXT REFERENCES projects(id));
+    CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id), data TEXT NOT NULL);
+    INSERT INTO projects (id, name, created_at) VALUES ('hand', 'Hand', '2026-12-26'), ('arm', 'Arm', '2026-12-26');
+    INSERT INTO conversations VALUES ('old', 'session-old', 'Earlier chat', '2026-12-26', 'hand');
+  `);
+  legacy.prepare("INSERT INTO messages VALUES (?, ?, ?)").run("m", "old", JSON.stringify(message("m", "The palm is rubber")));
+  legacy.close();
+  const store = new Store(path);
+  try {
+    store.setProject("old", null);
+    const reader = { conversationId: store.createConversation("New", "session-new").id };
+    assert.deepEqual(["hand", "arm"].map((projectId) => store.searchHistory({ ...reader, projectId }, "palm").length), [1, 0]);
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true });
+  }
+});
+
 test("legacy records migrate additively and bot memory, forwards and checkpoint survive reopening", async () => {
   const directory = await mkdtemp(join(tmpdir(), "relay-memory-"));
   const path = join(directory, "relay.sqlite");
@@ -54,7 +78,7 @@ test("legacy records migrate additively and bot memory, forwards and checkpoint 
     assert.deepEqual(snapshot.checkpoint, checkpoint);
     assert.deepEqual(snapshot.tools[0].output, [{ id: forgotten.id, scope: "bot", key: "earlier-goal", forgotten: true }], "Forgotten before records were cleared");
     assert.equal(snapshot.conversation.botId, bot.id);
-    assert.deepEqual(store.readHistory(conversation.id, "old").messages, [original]);
+    assert.deepEqual(store.readHistory({ conversationId: conversation.id }, "old").messages, [original]);
     assert.equal(store.createConversation("New normal chat", "normal-session").botId, null);
   } finally {
     store.close();
@@ -77,33 +101,33 @@ test("history stays within a bot or normal-chat scope and direct forwards grant 
     store.message(a.id, message("a", "common A secret"));
     store.message(aSibling.id, message("a-sibling", "common A sibling"));
     store.message(b.id, message("b", "common B secret"));
-    assert.deepEqual(store.searchHistory(a.id, "common").map((match) => match.message.id).sort(), ["a", "a-sibling"]);
-    assert.deepEqual(store.searchHistory(normal.id, "common").map((match) => match.message.id).sort(), ["normal", "other-normal"]);
-    assert.throws(() => store.readHistory(a.id, b.id), /outside this scope/);
-    assert.throws(() => store.readHistory(a.id, normal.id), /outside this scope/);
+    assert.deepEqual(store.searchHistory({ conversationId: a.id }, "common").map((match) => match.message.id).sort(), ["a", "a-sibling"]);
+    assert.deepEqual(store.searchHistory({ conversationId: normal.id }, "common").map((match) => match.message.id).sort(), ["normal", "other-normal"]);
+    assert.throws(() => store.readHistory({ conversationId: a.id }, b.id), /outside this scope/);
+    assert.throws(() => store.readHistory({ conversationId: a.id }, normal.id), /outside this scope/);
 
     // A -> normal -> B must not grant B access to A.
     store.addForward(a.id, normal.id);
     const grant = store.addForward(normal.id, b.id, "Use this existing situation");
     assert.deepEqual(grant.messageIds, ["normal"]);
     store.message(normal.id, message("later", "common future private detail"));
-    assert.deepEqual(store.readHistory(b.id, normal.id).messages.map((item) => item.id), ["normal"]);
-    assert.equal(store.historyMessage(b.id, normal.id, "normal")!.text, "common normal detail");
-    assert.equal(store.historyMessage(b.id, normal.id, "later"), undefined);
-    assert.deepEqual(store.searchHistory(b.id, "common").map((match) => match.message.id).sort(), ["b", "normal"]);
-    assert.throws(() => store.readHistory(b.id, a.id), /outside this scope/);
-    assert.equal(store.historyMessage(b.id, a.id, "a"), undefined);
-    assert.throws(() => store.readHistory(b.id, otherNormal.id), /outside this scope/);
-    assert.equal(store.searchHistory(b.id, "future").length, 0);
+    assert.deepEqual(store.readHistory({ conversationId: b.id }, normal.id).messages.map((item) => item.id), ["normal"]);
+    assert.equal(store.historyMessage({ conversationId: b.id }, normal.id, "normal")!.text, "common normal detail");
+    assert.equal(store.historyMessage({ conversationId: b.id }, normal.id, "later"), undefined);
+    assert.deepEqual(store.searchHistory({ conversationId: b.id }, "common").map((match) => match.message.id).sort(), ["b", "normal"]);
+    assert.throws(() => store.readHistory({ conversationId: b.id }, a.id), /outside this scope/);
+    assert.equal(store.historyMessage({ conversationId: b.id }, a.id, "a"), undefined);
+    assert.throws(() => store.readHistory({ conversationId: b.id }, otherNormal.id), /outside this scope/);
+    assert.equal(store.searchHistory({ conversationId: b.id }, "future").length, 0);
     assert.deepEqual(store.conversations("B secret").map((conversation) => conversation.id), [b.id]);
     assert.deepEqual(store.conversations("Bot A sibling").map((conversation) => conversation.id), [aSibling.id]);
 
     for (let index = 0; index < 12; index++) store.message(a.id, message(`page-${index}`, `Page ${index}`));
-    const first = store.readHistory(aSibling.id, a.id, 0, 10);
+    const first = store.readHistory({ conversationId: aSibling.id }, a.id, 0, 10);
     assert.equal(first.total, 13);
     assert.equal(first.messages.length, 10);
     assert.equal(first.nextOffset, 10);
-    const second = store.readHistory(aSibling.id, a.id, first.nextOffset, 10);
+    const second = store.readHistory({ conversationId: aSibling.id }, a.id, first.nextOffset, 10);
     assert.equal(second.messages.length, 3);
     assert.equal(second.nextOffset, undefined);
   } finally {
@@ -127,7 +151,7 @@ test("memories saved before values had a history keep every record, and stay cor
       INSERT INTO forgotten_memories VALUES ('', 'tone');
       INSERT INTO conversations (id, session_id, title, created_at) VALUES ('chat', 'session', 'Chat', '2026-11-02');
     `);
-    legacy.prepare("INSERT INTO messages VALUES (?, ?, ?)").run("m", "chat", JSON.stringify({ ...message("m", "Use mm"), createdAt: "2026-11-02T00:00:00.000Z" }));
+    legacy.prepare("INSERT INTO messages (id, conversation_id, data) VALUES (?, ?, ?)").run("m", "chat", JSON.stringify({ ...message("m", "Use mm"), createdAt: "2026-11-02T00:00:00.000Z" }));
     row("agent", "units", { userEdited: false, sourceConversationId: "chat", sourceMessageId: "m" });
     row("edited", "format", { userEdited: true, sourceConversationId: "chat", sourceMessageId: "m" });
     legacy.close();
@@ -283,7 +307,7 @@ test("each run records the memory values its model steps were given, and loses t
     const run = store.startRun(chat.id, "Hello", "device", "tab");
     for (const [versionIds, leftOut] of [[["a"], 1], [["a"], 1], [["a"], 2], [["a", "b"], 1]] as const)
       store.memory.recordGiven(run.id, "model", { versionIds: [...versionIds], characters: 10, leftOut });
-    const given = { model: "model", characters: 10, leftOut: 1, pageVersion: null };
+    const given = { model: "model", characters: 10, leftOut: 1, projectId: null, pageVersion: null };
     const removed = (versionId: string) => ({ versionId, removed: true });
     assert.deepEqual(store.memory.given(run.id), [
       { ...given, steps: 2, memories: [removed("a")] }, { ...given, leftOut: 2, steps: 1, memories: [removed("a")] }, { ...given, steps: 1, memories: [removed("a"), removed("b")] },

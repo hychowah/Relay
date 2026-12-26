@@ -90,7 +90,7 @@ export interface Conversation {
   id: string;
   title: string;
   botId: string | null;
-  /** The one project it belongs to, or none. The user chooses it. */
+  /** The project the user chose for all of it; null when Relay chooses one for each message. */
   projectId: string | null;
   projectName: string | null;
   reasoningEffort?: ReasoningEffort | null;
@@ -220,8 +220,14 @@ export interface Run {
   conversationId: string;
   /** The question it answers; missing for a run from before 2026-12-26. */
   messageId?: string;
-  /** The project its question was sent in. It stays when the conversation moves to another. */
+  /** The project its question is about, null for none. It stays when the conversation moves to another. */
   projectId?: string | null;
+  /** Its name now; only in a snapshot. */
+  projectName?: string | null;
+  /** Who said so: the user, for the conversation or for this question; the agent; or nobody yet, as it is the last question's. Absent when there was no project to pick. */
+  projectBy?: "user" | "agent" | "carried";
+  /** What it was before the user corrected it. */
+  projectFirst?: { id: string | null; by?: Run["projectBy"]; at: string };
   status: "running" | "completed" | "cancelled" | "interrupted" | "failed";
   startedAt: string;
   finishedAt?: string;

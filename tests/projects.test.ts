@@ -5,22 +5,25 @@ import type { Inspection } from "../server/harness.ts";
 import { addMemories, agentMemories } from "../server/memories.ts";
 import { addProjects } from "../server/projects.ts";
 import { Store } from "../server/store.ts";
-import type { Bot, Conversation, Project, SavedMemory, Snapshot } from "../shared/types.ts";
+import { addWrongAnswers } from "../server/wrong-answers.ts";
+import type { Bot, Conversation, Project, Run, SavedMemory, Snapshot } from "../shared/types.ts";
 
 function setup(t: TestContext) {
   const store = new Store(":memory:");
   const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
   addMemories(workspace.app, store);
   addProjects(workspace.app, store);
+  addWrongAnswers(workspace.app, store);
   let sessions = 0;
-  const states = new Map<string, Inspection>();
+  const checks: string[] = [];
+  const states = new Map<string, Inspection>(), reply = { text: "" };
   workspace.setHarness({
     async createSession() { states.set(`session-${++sessions}`, { messages: [], status: "running" }); return `session-${sessions}`; },
     async deleteSession() {},
     async prompt() {},
     async inspect(sessionId) { return states.get(sessionId)!; },
     async interrupt() {},
-    async complete() { return ""; },
+    async complete(prompt) { checks.push(prompt); return checks.length === 1 ? reply.text : ""; },
   } satisfies AgentHarness);
   t.after(async () => { await workspace.close(); store.close(); });
   const call = (path: string, method = "GET", body?: unknown) => workspace.app.request(path, {
@@ -28,7 +31,7 @@ function setup(t: TestContext) {
   });
   const json = async <T>(path: string, method?: string, body?: unknown) => await (await call(path, method, body)).json() as T;
   return {
-    store, workspace, call, json,
+    store, workspace, call, json, checks, reply,
     project: (name: string) => json<Project>("/api/projects", "POST", { name }),
     chat: (projectId?: string, botId?: string) => json<Conversation>("/api/conversations", "POST", { projectId, botId }),
     /** Sends a message whose reply stays running, and gives what the agent then sees and can call. */
@@ -37,7 +40,7 @@ function setup(t: TestContext) {
       const session = store.sessionId(id)!, run = store.activeRun(id)!;
       return {
         run, context: () => workspace.agentContext(session)!,
-        tool: (name: string, input: object) => workspace.toolHandler(session, name, input) as Promise<SavedMemory & { error?: string; suggestionId?: string; waitingId?: string; waitingText?: string }>,
+        tool: (name: string, input: object) => workspace.toolHandler(session, name, input) as Promise<SavedMemory & { error?: string; suggestionId?: string; waitingId?: string; waitingText?: string; page?: string; memories?: Array<{ content: string }> }>,
         end: () => store.finishRun(run.id, "completed"),
       };
     },
@@ -83,8 +86,8 @@ test("two projects hold different values for one decision, and each conversation
   assert.deepEqual([other.given, other.read, other.forget], [[["project", "Use 30 mm for the housing"]], unread, "allowed"]);
 
   const turn = await say(general.id, "Use 40 mm for the housing");
-  assert.deepEqual([turn.context().project, turn.context().projects], [null, ["Arm", "Hand"]], "The agent may suggest one by name");
-  assert.match((await turn.tool("memory_save", { scope: "project", key: "housing", content: "40 mm", words: "Use 40 mm" })).error!, /own bot or project/);
+  assert.deepEqual([turn.context().project, turn.context().otherProjects.map((other) => other.name)], [null, ["Arm", "Hand"]], "The agent may pick one by name");
+  assert.match((await turn.tool("memory_save", { scope: "project", key: "housing", content: "40 mm", words: "Use 40 mm" })).error!, /own bot or this message's project/);
   assert.equal((await call(`/api/conversations/${general.id}/project`, "PUT", { projectId: a.id })).status, 409, "A reply is running");
   turn.end();
   assert.deepEqual((await json<SavedMemory[]>(`/api/memories?projectId=${a.id}`)).map((memory) => memory.content), ["Use 18 mm for the housing"]);
@@ -98,7 +101,7 @@ test("a decision is saved in the project it was said in, though the conversation
   const { run, end } = await say(id, text);
   end();
   await agentMemories(store).afterReply(run, { id: "message", text }, async (prompt) => {
-    assert.match(prompt, /Project: Arm\n/);
+    assert.match(prompt, /Project: Arm\. .*\nThe user's other projects: Hand\./);
     assert.equal((await json<Conversation>(`/api/conversations/${id}/project`, "PUT", { projectId: b.id })).projectName, "Hand");
     return JSON.stringify({ memories: [{ scope: "project", key: "housing", content: "18 mm", words: text }] });
   }, new AbortController().signal);
@@ -108,7 +111,7 @@ test("a decision is saved in the project it was said in, though the conversation
   assert.equal((tools[0].output as { projectName: string }).projectName, "Arm");
   assert.deepEqual([memoryIds, memoryVersions], [[saved.id], { [saved.versionId]: "stands" }], "The chat still offers Undo");
   assert.equal((await call(`/api/conversations/${id}/project`, "PUT", { projectId: null })).status, 200);
-  assert.deepEqual((await say(id, "And the housing?")).context().memories, []);
+  assert.deepEqual((await say(id, "And the housing?")).context().memories.map((memory) => memory.id), [saved.id], "Left to Relay, the chat goes on in its last message's project");
 });
 
 test("a forward stays in its project and hands nothing to another", async (t) => {
@@ -127,6 +130,16 @@ test("a forward stays in its project and hands nothing to another", async (t) =>
   assert.deepEqual(await read(), [undefined, 1]);
   await call(`/api/conversations/${target.id}/project`, "PUT", { projectId: b.id });
   assert.deepEqual(await read(), ["Conversation is outside this scope", 0]);
+
+  // Where Relay chose, each message is handed over in its own project.
+  const mixed = await chat(), handover = async () => (await say(next.id, "Go on")).context().forwardedConversations.map((item) => item.excerpts.map((excerpt) => excerpt.text));
+  for (const [name, text] of [["Hand", "The palm is rubber"], ["Arm", "The motor is a 5010"]]) {
+    const turn = await say(mixed.id, text);
+    await turn.tool("project_use", { project: name });
+    turn.end();
+  }
+  const next = await json<Conversation>(`/api/conversations/${mixed.id}/forward`, "POST", { botId: bot.id });
+  assert.deepEqual(await handover(), [["The motor is a 5010"]], "It starts in the last one's project");
 });
 
 test("the user owns the page: the agent suggests against the page as it stands, and forgetting leaves no copy in Relay's records", async (t) => {
@@ -140,12 +153,12 @@ test("the user owns the page: the agent suggests against the page as it stands, 
   assert.equal((await save(0, "x".repeat(4001))).status, 400);
   assert.equal((await json<Project>(`/api/projects/${projectId}`, "POST", { name: "Light arm" })).name, "Light arm");
   assert.equal((await save(0, "Goal: a light arm")).status, 200);
-  assert.deepEqual(turn.context().project, { name: "Light arm", page: { version: 1, text: "Goal: a light arm" } });
+  assert.deepEqual(turn.context().project, { name: "Light arm", chosenBy: "user", page: { version: 1, text: "Goal: a light arm" } });
   assert.partialDeepStrictEqual(store.memory.given(turn.run.id), [{ pageVersion: 1 }]);
   assert.match((await suggest(0, "Housing: 18 mm")).error!, /has changed/);
 
   const first = await suggest(1, "Goal: a light arm\nHousing: 18 mm");
-  assert.deepEqual(turn.context().project, { name: "Light arm", page: { version: 1, text: "Goal: a light arm" } }, "A draft is no decision");
+  assert.deepEqual(turn.context().project, { name: "Light arm", chosenBy: "user", page: { version: 1, text: "Goal: a light arm" } }, "A draft is no decision");
   const refused = await suggest(1, "Goal: a light arm\nMotor: open");
   assert.deepEqual([refused.suggestionId, refused.waitingId, refused.waitingText],
     [undefined, first.suggestionId, "Goal: a light arm\nHousing: 18 mm"], "A second one builds on the first");
@@ -195,4 +208,132 @@ test("the user owns the page: the agent suggests against the page as it stands, 
   await call(`/api/memories/${(await add("housing", "20 mm")).id}`, "DELETE");
   await decide((await now()).suggestion!.id, "DELETE");
   assert.equal((await now()).suggestion, null, "Dismissing Relay's own is Keep");
+});
+
+test("the agent puts each message in a project, and only that project's chats find it", async (t) => {
+  const { chat, call, project, say, store } = setup(t);
+  const [arm, hand] = [await project("Robot arm"), await project("Robot hand")];
+  store.projects.savePage(hand.id, 0, "# Goal\nA hand that lifts 2 kg\nHousing: 18 mm");
+  const { id } = await chat();
+  const first = await say(id, "Use 18 mm for the hand housing");
+  assert.deepEqual([first.context().project, first.context().otherProjects],
+    [null, [{ name: "Robot arm", about: "" }, { name: "Robot hand", about: "A hand that lifts 2 kg" }]]);
+  assert.match((await first.tool("project_use", { project: "Leg" })).error!, /The projects: Robot arm, Robot hand/);
+  assert.deepEqual(await first.tool("project_use", { project: "robot hand" }), { project: "Robot hand" });
+  assert.deepEqual([first.context().project?.name, first.context().project?.chosenBy], ["Robot hand", "relay"]);
+  const save = { scope: "project", key: "housing", content: "18 mm", words: "Use 18 mm" };
+  assert.match((await first.tool("memory_save", save)).error!, /in the project Robot hand/, "A save says which project it is for");
+  assert.match((await first.tool("memory_save", { ...save, project: "Robot arm" })).error!, /call project_use first/);
+  assert.equal((await first.tool("memory_save", { ...save, project: "Robot hand" })).projectId, hand.id);
+  assert.match((await first.tool("project_use", { project: "Robot arm" })).error!, /already settled/, "One project for a message");
+  store.message(id, { id: "answer", role: "assistant", text: "Housing noted", createdAt: new Date().toISOString() });
+  first.end();
+
+  const second = await say(id, "And the arm housing?");
+  assert.deepEqual([second.context().project?.name, second.run.projectBy], ["Robot hand", "carried"], "It starts where the last message was");
+  await second.tool("project_use", { project: "Robot arm" });
+  assert.deepEqual(second.context().memories, []);
+  assert.match((await second.tool("project_use", { project: "Robot hand" })).error!, /already settled/, "Nor can it look into one after another");
+  second.end();
+
+  const finds = async (projectId?: string) => {
+    const turn = await say((await chat(projectId)).id, "Look it up");
+    const found = await turn.tool("history_search", { query: "housing" }) as unknown as Array<{ excerpt: string }>;
+    const page = await turn.tool("history_read", { conversationId: id }) as unknown as { messages?: Array<{ text: string }> };
+    turn.end();
+    return [found.length, page.messages?.map((message) => message.text)];
+  };
+  assert.deepEqual(await finds(hand.id), [2, ["Use 18 mm for the hand housing", "Housing noted"]]);
+  assert.deepEqual(await finds(arm.id), [1, ["And the arm housing?"]]);
+  assert.deepEqual(await finds(), [0, undefined], "A message in no project finds neither");
+
+  await call(`/api/conversations/${id}/project`, "PUT", { projectId: arm.id });
+  assert.equal((await finds(arm.id))[0], 3, "The user's choice for the chat covers all of it");
+  const chosen = await say(id, "Now the hand");
+  assert.match((await chosen.tool("project_use", { project: "Robot hand" })).error!, /The user chose Robot arm/);
+});
+
+test("another project is read only when the user names it, and nothing of it is kept with the chat", async (t) => {
+  const { chat, project, say, store, json } = setup(t);
+  const [hand, arm] = [await project("Robot hand"), await project("Robot arm")];
+  store.projects.savePage(arm.id, 0, "Housing: 30 mm");
+  const value = store.memory.save({ projectId: arm.id, key: "housing" }, { content: "30 mm", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
+  store.memory.save({ key: "answers" }, { content: "Short", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
+  const { id } = await chat(hand.id);
+  const vague = await say(id, "Compare it with the other robot project");
+  assert.match((await vague.tool("project_read", { project: "Robot arm" })).error!, /does not name Robot arm/);
+  vague.end();
+  const named = await say(id, "Compare it with the arm.");
+  const read = await named.tool("project_read", { project: "Robot arm" });
+  assert.deepEqual([read.page, read.memories!.map((memory) => memory.content)], ["Housing: 30 mm", ["30 mm"]]);
+  assert.match((await named.tool("memory_save", { scope: "project", project: "Robot arm", key: "housing", content: "18 mm", words: "arm" })).error!, /in the project Robot hand/);
+  named.end();
+  const { tools } = await json<Snapshot>(`/api/conversations/${id}`);
+  assert.deepEqual(tools.at(-2)!.output, { project: "Robot arm", memoriesLeftOut: 0 });
+  assert.deepEqual(store.memory.given(named.run.id).map((step) => [step.projectId, step.memories[0]]).at(-1)?.[0], arm.id);
+  store.memory.forget(value.id);
+  assert.doesNotMatch(JSON.stringify([(await json<Snapshot>(`/api/conversations/${id}`)).tools, store.memory.given(named.run.id)]), /30 mm/);
+});
+
+test("once the user says which project they meant, the decision before it is saved there", async (t) => {
+  const { chat, project, say, store, json } = setup(t);
+  const [hand] = [await project("Robot hand"), await project("Robot arm")];
+  const { id } = await chat(), text = "Use 18 mm for the housing";
+  const asked = await say(id, text);
+  asked.end();
+  const answered = await say(id, "The hand");
+  const save = { scope: "project", project: "Robot hand", key: "housing", content: "18 mm", words: text };
+  assert.match((await answered.tool("memory_save", save)).error!, /this message's project/);
+  await answered.tool("project_use", { project: "Robot hand" });
+  assert.equal((await answered.tool("memory_save", save)).sourceMessageId, asked.run.messageId);
+  answered.end();
+  assert.deepEqual((await json<Snapshot>(`/api/conversations/${id}`)).runs.map((run) => run.projectName), ["Robot hand", "Robot hand"]);
+  const later = await say(id, "Go on");
+  assert.match((await later.tool("memory_save", { ...save, key: "again" })).error!, /words must be copied/, "Only from a message that was in no project");
+  assert.equal(store.memory.list(hand.id).length, 1);
+});
+
+test("Wrong project moves what the message saved, or checks it again, and the review shows both choices", async (t) => {
+  const { chat, call, project, say, store, json, checks, reply } = setup(t);
+  const [hand, arm] = [await project("Hand"), await project("Arm")];
+  const before = store.memory.save({ projectId: hand.id, key: "housing" }, { content: "18 mm", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
+  const { id } = await chat(), text = "Use 30 mm for the housing";
+  const correct = (run: Run, projectId: string | null) => call(`/api/runs/${run.id}/project`, "PUT", { projectId });
+  store.projects.savePage(hand.id, 0, "Goal: a hand");
+  const turn = await say(id, text);
+  await turn.tool("project_use", { project: "Hand" });
+  const saved = await turn.tool("memory_save", { scope: "project", project: "Hand", key: "housing", content: "30 mm", words: text });
+  await turn.tool("memory_search", { query: "housing" });
+  await turn.tool("project_page_suggest", { version: 1, text: "Goal: a hand\nHousing: 30 mm" });
+  assert.equal((await correct(turn.run, arm.id)).status, 409, "The reply is running");
+  store.message(id, { id: "answer", role: "assistant", text: "Noted", createdAt: new Date().toISOString() });
+  turn.end();
+  while ((await correct(turn.run, arm.id)).status === 409) await new Promise((resolve) => setTimeout(resolve, 20));
+  const values = (projectId: string) => store.memory.list(projectId).map(({ content, earlier }) => [content, earlier.length]);
+  assert.deepEqual([values(hand.id), values(arm.id)], [[["18 mm", 0]], [["30 mm", 0]]]);
+  const [moved] = store.memory.list(arm.id), chatNow = await json<Snapshot>(`/api/conversations/${id}`);
+  assert.deepEqual([moved.words, moved.statedAt], [text, saved.statedAt]);
+  assert.deepEqual([(chatNow.tools[1].output as SavedMemory & { projectName: string }).projectName, chatNow.memoryVersions], ["Arm", { [moved.versionId]: "stands" }]);
+  assert.deepEqual([chatNow.runs[0].projectName, chatNow.runs[0].projectBy, checks.length], ["Arm", "user", 0]);
+  assert.equal((await say(id, "Next")).run.projectId, arm.id, "The next message starts there");
+  const [review] = await json<Array<{ project: unknown; note: string; answer: string }>>("/api/wrong-answers");
+  assert.deepEqual([review.project, review.note, review.answer],
+    [{ name: "Arm", by: "user", first: { name: "Hand", by: "agent" } }, "Wrong project", "Noted"]);
+  assert.deepEqual([store.memory.get(before.id)!.content, store.projects.get(hand.id)!.suggestion], ["18 mm", null]);
+  store.memory.forget(moved.id);
+  assert.doesNotMatch(JSON.stringify((await json<Snapshot>(`/api/conversations/${id}`)).tools), /30 mm/, "Forgotten there, it is in no record from here");
+  await correct(turn.run, hand.id);
+  assert.deepEqual([values(arm.id), values(hand.id), checks.length], [[], [["18 mm", 0]], 0], "What was forgotten is not saved again");
+
+  const other = await chat(), missed = await say(other.id, "Use 5 screws for the lid");
+  missed.end();
+  reply.text = JSON.stringify({ memories: [{ scope: "project", project: "Hand", key: "lid screws", content: "5 screws", words: "Use 5 screws" }] });
+  checks.length = 0;
+  while ((await correct(missed.run, hand.id)).status === 409) await new Promise((resolve) => setTimeout(resolve, 20));
+  while ((await correct(missed.run, null)).status === 409) await new Promise((resolve) => setTimeout(resolve, 20));
+  const { tools } = await json<Snapshot>(`/api/conversations/${other.id}`);
+  assert.deepEqual([checks.length, (tools[0].input as { key: string }).key, tools[0].output], [1, "lid screws", { takenBack: true }], "It was checked again and saved in Hand, then taken back");
+  assert.deepEqual([values(hand.id), store.memory.forgottenKeys({ botId: null, projectId: hand.id })], [[["18 mm", 0]], []]);
+  await call(`/api/conversations/${other.id}/project`, "PUT", { projectId: arm.id });
+  assert.equal((await correct(missed.run, hand.id)).status, 409, "The user chose the chat's project");
 });

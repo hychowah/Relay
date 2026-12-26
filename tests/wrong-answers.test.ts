@@ -34,7 +34,7 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
     assert.deepEqual([review.question, review.answer, review.tools[0].name], ["What is the housing limit?", "20 mm", "memory_search"]);
     assert.deepEqual([review.given[0].model, review.given[0].steps, review.given[0].memories[0].content], ["model-1", 1, "18 mm"]);
     assert.deepEqual([review.project, review.given.map((step: { page: unknown }) => step.page)],
-      ["Arm", [{ version: 0, text: "" }, { version: 1, text: "Housing: 18 mm" }]], "The page as each step was given it, not as it is now");
+      [{ name: "Arm", by: "user" }, [{ project: "Arm", version: 0, text: "" }, { project: "Arm", version: 1, text: "Housing: 18 mm" }]], "The page as each step was given it, not as it is now");
     assert.equal(store.memory.list()[0].versionId, limit.versionId);
 
     assert.equal(store.markWrong(chat.id, "answer", "agent", "Wrong limit.")!.note, "It is 18 mm", "The user's note stays");
@@ -47,7 +47,7 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
     assert.deepEqual([byAgent.messageId, byAgent.by], ["answer", "agent"]);
     store.memory.forget(limit.id);
     const [later] = await (await request("/api/wrong-answers")).json();
-    assert.deepEqual([later.given[1].memories, later.given[1].page], [[{ versionId: limit.versionId, removed: true }], { version: 1, removed: true }],
+    assert.deepEqual([later.given[1].memories, later.given[1].page], [[{ versionId: limit.versionId, removed: true }], { project: "Arm", version: 1, removed: true }],
       "A forgotten value does not come back here");
     store.deleteConversation(chat.id);
     assert.deepEqual(await (await request("/api/wrong-answers")).json(), []);

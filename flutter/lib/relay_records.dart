@@ -26,8 +26,17 @@ class WorkspaceApp {
 /// Whose memories: a project's, a bot's, or with neither the shared ones.
 typedef MemoryOwner = ({String? botId, String? projectId});
 
-/// The project a conversation belongs to.
+/// A project as a chat or a run names it.
 typedef ProjectName = ({String id, String name});
+
+/// The project in a chat's or a run's record.
+ProjectName? _projectIn(Json json) => switch (json) {
+  {'projectId': final String id, 'projectName': final String name} => (
+    id: id,
+    name: name,
+  ),
+  _ => null,
+};
 
 /// A project with the user's page on it, and the whole page suggested in its
 /// place while the user has not decided.
@@ -59,19 +68,16 @@ class Conversation {
     : id = json['id'],
       title = json['title'],
       botId = json['botId'],
-      project = switch (json) {
-        {'projectId': final String id, 'projectName': final String name} => (
-          id: id,
-          name: name,
-        ),
-        _ => null,
-      },
+      project = _projectIn(json),
       reasoningEffort = json['reasoningEffort'],
       createdAt = json['createdAt'],
       trashedAt = json['trashedAt'],
       pinned = json['pinned'] == true;
   final String id;
   final String? title, botId, reasoningEffort, createdAt, trashedAt;
+
+  /// The project the user chose for all of it; null when Relay chooses one for
+  /// each message.
   final ProjectName? project;
 
   /// Kept from auto-clean and listed first.
@@ -97,9 +103,17 @@ class ConversationRun {
     : id = json['id'],
       status = json['status'],
       startedAt = json['startedAt'],
-      error = json['error'];
+      error = json['error'],
+      project = _projectIn(json),
+      placed = json['projectBy'] != null;
   final String id, status;
   final String? startedAt, error;
+
+  /// The project its question is about.
+  final ProjectName? project;
+
+  /// Whether there was a project to put it in, though it may be in none.
+  final bool placed;
 }
 
 class ToolRecord {
