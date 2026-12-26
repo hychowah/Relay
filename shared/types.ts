@@ -193,13 +193,15 @@ export interface Checkpoint {
 
 export interface HistoryMatch {
   conversationId: string;
-  conversationTitle: string;
+  /** Left out when the reader may not read the conversation's first message, which it repeats. */
+  conversationTitle?: string;
   message: Message;
   snippet: string;
 }
 
 export interface HistoryPage {
-  conversation: Conversation;
+  /** Its title is left out as in HistoryMatch. */
+  conversation: Omit<Conversation, "title"> & { title?: string };
   messages: Message[];
   total: number;
   nextOffset?: number;
@@ -224,7 +226,12 @@ export interface Run {
   projectId?: string | null;
   /** Its name now; only in a snapshot. */
   projectName?: string | null;
-  /** Who said so: the user, for the conversation or for this question; the agent; or nobody yet, as it is the last question's. Absent when there was no project to pick. */
+  /**
+   * Who settled it: the user, for the conversation or for this question; or the
+   * agent, by choosing it or by saving there. "carried" is nobody yet: it is the
+   * last question's, and nothing was saved there. Absent when there was no
+   * project to pick.
+   */
   projectBy?: "user" | "agent" | "carried";
   /** What it was before the user corrected it. */
   projectFirst?: { id: string | null; by?: Run["projectBy"]; at: string };

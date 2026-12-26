@@ -156,7 +156,9 @@ export function agentMemories(store: Store) {
       ...(input.endsPlans === true ? { endsPlans: true } : {}),
       sourceConversationId: run.conversationId, sourceMessageId: message.id,
     });
-    return memory.projectId ? { ...memory, projectName: store.projects.get(memory.projectId)!.name } : memory;
+    if (!memory.projectId) return memory;
+    store.projects.settle(run);
+    return { ...memory, projectName: store.projects.get(memory.projectId)!.name };
   }
 
   /** The memories that fit the model's limit, as it is given them, the versions they show, and how many were left out. */
@@ -176,15 +178,18 @@ export function agentMemories(store: Store) {
 
   /**
    * The agent's own save, from the run's question. Once the user has said which
-   * project they meant, it may be from the question before, which was left in
-   * none and joins the run's project.
+   * project they meant, it may be from the question before, which then joins the
+   * run's project. That one must be in no project yet, or only carried into one,
+   * or joined by an earlier save of this run, and not where the user put it.
    */
   function saveSaid(run: SavedRun, input: Record<string, unknown>) {
-    const { messages, runs } = store.snapshot(run.conversationId)!;
+    const { messages, runs, tools } = store.snapshot(run.conversationId)!;
     const asked = (item: { messageId?: string } | undefined) => messages.find((message) => message.id === item?.messageId);
     const holds = (message: Message | undefined) => message && plain(message.text).includes(plain(String(input.words)));
     const question = asked(run)!, before = runs[runs.findIndex((item) => item.id === run.id) - 1];
-    if (!run.projectId || input.scope !== "project" || !before || before.projectId || holds(question) || !holds(asked(before)))
+    const joins = before && before.projectBy !== "user" && (!before.projectId || before.projectBy === "carried" || tools.some((tool) =>
+      tool.runId === run.id && (tool.output as Partial<SavedMemory> | null)?.sourceMessageId === before.messageId));
+    if (!run.projectId || input.scope !== "project" || !joins || holds(question) || !holds(asked(before)))
       return save(run, question, input);
     const memory = save(run, asked(before)!, input);
     store.projects.place(before.id, run.projectId, "agent");
@@ -258,6 +263,9 @@ export function agentMemories(store: Store) {
           projects.find((project) => project.id === projectId)?.name,
           projects.filter((project) => project.id !== projectId).map((project) => project.name), given(run).memories),
           AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
+        // While it was checked, the next answer may have put the question in a project and saved what it said.
+        const now = store.run(run.id)!;
+        if (now.projectId !== run.projectId || now.projectBy !== run.projectBy) return;
         for (const input of proposals(reply, store.memory.visible(scope(run)))) {
           let memory: SavedMemory;
           try { memory = save(run, { ...message, createdAt: run.startedAt }, input); }

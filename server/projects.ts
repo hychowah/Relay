@@ -73,19 +73,21 @@ export function agentProjects(store: Store) {
 
   return {
     /**
-     * The question's project with its page, the others by name, and the chat's
-     * earlier messages that the user moved, which the agent's own replies still
-     * say are elsewhere. A waiting suggestion is left out, so that no answer
-     * takes a draft for a decision.
+     * The question's project with its page, the others by name, with what each
+     * is about where the agent has to choose among them, and the chat's earlier
+     * messages that the user moved, which the agent's own replies still say are
+     * elsewhere. A waiting suggestion is left out, so that no answer takes a
+     * draft for a decision.
      */
     given(run: SavedRun) {
       const all = store.projects.list(), own = all.find((project) => project.id === run.projectId);
+      const chosen = Boolean(store.conversation(run.conversationId)!.projectId);
       const { messages, runs } = store.snapshot(run.conversationId)!;
       const moved = runs.filter((item) => item.projectFirst).map((item) => ({
         message: messages.find((message) => message.id === item.messageId)?.text.slice(0, 200), project: item.projectName ?? null }));
       return {
-        project: own ? { name: own.name, chosenBy: store.conversation(run.conversationId)!.projectId ? "user" : "relay", page: own.page } : null,
-        otherProjects: all.filter((project) => project !== own).map(({ name, page }) => ({ name, about: about(page.text) })),
+        project: own ? { name: own.name, chosenBy: chosen ? "user" : "relay", page: own.page } : null,
+        otherProjects: all.filter((project) => project !== own).map(({ name, page }) => chosen ? { name } : { name, about: about(page.text) }),
         ...(moved.length ? { movedByUser: moved } : {}),
       };
     },
@@ -99,9 +101,7 @@ export function agentProjects(store: Store) {
       const chosen = store.conversation(run.conversationId)!.projectName;
       if (chosen) throw new Error(`The user chose ${chosen} for this chat. Only they can change it, at the top of the chat.`);
       const project = String(input.project).trim() ? named(input.project) : null;
-      const settled = run.projectBy === "agent" || store.snapshot(run.conversationId)!.tools.some((tool) =>
-        tool.runId === run.id && (tool.output as { projectId?: string } | null)?.projectId);
-      if (settled && (project?.id ?? null) !== (run.projectId ?? null))
+      if (run.projectBy === "agent" && (project?.id ?? null) !== (run.projectId ?? null))
         throw new Error("You already settled this message's project, and a message has one. Ask the user to send what is for another project in a message of its own or, if you settled it wrongly, to press Wrong project under your reply.");
       store.projects.place(run.id, project?.id ?? null, "agent");
       return { project: project?.name ?? null };
@@ -118,24 +118,30 @@ export function agentProjects(store: Store) {
 
     /**
      * Moves an ended question, with what it saved in its project, to the one
-     * the user says is right. True when it is still to be checked there: it had
-     * saved nothing in a project, and nothing that the user has since forgotten.
+     * the user says is right. An earlier question that the agent filed with it,
+     * to save what that one said, goes along. Gives the runs still to be
+     * checked there: none when anything the question said was saved in a
+     * project, by it or by a later answer, or has since been forgotten.
      */
-    correct(run: SavedRun, projectId: string | null): boolean {
+    correct(run: SavedRun, projectId: string | null): string[] {
       const project = projectId === null ? null : store.projects.get(projectId);
       if (project === undefined) throw new HTTPException(404, { message: "Project not found." });
       if (store.conversation(run.conversationId)!.projectId)
         throw new HTTPException(409, { message: "You chose this chat's project. Change it at the top of the chat." });
       const from = run.projectId ?? null;
-      if (from === projectId) return false;
-      const { tools, memoryVersions } = store.snapshot(run.conversationId)!;
-      const made = (name: string) => tools.filter((tool) => tool.runId === run.id && tool.name === name).map(({ input, output }) =>
-        ({ ...input as { scope?: string }, ...output as { versionId?: string; suggestionId?: string } | null }));
-      const settled = made("memory_save").some(({ scope, versionId }) => versionId && (scope === "project" || !memoryVersions[versionId]));
-      for (const { suggestionId } of made("project_page_suggest")) if (from && suggestionId) store.projects.dismissSuggestion(from, suggestionId);
+      if (from === projectId) return [];
+      const { runs, tools, memoryVersions } = store.snapshot(run.conversationId)!;
+      const made = (name: string) => tools.filter((tool) => tool.name === name).map(({ runId, input, output }) => ({
+        own: runId === run.id, ...input as { scope?: string }, ...output as { versionId?: string; sourceMessageId?: string; suggestionId?: string } | null }));
+      const saves = made("memory_save");
+      const settled = saves.some(({ own, sourceMessageId, scope, versionId }) => versionId && (own || sourceMessageId === run.messageId) &&
+        (scope === "project" || !memoryVersions[versionId]));
+      const together = runs.filter((item) => item.id === run.id || item.messageId && (item.projectId ?? null) === from &&
+        saves.some((save) => save.own && save.sourceMessageId === item.messageId)).map(({ id }) => id);
+      for (const { own, suggestionId } of made("project_page_suggest")) if (from && own && suggestionId) store.projects.dismissSuggestion(from, suggestionId);
       const moved = from !== null && store.memory.move(run, from, project);
-      store.projects.place(run.id, projectId, "user");
-      return project !== null && !moved && !settled;
+      for (const id of together) store.projects.place(id, projectId, "user");
+      return project !== null && !moved && !settled ? together : [];
     },
 
     /** Suggests a page, or gives the one that waits, which the agent must name to replace it. */
@@ -149,6 +155,7 @@ export function agentProjects(store: Store) {
       };
       const suggestion = store.projects.suggest(project.id, Number(input.version), pageField(input.text), run.conversationId);
       if (!suggestion) throw new Error("The page has changed. Start again from the page as it is now.");
+      store.projects.settle(run);
       return { suggestionId: suggestion.id, projectId: project.id, projectName: project.name };
     },
   };

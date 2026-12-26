@@ -54,26 +54,38 @@ export class ProjectStore {
 
   /**
    * The project a new question starts in: the one the user chose for its
-   * conversation, or else the last question's, which for a new forward is the
-   * last of those forwarded.
+   * conversation, or else the last question's or, in a new forward, that of the
+   * last message forwarded.
    */
   startOf({ id, projectId }: Conversation): Pick<Run, "projectId" | "projectBy"> {
     if (projectId) return { projectId, projectBy: "user" };
-    const last = this.db.prepare(`SELECT json_extract(data, '$.projectId') AS id FROM runs
-      WHERE conversation_id = ?1 OR conversation_id IN (SELECT source_id FROM forwards WHERE target_id = ?1)
-      ORDER BY conversation_id = ?1 DESC, rowid DESC LIMIT 1`).get(id)?.id as string | null | undefined;
-    return { projectId: last ?? null, ...(this.list().length ? { projectBy: "carried" as const } : {}) };
+    const last = this.db.prepare("SELECT json_extract(data, '$.projectId') AS id FROM runs WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 1").get(id) ??
+      this.db.prepare(`SELECT COALESCE(conversations.project_id, messages.project_id) AS id FROM forwards
+        JOIN messages ON messages.id = json_extract(forwards.data, '$.messageIds[#-1]') JOIN conversations ON conversations.id = conversation_id
+        WHERE target_id = ? ORDER BY forwards.rowid DESC LIMIT 1`).get(id);
+    return { projectId: last?.id as string | null | undefined ?? null, ...(this.list().length ? { projectBy: "carried" as const } : {}) };
   }
 
-  /** Puts a question in another project or in none: its run, and its messages, by which other conversations find them. */
+  /**
+   * Puts a question in another project or in none: its run, and its messages,
+   * by which other conversations find them. When the agent moves one that was
+   * already answered in a project, the reply stays, because it was written with
+   * that project's page and memories.
+   */
   place(runId: string, projectId: string | null, by: Run["projectBy"]) {
     const run = JSON.parse(this.db.prepare("SELECT data FROM runs WHERE id = ?").get(runId)!.data as string) as Run;
     const projectFirst = run.projectFirst ?? (by === "user" ? { id: run.projectId ?? null, by: run.projectBy, at: new Date().toISOString() } : undefined);
     this.db.prepare("UPDATE runs SET data = ? WHERE id = ?").run(JSON.stringify({ ...run, projectId, projectBy: by, projectFirst }), runId);
-    this.db.prepare(`UPDATE messages SET project_id = ?1 WHERE conversation_id = ?2
+    const replyStays = by === "agent" && run.status !== "running" && Boolean(run.projectId);
+    this.db.prepare(`UPDATE messages SET project_id = ?1 WHERE conversation_id = ?2 AND (id = ?3 OR NOT ?4)
       AND rowid >= (SELECT rowid FROM messages WHERE id = ?3) AND NOT EXISTS (SELECT 1 FROM messages AS next
         WHERE next.conversation_id = ?2 AND next.rowid > (SELECT rowid FROM messages WHERE id = ?3) AND next.rowid <= messages.rowid
-        AND json_extract(next.data, '$.role') = 'user')`).run(projectId, run.conversationId, run.messageId ?? null);
+        AND json_extract(next.data, '$.role') = 'user')`).run(projectId, run.conversationId, run.messageId ?? null, Number(replyStays));
+  }
+
+  /** Something was saved in the question's project, so that is the agent's choice from now on, even where it was only carried there. */
+  settle(run: Pick<Run, "id" | "projectId" | "projectBy">) {
+    if (run.projectBy === "carried") this.place(run.id, run.projectId ?? null, "agent");
   }
 
   /** Puts `text` in place of page `version`. Undefined when that is no longer the page. */

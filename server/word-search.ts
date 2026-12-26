@@ -36,11 +36,18 @@ const tellingWords = (text: string) => {
 
 /** Words a project's name can hold that do not tell which project is meant. */
 const nameless = new Set("my our your this that new old test work project projects".split(" "));
-/** Whether `text` has `name`, or a word of it that none of the `others` has. */
+/**
+ * Whether `text` has `name`, or a word of it that none of the `others` has. A
+ * word that starts with a number is no such word: "2 options" does not name
+ * "Gearbox 2", nor "30 mm" "Arm 30 mm". A name of only common words, such as
+ * "IT", must stand there with the same capitals.
+ */
 export function namesOne(text: string, name: string, others: string[]): boolean {
   const said = new Set(tellingWords(text)), taken = new Set(others.flatMap(tellingWords)), words = tellingWords(name);
-  return words.length > 0 && words.every((word) => said.has(word)) ||
-    words.some((word) => said.has(word) && !taken.has(word) && !nameless.has(word));
+  const bare = (value: string) => value.replace(/[^\p{L}\d]+/gu, " ").trim();
+  if (!words.length) return bare(name) !== "" && ` ${bare(text)} `.includes(` ${bare(name)} `);
+  return words.every((word) => said.has(word)) ||
+    words.some((word) => said.has(word) && !taken.has(word) && !nameless.has(word) && !/^\d/.test(word));
 }
 
 /**

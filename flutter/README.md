@@ -74,7 +74,8 @@ is separate from a bot: chats with different bots can share one.
   creates a project or opens its screen; **Workspace menu → Projects** lists
   them all.
 - **Wrong project** under a reply puts it in the right one. What it saved
-  in the wrong project moves along; if it saved nothing in one, Relay checks
+  in the wrong project moves along, and so does your message before it when the
+  decision came from there. If nothing was saved in a project, Relay checks
   your message again. With **No project**, what it saved in the project is taken
   back. A shared memory stays shared, and the answer stays as it was.
 - **Decisions** are saved in the message's project ("Remembered in Arm: …"). A

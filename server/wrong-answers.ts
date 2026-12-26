@@ -44,8 +44,9 @@ export function addWrongAnswers(app: Hono, store: Store) {
         ...mark, conversationId: id, conversationTitle: title, question: questionOf(mark.messageId)?.text,
         answer: messages.find((message) => message.id === mark.messageId)!.text,
         // Nothing here means Relay did not record it, not that the model was given nothing.
+        // An older step has no project of its own: it was in the run's, as it was before any correction.
         given: run ? store.memory.given(run.id).map(({ pageVersion, projectId, ...step }) =>
-          ({ ...step, page: pageGiven(projectId ?? run.projectId, pageVersion) })) : [],
+          ({ ...step, page: pageGiven(projectId ?? (run.projectFirst ? run.projectFirst.id : run.projectId), pageVersion) })) : [],
         project: { name: nameOf(run?.projectId), by: run?.projectBy,
           ...(run?.projectFirst ? { first: { name: nameOf(run.projectFirst.id), by: run.projectFirst.by } } : {}) },
         tools: tools.filter((tool) => tool.runId === run?.id).map(({ name, input, output }) => ({ name, input, output })),

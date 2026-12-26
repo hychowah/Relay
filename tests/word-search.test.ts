@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lineSays, searchTerms, searchWords } from "../server/word-search.ts";
+import { lineSays, namesOne, searchTerms, searchWords } from "../server/word-search.ts";
 import { Store } from "../server/store.ts";
 
 const search = (query: string, texts: string[]) => searchWords(query, texts, (text) => text).map(({ item }) => item);
@@ -36,6 +36,15 @@ test("a page's line says a forgotten value when it has its number and subject, o
     ["- 18 screws hold the housing", "housing", "18 mm"], ["Housing review: 18 January", "housing", "18 mm"],
     ["Motor: 24 poles", "motor", "24 V"], ["Cable: 3 m to the wall", "screws", "Use M3 screws for the housing"],
   ]) assert.equal(lineSays(line, name, value), false, `${line} | ${value}`);
+});
+
+test("a message names a project by its name or a word that only that project has, not by a number or a common word", () => {
+  for (const [text, name, other, named] of [
+    ["Compare it with the arm", "Robot arm", "Robot hand", true], ["The other robot", "Robot arm", "Robot hand", false],
+    ["Give me 2 options", "Gearbox 2", "Gearbox", false], ["And gearbox 2?", "Gearbox 2", "Gearbox", true],
+    ["Compare with IT.", "IT", "Arm", true], ["Is it done?", "IT", "Arm", false],
+    ["Compare with To-Do.", "To-Do", "Arm", true], ["Housing: 30 mm", "Arm 30 mm", "Hand", false],
+  ] as const) assert.equal(namesOne(text, name, [other]), named, `${text} | ${name}`);
 });
 
 test("conversation search finds words in any order and shows the message around them", () => {

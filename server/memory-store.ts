@@ -236,7 +236,7 @@ export class MemoryStore {
       .all(from, run.messageId ?? null, run.id);
     for (const { id, key, appliesTo, data } of saved) {
       const { versionId, savedAt: _, ...value } = JSON.parse(data as string) as MemoryVersion;
-      let now: object = { takenBack: true };
+      let now: object = { takenBack: true, sourceMessageId: value.sourceMessageId };
       try {
         if (to) now = { ...this.save({ projectId: to.id, key: key as string, appliesTo: appliesTo as string }, value), projectName: to.name };
       } catch { /* It does not stand there. */ }
@@ -301,7 +301,7 @@ export class MemoryStore {
         forgotten({ ...entry, versionId: undefined }) ? { id: entry.id, scope: entry.scope, key: entry.key, forgotten: true } : entry);
       else if (record.name === "memory_save" && output && forgotten({ ...input, id: output.id, versionId: output.versionId })) {
         record.input = { scope: input.scope, key: input.key };
-        if (output.id) record.output = { id: output.id, versionId: output.versionId, key: output.key, content: output.key, forgotten: true };
+        if (output.id) record.output = { id: output.id, versionId: output.versionId, sourceMessageId: output.sourceMessageId, key: output.key, content: output.key, forgotten: true };
       } else if (record.name === "memory_forget" && output?.key && forgotten({ ...input, versionId: undefined }))
         record.output = { key: output.key, forgotten: true };
       const data = JSON.stringify(record);

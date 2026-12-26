@@ -200,12 +200,12 @@ export function createWorkspace(
       checkpoint: snapshot.checkpoint,
       forwardedConversations: snapshot.forwards.flatMap((forward) => {
         const messages = forward.messageIds.flatMap((id) => store.historyMessage(run, forward.sourceConversationId, id) ?? []);
-        // Its messages may all be in other projects than this question.
+        // Its messages may be in other projects than this question. The title repeats the first, and the note goes with the last.
         if (!messages.length) return [];
         return {
           sourceConversationId: forward.sourceConversationId,
-          title: forward.sourceTitle,
-          handoff: forward.note,
+          title: messages[0].id === forward.messageIds[0] ? forward.sourceTitle : undefined,
+          handoff: messages.at(-1)!.id === forward.messageIds.at(-1) ? forward.note : undefined,
           messageCount: messages.length,
           excerpts: [...new Set([...messages.slice(0, 2), ...messages.slice(-2)])]
             .map(({ id, role, text }) => ({ id, role, text: text.slice(0, 1000) })),
@@ -680,7 +680,7 @@ export function createWorkspace(
     const run = store.run(c.req.param("id")), { projectId } = await c.req.json() as Record<string, unknown>;
     if (!run?.messageId) throw new HTTPException(404, { message: "Reply not found." });
     if (runs.busy(run.id) || changingProvider) throw new HTTPException(409, { message: "Wait for the current reply or settings change before changing the project." });
-    if (projects.correct(run, projectId === null ? null : textField(projectId, "projectId"))) runs.recheck(run.id);
+    for (const id of projects.correct(run, projectId === null ? null : textField(projectId, "projectId"))) runs.recheck(id);
     return c.json(store.run(run.id));
   });
 

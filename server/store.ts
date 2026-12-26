@@ -507,7 +507,7 @@ export class Store {
   /** The messages `reader` may read that best match the words of `query`; the newest first among equals. */
   searchHistory(reader: Reader, query: string): HistoryMatch[] {
     const rows = this.db.prepare(`
-      SELECT messages.data, json_extract(messages.data, '$.text') AS text, conversations.id, conversations.title FROM messages
+      SELECT messages.data, json_extract(messages.data, '$.text') AS text, conversations.id FROM messages
       JOIN conversations ON conversations.id = messages.conversation_id
       WHERE ${readable} ORDER BY messages.rowid DESC
     `).iterate(...reads(reader, this.requireConversation(reader.conversationId)));
@@ -518,10 +518,16 @@ export class Store {
       const at = [term, ...searchTerms(query)].map((part) => text.indexOf(part)).find((index) => index >= 0) ?? 0;
       const start = Math.max(0, at - 80);
       return {
-        conversationId: row.id as string, conversationTitle: row.title as string,
+        conversationId: row.id as string, conversationTitle: this.titleFor(reader, row.id as string),
         message, snippet: message.text.slice(start, start + 320),
       };
     });
+  }
+
+  /** A conversation's title, if `reader` may read its first message, which the title repeats. */
+  private titleFor(reader: Reader, id: string): string | undefined {
+    const first = this.db.prepare("SELECT id FROM messages WHERE conversation_id = ? ORDER BY rowid LIMIT 1").get(id)!.id as string;
+    return this.historyMessage(reader, id, first) && this.conversation(id)!.title;
   }
 
   /** A page of the messages `reader` may read in a conversation. */
@@ -537,7 +543,7 @@ export class Store {
     const page = this.db.prepare(`SELECT messages.data ${from} ORDER BY messages.rowid LIMIT ? OFFSET ?`)
       .all(...parameters, size, start).map((row) => JSON.parse(row.data as string) as Message);
     return {
-      conversation, messages: page, total,
+      conversation: { ...conversation, title: this.titleFor(reader, targetId) }, messages: page, total,
       ...(start + page.length < total ? { nextOffset: start + page.length } : {}),
     };
   }
