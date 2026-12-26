@@ -139,7 +139,7 @@ export function agentMemories(store: Store) {
       // Named, so that a save never lands in a project the agent did not mean, such as the last question's.
       const { name } = store.projects.get(projectId!)!, named = typeof input.project === "string" ? input.project : "";
       if (tidy(named) !== tidy(name) && (named || !store.conversation(run.conversationId)!.projectId))
-        throw new Error(`This message is in the project ${name}. Give that name as project or, if the message is about another project, call project_use first.`);
+        throw new Error(`This message is in the project ${name}. Give that name as project or, if this decision is for another one, call project_use with that one, without earlier, and save it again.`);
     }
     const words = required(input.words, "words").trim();
     if (!plain(message.text).includes(plain(words)))
@@ -178,23 +178,36 @@ export function agentMemories(store: Store) {
   }
 
   /**
-   * The agent's own save, from the run's question. Once the user has said which
-   * project they meant, it may be from an earlier one: from one that this run
-   * has moved or already saved from, or else from the question before, if that
-   * is in no project or only carried into one. Then it joins the run's project.
+   * The agent's own save, from the run's question, or from an earlier one once
+   * the user has said which project they meant. One that this run has moved or
+   * already saved from keeps its own project, whichever the run is in. Else it
+   * may be the question before, if nobody has settled that one, which then
+   * joins the run's project. Neither gives anything more once something saved
+   * from it was forgotten, unless the user has now said it again.
    */
   function saveSaid(run: SavedRun, input: Record<string, unknown>) {
-    const { messages, runs, tools } = store.snapshot(run.conversationId)!;
-    const asked = (item: { messageId?: string } | undefined) => messages.find((message) => message.id === item?.messageId);
-    const holds = (item: Run | undefined) => plain(asked(item)?.text ?? "").includes(plain(String(input.words)));
-    const taken = tools.filter((tool) => tool.runId === run.id).map((tool) => (tool.output as Partial<SavedMemory> | null)?.sourceMessageId);
-    const joined = runs.find((item) => item.id !== run.id && item.messageId && taken.includes(item.messageId) && item.projectId === run.projectId && holds(item));
+    const { messages, runs, tools, memoryVersions } = store.snapshot(run.conversationId)!;
+    const asked = (messageId: string | undefined) => messages.find((message) => message.id === messageId);
+    const holds = (item: Run) => plain(asked(item.messageId)?.text ?? "").includes(plain(String(input.words)));
+    // What this chat's tools gave: a save and a move both name the question they are from.
+    const outputs = tools.map((tool) => ({ runId: tool.runId, ...tool.output as Partial<SavedMemory> | null }));
+    const joined = runs.find((item) => item.id !== run.id && item.projectId && holds(item) &&
+      (input.project ? tidy(item.projectName ?? "") === tidy(String(input.project)) : item.projectId === run.projectId) &&
+      outputs.some((entry) => entry.runId === run.id && entry.sourceMessageId && entry.sourceMessageId === item.messageId));
+    const said = asked(run.messageId)!, saidNow = plain(said.text).includes(plain(String(input.words)));
     const before = runs[runs.findIndex((item) => item.id === run.id) - 1];
-    const joins = before && undecided(before) && holds(before) ? before : undefined;
-    const source = joined ?? joins;
-    if (!run.projectId || input.scope !== "project" || !source || holds(run)) return save(run, asked(run)!, input);
-    const memory = save(run, asked(source)!, input);
-    if (!joined) store.projects.place(source.id, run.projectId, "agent");
+    const source = joined ?? (run.projectId && !saidNow && before && undecided(before) && holds(before) ? before : undefined);
+    if (input.scope !== "project" || !source) return save(run, said, input);
+    const question = asked(source.messageId)!;
+    if (outputs.some((entry) => entry.versionId && !memoryVersions[entry.versionId] &&
+      asked(entry.sourceMessageId ?? store.run(entry.runId)!.messageId)?.text === question.text)) {
+      if (saidNow) return save(run, said, input);
+      throw new Error("Something saved from that message was since forgotten or taken back. Ask the user to say again what to save.");
+    }
+    // Without projectBy, so that saving there does not settle the running question.
+    if (joined) return save({ ...run, projectId: joined.projectId, projectBy: undefined }, question, input);
+    const memory = save(run, question, input);
+    store.projects.place(source.id, run.projectId!, "agent");
     return memory;
   }
 

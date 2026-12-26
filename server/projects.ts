@@ -99,7 +99,7 @@ export function agentProjects(store: Store) {
     const together = runs.filter((item) => item.id === run.id || item.messageId && (item.projectId ?? null) === from &&
       saves.some((save) => save.runId === run.id && save.sourceMessageId === item.messageId));
     const settled = saves.some(({ runId, sourceMessageId, scope, versionId }) => versionId && (scope === "project" || !memoryVersions[versionId]) &&
-      together.some((item) => item.id === runId || sourceMessageId && item.messageId === sourceMessageId));
+      together.some((item) => sourceMessageId ? item.messageId === sourceMessageId : item.id === runId));
     for (const { runId, suggestionId } of made("project_page_suggest"))
       if (from && suggestionId && together.some((item) => item.id === runId || saves.some((save) => save.runId === runId && save.sourceMessageId === item.messageId)))
         store.projects.dismissSuggestion(from, suggestionId);
@@ -135,8 +135,9 @@ export function agentProjects(store: Store) {
      * only, and not after a save, so that going from one project to the next
      * never shows the agent one that the user did not name. With `earlier`, it
      * instead moves the question with those words to the project the user names
-     * now. Nothing is checked again then: the agent, which is still answering,
-     * saves what is missing.
+     * now, and the running one goes along only while nobody has settled it.
+     * Nothing is checked again then: the agent, which is still answering, saves
+     * what is missing.
      */
     use(run: SavedRun, input: Record<string, unknown>) {
       const chosen = store.conversation(run.conversationId)!.projectName;
@@ -151,16 +152,18 @@ export function agentProjects(store: Store) {
         const own = tools.filter((tool) => tool.runId === run.id);
         // What an app shows must not be able to move the user's decisions.
         if (own.some((tool) => tool.name.startsWith("app_"))) throw new Error(`This works only before any app call. ${button}.`);
-        const text = (item: Run) => messages.find((message) => message.id === item.messageId)?.text ?? "";
-        const fits = runs.filter((item) => item.id !== run.id && plain(text(item)).includes(words)), meant = fits.at(-1);
+        const text = (item: Run) => plain(messages.find((message) => message.id === item.messageId)?.text ?? "");
+        const holding = runs.filter((item) => item.id !== run.id && text(item).includes(words)), exact = holding.filter((item) => text(item) === words);
+        const fits = exact.length ? exact : holding, meant = fits.at(-1);
         if (!meant) throw new Error("earlier must be copied exactly from the user's message that was for this project.");
-        if (fits.some((item) => text(item) !== text(meant))) throw new Error("More than one message has those words. Copy more of the one that decided it.");
-        if (undecided(meant)) store.projects.place(meant.id, project.id, "agent");
-        else correct(meant, project.id);
-        // A message that saved something of its own stays where that is.
-        if (!own.some((tool) => tool.name === "memory_save" && (tool.output as { versionId?: string } | null)?.versionId))
-          store.projects.place(run.id, project.id, "carried");
-        return { project: project.name, moved: true, sourceMessageId: meant.messageId };
+        if (fits.some((item) => text(item) !== text(meant))) throw new Error(`More than one message has those words. Copy the whole message that decided it. ${button} if that does not help.`);
+        // The same message sent twice moves as one.
+        const elsewhere = fits.filter((item) => item.projectId !== project.id);
+        if (!elsewhere.length && !undecided(meant)) throw new Error(`That message is in ${project.name} already, so nothing was moved. For the latest message, call this without earlier.`);
+        for (const { id } of elsewhere) correct(store.run(id)!, project.id);
+        if (!elsewhere.length) store.projects.place(meant.id, project.id, "agent");
+        if (run.projectBy !== "agent") store.projects.place(run.id, project.id, "carried");
+        return { project: project.name, moved: elsewhere.length > 0, sourceMessageId: meant.messageId };
       }
       if (run.projectBy === "agent" && (project?.id ?? null) !== (run.projectId ?? null))
         throw new Error("You already settled this message's project, and a message has one. Ask the user to send what is for another project in a message of its own or, if you settled it wrongly, to press Wrong project under your reply.");

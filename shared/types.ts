@@ -228,9 +228,9 @@ export interface Run {
   projectName?: string | null;
   /**
    * Who settled it: the user, for the conversation or for this question; or the
-   * agent, by choosing it or by saving there. "carried" is nobody yet: it is the
-   * last question's, and nothing was saved there. Absent when there was no
-   * project to pick.
+   * agent, by choosing it or by saving there. "carried" is nobody
+   * yet: it is the last question's, or that of an earlier one it corrects.
+   * Absent when there was no project to pick.
    */
   projectBy?: "user" | "agent" | "carried";
   /** What it was before the user corrected it. */
