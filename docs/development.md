@@ -218,13 +218,16 @@ the receiving app's copies and sessions intact.
 `GET /api/wrong-answers` lists the answers marked with **This was wrong**, by
 the user or the agent, and those whose project the user corrected, newest
 first. Each has its question, the note, the memory values, project page and
-model of each step (`given`), the run's project with who chose it and what it
+model of each step with its time (`given`), how the checks after the reply
+ended (`memoryChecks`), the run's project with who chose it and what it
 was before a correction (`first`), and the run's tool calls. Look for the first
 step that failed: was it saved, saved in time, in scope,
 searched for, found, given to the model, read correctly? Judge the answer by
-what was available then. An empty `given` means that Relay recorded nothing,
-as for runs before 2026-12-25; a value undone or forgotten since shows only
-its id. Forgetting also takes the value out of the recorded memory searches,
+what was available then: a missing value whose `savedAt` is after the time (`at`)
+of the last step came too late. An empty `given` means that Relay recorded nothing, as for runs
+before 2026-12-25, and "not recorded" that Relay did not keep it then or
+that the check is not over; a value undone or forgotten since shows only its
+id. Forgetting also takes the value out of the recorded memory searches,
 saves and forgets, which then hold only the memory's name. The page is as the
 step was given it. It has only its version when Relay has no copy: that page was
 saved before 2026-12-26 and since replaced, or a memory of the project, or of

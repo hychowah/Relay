@@ -275,7 +275,8 @@ test("another project is read only when the user names it, and nothing of it is 
   named.end();
   const { tools } = await json<Snapshot>(`/api/conversations/${id}`);
   assert.deepEqual(tools.at(-2)!.output, { project: "Robot arm", memoriesLeftOut: 0 });
-  assert.deepEqual(store.memory.given(named.run.id).map((step) => [step.projectId, step.memories[0]]).at(-1)?.[0], arm.id);
+  const recorded = store.memory.given(named.run.id).at(-1)!;
+  assert.deepEqual([recorded.projectId, recorded.memories.map((memory) => memory.versionId)], [arm.id, [value.versionId]], "What it returned, without the shared one");
   store.memory.forget(value.id);
   assert.doesNotMatch(JSON.stringify([(await json<Snapshot>(`/api/conversations/${id}`)).tools, store.memory.given(named.run.id)]), /30 mm/);
 });
@@ -464,6 +465,7 @@ test("a check that ends after the next answer saved the decision elsewhere does 
   }, new AbortController().signal);
   assert.deepEqual([store.memory.list(hand.id).length, store.memory.list(arm.id).length, store.run(asked.run.id)!.projectId], [0, 1, arm.id]);
   assert.deepEqual(store.memory.list(null).map((memory) => memory.key), ["units"], "What belongs to no project is saved all the same");
+  assert.partialDeepStrictEqual(store.run(asked.run.id)!.memoryChecks, [{ outcome: "saved", refused: ["The message was put in another project during the check."] }]);
 });
 
 test("Wrong project moves what the message saved, or checks it again, and the review shows both choices", async (t) => {
@@ -513,6 +515,7 @@ test("Wrong project moves what the message saved, or checks it again, and the re
   const { tools } = await json<Snapshot>(`/api/conversations/${other.id}`);
   assert.deepEqual([checks.length, (tools[0].input as { key: string }).key, tools[0].output], [1, "lid screws", { takenBack: true, sourceMessageId: missed.run.messageId }], "It was checked again and saved in Hand, then taken back");
   assert.doesNotMatch(checks[0], /<assistant_reply>/, "The user has answered that by now");
+  assert.deepEqual(store.run(missed.run.id)!.memoryChecks!.map((check) => check.outcome), ["failed", "saved"], "Each check has its own record");
   assert.deepEqual([values(hand.id), store.memory.forgottenKeys({ botId: null, projectId: hand.id })], [[["18 mm", 0]], []]);
   await call(`/api/conversations/${other.id}/project`, "PUT", { projectId: arm.id });
   assert.equal((await correct(missed.run, hand.id)).status, 409, "The user chose the chat's project");

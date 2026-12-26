@@ -1,10 +1,9 @@
 import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { Run } from "../shared/types.ts";
 import { tidy } from "./memory-store.ts";
 import { undecided } from "./project-store.ts";
 import type { SavedRun, Store } from "./store.ts";
-import { namesOne, plain } from "./word-search.ts";
+import { namesOne, plain, quoting } from "./word-search.ts";
 
 /** The most a page holds: about one screen, and it is given to the model at every step. */
 const pageLimit = 4000;
@@ -152,11 +151,10 @@ export function agentProjects(store: Store) {
         const own = tools.filter((tool) => tool.runId === run.id);
         // What an app shows must not be able to move the user's decisions.
         if (own.some((tool) => tool.name.startsWith("app_"))) throw new Error(`This works only before any app call. ${button}.`);
-        const text = (item: Run) => plain(messages.find((message) => message.id === item.messageId)?.text ?? "");
-        const holding = runs.filter((item) => item.id !== run.id && text(item).includes(words)), exact = holding.filter((item) => text(item) === words);
-        const fits = exact.length ? exact : holding, meant = fits.at(-1);
-        if (!meant) throw new Error("earlier must be copied exactly from the user's message that was for this project.");
-        if (fits.some((item) => text(item) !== text(meant))) throw new Error(`More than one message has those words. Copy the whole message that decided it. ${button} if that does not help.`);
+        const fits = quoting(words, runs.filter((item) => item.id !== run.id),
+          (item) => messages.find((message) => message.id === item.messageId)?.text ?? ""), meant = fits?.at(-1);
+        if (fits && !meant) throw new Error("earlier must be copied exactly from the user's message that was for this project.");
+        if (!fits || !meant) throw new Error(`More than one message has those words. Copy the whole message that decided it. ${button} if that does not help.`);
         // The same message sent twice moves as one.
         const elsewhere = fits.filter((item) => item.projectId !== project.id);
         if (!elsewhere.length && !undecided(meant)) throw new Error(`That message is in ${project.name} already, so nothing was moved. For the latest message, call this without earlier.`);

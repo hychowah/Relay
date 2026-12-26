@@ -26,6 +26,7 @@ import { agentProjects } from "./projects.ts";
 import { localDay } from "./memory-store.ts";
 import { createRuns } from "./runs.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
+import { quoting } from "./word-search.ts";
 import { isProviderMode, effortChoices, knownEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
 export interface AppIntegration {
@@ -287,9 +288,9 @@ export function createWorkspace(
     },
     project_read({ run, input }) {
       const { id, name, page } = projects.other(run, input);
-      const given = memories.given({ ...run, projectId: id });
+      const given = memories.ofProject(id);
       store.memory.recordGiven(run.id, provider.model, given, id, page.version);
-      return { project: name, page: page.text, memories: given.memories.filter((memory) => memory.scope === "project"), memoriesLeftOut: given.leftOut };
+      return { project: name, page: page.text, memories: given.memories, memoriesLeftOut: given.leftOut };
     },
     project_page_suggest({ run, input }) {
       return projects.suggestPage(run, input);
@@ -297,9 +298,12 @@ export function createWorkspace(
     answer_wrong({ run, input }) {
       const { messages } = store.snapshot(run.conversationId)!;
       const question = messages.findLastIndex((message) => message.role === "user");
-      const answer = messages.slice(0, question).findLast((message) => message.role === "assistant");
-      if (!answer) throw new Error("There is no earlier answer in this conversation.");
-      return store.markWrong(run.conversationId, answer.id, "agent", textField(input.note, "note").slice(0, 1000));
+      const answers = messages.slice(0, question).filter((message) => message.role === "assistant");
+      if (!answers.length) throw new Error("There is no earlier answer in this conversation.");
+      const words = String(input.answer ?? "").trim(), meant = words ? quoting(words, answers, (message) => message.text) : answers;
+      if (!meant) throw new Error("More than one of your answers has those words. Copy a longer part of the one you mean.");
+      if (!meant.length) throw new Error("answer must be copied exactly from your answer that was wrong.");
+      return store.markWrong(run.conversationId, meant.at(-1)!.id, "agent", textField(input.note, "note").slice(0, 1000));
     },
     checkpoint_save({ run, input }) {
       return store.saveCheckpoint(run.conversationId, textField(input.content, "content").slice(0, 4000));
@@ -386,9 +390,9 @@ export function createWorkspace(
     const run = store.activeSessionRun(sessionId);
     if (!run) throw new Error("No active Relay request for this session.");
     const input = raw as Record<string, unknown>;
-    // A page and a project's memories are kept once, with the project, where forgetting reaches them.
+    // A page and a project's memories are kept once, with the project, where forgetting reaches them, and so are the words of an answer, in the chat.
     const suggests = name === "project_page_suggest", reads = name === "project_read";
-    const tool = store.startTool(run.id, name, suggests ? { version: input.version } : input);
+    const tool = store.startTool(run.id, name, suggests ? { version: input.version } : name === "answer_wrong" ? { note: input.note } : input);
     let output: unknown;
     const signal = runs.signal(run.id);
     try {

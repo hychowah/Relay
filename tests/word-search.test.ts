@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lineSays, namesOne, searchTerms, searchWords } from "../server/word-search.ts";
+import { lineSays, namesOne, quoting, searchTerms, searchWords } from "../server/word-search.ts";
 import { Store } from "../server/store.ts";
 
 const search = (query: string, texts: string[]) => searchWords(query, texts, (text) => text).map(({ item }) => item);
@@ -45,6 +45,15 @@ test("a message names a project by its name or a word that only that project has
     ["Compare with IT.", "IT", "Arm", true], ["Is it done?", "IT", "Arm", false],
     ["Compare with To-Do.", "To-Do", "Arm", true], ["Housing: 30 mm", "Arm 30 mm", "Hand", false],
   ] as const) assert.equal(namesOne(text, name, [other]), named, `${text} | ${name}`);
+});
+
+test("a quote means the text that it is, then those that hold it, and marks count unless nothing fits", () => {
+  const meant = (words: string, ...texts: string[]) => quoting(words, texts, (text) => text);
+  assert.deepEqual(meant("The gap is 2*5 mm", "The gap is 2*5 mm", "The gap is 25 mm"), ["The gap is 2*5 mm"]);
+  assert.deepEqual(meant("use 18 mm", "Use 18 mm for the hand", "Use  18 mm"), ["Use  18 mm"]);
+  assert.deepEqual(meant("is 20 mm in", "It is **20 mm** in production."), ["It is **20 mm** in production."]);
+  assert.equal(meant("is 20 mm", "It is **20 mm** here.", "It is `20 mm` there."), undefined);
+  assert.deepEqual([meant("30 mm", "20 mm"), meant("**", "20 mm")], [[], []]);
 });
 
 test("conversation search finds words in any order and shows the message around them", () => {

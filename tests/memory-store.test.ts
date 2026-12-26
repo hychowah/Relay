@@ -186,6 +186,8 @@ test("records from before projects stay as they were, and one key can then stand
     CREATE TABLE run_memories (run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, model TEXT NOT NULL, versions TEXT NOT NULL,
       characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL);
     INSERT INTO conversations VALUES ('chat', 'session', 'Chat', '2026-12-25');
+    INSERT INTO runs VALUES ('run', 'chat', 'completed', '{"id":"run"}');
+    INSERT INTO run_memories VALUES ('run', 'model', '["v1"]', 10, 0, 2);
     INSERT INTO memories VALUES ('old', NULL, 'housing', '', '2026-12-25');
     INSERT INTO forgotten_memories VALUES ('', 'tone', '2026-12-25');
   `);
@@ -195,6 +197,7 @@ test("records from before projects stay as they were, and one key can then stand
   try {
     assert.deepEqual(store.memory.list().map(({ id, projectId, content }) => [id, projectId, content]), [["old", null, "18 mm"]]);
     assert.deepEqual([store.memory.forgottenKeys(nobody), store.conversation("chat")!.projectId], [["tone"], null]);
+    assert.deepEqual(store.memory.given("run").map(({ steps, at }) => [steps, at]), [[2, null]], "Nobody knows when");
     for (const name of ["Arm", "Hand"]) {
       const { id: projectId } = store.projects.create(name);
       store.memory.save({ projectId, key: "housing" }, said(`${name}: 20 mm`, "2026-12-26"));
@@ -300,17 +303,22 @@ test("a value for a date starts on the user's own day, and what they say that mo
   }
 });
 
-test("each run records the memory values its model steps were given, and loses them with the conversation", () => {
+test("each run records the memory values its model steps were given and when, and loses them with the conversation", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T09:00:00Z") });
   const store = new Store(":memory:");
   try {
     const chat = store.createConversation("Chat", "session");
     const run = store.startRun(chat.id, "Hello", "device", "tab");
-    for (const [versionIds, leftOut] of [[["a"], 1], [["a"], 1], [["a"], 2], [["a", "b"], 1]] as const)
+    for (const [versionIds, leftOut] of [[["a"], 1], [["a"], 1], [["a"], 2], [["a", "b"], 1]] as const) {
       store.memory.recordGiven(run.id, "model", { versionIds: [...versionIds], characters: 10, leftOut });
+      t.mock.timers.tick(1000);
+    }
+    const at = (...seconds: number[]) => seconds.map((second) => `2026-12-10T09:00:0${second}.000Z`);
     const given = { model: "model", characters: 10, leftOut: 1, projectId: null, pageVersion: null };
     const removed = (versionId: string) => ({ versionId, removed: true });
     assert.deepEqual(store.memory.given(run.id), [
-      { ...given, steps: 2, memories: [removed("a")] }, { ...given, leftOut: 2, steps: 1, memories: [removed("a")] }, { ...given, steps: 1, memories: [removed("a"), removed("b")] },
+      { ...given, steps: 2, at: at(0, 1), memories: [removed("a")] }, { ...given, leftOut: 2, steps: 1, at: at(2), memories: [removed("a")] },
+      { ...given, steps: 1, at: at(3), memories: [removed("a"), removed("b")] },
     ]);
     store.deleteConversation(chat.id);
     assert.deepEqual(store.memory.given(run.id), []);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Memory, MemoryValue, MemoryVersion, Run, SavedMemory, Snapshot, ToolRecord } from "../shared/types.ts";
+import type { Memory, MemoryCheck, MemoryValue, MemoryVersion, Run, SavedMemory, Snapshot, ToolRecord } from "../shared/types.ts";
 import type { ProjectStore } from "./project-store.ts";
 
 /** Keys and cases compare trimmed, in lowercase and with single spaces. */
@@ -80,7 +80,7 @@ export class MemoryStore {
       );
       CREATE TABLE IF NOT EXISTS run_memories (
         run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, model TEXT NOT NULL, versions TEXT NOT NULL,
-        characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL, page_version INTEGER, project_id TEXT
+        characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL, page_version INTEGER, project_id TEXT, times TEXT
       );
       CREATE INDEX IF NOT EXISTS run_memories_run ON run_memories(run_id);
     `);
@@ -100,6 +100,7 @@ export class MemoryStore {
     if (!has("memories", "project_id")) this.db.exec("ALTER TABLE memories ADD COLUMN project_id TEXT REFERENCES projects(id)");
     if (!has("run_memories", "page_version")) this.db.exec("ALTER TABLE run_memories ADD COLUMN page_version INTEGER");
     if (!has("run_memories", "project_id")) this.db.exec("ALTER TABLE run_memories ADD COLUMN project_id TEXT");
+    if (!has("run_memories", "times")) this.db.exec("ALTER TABLE run_memories ADD COLUMN times TEXT");
     if (!has("memories", "data")) return;
     this.atomic(() => {
       this.db.exec(`
@@ -322,27 +323,32 @@ export class MemoryStore {
       WHERE json_extract(data, '$.sourceConversationId') = ?`).run(conversationId);
   }
 
-  /** What a run's steps gave the model, in order. A value since undone or forgotten has only its id. */
+  /** What a run's steps gave the model, in order, and when; `at` is null for a run from before that was recorded. A value since undone or forgotten has only its id. */
   given(runId: string) {
     const value = this.db.prepare(`SELECT memories.key, memory_versions.data FROM memory_versions
       JOIN memories ON memories.id = memory_versions.memory_id WHERE memory_versions.id = ?`);
     return this.db.prepare(`SELECT model, versions, characters, left_out AS leftOut, steps,
-      page_version AS pageVersion, project_id AS projectId FROM run_memories
-      WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, pageVersion, projectId, ...row }) => ({
-      ...row, pageVersion: pageVersion as number | null, projectId: projectId as string | null, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
+      page_version AS pageVersion, project_id AS projectId, times FROM run_memories
+      WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, pageVersion, projectId, times, ...row }) => ({
+      ...row as { model: string; characters: number; leftOut: number; steps: number }, at: times === null ? null : JSON.parse(times as string) as string[], pageVersion: pageVersion as number | null, projectId: projectId as string | null, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
         const found = value.get(versionId);
-        return found ? { key: found.key, ...JSON.parse(found.data as string) as MemoryVersion } : { versionId, removed: true };
+        return found ? { key: found.key as string, ...JSON.parse(found.data as string) as MemoryVersion } : { versionId, removed: true as const };
       }),
     }));
   }
 
-  /** Records what one step of a run gave the model: memories, and its project then with the page's version. Steps in a row given the same share a row. */
+  /** Records what one step of a run gave the model now: memories, and its project then with the page's version. Steps in a row given the same share a row, with the time of each. */
   recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number },
     projectId: string | null = null, pageVersion: number | null = null) {
-    const versions = JSON.stringify(given.versionIds);
+    const versions = JSON.stringify(given.versionIds), at = new Date().toISOString();
     const last = this.db.prepare("SELECT rowid, versions, left_out, page_version, project_id FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
-    if (last?.versions === versions && last.left_out === given.leftOut && last.page_version === pageVersion && last.project_id === projectId) this.db.prepare("UPDATE run_memories SET steps = steps + 1 WHERE rowid = ?").run(last.rowid);
-    else this.db.prepare(`INSERT INTO run_memories (run_id, model, versions, characters, left_out, steps, page_version, project_id)
-      VALUES (?, ?, ?, ?, ?, 1, ?, ?)`).run(runId, model, versions, given.characters, given.leftOut, pageVersion, projectId);
+    if (last?.versions === versions && last.left_out === given.leftOut && last.page_version === pageVersion && last.project_id === projectId) this.db.prepare("UPDATE run_memories SET steps = steps + 1, times = json_insert(times, '$[#]', ?) WHERE rowid = ?").run(at, last.rowid);
+    else this.db.prepare(`INSERT INTO run_memories (run_id, model, versions, characters, left_out, steps, page_version, project_id, times)
+      VALUES (?, ?, ?, ?, ?, 1, ?, ?, json_array(?))`).run(runId, model, versions, given.characters, given.leftOut, pageVersion, projectId, at);
+  }
+
+  /** Records how a check after a run's reply ended. */
+  recordCheck(runId: string, check: MemoryCheck) {
+    this.db.prepare("UPDATE runs SET data = json_insert(data, '$.memoryChecks[#]', json(?)) WHERE id = ?").run(JSON.stringify(check), runId);
   }
 }

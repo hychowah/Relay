@@ -136,8 +136,8 @@ export const agentTools = {
     input: Schema.Struct({ version: Schema.Int, text: Schema.String, replaces: Schema.optional(Schema.String) }),
   },
   answer_wrong: {
-    description: "Mark your answer just before the user's latest message as wrong, for later review, when the user says it was wrong and you agree, or when you find that it was. It changes no memory. If the user disputes an answer that your sources support, say so and do not mark it. A requirement the user adds or changes later does not make an answer wrong. note: what was wrong, in one sentence.",
-    input: Schema.Struct({ note: Schema.String }),
+    description: "Mark your answer just before the user's latest message as wrong, for later review, when the user says it was wrong and you agree, or when you find that it was. It changes no memory. If the user disputes an answer that your sources support, say so and do not mark it. A requirement the user adds or changes later does not make an answer wrong. note: what was wrong, in one sentence. answer: only when it is an earlier answer than that one, words copied exactly from it that no other answer has.",
+    input: Schema.Struct({ note: Schema.String, answer: Schema.optional(Schema.String) }),
   },
   checkpoint_save: {
     description: "Replace this conversation's compact task checkpoint: goal, completed work, decisions, unresolved issues, next action. Use for unfinished multi-step tasks; no automatic scheduling or restart is implied.",

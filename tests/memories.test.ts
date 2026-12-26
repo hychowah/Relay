@@ -81,6 +81,7 @@ test("the after-reply check saves a stated preference as the agent's own save, c
   assert.deepEqual([memory.origin, memory.words, memory.statedAt], ["stated", "i prefer   SHORT answers", after.runs[0].startedAt]);
   assert.deepEqual(after.memoryVersions, { [memory.versionId]: "stands" });
   assert.deepEqual(after.memoryIds, [memory.id]);
+  assert.deepEqual(after.runs[0].memoryChecks!.map((check) => check.outcome), ["saved"]);
   await request(`/api/memories/${memory.id}`, "DELETE");
   assert.deepEqual((await snapshot(after.conversation.id)).memoryIds, []);
 });
@@ -91,7 +92,8 @@ test("the check is skipped when the agent already saved or forgot during the rep
     const { id } = await (await request("/api/memories", "POST", { key: "editor", content: "Uses Vim." })).json();
     agentWillCall(tool, { id, scope: "shared", key: "tone", content: "Plain English.", words: "plain English" });
     const after = await chat("Always use plain English, and forget my editor.");
-    assert.deepEqual([checks.length, after.tools.map((record) => record.status)], [0, ["completed"]]);
+    assert.deepEqual([checks.length, after.tools.map((record) => record.status), after.runs[0].memoryChecks!.map((check) => check.outcome)],
+      [0, ["completed"], ["skipped"]]);
   }
 });
 
@@ -122,11 +124,14 @@ test("the check saves what is said again under other conditions, and a hand edit
   assert.deepEqual([motor.content, motor.appliesFrom, motor.planned], ["Use the larger motor.", undefined, []]);
 });
 
-test("a failing or unreadable check saves nothing and leaves the reply completed", async (t) => {
-  for (const [answer, warnings] of [[async () => { throw new Error("provider down"); }, 1], [async () => "not json", 0],
-    [async () => proposal([{ scope: "shared", key: "tone", content: "Plain.", words: "plain English" }, { scope: "team" }]), 0],
-    [async () => proposal([{ scope: "shared", key: "editor", content: "Uses Vim.", words: "I use Vim" }]), 0],
+test("a check that saves nothing leaves the reply completed and says how it ended", async (t) => {
+  for (const [answer, warnings, outcome, refused] of [[async () => { throw new Error("provider down"); }, 1, "failed"], [async () => "not json", 0, "failed"],
+    [async () => { throw new Error("aborted"); }, 1, "timed out"],
+    [async () => proposal([]), 0, "nothing"],
+    [async () => proposal([{ scope: "shared", key: "tone", content: "Plain.", words: "plain English" }, { scope: "team" }]), 0, "failed"],
+    [async () => proposal([{ scope: "shared", key: "editor", content: "Uses Vim.", words: "I use Vim" }]), 0, "refused", /copied exactly/],
   ] as const) {
+    const late = outcome === "timed out" ? t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort()) : undefined;
     const { chat } = setup(t, answer);
     const warn = t.mock.method(console, "warn", () => {});
     const after = await chat("Always use plain English.");
@@ -134,6 +139,11 @@ test("a failing or unreadable check saves nothing and leaves the reply completed
     assert.deepEqual([after.tools, after.memoryIds], [[], []]);
     assert.equal(warn.mock.callCount(), warnings);
     warn.mock.restore();
+    late?.mock.restore();
+    const [check, ...more] = after.runs[0].memoryChecks!;
+    assert.deepEqual([check.outcome, check.refused?.length, more], [outcome, refused && 1, []]);
+    if (refused) assert.match(check.refused![0], refused);
+    assert.ok(after.runs[0].finishedAt! <= check.startedAt && check.startedAt <= check.endedAt);
   }
 });
 

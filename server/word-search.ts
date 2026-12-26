@@ -2,6 +2,22 @@
 export const plain = (text: string) => text.normalize("NFKC").toLowerCase()
   .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 
+/**
+ * The `items` that someone means by quoting them: those that are `words` or,
+ * when none is, those that hold them. Only when nothing fits are marks such as
+ * those of **bold** left out, as a quote often lacks them. None when nothing
+ * fits even so. Undefined when different texts fit, so the quote does not tell
+ * which is meant.
+ */
+export function quoting<T>(words: string, items: T[], textOf: (item: T) => string): T[] | undefined {
+  for (const read of [plain, (text: string) => plain(text.replace(/[*_`]/g, ""))]) {
+    const quote = read(words), holding = quote ? items.filter((item) => read(textOf(item)).includes(quote)) : [];
+    const exact = holding.filter((item) => read(textOf(item)) === quote), fits = exact.length ? exact : holding;
+    if (fits.length) return new Set(fits.map((item) => plain(textOf(item)))).size > 1 ? undefined : fits;
+  }
+  return [];
+}
+
 /** Chinese and Japanese, which are written without spaces between words. */
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+/gu;
 const edges = /^[.,;:!?()[\]{}"'`。、「」『』]+|[.,;:!?()[\]{}"'`。、「」『』]+$/g;

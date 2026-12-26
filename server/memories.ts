@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { Memory, MemoryVersion, Message, Run, SavedMemory } from "../shared/types.ts";
+import type { Memory, MemoryCheck, MemoryVersion, Message, Run, SavedMemory } from "../shared/types.ts";
 import { memoryReading } from "./agent-tools.ts";
 import { localDay, type MemoryScope, memoryScopes, scopeOf, tidy } from "./memory-store.ts";
 import { undecided } from "./project-store.ts";
@@ -74,16 +74,16 @@ Answer {"memories":[]} when there is nothing to save.
 /**
  * What the check may save from `reply`: at most three entries, each complete,
  * leaving out the model's own reading of what already stands word for word, with
- * the same conditions. Any other answer proposes nothing.
+ * the same conditions. Undefined for any other answer.
  */
-function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown>> {
+function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown>> | undefined {
   let list: unknown;
   try { list = JSON.parse(reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1)).memories; }
-  catch { return []; }
+  catch { return undefined; }
   const filled = (value: unknown) => typeof value === "string" && value.trim() !== "";
   const valid = Array.isArray(list) && list.length <= 3 && list.every((entry) => entry && memoryScopes.includes(entry.scope) &&
     filled(entry.key) && filled(entry.content) && filled(entry.words));
-  if (!valid) return [];
+  if (!valid) return undefined;
   const width = (scope: unknown) => memoryScopes.indexOf(scope as (typeof memoryScopes)[number]);
   const same = (stored: string | undefined, value: unknown) => tidy(stored ?? "") === tidy(typeof value === "string" ? value : "");
   return (list as Array<Record<string, unknown>>).filter((entry) => entry.inferred !== true || entry.endsPlans === true || !saved.some((memory) =>
@@ -162,11 +162,11 @@ export function agentMemories(store: Store) {
     return { ...memory, projectName: store.projects.get(memory.projectId)!.name };
   }
 
-  /** The memories that fit the model's limit, as it is given them, the versions they show, and how many were left out. */
-  function given(run: SavedRun) {
+  /** Those of `memories` that fit the model's limit, as it is given them, the versions they show, and how many were left out. */
+  function fitting(found: Memory[]) {
     const memories: Array<ReturnType<typeof memoryForAgent>> = [], versionIds: string[] = [];
     let characters = 0, leftOut = 0;
-    for (const memory of store.memory.visible(scope(run))) {
+    for (const memory of found) {
       const entry = memoryForAgent(memory);
       const size = JSON.stringify(entry).length;
       if (characters + size > givenLimit) { leftOut++; continue; }
@@ -176,6 +176,9 @@ export function agentMemories(store: Store) {
     }
     return { memories, versionIds, characters, leftOut };
   }
+
+  /** What each step of the run gives the model. */
+  const given = (run: SavedRun) => fitting(store.memory.visible(scope(run)));
 
   /**
    * The agent's own save, from the run's question, or from an earlier one once
@@ -215,6 +218,9 @@ export function agentMemories(store: Store) {
     save,
     saveSaid,
     given,
+
+    /** One project's own memories, for a run that compares with it. */
+    ofProject: (projectId: string) => fitting(store.memory.visible({ botId: null, projectId }).filter((memory) => memory.projectId)),
 
     /** The 20 memories that best match the words of `query`, or the newest, with their history and where each value came from. */
     search(run: SavedRun, query: string) {
@@ -260,36 +266,48 @@ export function agentMemories(store: Store) {
      * model once, by `complete`, whether `message` (the run's own user message)
      * holds something lasting, and saves what it proposes, as said when the
      * message was sent. Never throws: a check that fails or times out saves
-     * nothing, and so does a save that is refused. Where there are projects it
+     * nothing, and so does a save that is refused. The run records how it
+     * ended (`MemoryCheck`). Where there are projects it
      * also sees the reply, so as not to save what the agent has just asked
      * about. `again` checks whatever the agent changed or asked, for a question
      * that the user has since put in another project.
      */
     async afterReply(run: SavedRun, message: { id: string; text: string },
       complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again = false) {
-      try {
+      const startedAt = new Date().toISOString(), timeout = AbortSignal.timeout(30_000), refused: string[] = [];
+      const check = async (): Promise<MemoryCheck["outcome"]> => {
         const { messages, tools } = store.snapshot(run.conversationId)!;
         if (!again && tools.some((tool) => tool.runId === run.id &&
-          ["memory_save", "memory_forget"].includes(tool.name))) return;
+          ["memory_save", "memory_forget"].includes(tool.name))) return "skipped";
         const { botId, projectId } = scope(run);
         const projects = store.projects.list();
         const answer = again || !projects.length ? "" : messages.slice(messages.findIndex((item) => item.id === run.messageId) + 1).map((item) => item.text).join("\n");
         const reply = await complete(checkPrompt(message.text, answer, botId ? store.bot(botId) : undefined,
           projects.find((project) => project.id === projectId)?.name,
           projects.filter((project) => project.id !== projectId).map((project) => project.name), given(run).memories),
-          AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
+          AbortSignal.any([signal, timeout]));
+        const proposed = proposals(reply, store.memory.visible(scope(run)));
+        if (!proposed) return "failed";
         // While it was checked, the next answer may have put the question in a project and saved its decision there.
         const now = store.run(run.id)!, settled = now.projectId !== run.projectId || now.projectBy !== run.projectBy;
-        for (const input of proposals(reply, store.memory.visible(scope(run)))) {
-          if (settled && input.scope === "project") continue;
+        for (const input of proposed) {
           let memory: SavedMemory;
-          try { memory = save(run, { ...message, createdAt: run.startedAt }, input); }
-          catch { continue; }
+          try {
+            if (settled && input.scope === "project") throw new Error("The message was put in another project during the check.");
+            memory = save(run, { ...message, createdAt: run.startedAt }, input);
+          } catch (error) {
+            refused.push((error as Error).message);
+            continue;
+          }
           store.finishTool(store.startTool(run.id, "memory_save", input).id, memory);
         }
-      } catch {
+        return proposed.length > refused.length ? "saved" : refused.length ? "refused" : "nothing";
+      };
+      const outcome = await check().catch(() => {
         if (!signal.aborted) console.warn("The after-reply memory check did not finish.");
-      }
+        return timeout.aborted && !signal.aborted ? "timed out" as const : "failed" as const;
+      });
+      store.memory.recordCheck(run.id, { startedAt, endedAt: new Date().toISOString(), outcome, ...(refused.length ? { refused } : {}) });
     },
   };
 }

@@ -243,6 +243,23 @@ export interface Run {
   responseStyle?: "quick" | "standard" | "detailed";
   admittedAt?: string;
   firstTextAt?: string;
+  /** Each check of its question for something to remember: one after a completed reply, and another when the user puts it in another project and nothing it saved moves there. */
+  memoryChecks?: MemoryCheck[];
+}
+
+/** One check after a reply: when it ran and how it ended. It holds no value, so forgetting need not reach it. */
+export interface MemoryCheck {
+  startedAt: string;
+  endedAt: string;
+  /**
+   * "saved": at least one value. "nothing": the model proposed none, or only
+   * what stands already. "refused": it proposed some and none was saved.
+   * "failed": no answer that can be read, or Relay stopped. "skipped": the
+   * agent had already called memory_save or memory_forget in its reply.
+   */
+  outcome: "saved" | "nothing" | "refused" | "failed" | "timed out" | "skipped";
+  /** Relay's own reason for each save it refused. */
+  refused?: string[];
 }
 
 export interface ToolRecord {
