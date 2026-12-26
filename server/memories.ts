@@ -1,8 +1,9 @@
 import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { Memory, MemoryVersion, Message, SavedMemory } from "../shared/types.ts";
+import type { Memory, MemoryVersion, Message, Run, SavedMemory } from "../shared/types.ts";
 import { memoryReading } from "./agent-tools.ts";
 import { localDay, type MemoryScope, memoryScopes, scopeOf, tidy } from "./memory-store.ts";
+import { undecided } from "./project-store.ts";
 import type { SavedRun, Store } from "./store.ts";
 import { plain, searchWords } from "./word-search.ts";
 
@@ -178,21 +179,22 @@ export function agentMemories(store: Store) {
 
   /**
    * The agent's own save, from the run's question. Once the user has said which
-   * project they meant, it may be from the question before, which then joins the
-   * run's project. That one must be in no project yet, or only carried into one,
-   * or joined by an earlier save of this run, and not where the user put it.
+   * project they meant, it may be from an earlier one: from one that this run
+   * has moved or already saved from, or else from the question before, if that
+   * is in no project or only carried into one. Then it joins the run's project.
    */
   function saveSaid(run: SavedRun, input: Record<string, unknown>) {
     const { messages, runs, tools } = store.snapshot(run.conversationId)!;
     const asked = (item: { messageId?: string } | undefined) => messages.find((message) => message.id === item?.messageId);
-    const holds = (message: Message | undefined) => message && plain(message.text).includes(plain(String(input.words)));
-    const question = asked(run)!, before = runs[runs.findIndex((item) => item.id === run.id) - 1];
-    const joins = before && before.projectBy !== "user" && (!before.projectId || before.projectBy === "carried" || tools.some((tool) =>
-      tool.runId === run.id && (tool.output as Partial<SavedMemory> | null)?.sourceMessageId === before.messageId));
-    if (!run.projectId || input.scope !== "project" || !joins || holds(question) || !holds(asked(before)))
-      return save(run, question, input);
-    const memory = save(run, asked(before)!, input);
-    store.projects.place(before.id, run.projectId, "agent");
+    const holds = (item: Run | undefined) => plain(asked(item)?.text ?? "").includes(plain(String(input.words)));
+    const taken = tools.filter((tool) => tool.runId === run.id).map((tool) => (tool.output as Partial<SavedMemory> | null)?.sourceMessageId);
+    const joined = runs.find((item) => item.id !== run.id && item.messageId && taken.includes(item.messageId) && item.projectId === run.projectId && holds(item));
+    const before = runs[runs.findIndex((item) => item.id === run.id) - 1];
+    const joins = before && undecided(before) && holds(before) ? before : undefined;
+    const source = joined ?? joins;
+    if (!run.projectId || input.scope !== "project" || !source || holds(run)) return save(run, asked(run)!, input);
+    const memory = save(run, asked(source)!, input);
+    if (!joined) store.projects.place(source.id, run.projectId, "agent");
     return memory;
   }
 

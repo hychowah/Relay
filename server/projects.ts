@@ -1,8 +1,10 @@
 import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import type { Run } from "../shared/types.ts";
 import { tidy } from "./memory-store.ts";
+import { undecided } from "./project-store.ts";
 import type { SavedRun, Store } from "./store.ts";
-import { namesOne } from "./word-search.ts";
+import { namesOne, plain } from "./word-search.ts";
 
 /** The most a page holds: about one screen, and it is given to the model at every step. */
 const pageLimit = 4000;
@@ -68,8 +70,44 @@ export function agentProjects(store: Store) {
     if (!found) throw new Error(`There is no project of that name. The projects: ${projects.map((project) => project.name).join(", ") || "none"}.`);
     return found;
   };
+  /** Whether the user's own message names the project, whatever else asks for it. */
+  const saidIn = (run: SavedRun, project: { id: string; name: string }) => namesOne(
+    store.snapshot(run.conversationId)!.messages.find((message) => message.id === run.messageId)!.text, project.name,
+    store.projects.list().filter(({ id }) => id !== project.id).map(({ name }) => name));
   /** What a page says first, for the agent to know the project by. */
   const about = (page: string) => page.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#"))?.slice(0, 200) ?? "";
+
+  /**
+   * Moves an ended question, with what it saved in its project, to the one
+   * the user says is right. An earlier question that the agent filed with it,
+   * to save what that one said, goes along, and from then on the two are
+   * treated as one. Gives the runs still to be checked there: none when
+   * anything they said was saved in a project, by them or by a later answer,
+   * or has since been forgotten.
+   */
+  function correct(run: Pick<SavedRun, "id" | "conversationId" | "messageId" | "projectId">, projectId: string | null): string[] {
+    const project = projectId === null ? null : store.projects.get(projectId);
+    if (project === undefined) throw new HTTPException(404, { message: "Project not found." });
+    if (store.conversation(run.conversationId)!.projectId)
+      throw new HTTPException(409, { message: "You chose this chat's project. Change it at the top of the chat." });
+    const from = run.projectId ?? null;
+    if (from === projectId) return [];
+    const { runs, tools, memoryVersions } = store.snapshot(run.conversationId)!;
+    const made = (name: string) => tools.filter((tool) => tool.name === name).map(({ runId, input, output }) => ({
+      ...input as { scope?: string }, ...output as { versionId?: string; sourceMessageId?: string; suggestionId?: string } | null, runId }));
+    const saves = made("memory_save");
+    const together = runs.filter((item) => item.id === run.id || item.messageId && (item.projectId ?? null) === from &&
+      saves.some((save) => save.runId === run.id && save.sourceMessageId === item.messageId));
+    const settled = saves.some(({ runId, sourceMessageId, scope, versionId }) => versionId && (scope === "project" || !memoryVersions[versionId]) &&
+      together.some((item) => item.id === runId || sourceMessageId && item.messageId === sourceMessageId));
+    for (const { runId, suggestionId } of made("project_page_suggest"))
+      if (from && suggestionId && together.some((item) => item.id === runId || saves.some((save) => save.runId === runId && save.sourceMessageId === item.messageId)))
+        store.projects.dismissSuggestion(from, suggestionId);
+    const moved = from !== null && together.map((item) => store.memory.move(item, from, project)).includes(true);
+    const ids = together.map((item) => item.id);
+    for (const id of ids) store.projects.place(id, projectId, "user");
+    return project !== null && !moved && !settled ? ids : [];
+  }
 
   return {
     /**
@@ -95,57 +133,50 @@ export function agentProjects(store: Store) {
     /**
      * Puts the running question in a project or, with no name, in none. Once
      * only, and not after a save, so that going from one project to the next
-     * never shows the agent one that the user did not name.
+     * never shows the agent one that the user did not name. With `earlier`, it
+     * instead moves the question with those words to the project the user names
+     * now. Nothing is checked again then: the agent, which is still answering,
+     * saves what is missing.
      */
     use(run: SavedRun, input: Record<string, unknown>) {
       const chosen = store.conversation(run.conversationId)!.projectName;
       if (chosen) throw new Error(`The user chose ${chosen} for this chat. Only they can change it, at the top of the chat.`);
       const project = String(input.project).trim() ? named(input.project) : null;
+      const words = plain(String(input.earlier ?? ""));
+      if (words) {
+        const button = "Ask the user to press Wrong project under the reply to that message";
+        if (!project) throw new Error(`${button} and to choose No project.`);
+        if (!saidIn(run, project)) throw new Error(`The user's latest message does not name ${project.name}. Ask them which project the earlier message was for.`);
+        const { messages, runs, tools } = store.snapshot(run.conversationId)!;
+        const own = tools.filter((tool) => tool.runId === run.id);
+        // What an app shows must not be able to move the user's decisions.
+        if (own.some((tool) => tool.name.startsWith("app_"))) throw new Error(`This works only before any app call. ${button}.`);
+        const text = (item: Run) => messages.find((message) => message.id === item.messageId)?.text ?? "";
+        const fits = runs.filter((item) => item.id !== run.id && plain(text(item)).includes(words)), meant = fits.at(-1);
+        if (!meant) throw new Error("earlier must be copied exactly from the user's message that was for this project.");
+        if (fits.some((item) => text(item) !== text(meant))) throw new Error("More than one message has those words. Copy more of the one that decided it.");
+        if (undecided(meant)) store.projects.place(meant.id, project.id, "agent");
+        else correct(meant, project.id);
+        // A message that saved something of its own stays where that is.
+        if (!own.some((tool) => tool.name === "memory_save" && (tool.output as { versionId?: string } | null)?.versionId))
+          store.projects.place(run.id, project.id, "carried");
+        return { project: project.name, moved: true, sourceMessageId: meant.messageId };
+      }
       if (run.projectBy === "agent" && (project?.id ?? null) !== (run.projectId ?? null))
         throw new Error("You already settled this message's project, and a message has one. Ask the user to send what is for another project in a message of its own or, if you settled it wrongly, to press Wrong project under your reply.");
       store.projects.place(run.id, project?.id ?? null, "agent");
       return { project: project?.name ?? null };
     },
 
-    /** Another project to compare with, by `read`. The user's message must name it, whatever else asks for it. */
+    /** Another project to compare with, by `read`. The user's message must name it. */
     other(run: SavedRun, input: Record<string, unknown>) {
-      const project = named(input.project), { text } = store.snapshot(run.conversationId)!.messages.find((message) => message.id === run.messageId)!;
-      const others = store.projects.list().filter(({ id }) => id !== project.id).map(({ name }) => name);
-      if (project.id !== run.projectId && !namesOne(text, project.name, others))
+      const project = named(input.project);
+      if (project.id !== run.projectId && !saidIn(run, project))
         throw new Error(`The user's latest message does not name ${project.name}. If the answer needs it, ask them.`);
       return project;
     },
 
-    /**
-     * Moves an ended question, with what it saved in its project, to the one
-     * the user says is right. An earlier question that the agent filed with it,
-     * to save what that one said, goes along, and from then on the two are
-     * treated as one. Gives the runs still to be checked there: none when
-     * anything they said was saved in a project, by them or by a later answer,
-     * or has since been forgotten.
-     */
-    correct(run: SavedRun, projectId: string | null): string[] {
-      const project = projectId === null ? null : store.projects.get(projectId);
-      if (project === undefined) throw new HTTPException(404, { message: "Project not found." });
-      if (store.conversation(run.conversationId)!.projectId)
-        throw new HTTPException(409, { message: "You chose this chat's project. Change it at the top of the chat." });
-      const from = run.projectId ?? null;
-      if (from === projectId) return [];
-      const { runs, tools, memoryVersions } = store.snapshot(run.conversationId)!;
-      const made = (name: string) => tools.filter((tool) => tool.name === name).map(({ runId, input, output }) => ({
-        ...input as { scope?: string }, ...output as { versionId?: string; sourceMessageId?: string; suggestionId?: string } | null, runId }));
-      const saves = made("memory_save");
-      const together = runs.filter((item) => item.id === run.id || item.messageId && (item.projectId ?? null) === from &&
-        saves.some((save) => save.runId === run.id && save.sourceMessageId === item.messageId));
-      const settled = saves.some(({ runId, sourceMessageId, scope, versionId }) => versionId && (scope === "project" || !memoryVersions[versionId]) &&
-        together.some((item) => item.id === runId || sourceMessageId && item.messageId === sourceMessageId));
-      for (const { runId, suggestionId } of made("project_page_suggest"))
-        if (from && suggestionId && together.some((item) => item.id === runId)) store.projects.dismissSuggestion(from, suggestionId);
-      const moved = from !== null && together.map((item) => store.memory.move(item, from, project)).includes(true);
-      const ids = together.map((item) => item.id);
-      for (const id of ids) store.projects.place(id, projectId, "user");
-      return project !== null && !moved && !settled ? ids : [];
-    },
+    correct,
 
     /** Suggests a page, or gives the one that waits, which the agent must name to replace it. */
     suggestPage(run: SavedRun, input: Record<string, unknown>) {

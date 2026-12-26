@@ -3,6 +3,9 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Conversation, Project, Run } from "../shared/types.ts";
 import { lineSays } from "./word-search.ts";
 
+/** Whether nobody has settled which project the question is for. */
+export const undecided = (run: Pick<Run, "projectId" | "projectBy">) => run.projectBy !== "user" && (!run.projectId || run.projectBy === "carried");
+
 /**
  * The projects, each with one page. The page is the user's: only they save it,
  * and the agent only suggests one. A waiting suggestion is always for the page

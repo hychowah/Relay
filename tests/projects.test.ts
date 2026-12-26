@@ -374,6 +374,57 @@ test("Wrong project takes along the decision that the answer was for, and brings
   }
 });
 
+test("saying that an earlier message was for another project moves it with what it saved", async (t) => {
+  const { chat, project, say, store, json } = setup(t);
+  const [hand, arm] = [await project("Robot hand"), await project("Robot arm")];
+  store.projects.savePage(arm.id, 0, "Goal: an arm");
+  const { id } = await chat(), text = "The robot's cover gets M4 screws and its cable is 2 m";
+  const save = (name: string, key: string, words: string) => ({ scope: "project", project: name, key, content: words, words });
+  const move = (name: string, earlier: string) => ({ project: name, earlier });
+  const wrong = await say(id, text);
+  await wrong.tool("project_use", { project: "Robot arm" });
+  await wrong.tool("memory_save", save("Robot arm", "cover", "M4 screws"));
+  wrong.end();
+  const vague = await say(id, "No, the M4 screws are for the other robot");
+  assert.match((await vague.tool("project_use", move("Robot hand", "gets M4 screws"))).error!, /does not name Robot hand/, "Only on the user's word");
+  vague.end();
+
+  const said = await say(id, "That was for the hand");
+  await said.tool("project_page_suggest", { version: 1, text: "Goal: an arm with a cover" });
+  assert.match((await said.tool("project_use", move("Robot hand", "M5 screws"))).error!, /copied exactly/);
+  assert.match((await said.tool("project_use", move("Robot hand", "M4 screws"))).error!, /More than one message/, "Not the complaint in place of the decision");
+  assert.match((await said.tool("project_use", move("", "gets M4 screws"))).error!, /No project/);
+  assert.equal((await said.tool("project_use", move("Robot hand", "cover gets M4 screws")) as unknown as { moved: boolean }).moved, true, "Also after something else was settled in the arm");
+  assert.deepEqual([store.memory.list(arm.id), store.memory.list(hand.id).map((memory) => memory.content)], [[], ["M4 screws"]]);
+  assert.equal((await said.tool("memory_save", save("Robot hand", "cable", "its cable is 2 m"))).sourceMessageId, wrong.run.messageId, "What it had not saved can be saved now");
+  assert.deepEqual(said.context().movedByUser, [{ message: text, project: "Robot hand" }]);
+  said.end();
+  assert.deepEqual((await json<Snapshot>(`/api/conversations/${id}`)).runs.map((run) => [run.projectName, run.projectBy, run.projectFirst?.id]),
+    [["Robot hand", "user", arm.id], ["Robot arm", "carried", undefined], ["Robot hand", "agent", undefined]]);
+
+  const asked = await say(id, "Use 6 mm for the base");
+  asked.end();
+  const answer = await say(id, "The arm");
+  await answer.tool("project_use", move("Robot arm", "6 mm"));
+  assert.equal((await answer.tool("memory_save", save("Robot arm", "base", "Use 6 mm"))).projectId, arm.id);
+  assert.equal(store.run(asked.run.id)!.projectFirst, undefined, "An answer to the agent's question corrects nothing");
+  store.projects.savePage(arm.id, 1, "Goal: an arm with a cover");
+  assert.ok((await answer.tool("project_page_suggest", { version: 2, text: "Goal: an arm with a cover\nBase: 6 mm" })).suggestionId);
+  answer.end();
+
+  const both = await say(id, "The arm gets 24 V, and the base was for the hand");
+  await both.tool("memory_save", save("Robot arm", "supply", "24 V"));
+  await both.tool("project_use", move("Robot hand", "6 mm"));
+  assert.deepEqual([store.memory.list(arm.id), store.memory.list(hand.id)].map((list) => list.map((memory) => memory.key).sort()), [["supply"], ["base", "cable", "cover"]]);
+  assert.equal(store.run(both.run.id)!.projectId, arm.id, "What it saved itself stays, and so does the message");
+  assert.ok(!store.projects.get(arm.id)!.suggestion, "The page suggestion of the answer that saved it goes too");
+  both.end();
+
+  const compared = await say(id, "Compare the base with the arm and that page");
+  store.startTool(compared.run.id, "app_read", {});
+  assert.match((await compared.tool("project_use", move("Robot arm", "6 mm"))).error!, /before any app call/, "What a page says moves nothing");
+});
+
 test("a check that ends after the next answer saved the decision elsewhere does not save it again", async (t) => {
   const { chat, project, say, store } = setup(t);
   const [hand, arm] = [await project("Hand"), await project("Arm")];

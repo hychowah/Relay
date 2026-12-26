@@ -77,7 +77,8 @@ is separate from a bot: chats with different bots can share one.
   in the wrong project moves along, and so does your message before it when the
   decision came from there. If nothing was saved in a project, Relay checks
   your message again. With **No project**, what it saved in the project is taken
-  back. A shared memory stays shared, and the answer stays as it was.
+  back. A shared memory stays shared, and the answer stays as it was. Saying
+  "that was for the hand" also moves your message and what it saved.
 - **Decisions** are saved in the message's project ("Remembered in Arm: …"). A
   message sees its own project's memories, its bot's and the shared ones. A
   project's value beats a bot's, which beats a shared one.
