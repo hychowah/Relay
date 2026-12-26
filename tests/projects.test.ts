@@ -326,7 +326,7 @@ test("once the user says which project they meant, the decision before it is sav
 });
 
 test("Wrong project takes along the decision that the answer was for, and brings back nothing forgotten", async (t) => {
-  const { chat, call, project, say, store, json, checks } = setup(t);
+  const { chat, call, project, say, store, json, checks, reply } = setup(t);
   const [hand, arm, leg] = [await project("Hand"), await project("Arm"), await project("Leg")];
   const decide = async (id: string, words: string) => {
     const asked = await say(id, words);
@@ -357,9 +357,24 @@ test("Wrong project takes along the decision that the answer was for, and brings
   checks.length = 0;
   await correct(second.asked, arm.id);
   assert.deepEqual([checks.length, store.memory.list(arm.id)], [0, []]);
+
+  // Taken back and checked again, the value is saved from the asked message, and still goes where the answer goes.
+  for (const { again, to, forget } of [{ again: hand, to: null }, { again: leg, to: arm }, { again: leg, to: arm, forget: true }]) {
+    const { answered } = await decide((await chat()).id, "Use 22 mm for the housing");
+    await correct(answered, null);
+    reply.text = JSON.stringify({ memories: [{ scope: "project", project: again.name, key: "housing", content: "22 mm", words: "Use 22 mm" }] });
+    checks.length = 0;
+    await correct(answered, again.id);
+    while (checks.length < 2 || !store.memory.list(again.id).length) await new Promise((resolve) => setTimeout(resolve, 20));
+    if (forget) store.memory.forget(store.memory.list(again.id)[0].id);
+    await correct(answered, to && to.id);
+    assert.deepEqual([checks.length, [hand, arm, leg].flatMap(({ id, name }) => store.memory.list(id).map((memory) => `${name}: ${memory.content}`))],
+      [2, to && !forget ? ["Arm: 22 mm"] : []]);
+    for (const memory of store.memory.list(arm.id)) store.memory.forget(memory.id);
+  }
 });
 
-test("a check that ends after the next answer saved the decision elsewhere saves nothing", async (t) => {
+test("a check that ends after the next answer saved the decision elsewhere does not save it again", async (t) => {
   const { chat, project, say, store } = setup(t);
   const [hand, arm] = [await project("Hand"), await project("Arm")];
   const { id } = await chat(), words = "Use 4 mm for the wall";
@@ -372,9 +387,10 @@ test("a check that ends after the next answer saved the decision elsewhere saves
     const answered = await say(id, "That was for the arm");
     await answered.tool("project_use", { project: "Arm" });
     await answered.tool("memory_save", { scope: "project", project: "Arm", key: "wall", content: words, words });
-    return JSON.stringify({ memories: [{ scope: "project", project: "Hand", key: "wall", content: words, words }] });
+    return JSON.stringify({ memories: [{ scope: "project", project: "Hand", key: "wall", content: words, words }, { scope: "shared", key: "units", content: "Uses mm", words }] });
   }, new AbortController().signal);
   assert.deepEqual([store.memory.list(hand.id).length, store.memory.list(arm.id).length, store.run(asked.run.id)!.projectId], [0, 1, arm.id]);
+  assert.deepEqual(store.memory.list(null).map((memory) => memory.key), ["units"], "What belongs to no project is saved all the same");
 });
 
 test("Wrong project moves what the message saved, or checks it again, and the review shows both choices", async (t) => {

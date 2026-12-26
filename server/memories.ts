@@ -263,10 +263,10 @@ export function agentMemories(store: Store) {
           projects.find((project) => project.id === projectId)?.name,
           projects.filter((project) => project.id !== projectId).map((project) => project.name), given(run).memories),
           AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
-        // While it was checked, the next answer may have put the question in a project and saved what it said.
-        const now = store.run(run.id)!;
-        if (now.projectId !== run.projectId || now.projectBy !== run.projectBy) return;
+        // While it was checked, the next answer may have put the question in a project and saved its decision there.
+        const now = store.run(run.id)!, settled = now.projectId !== run.projectId || now.projectBy !== run.projectBy;
         for (const input of proposals(reply, store.memory.visible(scope(run)))) {
+          if (settled && input.scope === "project") continue;
           let memory: SavedMemory;
           try { memory = save(run, { ...message, createdAt: run.startedAt }, input); }
           catch { continue; }

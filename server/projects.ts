@@ -119,9 +119,10 @@ export function agentProjects(store: Store) {
     /**
      * Moves an ended question, with what it saved in its project, to the one
      * the user says is right. An earlier question that the agent filed with it,
-     * to save what that one said, goes along. Gives the runs still to be
-     * checked there: none when anything the question said was saved in a
-     * project, by it or by a later answer, or has since been forgotten.
+     * to save what that one said, goes along, and from then on the two are
+     * treated as one. Gives the runs still to be checked there: none when
+     * anything they said was saved in a project, by them or by a later answer,
+     * or has since been forgotten.
      */
     correct(run: SavedRun, projectId: string | null): string[] {
       const project = projectId === null ? null : store.projects.get(projectId);
@@ -132,16 +133,18 @@ export function agentProjects(store: Store) {
       if (from === projectId) return [];
       const { runs, tools, memoryVersions } = store.snapshot(run.conversationId)!;
       const made = (name: string) => tools.filter((tool) => tool.name === name).map(({ runId, input, output }) => ({
-        own: runId === run.id, ...input as { scope?: string }, ...output as { versionId?: string; sourceMessageId?: string; suggestionId?: string } | null }));
+        ...input as { scope?: string }, ...output as { versionId?: string; sourceMessageId?: string; suggestionId?: string } | null, runId }));
       const saves = made("memory_save");
-      const settled = saves.some(({ own, sourceMessageId, scope, versionId }) => versionId && (own || sourceMessageId === run.messageId) &&
-        (scope === "project" || !memoryVersions[versionId]));
       const together = runs.filter((item) => item.id === run.id || item.messageId && (item.projectId ?? null) === from &&
-        saves.some((save) => save.own && save.sourceMessageId === item.messageId)).map(({ id }) => id);
-      for (const { own, suggestionId } of made("project_page_suggest")) if (from && own && suggestionId) store.projects.dismissSuggestion(from, suggestionId);
-      const moved = from !== null && store.memory.move(run, from, project);
-      for (const id of together) store.projects.place(id, projectId, "user");
-      return project !== null && !moved && !settled ? together : [];
+        saves.some((save) => save.runId === run.id && save.sourceMessageId === item.messageId));
+      const settled = saves.some(({ runId, sourceMessageId, scope, versionId }) => versionId && (scope === "project" || !memoryVersions[versionId]) &&
+        together.some((item) => item.id === runId || sourceMessageId && item.messageId === sourceMessageId));
+      for (const { runId, suggestionId } of made("project_page_suggest"))
+        if (from && suggestionId && together.some((item) => item.id === runId)) store.projects.dismissSuggestion(from, suggestionId);
+      const moved = from !== null && together.map((item) => store.memory.move(item, from, project)).includes(true);
+      const ids = together.map((item) => item.id);
+      for (const id of ids) store.projects.place(id, projectId, "user");
+      return project !== null && !moved && !settled ? ids : [];
     },
 
     /** Suggests a page, or gives the one that waits, which the agent must name to replace it. */
