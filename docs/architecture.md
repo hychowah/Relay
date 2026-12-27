@@ -118,7 +118,7 @@ client and the web page from the same records.
   it. Only the project a question starts in and the removal of a deleted chat's
   links have no number. An undone value, or one that a correction moved, goes to
   `ended_memories`. Only `history.ts` reads the values there, to rebuild past
-  states for tests. A Forget erases them there too, and a deleted chat those of
+  states for tests; `upgrade.ts` reads their order, not what they say. A Forget erases them there too, and a deleted chat those of
   its own that have no new place. An Undo keeps none without a chat. Only a value
   that a test case uses stays longer (`MemoryHost.inUse`): memory erases it when
   a change to a case in `cases.ts`, or a deleted chat, leaves it unused. An older

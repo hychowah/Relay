@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { MemoryVersion } from "../../shared/types.ts";
+import { since, values } from "./history.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 
 const memoryColumns = `id TEXT PRIMARY KEY, bot_id TEXT, key TEXT NOT NULL,
@@ -68,17 +69,23 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
 /**
  * Numbers the memories in the order in which they were made, when some have no
  * number: those from before 2026-12-28, or of an older release that ran since.
- * The rows of those that are there tell their order. Of one that was taken out
- * whole, only its number tells it or, without one, its date.
+ * The rows of those that are there tell their order. One that was taken out
+ * whole and has no number goes after the last that was made before it. That is
+ * told by the change that saved the first value that each still has, which no
+ * clock affects, and only for values from before the history by the date. Once
+ * an earlier value was erased, that change can be later than the memory, whose
+ * place among those made in between is then a guess.
  */
 function numberMemories(db: DatabaseSync) {
   if (!db.prepare("SELECT 1 FROM (SELECT made FROM memories UNION ALL SELECT made FROM ended_memories) WHERE made IS NULL").get()) return;
-  type Row = { id: string; at: string; made: number | null };
-  const order = db.prepare("SELECT id, created_at AS at, made FROM memories ORDER BY rowid").all() as Row[];
-  const ended = db.prepare(`SELECT memory_id AS id, min(created_at) AS at, max(made) AS made FROM ended_memories
-    WHERE memory_id NOT IN (SELECT id FROM memories) GROUP BY memory_id ORDER BY max(made) IS NULL, max(made), min(created_at), min(place)`).all() as Row[];
+  type Row = { id: string; made: number | null; seq: number; at: string; place: number };
+  const firsts = `SELECT memory_id AS id, max(made) AS made, min(${since}) AS seq, max(iif(json_extract(data, '$.seq') IS NULL, created_at, '')) AS at, min(place) AS place
+    FROM ${values} GROUP BY memory_id`;
+  const order = db.prepare(`SELECT memories.id, memories.made, seq, at, place FROM memories LEFT JOIN (${firsts}) AS first ON first.id = memories.id ORDER BY memories.rowid`).all() as Row[];
+  const ended = db.prepare(`SELECT * FROM (${firsts}) WHERE id NOT IN (SELECT id FROM memories) ORDER BY made IS NULL, made, seq, at, place`).all() as Row[];
+  const before = (one: Row, other: Row) => one.seq !== other.seq ? one.seq < other.seq : one.at !== other.at ? one.at < other.at : one.place < other.place;
   for (const row of ended) {
-    const next = order.findIndex(({ at, made }) => row.made === null ? at > row.at : made === null || made > row.made);
+    const next = row.made === null ? order.findLastIndex((one) => before(one, row)) + 1 : order.findIndex(({ made }) => made === null || made > row.made!);
     order.splice(next < 0 ? order.length : next, 0, row);
   }
   for (const [index, { id }] of order.entries()) {

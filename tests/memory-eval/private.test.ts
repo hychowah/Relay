@@ -142,8 +142,8 @@ test("nothing private is shown or left, whether a side fails, or the command is 
     assert.deepEqual([inFolder(relay.temporary, marker), readdirSync(db.folder).filter((name) => !name.startsWith("relay.sqlite"))], [[], []], "Only Relay's database has it");
   };
 
-  // It throws, or sends what the command does not expect, once in the form of a message and once not.
-  for (const [does, says] of [["throw new Error(text);", /2 attempts failed/], ["for (let n = 0; n < 9; n++) process.send(text);", /2 attempts failed/],
+  // It throws, writes more than it may, or sends what the command does not expect, once in the form of a message and once not.
+  for (const [does, says] of [["throw new Error(text);", /2 attempts failed/], ["for (let n = 0; n < 65; n++) writeFileSync(text.slice(0, 20) + n, text.padEnd(1024 * 1024));", /2 attempts failed/], ["for (let n = 0; n < 9; n++) process.send(text);", /2 attempts failed/],
     ["const line = 'not JSON: ' + text + String.fromCharCode(10); for (const end = Date.now() + 1000; Date.now() < end;) try { writeSync(3, line.repeat(50)); } catch {}", /^The command failed in comparison [0-9a-f-]{36}\.\n$/]] as const) {
     const failed = await relay.run("--private", "retrieval", "@.", `@${faulty(does)}`);
     assert.equal(failed.code, 1);

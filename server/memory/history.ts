@@ -61,11 +61,11 @@ export function versionOf(data: unknown): MemoryVersion {
 }
 
 /** Every value there is or was, but the forgotten. `since` is the change that saved it, the first one for a value from before. */
-const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, NULL AS until_seq, memory_versions.rowid AS place
+export const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, NULL AS until_seq, memory_versions.rowid AS place
     FROM memory_versions JOIN memories ON memories.id = memory_id
   UNION ALL SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, until_seq, place FROM ended_memories)`;
 const nextMade = "(SELECT COALESCE(max(made), 0) + 1 FROM (SELECT made FROM memories UNION ALL SELECT made FROM ended_memories))";
-const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memory_changes))";
+export const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memory_changes))";
 
 /** A value with its memory. `ended`: it was undone or moved, and is kept only privately, for tests. */
 export type StoredValue = SavedMemory & { ended: boolean };

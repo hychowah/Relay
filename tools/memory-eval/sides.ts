@@ -154,14 +154,14 @@ export class Sides {
   /**
    * One run, in a process of its own: `unshare` gives it no network, and
    * `bwrap` a file system with only the side's files, its packages and the
-   * computer's programs, all read-only, and an empty `/work` in memory, which
-   * goes with the process, so that nothing of a case reaches the disk. Node's
-   * own permissions would not do, since `node:sqlite` opens files past them.
-   * It ends when the command does.
+   * computer's programs, all read-only, and an empty `/work` of 64 MB in
+   * memory, which goes with the process, so that nothing of a case reaches the
+   * disk. Node's own permissions would not do, since `node:sqlite` opens files
+   * past them. It ends when the command does.
    */
   private async replay({ folder, modules }: { folder: string; modules: string }, inputs: ReplayInputs): Promise<{ memory: ManagerDescription; answers: ReplayAnswer[] }> {
     if (this.closed) throw new Error("Stopped.");
-    const work = "/work", child = spawn("unshare", ["--user", "--map-current-user", "--net", "bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session", "--tmpfs", work,
+    const work = "/work", child = spawn("unshare", ["--user", "--map-current-user", "--net", "bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session", "--size", `${64 * 1024 * 1024}`, "--tmpfs", work,
       ...["/bin", "/lib", "/lib64"].flatMap((path) => existsSync(path) ? ["--symlink", `usr${path}`, path] : []),
       ...["/usr", process.execPath, folder, modules].flatMap((path) => ["--ro-bind", path, path]), "--remount-ro", "/", "--chdir", work,
       process.execPath, join(folder, "replay.ts")],

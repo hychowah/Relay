@@ -167,6 +167,13 @@ test("a side that crashes, fails or takes more than a minute ends at once, and n
   assert.deepEqual(running(process.env.TMPDIR!), []);
 });
 
+test("a side can write 60 MB, and fails when it writes more than 64", async (t) => {
+  const ready = opened(t), writing = (count: number) => ready(`@${build(t, { [memory]: onceLoaded(`for (let n = 0; n < ${count}; n++) writeFileSync(String(n), Buffer.alloc(1024 * 1024));`) })}`);
+  const [less, more] = [await writing(60), await writing(65)];
+  assert.equal((await less.run(inputs)).length, 1);
+  await assert.rejects(more.run(inputs), /^Error: The side failed\.$/);
+});
+
 test("what a side writes is in memory and goes with it, and each run begins with nothing", async (t) => {
   // One file that a removal could not take, too.
   const does = "if (readdirSync('.').length !== 1) throw new Error(); mkdirSync('shut'); writeFileSync('shut/planted', ''); chmodSync('shut', 0o500);";

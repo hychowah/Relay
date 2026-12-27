@@ -494,14 +494,16 @@ lacks) when what a lookup could see changed before the answer, as when the reply
 searched and then saved, or when nothing tells from which project it read
 another. A side runs without a network, in a file system that holds only its own
 files and an empty folder in memory, for which it needs `unshare` and `bwrap`
-(bubblewrap) on Linux. Only verified checks that can still be used count. Two
-results are no fault of a side, since no search could have gone right: a value
-that memory did not have yet is "not there yet", and one that it had only in
-another project than the question was in, or for another bot, is "out of
-reach". Relay finds that out itself, and the side is told nothing of it. Whether
-a search of the chats finds the message that decided the matter stands beside
-it. The rest of the cases is counted by why it was left out. One kept for a
-first use runs only by `--case`.
+(bubblewrap) on Linux. That folder takes 64 MB, and a side that writes more
+fails; today's memory writes nothing there.
+
+Only verified checks that can still be used count. Two results are no fault of a
+side, since no search could have gone right: a value that memory did not have
+yet is "not there yet", and one that it had only in another project than the
+question was in, or for another bot, is "out of reach". Relay finds that out
+itself, and the side is told nothing of it. Whether a search of the chats finds
+the message that decided the matter stands beside it. The rest of the cases is
+counted by why it was left out. One kept for a first use runs only by `--case`.
 
 Relay keeps each comparison under its id: what each side found, by ids, or as
 text for a value that Relay does not know, from a memory that makes its own,

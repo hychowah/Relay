@@ -141,10 +141,7 @@ export class Usable {
   reachedBefore(): Set<string> | undefined {
     const ids = new Set(this.db.prepare("SELECT id FROM case_forgotten WHERE at NOT LIKE ?").all(`%${seen}`).map(({ id }) => id as string));
     this.db.prepare("UPDATE case_forgotten SET at = at || ? WHERE at NOT LIKE ?").run(seen, `%${seen}`);
-    if (!ids.has(lastForget)) return undefined;
-    // That release also marks a value anew at each forget because an earlier one had reached its message.
-    for (const { versionId, sourceMessageId } of this.host.memory.values([...ids])) if (sourceMessageId && !ids.has(sourceMessageId) && this.forgottenAt(sourceMessageId)) ids.delete(versionId);
-    return ids;
+    return ids.has(lastForget) ? ids : undefined;
   }
 
   /** A reply from before the last forget that is stored only now: nobody can tell any more whether it says what was forgotten. */

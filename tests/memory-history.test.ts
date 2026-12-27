@@ -548,13 +548,19 @@ test("memories without a number, from an older release, get the place that they 
   assert.deepEqual(before, [["paint", "cover", "screw"], 3]);
   const older = (sql: string) => db.reopen(() => { const old = new DatabaseSync(db.path); old.exec(sql); old.close(); });
   older("ALTER TABLE memories DROP COLUMN made; ALTER TABLE ended_memories DROP COLUMN made");
-  // Only the date tells the place of the one that is gone, and "paint" has a later one.
-  assert.deepEqual([await lists(), past(all)], [before, ["seal", "paint", "cover", "screw"]]);
+  assert.deepEqual([await lists(), past(all)], [before, ["paint", "cover", "seal", "screw"]]);
 
   // It runs again, takes out one that has a number, and makes another.
   older(`UPDATE ended_memories SET made = NULL; INSERT INTO memories (id, key, created_at, project_id) VALUES ('new', 'belt', '2026-11-01T00:00:00.000Z', '${hand}');
     INSERT INTO memory_versions VALUES ('new value', 'new', '{"versionId":"new value","content":"blue","origin":"stated","statedAt":"2026-12-02T00:00:00.000Z","savedAt":"2026-12-02T00:00:00.000Z","seq":${all}}')`);
-  assert.deepEqual([(await lists())[0], db.store["db"].prepare("SELECT made FROM memories ORDER BY rowid").all().map(({ made }) => made)], [["paint", "cover", "screw", "belt"], [2, 3, 4, 5]]);
+  assert.deepEqual([(await lists())[0], db.store["db"].prepare("SELECT made FROM memories ORDER BY rowid").all().map(({ made }) => made)], [["paint", "cover", "screw", "belt"], [1, 2, 4, 5]]);
+  assert.deepEqual(past(all), ["paint", "cover", "seal", "screw", "belt"]);
   said("nut", 1);
   assert.deepEqual((await lists())[0], ["paint", "cover", "screw", "belt", "nut"]);
+
+  // Of values from before the history only the date tells it.
+  older(`UPDATE memories SET made = NULL; UPDATE ended_memories SET made = NULL, created_at = '2026-12-01T11:00:00.000Z';
+    UPDATE memories SET created_at = '2026-12-02T00:00:00.000Z' WHERE id = 'new';
+    UPDATE memory_versions SET data = json_remove(data, '$.seq'); UPDATE ended_memories SET data = json_remove(data, '$.seq')`);
+  assert.deepEqual(past(all), ["seal", "paint", "cover", "screw", "belt", "nut"]);
 });
