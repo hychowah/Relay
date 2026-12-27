@@ -74,11 +74,7 @@ Slices 2 and 3 go live together, after one database copy.
 
 ## Next
 
-1. Slice 3, [the decision record](phases/phase-03/working/decision-record.md):
-   name the release in `memory_changes`. Remove memory's foreign key
-   to `runs`, before slice 6 needs a replay host. `chatDeleted` then removes
-   the chat's read records itself; today it needs them gone with the runs.
-   Then add `REFERENCES` to the rule on memory's SQL.
+1. Deploy slices 2 and 3 with one database copy.
 2. Slice 4: give `chatDeleted` the undone values that a test uses, to keep, and
    erase them once no test does. By then they have no link to their chat.
 3. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,

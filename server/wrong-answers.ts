@@ -3,6 +3,16 @@ import type { MemoryCheck, Run, WrongAnswer } from "../shared/types.ts";
 import type { MemoryRead } from "./memory/index.ts";
 import type { Store } from "./store.ts";
 
+/** Steps in a row that gave the model the same. */
+interface GivenSteps extends Pick<MemoryRead, "memories" | "characters" | "page"> {
+  model: string;
+  steps: number;
+  /** The time of each. */
+  at: string[] | "not recorded";
+  /** How many memories did not fit. */
+  leftOut: number;
+}
+
 /**
  * What Relay recorded about one answer. "not recorded" means that nobody can
  * tell: the run is from before Relay kept it, or its check is not over yet.
@@ -12,8 +22,8 @@ export interface AnswerReview extends WrongAnswer {
   conversationTitle: string;
   question?: string;
   answer: string;
-  /** What the steps gave the model, in order; steps in a row that gave the same are one, with the time of each in `at`. None: Relay did not record it. */
-  given: Array<Omit<MemoryRead, "at"> & { at: string[] | "not recorded" }>;
+  /** What the steps and `project_read` gave the model, in order. Steps in a row that gave the same are one. None: Relay did not record it. */
+  given: GivenSteps[];
   /** Each check of the question for something to remember. A run that did not complete gets none after its reply. */
   memoryChecks: MemoryCheck[] | "not recorded";
   project: { name: string | null; by?: Run["projectBy"]; first?: { name: string | null; by?: Run["projectBy"] } };
@@ -27,6 +37,21 @@ export interface AnswerReview extends WrongAnswer {
  */
 export function addWrongAnswers(app: Hono, store: Store) {
   const nameOf = (projectId: string | null | undefined) => projectId ? store.memory.projectName(projectId)! : null;
+  function givenIn(reads: MemoryRead[]): GivenSteps[] {
+    const groups: Array<GivenSteps & { same: string }> = [];
+    // A search's result is in its tool record, and the check comes after the answer.
+    for (const { path, releaseId, model, memories, leftOut, characters, page, at } of reads) if (path !== "memory_search" && path !== "check") {
+      const step = { model: store.releases.manifest(releaseId)?.model ?? model ?? "not recorded", memories, characters, page,
+        leftOut: typeof leftOut === "number" ? leftOut : leftOut.length };
+      const same = JSON.stringify(step), last = groups.at(-1);
+      if (last?.same !== same) groups.push({ ...step, steps: 1, at: at === null ? "not recorded" : [at], same });
+      else {
+        last.steps++;
+        last.at = at === null || last.at === "not recorded" ? "not recorded" : [...last.at, at];
+      }
+    }
+    return groups.map(({ same: _, ...group }) => group);
+  }
   const route = "/api/conversations/:id/messages/:messageId/wrong";
   app.put(route, async (c) => {
     const { note } = await c.req.json() as Record<string, unknown>;
@@ -56,7 +81,7 @@ export function addWrongAnswers(app: Hono, store: Store) {
       return {
         ...mark, conversationId: id, conversationTitle: title, question: questionOf(mark.messageId)?.text,
         answer: messages.find((message) => message.id === mark.messageId)!.text,
-        given: run ? store.memory.record(run.id).reads.map(({ at, page, ...step }) => ({ ...step, at: at ?? "not recorded", page })) : [],
+        given: run ? givenIn(store.memory.record(run.id).reads) : [],
         memoryChecks: run?.memoryChecks ?? (run && run.status !== "completed" ? [] : "not recorded"),
         project: { name: nameOf(run?.projectId), by: run?.projectBy,
           ...(run?.projectFirst ? { first: { name: nameOf(run.projectFirst.id), by: run.projectFirst.by } } : {}) },

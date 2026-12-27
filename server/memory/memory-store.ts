@@ -324,27 +324,13 @@ export class MemoryStore {
     this.history.unlink(conversationId);
   }
 
-  /** What a run's steps gave the model, in order, and when; `at` is null for a run from before that was recorded. A value since undone or forgotten has only its id. */
-  given(runId: string) {
+  /** These values as they stand in memory, by their ids. One undone, moved or forgotten since has only its id. */
+  valuesOf(versionIds: string[]): Array<(MemoryVersion & { key: string }) | { versionId: string; removed: true }> {
     const value = this.db.prepare(`SELECT memories.key, memory_versions.data FROM memory_versions
       JOIN memories ON memories.id = memory_versions.memory_id WHERE memory_versions.id = ?`);
-    return this.db.prepare(`SELECT model, versions, characters, left_out AS leftOut, steps,
-      page_version AS pageVersion, project_id AS projectId, times FROM run_memories
-      WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, pageVersion, projectId, times, ...row }) => ({
-      ...row as { model: string; characters: number; leftOut: number; steps: number }, at: times === null ? null : JSON.parse(times as string) as string[], pageVersion: pageVersion as number | null, projectId: projectId as string | null, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
-        const found = value.get(versionId);
-        return found ? { key: found.key as string, ...versionOf(found.data) } : { versionId, removed: true as const };
-      }),
-    }));
-  }
-
-  /** Records what one step of a run gave the model now: memories, and its project then with the page's version. Steps in a row given the same share a row, with the time of each. */
-  recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number },
-    projectId: string | null = null, pageVersion: number | null = null) {
-    const versions = JSON.stringify(given.versionIds), at = timeNow(this.host);
-    const last = this.db.prepare("SELECT rowid, versions, left_out, page_version, project_id FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
-    if (last?.versions === versions && last.left_out === given.leftOut && last.page_version === pageVersion && last.project_id === projectId) this.db.prepare("UPDATE run_memories SET steps = steps + 1, times = json_insert(times, '$[#]', ?) WHERE rowid = ?").run(at, last.rowid);
-    else this.db.prepare(`INSERT INTO run_memories (run_id, model, versions, characters, left_out, steps, page_version, project_id, times)
-      VALUES (?, ?, ?, ?, ?, 1, ?, ?, json_array(?))`).run(runId, model, versions, given.characters, given.leftOut, pageVersion, projectId, at);
+    return versionIds.map((versionId) => {
+      const found = value.get(versionId);
+      return found ? { key: found.key as string, ...versionOf(found.data) } : { versionId, removed: true };
+    });
   }
 }

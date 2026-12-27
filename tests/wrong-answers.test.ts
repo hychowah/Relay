@@ -10,6 +10,7 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
   const store = new Store(":memory:");
   const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "model-1" });
   addWrongAnswers(workspace.app, store);
+  store.releases.use({ provider: "fixture", model: "model-1", effort: "default", prompt: "" }, store.memory.describe());
   try {
     const project = inside(store).projects.create("Arm").id, page = (version: number, text: string) => inside(store).projects.savePage(project, version, text);
     const chat = store.createConversation("Gearbox", "session", null, null, project);

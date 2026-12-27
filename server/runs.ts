@@ -103,6 +103,7 @@ export function createRuns(
           return;
         }
         if (state.status === "idle") {
+          if (state.lastMessageId) store.steps.completed(runId, state.lastMessageId);
           end("completed", undefined, usage);
           // After finishing, so a Stop during the check cannot cancel the reply.
           await store.memory.afterReply(runId, (prompt, signal) => agent().complete(prompt, signal),

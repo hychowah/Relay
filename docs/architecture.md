@@ -7,8 +7,8 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/`, except `server/memory/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/`, Memory's `index.ts` |
-| Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, the numbered changes to them from which any past state is rebuilt (`history.ts`, `state.ts`), projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
+| Service | `server/`, except `server/memory/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown; `run-steps.ts`: its model steps, what the provider answered and which text each wrote), the releases of Relay that ran, with their source (`releases.ts`), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/`, Memory's `index.ts` |
+| Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, the numbered changes to them from which any past state is rebuilt (`history.ts`, `state.ts`), the record of what each step was given (`reads.ts`), projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -78,7 +78,8 @@ client and the web page from the same records.
 - `shared/` imports only `shared/`. Checked by "shared imports only shared".
 - The service and the tools reach memory only through `server/memory/index.ts`,
   so that how Relay remembers can change with little change to the rest. Two
-  ties are left: foreign keys between the two sides' tables, and the guidance
+  ties are left: `conversations` and `messages` refer to memory's `projects`
+  by a foreign key, and the guidance
   on memory in `server/opencode-plugin.ts`. Checked by "memory and evaluation
   are reached only through their interface". A test of memory's own rules
   reaches inside through `tests/fixtures/memory-inside.ts`.
@@ -87,10 +88,10 @@ client and the web page from the same records.
 - Memory and `Store` share one database connection, so that one transaction
   can cover both, but each side's queries name only its own tables. Checked by
   "the host's SQL names no memory table" and "memory's SQL names no table of
-  its host", which allows `server/memory/upgrade.ts`: it reads `messages` once,
-  for databases from before 2026-12-25. Not checked by a rule: the foreign
-  keys. Memory's `run_memories` refers to `runs`, and `conversations` and
-  `messages` refer to `projects`.
+  its host", which allows `server/memory/upgrade.ts`: for databases from before
+  2026-12-27 it reads `messages` and `runs`. Memory's tables have no foreign key
+  to the host's: `chatDeleted` removes what they hold of a chat. Checked by
+  "memory's tables refer to no table of its host".
 - Not checked by a rule: whatever changes a value, a project, its page, or the
   project of a chat or a question does it inside `History.change`, which numbers
   it. Only the project a question starts in and the removal of a deleted chat's
@@ -99,7 +100,15 @@ client and the web page from the same records.
   states for tests. A Forget erases them there too, and a deleted chat those of
   its own that have no new place. An older release inserts into
   memory's tables by position, so a new column goes into a table's JSON or
-  into a table of its own.
+  into a table of its own. Only `memory_changes`, `ended_memories` and
+  `memory_reads` can grow: every insert into them names its columns.
+- Not checked by a rule: each step begins and records what memory gave it in one
+  transaction (`agentContext` in `app.ts`). OpenCode asks for that again before
+  every request, also for a retry and after a compaction. The plugin names the
+  step in a header, which `provider-gateway.ts` takes off, so it never leaves
+  the computer.
+- Not checked by a rule: a release's manifest names each of its fields and takes
+  none from the environment, because it is kept with the chats.
 - Only `flutter/lib/windows_web_view.dart` imports `webview_all_windows`.
   Checked by "Windows web view stays in its adapter", which allows that file.
 - Not checked by a rule: the text the tab search shares reaches only

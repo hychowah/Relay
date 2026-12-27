@@ -87,7 +87,7 @@
         "tools/**"
       ],
       "forbid": "[\"'`](\\.\\.?/)+(server/)?(memory|evaluation)/(?!index\\.ts[\"'`])",
-      "why": "server/memory/ alone knows how Relay remembers, so that it can change with little change to the rest; code that reaches inside it ties the two together again. Two ties are left: the foreign keys between their tables, and the guidance on memory in server/opencode-plugin.ts.",
+      "why": "server/memory/ alone knows how Relay remembers, so that it can change with little change to the rest; code that reaches inside it ties the two together again. Two ties are left: the foreign keys of Relay's conversations and messages to memory's projects, and the guidance on memory in server/opencode-plugin.ts.",
       "fix": "Import from server/memory/index.ts. When it lacks what the host needs, add that to the interface; a memory feature itself goes inside.",
       "allow": []
     },
@@ -125,6 +125,16 @@
       "allow": [
         "server/memory/upgrade.ts"
       ]
+    },
+    {
+      "name": "memory's tables refer to no table of its host",
+      "files": [
+        "server/memory/**"
+      ],
+      "forbid": "\\bREFERENCES\\s+(?!(projects|memories)\\b)\\w",
+      "why": "A foreign key ties the two sides' tables together: memory could not run behind a host without that table, and the host's deletions would reach into memory unseen.",
+      "fix": "Keep the host's id as plain text, and remove the rows when the host calls chatDeleted.",
+      "allow": []
     }
   ],
   "sizes": {

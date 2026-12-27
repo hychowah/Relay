@@ -17,10 +17,6 @@ export type Placed = Pick<Run, "projectId" | "projectBy" | "projectFirst">;
  * What memory needs from Relay. They share a database, but memory's queries
  * reach Relay's own records only through this, except one in `upgrade.ts`.
  *
- * One of memory's tables also has a foreign key to the host's `runs(id)`. A run
- * needs its row before `context` or `project_read`, and deleting a run deletes
- * what memory recorded of its steps.
- *
  * A forget is gone from the file's bytes only when the host opens the database
  * with `secure_delete` on.
  */
@@ -44,6 +40,8 @@ export interface MemoryHost {
   transaction<T>(work: () => T): T;
   /** All of memory's times come from here. `after` ends early, with an error, when `signal` aborts. */
   clock: { now(): number; after(ms: number, signal: AbortSignal): Promise<void> };
+  /** The release of the host that runs now, or null when it was not recorded. */
+  release(): string | null;
 }
 
 /** The time now, as records hold it. */

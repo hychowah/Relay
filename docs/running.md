@@ -234,6 +234,11 @@ past state would say that something is missing. Emptying them deletes the
 private copies of undone memories. The next start of a release with the history
 clears the file of deleted text and starts the history anew.
 
+A release from before the decision record (`server/memory/reads.ts`) opens the
+database too, but finds nothing of what this one gave the model, and Marked wrong
+shows those answers without it. The next start of a release with the record shows
+it again, with what the older one recorded in between.
+
 ## Manage app servers
 
 The Flutter app can start and stop the servers of your local apps. Choose

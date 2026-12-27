@@ -47,6 +47,15 @@ export function effortChoices(mode: ProviderMode, model: string): readonly Reaso
   return mode === "openai" ? knownEfforts : ["default", "none", "low", "high", "max"];
 }
 
+/** The model as Relay's records and screens name it. */
+export const shownModel = (mode: ProviderMode, model: string) => mode === "fixture" ? "Scripted local fixture" : model;
+
+/** The effort a question gets: the one chosen for its chat, else the saved one, where the model has it. */
+export function effortFor(mode: ProviderMode, model: string, chosen: ReasoningEffort | null | undefined, saved: ReasoningEffort | undefined): ReasoningEffort {
+  const choices = effortChoices(mode, model);
+  return [chosen, saved].find((effort) => effort && choices.includes(effort)) ?? "default";
+}
+
 // A provider's list can include models that cannot chat (OpenAI lists embedding and
 // speech models), so an unlisted choice falls back to the default, never the first entry.
 export function pickListedModel(mode: ProviderMode, current: string, models: {id: string}[]): string {

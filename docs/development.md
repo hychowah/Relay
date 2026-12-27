@@ -237,6 +237,18 @@ since, or in one the user chose to keep. An undone value stays privately in
 memory's history, for tests, until the user forgets it for good or its chat is
 deleted.
 
+This list joins steps in a row that were given the same. The records behind it
+say more, for code only so far. `store.memory.record(runId)` has a row for each
+time memory gave values: the step, whether it was its workspace text, a tool
+or the check, the numbered state it read (`position`, for `stateAt`), the release,
+and the ids of what was found, given and left out. It also has what the run
+saved, and in `missing` what nobody recorded. `store.steps.of(runId)` has each
+step, which is one request for the answer, with what the provider answered and
+the message it wrote. A compaction and the check after the reply are no steps.
+There, null reads "unknown" for the answer and "not recorded" for the message, as
+for the first half of an answer that broke off. `store.releases` has the
+manifest and the source files of each release that ran.
+
 ### Crash reports on Android
 
 When Relay on a phone (Android 11 or later) crashes, stops responding, or is

@@ -60,6 +60,18 @@ const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, pro
   UNION ALL SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, until_seq, place FROM ended_memories)`;
 const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memory_changes))";
 
+/** A value that a run saved. */
+export interface MemorySave {
+  /** Only the id of one that is no longer in memory. */
+  value: (MemoryVersion & { key: string }) | { versionId: string; removed: true };
+  /** The change that made it usable. */
+  position: number;
+  at: string;
+  releaseId: string | null;
+  /** How it left memory: `movedTo` is the value a correction made of it, or null for none. When it was forgotten is not kept with it. Null: it is still here, also when a newer one replaced it. */
+  ended: { how: "undone" | "moved"; position: number; at: string; movedTo?: string | null } | { how: "forgotten" } | null;
+}
+
 /** Whether erased text may still be in the file. It is noted with the erasing itself, so that a stop before the file is cleared does not lose it. */
 export const uncleared = (db: DatabaseSync) => db.prepare("SELECT 1 FROM memory_clearing").get() !== undefined;
 
@@ -90,11 +102,11 @@ export function clearFreeSpace(db: DatabaseSync) {
  */
 export class History {
   private db: DatabaseSync;
-  private host: Pick<MemoryHost, "transaction" | "clock">;
+  private host: Pick<MemoryHost, "transaction" | "clock" | "release">;
   /** The change under way. */
   private current?: { seq: number; did: Change };
 
-  constructor(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock">) {
+  constructor(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock" | "release">) {
     this.db = db;
     this.host = host;
   }
@@ -132,8 +144,8 @@ export class History {
       result = this.host.transaction(() => {
         const done = work();
         const did = Object.entries(current.did).filter(([, entries]) => entries.length);
-        if (did.length) this.db.prepare("INSERT INTO memory_changes (seq, at, run_id, chat_id, data) VALUES (?, ?, ?, ?, ?)")
-          .run(current.seq, timeNow(this.host), by.runId ?? null, by.chatId ?? null, JSON.stringify(Object.fromEntries(did)));
+        if (did.length) this.db.prepare("INSERT INTO memory_changes (seq, at, run_id, chat_id, release_id, data) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(current.seq, timeNow(this.host), by.runId ?? null, by.chatId ?? null, this.host.release(), JSON.stringify(Object.fromEntries(did)));
         if (current.did.forgotten.length) this.db.exec("INSERT OR IGNORE INTO memory_clearing VALUES (1)");
         return done;
       });
@@ -259,6 +271,23 @@ export class History {
         AND COALESCE(project_id, bot_id, '') IN (SELECT value FROM json_each(?2)) ORDER BY created_at, ${since}, place`)
       .all(n, JSON.stringify(owners.map(({ botId, projectId }) => projectId ?? botId ?? "")))
       .map(({ data, ...memory }) => ({ ...memory as unknown as MemoryPlace, version: versionOf(data) }));
+  }
+
+  /** The values that a run saved, with the change that made each usable, and how it left memory if it did. */
+  savedBy(runId: string): Array<{ versionId: string } & Omit<MemorySave, "value">> {
+    return this.db.prepare(`SELECT saved.value AS versionId, change.seq AS position, change.at, change.release_id AS releaseId, how, until_seq AS until, moved_to AS movedTo,
+        (SELECT at FROM memory_changes WHERE seq = until_seq) AS endedAt, EXISTS (SELECT 1 FROM memory_versions WHERE id = saved.value) AS here
+      FROM memory_changes AS change, json_each(change.data, '$.saved') AS saved LEFT JOIN ended_memories ON version_id = saved.value
+      WHERE change.run_id = ? ORDER BY change.seq, saved.key`).all(runId).map(({ how, until, movedTo, endedAt, here, ...save }) => ({
+      ...save as { versionId: string; position: number; at: string; releaseId: string | null },
+      ended: here ? null : how === null ? { how: "forgotten" }
+        : { how: how as "undone" | "moved", position: until as number, at: endedAt as string, ...(how === "moved" ? { movedTo: movedTo as string | null } : {}) },
+    }));
+  }
+
+  /** Since when each change is recorded. */
+  began(): string {
+    return this.db.prepare("SELECT at FROM memory_changes ORDER BY seq LIMIT 1").get()!.at as string;
   }
 
   /** All that was done after change `n`. */

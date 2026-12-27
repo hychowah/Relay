@@ -33,6 +33,8 @@ import type {
 } from "../shared/types.ts";
 import { type Chat, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
 import { ownerOnly } from "./owner-only.ts";
+import { Releases } from "./releases.ts";
+import { RunSteps } from "./run-steps.ts";
 import { searchTerms, searchWords } from "./word-search.ts";
 
 /** A file kept with a tool record: a built-in app's file, shown in the chat,
@@ -128,6 +130,8 @@ const trashWindow = 24 * 60 * 60 * 1000;
 export class Store implements MemoryHost {
   private db: DatabaseSync;
   readonly memory: Memory;
+  readonly releases: Releases;
+  readonly steps: RunSteps;
   readonly clock: MemoryHost["clock"] = {
     now: () => Date.now(),
     after: (ms, signal) => delay(ms, undefined, { signal, ref: false }),
@@ -194,6 +198,8 @@ export class Store implements MemoryHost {
         only INTEGER PRIMARY KEY CHECK (only = 1), id TEXT NOT NULL
       );
     `);
+    this.releases = new Releases(this.db);
+    this.steps = new RunSteps(this.db);
     // Before the columns that name a project. Memory keeps the projects, so Relay's own queries ask it for a name.
     this.memory = openMemory(this.db, this);
     this.db.function("project_name", (id) => id === null ? null : this.memory.projectName(id as string) ?? null);
@@ -224,6 +230,10 @@ export class Store implements MemoryHost {
 
   close() {
     this.db.close();
+  }
+
+  release() {
+    return this.releases.current();
   }
 
   transaction<T>(work: () => T): T {
@@ -399,6 +409,7 @@ export class Store implements MemoryHost {
   /** Call `memory.clearDeleted` after it, or after the last of several. */
   deleteConversation(id: string) {
     this.transaction(() => {
+      this.memory.chatDeleted(id);
       this.db.prepare(`DELETE FROM tool_files WHERE tool_id IN
         (SELECT tools.id FROM tools JOIN runs ON runs.id = tools.run_id WHERE runs.conversation_id = ?)`).run(id);
       this.db.prepare("DELETE FROM tools WHERE run_id IN (SELECT id FROM runs WHERE conversation_id = ?)").run(id);
@@ -408,7 +419,6 @@ export class Store implements MemoryHost {
       this.db.prepare("DELETE FROM messages WHERE conversation_id = ?").run(id);
       this.db.prepare("DELETE FROM checkpoints WHERE conversation_id = ?").run(id);
       this.db.prepare("DELETE FROM forwards WHERE source_id = ? OR target_id = ?").run(id, id);
-      this.memory.chatDeleted(id);
       this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
     });
     // The write-ahead log still held what was deleted. The chat is gone by now, also when this fails.
@@ -664,7 +674,7 @@ export class Store implements MemoryHost {
     capture?: Uint8Array,
     responseStyle?: Run["responseStyle"],
   ): SavedRun & { messageId: string } {
-    const messageId = randomUUID();
+    const messageId = randomUUID(), { reasoningEffort } = this.requireConversation(conversationId);
     const run: SavedRun & { messageId: string } = {
       id: randomUUID(),
       conversationId,
@@ -676,7 +686,8 @@ export class Store implements MemoryHost {
       status: "running",
       startedAt: new Date().toISOString(),
       responseStyle,
-      ...this.memory.begin(this.requireConversation(conversationId).id),
+      ...this.memory.begin(conversationId),
+      ...this.releases.forRun(reasoningEffort),
     };
     this.transaction(() => {
       this.message(conversationId, {
@@ -775,7 +786,7 @@ export class Store implements MemoryHost {
     }
   }
 
-  startTool(runId: string, name: string, input: unknown): ToolRecord {
+  startTool(runId: string, name: string, input: unknown, step?: number): ToolRecord {
     const record: ToolRecord = {
       id: randomUUID(),
       runId,
@@ -784,6 +795,8 @@ export class Store implements MemoryHost {
       output: null,
       status: "running",
       createdAt: new Date().toISOString(),
+      step,
+      seq: this.memory.position(),
     };
     this.db
       .prepare("INSERT INTO tools VALUES (?, ?, ?)")

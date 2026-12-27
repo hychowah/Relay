@@ -18,14 +18,15 @@ import type {
   BotInput,
   Operation, OperationResult, OperationProgress, ViewIntent, SurfaceContext, ReasoningEffort,
 } from "../shared/types.ts";
-import type { Harness } from "./harness.ts";
+import type { Harness, ToolCaller } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
 import { MemoryError, memoryTools, type MemoryToolName } from "./memory/index.ts";
+import { stepName, stepNamed } from "./run-steps.ts";
 import { createRuns } from "./runs.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
 import { quoting } from "./word-search.ts";
-import { isProviderMode, effortChoices, knownEfforts, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
+import { isProviderMode, effortChoices, knownEfforts, shownModel, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
 export interface AppIntegration {
   search?(query: string): Promise<Resource[]>;
@@ -172,7 +173,7 @@ export function createWorkspace(
     return integration(appId);
   }
 
-  /** What the agent is given at each model step, recorded with the run. */
+  /** What the agent is given at each model step, recorded with the run. `step` names it, for the agent's requests and tool calls. */
   function agentContext(sessionId: string) {
     const run = store.activeSessionRun(sessionId);
     if (!run) return null;
@@ -180,12 +181,17 @@ export function createWorkspace(
     const bot = botFor(run.conversationId);
     const inScope = appScope(run.conversationId);
     const registered = apps().filter((entry) => inScope(entry.id));
-    const { projects, memories } = store.memory.context({ runId: run.id, model: provider.model });
+    // Both or neither: a step without what it was given, or the other way round, would say something untrue.
+    const { step, projects, memories } = store.transaction(() => {
+      const step = store.steps.begin(run.id, store.memory.position());
+      return { step, ...store.memory.context(step) };
+    });
     const view = run.navigationSurface ? undefined : run.context;
     const currentApp: AppContext | undefined = run.navigationSurface
       ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
       : run.appContext;
     return {
+      step: stepName(step),
       conversationId: run.conversationId,
       bot: bot ?? null,
       ...projects,
@@ -365,19 +371,24 @@ export function createWorkspace(
     sessionId: string,
     name: string,
     raw: unknown,
+    from: ToolCaller = {},
   ): Promise<unknown> {
     const run = store.activeSessionRun(sessionId);
     if (!run) throw new Error("No active Relay request for this session.");
     const input = raw as Record<string, unknown>;
     const memoryTool = Object.hasOwn(memoryTools, name) ? name as MemoryToolName : undefined;
     const keeps = memoryTool && memoryTools[memoryTool].keeps;
+    const caller = from.step === undefined ? undefined : stepNamed(from.step);
+    // A late call of an earlier run is of no step of this one.
+    const step = caller?.runId === run.id ? caller.step : undefined;
+    if (step !== undefined && from.messageId) store.steps.wrote({ runId: run.id, step }, from.messageId);
     // The words of an answer are kept once, in the chat, where forgetting reaches them.
-    const tool = store.startTool(run.id, name, keeps?.input ? keeps.input(input) : name === "answer_wrong" ? { note: input.note } : input);
+    const tool = store.startTool(run.id, name, keeps?.input ? keeps.input(input) : name === "answer_wrong" ? { note: input.note } : input, step);
     let output: unknown;
     const signal = runs.signal(run.id);
     try {
       if (!runs.live(run.id)) throw new Error("The request was cancelled.");
-      if (memoryTool) output = store.memory.call({ runId: run.id, model: provider.model }, memoryTool, input);
+      if (memoryTool) output = store.memory.call({ runId: run.id, step: step ?? null, toolId: tool.id }, memoryTool, input);
       else if (!Object.hasOwn(handlers, name)) throw new Error("Tool is not enabled.");
       else output = await handlers[name as keyof typeof handlers]({ run, input, toolId: tool.id, signal });
     } catch (error) {
@@ -516,10 +527,7 @@ export function createWorkspace(
       const settings = await providerControls.update(input);
       Object.assign(provider, {
         mode: settings.mode,
-        model:
-          settings.mode === "fixture"
-            ? "Scripted local fixture"
-            : settings.model,
+        model: shownModel(settings.mode, settings.model),
       });
       return c.json(settings);
     } finally {

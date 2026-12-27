@@ -34,7 +34,7 @@ function open(t: TestContext) {
       const results = calls.map(([name, input]) => {
         const { keeps } = memoryTools[name] as { keeps?: { input?(input: object): unknown; output?(output: object): unknown } };
         const tool = store.startTool(run.id, name, keeps?.input?.(input) ?? input);
-        const output = store.memory.call({ runId: run.id, model: "model" }, name, input);
+        const output = store.memory.call({ runId: run.id, step: null }, name, input);
         store.finishTool(tool.id, keeps?.output?.(output as object) ?? output);
         return output as SavedMemory;
       });
@@ -156,7 +156,7 @@ test("an undone value is kept privately, and looks gone to the user and the agen
   const { results: [saved] } = db.ask(chat.id, "Use short answers", ["memory_save", { scope, key: "answers", content: "Short", words: "short answers" }]);
   await db.request("DELETE", `/api/memories/versions/${saved.versionId}`);
   assert.deepEqual(await db.request("GET", "/api/memories"), []);
-  const run = db.store.startRun(chat.id, "And now?", "device", "tab"), at = { runId: run.id, model: "model" };
+  const run = db.store.startRun(chat.id, "And now?", "device", "tab"), at = { runId: run.id, step: null };
   assert.partialDeepStrictEqual(db.store.memory.context(at).memories, { memories: [], forgottenKeys: ["answers"] });
   assert.deepEqual(db.store.memory.call(at, "memory_search", { query: "short" }), []);
   const { memoryIds, memoryVersions, undoneVersions } = db.store.snapshot(chat.id)!;

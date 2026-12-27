@@ -155,7 +155,7 @@ test("the user owns the page: the agent suggests against the page as it stands, 
   assert.equal((await json<Project>(`/api/projects/${projectId}`, "POST", { name: "Light arm" })).name, "Light arm");
   assert.equal((await save(0, "Goal: a light arm")).status, 200);
   assert.deepEqual(turn.context().project, { name: "Light arm", chosenBy: "user", page: { version: 1, text: "Goal: a light arm" } });
-  assert.partialDeepStrictEqual(inside(store).memory.given(turn.run.id), [{ pageVersion: 1 }]);
+  assert.equal(store.memory.record(turn.run.id).reads.at(-1)!.page!.version, 1);
   assert.match((await suggest(0, "Housing: 18 mm")).error!, /has changed/);
 
   const first = await suggest(1, "Goal: a light arm\nHousing: 18 mm");
@@ -273,10 +273,10 @@ test("another project is read only when the user names it, and nothing of it is 
   named.end();
   const { tools } = await json<Snapshot>(`/api/conversations/${id}`);
   assert.deepEqual(tools.at(-2)!.output, { project: "Robot arm", memoriesLeftOut: 0 });
-  const recorded = inside(store).memory.given(named.run.id).at(-1)!;
-  assert.deepEqual([recorded.projectId, recorded.memories.map((memory) => memory.versionId)], [arm.id, [value.versionId]], "What it returned, without the shared one");
+  const recorded = store.memory.record(named.run.id).reads.at(-1)!;
+  assert.deepEqual([recorded.path, recorded.page!.project, recorded.memories.map((memory) => memory.versionId)], ["project_read", "Robot arm", [value.versionId]], "What it returned, without the shared one");
   inside(store).memory.forget(value.id);
-  assert.doesNotMatch(JSON.stringify([(await json<Snapshot>(`/api/conversations/${id}`)).tools, inside(store).memory.given(named.run.id)]), /30 mm/);
+  assert.doesNotMatch(JSON.stringify([(await json<Snapshot>(`/api/conversations/${id}`)).tools, store.memory.record(named.run.id).reads.map(({ memories }) => memories)]), /30 mm/);
 });
 
 test("once the user says which project they meant, the decision before it is saved there", async (t) => {

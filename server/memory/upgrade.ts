@@ -30,14 +30,17 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
       CREATE TABLE IF NOT EXISTS forgotten_memories (
         scope TEXT NOT NULL, key TEXT NOT NULL, forgotten_at TEXT, PRIMARY KEY (scope, key)
       );
-      CREATE TABLE IF NOT EXISTS run_memories (
-        run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, model TEXT NOT NULL, versions TEXT NOT NULL,
-        characters INTEGER NOT NULL, left_out INTEGER NOT NULL, steps INTEGER NOT NULL, page_version INTEGER, project_id TEXT, times TEXT
+      CREATE TABLE IF NOT EXISTS memory_reads (
+        id INTEGER PRIMARY KEY, run_id TEXT NOT NULL, chat_id TEXT NOT NULL, step INTEGER, path TEXT, tool_id TEXT, seq INTEGER, at TEXT,
+        release_id TEXT, project_id TEXT, page_version INTEGER, returned TEXT, included TEXT NOT NULL, left_out TEXT NOT NULL,
+        characters INTEGER NOT NULL, model TEXT
       );
-      CREATE INDEX IF NOT EXISTS run_memories_run ON run_memories(run_id);
+      CREATE INDEX IF NOT EXISTS memory_reads_run ON memory_reads(run_id);
+      CREATE INDEX IF NOT EXISTS memory_reads_chat ON memory_reads(chat_id);
     `);
   migrate(db, host);
   releaseBots(db, host);
+  if (has("run_memories")) carryReads(db, host);
   db.exec(`DROP INDEX IF EXISTS memory_name;
       CREATE UNIQUE INDEX IF NOT EXISTS memory_place ON memories (COALESCE(project_id, bot_id, ''), key, applies_to)`);
   // An older release was here, and leaves deleted text in the file's free space, or Relay stopped before it cleared that.
@@ -49,14 +52,40 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
   // makes this release begin a new history after it.
   host.transaction(() => {
     db.exec(`CREATE TABLE IF NOT EXISTS memory_changes (
-        seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run_id TEXT, chat_id TEXT, data TEXT NOT NULL
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run_id TEXT, chat_id TEXT, data TEXT NOT NULL, release_id TEXT
       );
       CREATE TABLE IF NOT EXISTS ended_memories (
         version_id TEXT PRIMARY KEY, memory_id TEXT NOT NULL, bot_id TEXT, project_id TEXT, key TEXT NOT NULL, applies_to TEXT NOT NULL,
         created_at TEXT NOT NULL, data TEXT NOT NULL, until_seq INTEGER NOT NULL, how TEXT NOT NULL, moved_to TEXT, place INTEGER NOT NULL
       )`);
+    if (!db.prepare("PRAGMA table_info(memory_changes)").all().some((column) => column.name === "release_id"))
+      db.exec("ALTER TABLE memory_changes ADD COLUMN release_id TEXT");
     // The baseline: what is here now is known from this change on, and no state before it.
     if (!db.prepare("SELECT 1 FROM memory_changes").get()) db.prepare("INSERT INTO memory_changes (at, data) VALUES (?, '{}')").run(timeNow(host));
+  });
+}
+
+/**
+ * Until 2026-12-27 steps in a row that were given the same shared a row. Makes
+ * a row for each. An older release that runs here again makes and fills that
+ * table anew, so this then repeats for what it recorded, and removes the
+ * readings of the chats that it deleted.
+ */
+function carryReads(db: DatabaseSync, host: Pick<MemoryHost, "transaction">) {
+  host.transaction(() => {
+    const columns = db.prepare("PRAGMA table_info(run_memories)").all().map(({ name }) => name);
+    for (const column of ["page_version INTEGER", "project_id TEXT", "times TEXT"])
+      if (!columns.includes(column.split(" ")[0])) db.exec(`ALTER TABLE run_memories ADD COLUMN ${column}`);
+    db.exec("DELETE FROM memory_reads WHERE run_id NOT IN (SELECT id FROM runs)");
+    const add = db.prepare(`INSERT INTO memory_reads (run_id, chat_id, at, project_id, page_version, included, left_out, characters, model)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const { run_id, chat_id, times, steps, project_id, page_version, versions, left_out, characters, model } of db.prepare(`SELECT run_memories.*, conversation_id AS chat_id
+      FROM run_memories JOIN runs ON runs.id = run_id ORDER BY run_memories.rowid`).all()) {
+      const at = JSON.parse(times as string | null ?? "[]") as string[];
+      for (let step = 0; step < (steps as number); step++)
+        add.run(run_id, chat_id, at[step] ?? null, project_id, page_version, versions, String(left_out), characters, model);
+    }
+    db.exec("DROP TABLE run_memories");
   });
 }
 
@@ -82,9 +111,6 @@ function migrate(db: DatabaseSync, host: Pick<MemoryHost, "transaction">) {
     db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column);
   if (!has("forgotten_memories", "forgotten_at")) db.exec("ALTER TABLE forgotten_memories ADD COLUMN forgotten_at TEXT");
   if (!has("memories", "project_id")) db.exec("ALTER TABLE memories ADD COLUMN project_id TEXT REFERENCES projects(id)");
-  if (!has("run_memories", "page_version")) db.exec("ALTER TABLE run_memories ADD COLUMN page_version INTEGER");
-  if (!has("run_memories", "project_id")) db.exec("ALTER TABLE run_memories ADD COLUMN project_id TEXT");
-  if (!has("run_memories", "times")) db.exec("ALTER TABLE run_memories ADD COLUMN times TEXT");
   if (!has("memories", "data")) return;
   host.transaction(() => {
     db.exec(`

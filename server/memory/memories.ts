@@ -4,6 +4,7 @@ import { plain, searchWords } from "../word-search.ts";
 import { MemoryError } from "./error.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 import type { History } from "./history.ts";
+import type { Reader, Reading, Reads } from "./reads.ts";
 import { localDay, type MemoryScope, type MemoryStore, memoryScopes, scopeOf, tidy } from "./memory-store.ts";
 import { type ProjectStore, undecided } from "./project-store.ts";
 import { memoryReading } from "./tools.ts";
@@ -49,7 +50,7 @@ export function addMemories(app: Hono, host: Pick<MemoryHost, "bot" | "clock">, 
   });
 }
 
-const checkPrompt = (today: string, message: string, answer: string, bot: { name: string; objective: string } | undefined,
+export const checkPrompt = (today: string, message: string, answer: string, bot: { name: string; objective: string } | undefined,
   project: string | undefined, others: string[], memories: unknown[]) => `<relay_memory_check>
 Decide what a personal assistant should remember about its user from the one message below. Save only what will still be true next time and will change later answers. Most messages hold nothing to save. Read the message like this:
 ${memoryReading}
@@ -77,8 +78,11 @@ Answer with JSON only, in this shape, with the user's exact words. Add "appliesT
 Answer {"memories":[]} when there is nothing to save.
 </relay_memory_check>`;
 
+/** How long the check may take, in milliseconds, and how many memories it may save. */
+export const checkLimits = { time: 30_000, saves: 3 };
+
 /**
- * What the check may save from `reply`: at most three entries, each complete,
+ * What the check may save from `reply`: a few entries, each complete,
  * leaving out the model's own reading of what already stands word for word, with
  * the same conditions. Undefined for any other answer.
  */
@@ -87,7 +91,7 @@ function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown
   try { list = JSON.parse(reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1)).memories; }
   catch { return undefined; }
   const filled = (value: unknown) => typeof value === "string" && value.trim() !== "";
-  const valid = Array.isArray(list) && list.length <= 3 && list.every((entry) => entry && memoryScopes.includes(entry.scope) &&
+  const valid = Array.isArray(list) && list.length <= checkLimits.saves && list.every((entry) => entry && memoryScopes.includes(entry.scope) &&
     filled(entry.key) && filled(entry.content) && filled(entry.words));
   if (!valid) return undefined;
   const width = (scope: unknown) => memoryScopes.indexOf(scope as (typeof memoryScopes)[number]);
@@ -118,7 +122,10 @@ const memoryForAgent = (memory: Memory) => ({
 const misquoted = "words must be copied exactly from the user's latest message. Save nothing the user did not say.";
 
 /** The characters of memories the model is given at each step. */
-const givenLimit = 24_000;
+export const givenLimit = 24_000;
+
+/** The memories a search gives. */
+export const searchLimit = 20;
 
 /**
  * The agent's side of memory. Every save the agent makes goes through `save`,
@@ -129,7 +136,7 @@ const givenLimit = 24_000;
  * each save as a completed memory_save tool record on the run, the same shape
  * as the agent's own, so the chat shows both alike.
  */
-export function agentMemories(host: MemoryHost, projects: ProjectStore, store: MemoryStore, history: History) {
+export function agentMemories(host: MemoryHost, projects: ProjectStore, store: MemoryStore, history: History, reads: Reads) {
   const scope = (run: Run): MemoryScope =>
     ({ botId: host.chat(run.conversationId)!.botId, projectId: run.projectId ?? null });
 
@@ -171,19 +178,22 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
     return { ...memory, projectName: projects.get(memory.projectId)!.name };
   }
 
-  /** Those of `memories` that fit the model's limit, as it is given them, the versions they show, and how many were left out. */
+  const idsOf = (versions: MemoryVersion[]) => versions.map((version) => version.versionId);
+
+  /** Those of `memories` that fit the model's limit, as it is given them, and what that read. */
   function fitting(found: Memory[]) {
-    const memories: Array<ReturnType<typeof memoryForAgent>> = [], versionIds: string[] = [];
-    let characters = 0, leftOut = 0;
+    const memories: Array<ReturnType<typeof memoryForAgent>> = [];
+    const reading: Reading = { returned: [], included: [], leftOut: [], characters: 0 };
     for (const memory of found) {
-      const entry = memoryForAgent(memory);
+      const entry = memoryForAgent(memory), ids = idsOf([memory, ...memory.planned]);
       const size = JSON.stringify(entry).length;
-      if (characters + size > givenLimit) { leftOut++; continue; }
-      characters += size;
+      reading.returned.push(...ids);
+      if (reading.characters + size > givenLimit) { reading.leftOut.push(memory.versionId); continue; }
+      reading.characters += size;
       memories.push(entry);
-      versionIds.push(memory.versionId, ...memory.planned.map((version) => version.versionId));
+      reading.included.push(...ids);
     }
-    return { memories, versionIds, characters, leftOut };
+    return { memories, reading };
   }
 
   /** What each step of the run gives the model. */
@@ -233,8 +243,8 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
     /** One project's own memories, for a run that compares with it. */
     ofProject: (projectId: string) => fitting(store.visible({ botId: null, projectId }).filter((memory) => memory.projectId)),
 
-    /** The 20 memories that best match the words of `query`, or the newest, with their history and where each value came from. */
-    search(run: Run, query: string) {
+    /** The memories that best match the words of `query`, or the newest, with their history and where each value came from. Records what it gave. */
+    search(run: Run, query: string, reader: Reader) {
       const memories = store.visible(scope(run));
       const found = query.trim() ? searchWords(query, memories, (memory) => [memory.key, memory.appliesTo, memory.content,
         ...memory.planned.map((version) => version.content)].join(" ")).map(({ item }) => item) : memories;
@@ -242,9 +252,13 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
         ...forAgent(version), origin: version.origin, words: version.words,
         sourceConversationId: version.sourceConversationId, sourceMessageId: version.sourceMessageId,
       });
-      return found.slice(0, 20).map((memory) => ({
+      const shown = found.slice(0, searchLimit).map((memory) => ({
         ...memoryForAgent(memory), ...full(memory), planned: memory.planned.map(full), earlier: memory.earlier.map(full),
       }));
+      const ids = (memories: Memory[]) => memories.flatMap((memory) => idsOf([memory, ...memory.planned, ...memory.earlier]));
+      reads.add(run, "memory_search", reader, { returned: ids(found), included: ids(found.slice(0, searchLimit)),
+        leftOut: idsOf(found.slice(searchLimit)), characters: JSON.stringify(shown).length });
+      return shown;
     },
 
     /**
@@ -287,7 +301,7 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
     async afterReply(runId: string,
       complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again = false) {
       const startedAt = timeNow(host), refused: string[] = [], late = new AbortController(), done = new AbortController();
-      void host.clock.after(30_000, done.signal).then(() => late.abort(), () => {});
+      void host.clock.after(checkLimits.time, done.signal).then(() => late.abort(), () => {});
       const check = async (): Promise<MemoryCheck["outcome"]> => {
         const run = host.run(runId)!, { messages, tools } = host.chat(run.conversationId)!;
         const message = messages.find((item) => item.id === run.messageId)!;
@@ -296,9 +310,11 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
         const { botId, projectId } = scope(run);
         const all = projects.list();
         const answer = again || !all.length ? "" : messages.slice(messages.indexOf(message) + 1).map((item) => item.text).join("\n");
+        const { memories, reading } = given(run);
+        reads.add(run, "check", { step: null }, reading);
         const reply = await complete(checkPrompt(localDay(host.clock.now()), message.text, answer, botId ? host.bot(botId) : undefined,
           all.find((project) => project.id === projectId)?.name,
-          all.filter((project) => project.id !== projectId).map((project) => project.name), given(run).memories),
+          all.filter((project) => project.id !== projectId).map((project) => project.name), memories),
           AbortSignal.any([signal, late.signal]));
         const proposed = proposals(reply, store.visible(scope(run)));
         if (!proposed) return "failed";

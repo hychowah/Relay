@@ -18,7 +18,7 @@ async function until(condition: () => boolean) {
 type AgentCall = [tool: string, input: Record<string, unknown>];
 
 /** A run of a conversation outside any project, as the memory rules read it. */
-const runOf = (conversationId: string, startedAt = "") => ({ conversationId, startedAt }) as SavedRun;
+const runOf = (conversationId: string, startedAt = "") => ({ id: "run", conversationId, startedAt }) as SavedRun;
 
 // A chat whose agent replies at once, and whose after-reply check answers with `check`.
 function setup(t: TestContext, check: (prompt: string) => Promise<string>) {
@@ -216,15 +216,15 @@ test("the agent is given useful fields only, up to the limit, and told how many 
   const say = (index: number, content: string) => inside(store).memory.save({ botId: null, key: `memory ${index}` },
     { content, origin: "stated", words: content, statedAt: new Date(Date.UTC(2026, 10, 1, 12, index)).toISOString() });
   for (let index = 0; index < 78; index++) say(index, "x".repeat(90));
-  const { memories: given, characters, leftOut } = memories.given(runOf(chat.id));
-  assert.deepEqual([given.length, leftOut], [78, 0], "The 78 memories that once overran the limit");
-  assert.ok(characters <= 24_000);
+  const { memories: given, reading } = memories.given(runOf(chat.id));
+  assert.deepEqual([given.length, reading.leftOut], [78, []], "The 78 memories that once overran the limit");
+  assert.ok(reading.characters <= 24_000);
   assert.deepEqual(Object.keys(given[0]), ["id", "scope", "key", "content", "stated"]);
   assert.equal(given[0].key, "memory 77", "Newest first");
   for (let index = 78; index < 100; index++) say(index, "y".repeat(1000));
-  const full = memories.given(runOf(chat.id));
-  assert.equal(full.memories.length + full.leftOut, 100);
-  assert.ok(full.leftOut > 0 && full.characters <= 24_000);
+  const full = memories.given(runOf(chat.id)), { leftOut, characters } = full.reading;
+  assert.equal(full.memories.length + leftOut.length, 100);
+  assert.ok(leftOut.length > 0 && characters <= 24_000);
 });
 
 test("the agent searches a memory's history and takes back a wrong save", async (t) => {
@@ -236,7 +236,7 @@ test("the agent searches a memory's history and takes back a wrong save", async 
     { id, text, createdAt: `2026-12-01T09:0${minute}:00.000Z` }, { scope: "shared", key: "housing limit", content, words: text });
   say("first", "Use 18 mm for the housing", "18 mm", 1);
   const { id } = say("second", "Make it 20 mm, the motor grew", "20 mm", 2);
-  const [found] = memories.search(runOf(chat.id), "why housing limit");
+  const [found] = memories.search(runOf(chat.id), "why housing limit", { step: null });
   assert.deepEqual([found.content, found.words, found.earlier[0].content, found.earlier[0].sourceMessageId],
     ["20 mm", "Make it 20 mm, the motor grew", "18 mm", "first"]);
   const asked = "2026-12-01T09:03:00.000Z";
@@ -244,10 +244,10 @@ test("the agent searches a memory's history and takes back a wrong save", async 
   assert.deepEqual(memories.forget(runOf(chat.id, asked), { id, wrongSave: true }), { takenBack: "20 mm", key: "housing limit", now: "19 mm" },
     "The user's own edit stays");
   assert.deepEqual(memories.forget(runOf(chat.id, asked), { id }), { forgotten: true, key: "housing limit" });
-  assert.deepEqual(memories.search(runOf(chat.id), ""), []);
+  assert.deepEqual(memories.search(runOf(chat.id), "", { step: null }), []);
   assert.throws(() => say("second", "Make it 20 mm, the motor grew", "20 mm", 2), /forgot/);
   say("third", "Forget the housing limit; it is 21 mm", "21 mm", 3);
-  assert.equal(memories.search(runOf(chat.id), "")[0].content, "21 mm", "The message that asked to forget may say the new value");
+  assert.equal(memories.search(runOf(chat.id), "", { step: null })[0].content, "21 mm", "The message that asked to forget may say the new value");
   const corrected = say("fourth", "I was only asking, the limit is 22 mm", "22 mm", 4), takeBack = { id: corrected.id, wrongSave: true };
   assert.deepEqual(memories.forget(runOf(chat.id, corrected.statedAt), takeBack), { takenBack: "21 mm", key: "housing limit", now: "22 mm" },
     "So may the message that takes one back");
@@ -271,7 +271,7 @@ test("a request to forget reaches only what was said before it, and clears that 
   const say = (id: string, content: string, minute: number, extra = {}) => {
     const input = { scope: "shared", key, content, words: content, ...extra };
     const saved = call(id, "memory_save", input, () => memories.save(runOf(id), { id: "message", text: content, createdAt: at(minute) }, input));
-    call(id, "memory_search", {}, () => memories.search(runOf(id), ""));
+    call(id, "memory_search", {}, () => memories.search(runOf(id), "", { step: null }));
     return saved;
   };
   const forget = (input: Record<string, unknown>, minute: number) =>

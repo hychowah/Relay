@@ -7,7 +7,7 @@ import { type MemoryStore, tidy } from "./memory-store.ts";
 import { firstLine, type ProjectStore, undecided } from "./project-store.ts";
 
 /** The most a page holds: about one screen, and it is given to the model at every step. */
-const pageLimit = 4000;
+export const pageLimit = 4000;
 
 function nameField(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) throw new MemoryError("invalid", "Name is required.");

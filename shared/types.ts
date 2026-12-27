@@ -243,6 +243,9 @@ export interface Run {
   responseStyle?: "quick" | "standard" | "detailed";
   admittedAt?: string;
   firstTextAt?: string;
+  /** The release of Relay it ran on, and the thinking effort it got. Missing when Relay did not record them. */
+  releaseId?: string;
+  effort?: ReasoningEffort;
   /** Each check of its question for something to remember: one after a completed reply, and another when the user puts it in another project and nothing it saved moves there. */
   memoryChecks?: MemoryCheck[];
 }
@@ -271,6 +274,10 @@ export interface ToolRecord {
   progress?: OperationProgress[];
   status?: "running" | "completed";
   createdAt: string;
+  /** The model step of its run that called it, from 1. Missing when it was not recorded, and for what Relay itself saved after a reply. */
+  step?: number;
+  /** The number of the last change to memory when it began. */
+  seq?: number;
   /** A file the result left in the conversation, served at the tool's file route. */
   file?: { name: string; mimeType: string };
 }

@@ -110,3 +110,36 @@ test("gateway streams without buffering the answer, cancels upstream work, and n
     assert.equal(redirected,0);
   } finally {await gateway.close();await keyGate.close();await other.close();}
 });
+
+test("gateway keeps the step's name to itself and gives what the provider answered to it, but no refusal of key-gate", async t => {
+  const upstream: Array<Record<string,unknown>>=[];
+  let reply: (body: string) => [number,string,string];
+  const keyGate=await startKeyGate(async (req,res)=>{
+    upstream.push(req.headers);
+    let body="";for await(const chunk of req) body+=chunk;
+    const [status,type,text]=reply(body);
+    res.writeHead(status,{"Content-Type":type}).end(text);
+  });
+  const answered: unknown[]=[], warn=t.mock.method(console,"warn",()=>{});
+  const link=createKeyGate(keyGate.dataDir,keyGate.url), sent: string[]=[];
+  const gateway=await startProviderGateway("openai",{...link,send:(mode,path,request)=>{sent.push(...new Headers(request.headers).keys());return link.send(mode,path,request);}},
+    (step,delivery)=>{if(step==="broken/1") throw new Error("full");answered.push([step,delivery]);});
+  const send=async (step: string|undefined,answer: typeof reply)=>{
+    reply=answer;
+    const response=await fetch(gateway.url+"/responses",{method:"POST",headers:{authorization:`Bearer ${gateway.token}`,...(step?{"x-relay-step":step}:{})},body:"{}"});
+    return await response.text();
+  };
+  try {
+    const long=`event: response.created\ndata: ${JSON.stringify({type:"response.created",response:{instructions:"x".repeat(200_000),model:"gpt-real"}})}\n\ndata: {"model":"later"}\n\n`;
+    const stream: typeof reply=()=>[200,"text/event-stream",long];
+    assert.equal(await send("run/1",stream),long);
+    assert.equal(await send(undefined,stream),long);
+    assert.equal(await send("broken/1",stream),long,"A record that fails does not touch the answer");
+    await send("run/2",()=>[429,"application/json",'{"error":{"message":"slow down"}}']);
+    keyGate.setNordVPN(false);
+    assert.match(await send("run/3",stream),/NordVPN is not connected/);
+    assert.deepEqual(answered,[["run/1",{status:200}],["run/1",{status:200,model:"gpt-real"}],["run/2",{status:429}]]);
+    assert.ok(warn.mock.callCount()>0 && upstream.length===4 && sent.includes("content-length"));
+    assert.ok(!sent.includes("x-relay-step") && !upstream.some(headers=>"x-relay-step" in headers));
+  } finally {await gateway.close();await keyGate.close();}
+});

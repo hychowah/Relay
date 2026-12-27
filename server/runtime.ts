@@ -16,9 +16,11 @@ import { addConversationPins, conversationsData } from "./conversation-retention
 import { createDirectConnection } from "./provider-connection.ts";
 import { createKeyGate } from "./key-gate.ts";
 import { startProviderGateway } from "./provider-gateway.ts";
-import { Harness } from "./harness.ts";
+import { agentPrompt, Harness } from "./harness.ts";
+import { stepNamed } from "./run-steps.ts";
 import { listProviderModels } from "./provider-models.ts";
 import { ProviderSettingsStore } from "./provider-settings.ts";
+import { shownModel } from "../shared/provider.ts";
 import type { ProviderMode, ProviderSettings, ProviderUpdate } from "../shared/types.ts";
 
 export function providerConnection(dataDir: string) {
@@ -51,7 +53,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
     apps,
     {
       mode,
-      model: mode === "fixture" ? "Scripted local fixture" : model,
+      model: shownModel(mode, model),
     },
     {
       get: providerStatus, update: changeProvider,
@@ -85,7 +87,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   cleanTimer.unref();
 
   async function startAgent({ mode, model, reasoningEffort }: ProviderUpdate) {
-    const gateway = mode === "fixture" ? undefined : await startProviderGateway(mode, connection);
+    const gateway = mode === "fixture" ? undefined : await startProviderGateway(mode, connection, (step, delivery) => store.steps.answered(stepNamed(step), delivery));
     try {
       const harness = await Harness.start({
         dataDir: resolve(dataDir, "harness"),
@@ -108,7 +110,12 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
     }
   }
 
+  // Once the agent has started with it. A switch that fails goes back to the release before it, which still has its name.
+  const nowRuns = ({ mode, model, reasoningEffort = "default" }: ProviderUpdate) =>
+    store.releases.use({ provider: mode, model: shownModel(mode, model), effort: reasoningEffort, prompt: agentPrompt }, store.memory.describe());
+
   let agent = await startAgent(configuration);
+  nowRuns(configuration);
   workspace.setHarness(agent.harness);
   await workspace.purgeTrash();
   const trashTimer = setInterval(() => void workspace.purgeTrash(), 60_000);
@@ -141,6 +148,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
         "Provider settings could not be applied. Previous settings are still active.",
       );
     }
+    nowRuns(configuration);
     workspace.setHarness(agent.harness);
     return providerStatus();
   }

@@ -1,13 +1,15 @@
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import type { MemoryVersion, Run, Snapshot } from "../../shared/types.ts";
+import { describe, type ManagerDescription } from "./describe.ts";
 import { MemoryError } from "./error.ts";
-import { History } from "./history.ts";
+import { History, type MemorySave } from "./history.ts";
 import type { MemoryHost } from "./host.ts";
 import { addMemories, agentMemories } from "./memories.ts";
 import { localDay, type MemoryScope, MemoryStore } from "./memory-store.ts";
 import { ProjectStore } from "./project-store.ts";
 import { addProjects, agentProjects } from "./projects.ts";
+import { type Reader, type ReadPath, Reads } from "./reads.ts";
 import { type MemoryState, memoryStates } from "./state.ts";
 import { type MemoryToolName, memoryTools } from "./tools.ts";
 import { openTables } from "./upgrade.ts";
@@ -15,17 +17,15 @@ import { openTables } from "./upgrade.ts";
 // How Relay remembers: what the user said and decided, their projects, and what
 // each answer was given of both. The rest of Relay imports only this file.
 export { MemoryError };
-export type { Gap } from "./history.ts";
+export type { Gap, MemorySave } from "./history.ts";
 export type { Chat, MemoryHost, Placed } from "./host.ts";
-export type { MemoryScope, MemoryState };
+export type { ManagerDescription, MemoryScope, MemoryState };
 /** The agent's memory and project tools: text, input, and what the record of a call keeps. */
 export { type MemoryToolName, memoryTools };
 
-/** One model step of a run. */
-export interface At {
+/** One model step of a run, and its tool call when it makes one. The step is null when it is not known. */
+export interface At extends Reader {
   runId: string;
-  /** The model that is asked. */
-  model: string;
 }
 
 /** What one step gives the model, in the two places it has in the workspace text. */
@@ -40,26 +40,42 @@ export type MemoryContext = {
   };
 };
 
-/** Steps in a row that gave the model the same, as one. */
+/** One time that a model was given something of memory. */
 export interface MemoryRead {
-  model: string;
-  /** The time of each step; null for a run from before that was recorded. */
-  at: string[] | null;
-  steps: number;
-  characters: number;
-  leftOut: number;
-  /** In the order given. A value undone or forgotten since has only its id. */
+  /** Null when it was not recorded, and for the check after a reply, which is no step. */
+  step: number | null;
+  /** Null: from before 2026-12-27, when nothing told a step's own reading from that of `project_read`. */
+  path: ReadPath | null;
+  /** The record of the tool call that read, with its query. */
+  toolId: string | null;
+  /** The state it read, for `stateAt`. */
+  position: number | null;
+  at: string | null;
+  releaseId: string | null;
+  /** Only for one from before releases were recorded, which name it since. */
+  model: string | null;
+  /** The ids of all that was found, in order; null when only the number of those left out is known. */
+  returned: string[] | null;
+  /** What it was given, in order. A value no longer in memory has only its id. */
   memories: Array<(MemoryVersion & { key: string }) | { versionId: string; removed: true }>;
+  /** The memories that did not fit, each by the id of the value that stands, or only how many. */
+  leftOut: string[] | number;
+  characters: number;
   /** The page as the step was given it, not as it is now. A version that Relay has no copy of has only its number. */
   page: { project: string; version: number; text?: string; removed?: true } | null;
 }
 
-/** What memory recorded of a run, in order. No reads: it was not recorded. */
+/** What memory recorded of a run, in order. */
 export interface RunRecord {
   reads: MemoryRead[];
+  saves: MemorySave[];
+  /** What nobody can tell: whether it was given anything, at which steps, or whether `saves` is all it saved. */
+  missing: Array<"reads" | "steps" | "saves">;
 }
 
 export interface Memory {
+  /** How this memory works: its contract, limits and prompts. No secret, and nothing of the user's. */
+  describe(): ManagerDescription;
   /** The project a new question starts in. Changes nothing. */
   begin(chatId: string): Pick<Run, "projectId" | "projectBy">;
   /** What this step gives the model. Records the read. */
@@ -88,9 +104,9 @@ export interface Memory {
   /** Undefined for no such project. */
   projectName(id: string): string | undefined;
   /**
-   * Keeps the memories a chat left, without their link to it, and erases the
-   * values from it that are kept only privately, but those of `kept`. Call it
-   * inside the transaction that deletes the chat, and `clearDeleted` after it.
+   * Keeps the memories a chat left, without their link to it. Erases the
+   * values from it that are kept only privately, but those of `kept`, and what
+   * was recorded of its readings. Call it inside the transaction that deletes the chat, and `clearDeleted` after it.
    */
   chatDeleted(chatId: string, kept?: string[]): void;
   /** Clears the file of what `chatDeleted` erased, if anything. It can hold up Relay for a moment, so call it once, after the last of several chats. */
@@ -109,44 +125,52 @@ export interface Memory {
  */
 export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
   openTables(db, host);
-  const history = new History(db, host), projects = new ProjectStore(db, host, history), memories = new MemoryStore(db, host, projects, history);
+  const history = new History(db, host), reads = new Reads(db, host, history), projects = new ProjectStore(db, host, history), memories = new MemoryStore(db, host, projects, history);
   const states = memoryStates(db, history, projects);
   memories.clearGone();
-  const agent = agentMemories(host, projects, memories, history), placing = agentProjects(host, projects, memories);
-  const tools: Record<MemoryToolName, (run: Run, input: Record<string, unknown>, model: string) => unknown> = {
-    memory_search: (run, input) => agent.search(run, typeof input.query === "string" ? input.query : ""),
+  const agent = agentMemories(host, projects, memories, history, reads), placing = agentProjects(host, projects, memories);
+  const tools: Record<MemoryToolName, (run: Run, input: Record<string, unknown>, at: At) => unknown> = {
+    memory_search: (run, input, at) => agent.search(run, typeof input.query === "string" ? input.query : "", at),
     memory_save: agent.saveSaid,
     memory_forget: agent.forget,
     project_use: placing.use,
-    project_read(run, input, model) {
+    project_read(run, input, at) {
       const { id, name, page } = placing.other(run, input);
-      const given = agent.ofProject(id);
-      memories.recordGiven(run.id, model, given, id, page.version);
-      return { project: name, page: page.text, memories: given.memories, memoriesLeftOut: given.leftOut };
+      const { memories, reading } = agent.ofProject(id);
+      reads.add(run, "project_read", at, reading, id, page.version);
+      return { project: name, page: page.text, memories, memoriesLeftOut: reading.leftOut.length };
     },
     project_page_suggest: placing.suggestPage,
   };
   return {
+    describe,
     begin: (chatId) => projects.startOf(chatId),
-    context({ runId, model }) {
-      const run = host.run(runId)!, given = agent.given(run), project = placing.given(run);
-      memories.recordGiven(runId, model, given, run.projectId, project.project?.page.version);
+    context(at) {
+      const run = host.run(at.runId)!, { memories, reading } = agent.given(run), project = placing.given(run);
+      reads.add(run, "context", at, reading, run.projectId, project.project?.page.version);
       return {
         projects: project,
-        memories: { today: localDay(host.clock.now()), memories: given.memories, memoriesLeftOut: given.leftOut, forgottenKeys: agent.forgottenKeys(run) },
+        memories: { today: localDay(host.clock.now()), memories, memoriesLeftOut: reading.leftOut.length, forgottenKeys: agent.forgottenKeys(run) },
       };
     },
-    call({ runId, model }, tool, input) {
-      const run = host.run(runId)!;
-      return history.change(() => tools[tool](run, input as Record<string, unknown>, model), { runId, chatId: run.conversationId });
+    call(at, tool, input) {
+      const run = host.run(at.runId)!;
+      return history.change(() => tools[tool](run, input as Record<string, unknown>, at), { runId: run.id, chatId: run.conversationId });
     },
     afterReply: agent.afterReply,
     record(runId) {
       const run = host.run(runId);
       // An older step has no project of its own: it was in the run's, as it was before any correction.
       const first = run?.projectFirst ? run.projectFirst.id : run?.projectId;
-      return { reads: memories.given(runId).map(({ projectId, pageVersion, ...step }) =>
-        ({ ...step, page: projects.pageGiven(projectId ?? first, pageVersion) })) };
+      const given = reads.of(runId).map(({ projectId, pageVersion, included, ...read }) =>
+        ({ ...read, memories: memories.valuesOf(included), page: projects.pageGiven(projectId ?? first, pageVersion) }));
+      const saves = history.savedBy(runId).map(({ versionId, ...save }) => ({ value: memories.valuesOf([versionId])[0], ...save }));
+      // An older release recorded no paths, and maybe not that a save was this run's. A check can run again long after it, and tells nothing of the steps.
+      const ofSteps = given.filter(({ path }) => path !== "check"), recorded = ofSteps.some(({ path }) => path !== null);
+      return { reads: given, saves, missing: [
+        ...(recorded ? [] : ofSteps.length ? ["steps" as const] : ["reads" as const, "steps" as const]),
+        ...(recorded && run && run.startedAt >= history.began() ? [] : ["saves" as const]),
+      ] };
     },
     position: () => history.position(),
     stateAt: states.at,
@@ -162,7 +186,10 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
     correct: (runId, projectId) => history.change(() => placing.correct(runId, projectId), { chatId: host.run(runId)!.conversationId }),
     shownIn: (chatId) => ({ ...memories.savesFrom(chatId), openSuggestions: projects.openSuggestions(chatId) }),
     projectName: (id) => projects.nameOf(id),
-    chatDeleted: (chatId, kept = []) => memories.chatDeleted(chatId, kept),
+    chatDeleted(chatId, kept = []) {
+      memories.chatDeleted(chatId, kept);
+      reads.chatDeleted(chatId);
+    },
     clearDeleted: () => history.clearDeleted(),
     routes() {
       const app = new Hono();
