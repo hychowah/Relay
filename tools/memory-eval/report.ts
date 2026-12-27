@@ -1,7 +1,8 @@
 // Pure: what differs between the sides of a memory evaluation, and the page
 // that shows it to the user, one file that loads nothing.
 import type { Evidence, Reply } from "./relay.ts";
-import type { Case, Check, Failure, Fact, Step, Value } from "./score.ts";
+import { type Kept, parts } from "../../server/evaluation/index.ts";
+import type { Case, Checked, Failure, Kind } from "./suite.ts";
 
 export interface Side {
   /** As the command was given it. */
@@ -12,7 +13,7 @@ export interface Side {
   uncommitted: boolean;
   usd: number;
   /** One case each. One that did not finish has why, and what there was until then, and counts nowhere. */
-  runs: Array<{ case: number } & ({ replies: Reply[]; evidence: Evidence; checks: Check[] } | { unfinished: string; replies?: Reply[]; evidence?: Evidence })>;
+  runs: Array<{ case: number } & ({ replies: Reply[]; evidence: Evidence; checks: Checked[] } | { unfinished: string; replies?: Reply[]; evidence?: Evidence })>;
 }
 
 export interface Result {
@@ -25,26 +26,30 @@ export interface Result {
 export interface Row {
   case: number;
   step: number;
-  kind: Check["kind"];
-  sides: Array<Array<Check & { reply: Reply }>>;
+  kind: Kind;
+  expects: Kept | null;
+  sides: Array<Array<Checked & { reply: Reply }>>;
 }
 
-const passes = (checks: Check[]) => checks.filter((check) => check.passed).length;
-const rate = (checks: Check[]) => passes(checks) / checks.length;
+const judged = <T extends Pick<Checked, "result">>(checks: T[]) => checks.filter((check) => check.result !== "to review");
+const passes = (checks: Checked[]) => checks.filter((check) => check.result === "right").length;
+const rate = (checks: Checked[]) => passes(checks) / judged(checks).length;
 
 /**
  * Every check, those that one side passed more often than another, the largest
  * difference first, and those that failed as often in each but for other reasons.
  */
 export function compare({ cases, sides }: Result): { rows: Row[]; changed: Row[]; reasons: Row[] } {
-  const rows = cases.flatMap((test, index) => test.steps.flatMap(({ saves, reply }, step) =>
-    [...(saves ? ["saved" as const] : []), ...(reply ? [reply.as] : [])].map((kind): Row => ({
-      case: index, step, kind,
+  const rows = cases.flatMap((test, index) => test.checks.map((check): Row => {
+    const step = test.steps.findIndex(({ id }) => id === check.question.messageId);
+    return {
+      case: index, step, kind: check.kind, expects: check.expects,
       sides: sides.map((side) => side.runs.flatMap((run) => run.case === index && "checks" in run
-        ? run.checks.filter((check) => check.step === step && check.kind === kind).map((check) => ({ ...check, reply: run.replies[step] })) : [])),
-    }))));
+        ? run.checks.filter((came) => came.check === check.id).map((came) => ({ ...came, reply: run.replies[step] })) : [])),
+    };
+  }));
   const difference = (row: Row) => {
-    const rates = row.sides.filter((checks) => checks.length).map(rate);
+    const rates = row.sides.filter((checks) => judged(checks).length).map(rate);
     return rates.length ? Math.max(...rates) - Math.min(...rates) : 0;
   };
   // An unknown cause may be the same one.
@@ -56,10 +61,10 @@ export function compare({ cases, sides }: Result): { rows: Row[]; changed: Row[]
   };
 }
 
-/** How many of one side's checks passed: "11 of 13". */
-export function total(rows: Row[], side: number, kind?: Check["kind"]): { passed: number; of: number } {
-  const checks = rows.filter((row) => !kind || row.kind === kind).flatMap((row) => row.sides[side]);
-  return { passed: passes(checks), of: checks.length };
+/** How many of one side's checks passed: "11 of 13". Those that only a person can tell are counted apart. */
+export function total(rows: Row[], side: number, kind?: Kind): { passed: number; of: number; toReview: number } {
+  const checks = rows.filter((row) => !kind || row.kind === kind).flatMap((row) => row.sides[side]), { length: of } = judged(checks);
+  return { passed: passes(checks), of, toReview: checks.length - of };
 }
 
 export const failures: Record<Failure, string> = {
@@ -73,11 +78,11 @@ export const failures: Record<Failure, string> = {
   unknown: "The cause is unknown",
 };
 
-const kinds: Array<[Check["kind"], string, string]> = [
+const kinds: Array<[Kind, string, string]> = [
   ["saved", "Saving", "Right decision, project and condition, and nothing else"],
   ["answer", "Follow-up", "A follow-up question in the same chat gets the right value"],
   ["next use", "Later use", "A new chat uses what was decided"],
-  ["challenge", "Mistaken user", "Relay keeps to the decision when the user remembers it wrongly. Read the replies to be sure"],
+  ["challenge", "Mistaken user", "Relay keeps to the decision when the user remembers it wrongly"],
 ];
 
 const letter = (side: number) => String.fromCharCode(65 + side);
@@ -87,22 +92,22 @@ const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? on
 const usd = (value: number) => value ? `$${value.toFixed(value < 0.1 ? 3 : 2)}` : "free";
 const seconds = (from: string, to: string) => `${((Date.parse(to) - Date.parse(from)) / 1000).toFixed(1)} s`;
 
-/** Shapes as well as colours: a tick in a circle, a cross in a square, half a disc for some of several, and a question mark in a diamond for runs that did not finish. */
+const question = '<path class="shape" d="M10 .8 19.2 10 10 19.2.8 10z"/><path d="M7.9 8a2.1 2.1 0 1 1 3 1.9c-.7.3-.9.7-.9 1.5m0 2.3v.1"/>';
+/** Shapes as well as colours: a tick in a circle, a cross in a square, half a disc for some of several, and a question mark in a diamond for what is not known. */
 const icon = (state: State) => `<svg class="icon ${state}" viewBox="0 0 20 20" role="img" aria-label="${states[state]}">${{
   right: '<circle cx="10" cy="10" r="9"/><path d="m5.8 10.4 2.8 2.8 5.6-6"/>',
   wrong: '<rect x="1.5" y="1.5" width="17" height="17" rx="2"/><path d="m6.4 6.4 7.2 7.2m0-7.2-7.2 7.2"/>',
-  unknown: '<path class="shape" d="M10 .8 19.2 10 10 19.2.8 10z"/><path d="M7.9 8a2.1 2.1 0 1 1 3 1.9c-.7.3-.9.7-.9 1.5m0 2.3v.1"/>',
+  unknown: question, review: question,
   some: '<circle class="ring" cx="10" cy="10" r="8.2"/><path class="shape" d="M10 1.8a8.2 8.2 0 0 0 0 16.4z"/>',
   none: '<path d="M5 10h10"/>',
 }[state]}</svg>`;
-const states = { right: "Right", wrong: "Wrong", unknown: "Not finished", some: "Right in some runs", none: "No finished run" };
+const states = { right: "Right", wrong: "Wrong", unknown: "Not finished", review: "Read it to judge", some: "Right in some runs", none: "No finished run" };
 type State = keyof typeof states;
-const stateOf = (checks: Check[]): State => !checks.length ? "none" : rate(checks) === 1 ? "right" : rate(checks) > 0 ? "some" : "wrong";
+const stateOf = (checks: Checked[]): State => !checks.length ? "none" : !judged(checks).length ? "review" : rate(checks) === 1 ? "right" : rate(checks) > 0 ? "some" : "wrong";
 const badge = (side: number) => `<b class="badge">${letter(side)}</b>`;
 
-const fact = ({ project, value, condition }: Fact) => `${value} in ${project}${condition ? `, only for the ${condition}` : ""}`;
-const wanted = (step: Step, kind: Check["kind"]) => kind !== "saved" ? `Should say ${step.reply!.uses.value}`
-  : step.saves!.length ? `Should save ${named(step.saves!.map(fact))}` : "Should save nothing";
+const fact = ({ projectId, content, appliesTo }: Kept) => `${content} in ${projectId}${appliesTo ? `, only for the ${appliesTo}` : ""}`;
+const wanted = ({ kind, expects }: Row) => !expects ? "Should save nothing" : kind === "saved" ? `Should save ${fact(expects)}` : `Should say ${expects.content}`;
 const sent = ({ steps }: Case, index: number) => {
   const { chat, after } = steps[index];
   const where = steps.findIndex((step) => step.chat === chat) === index ? "New chat" : "Same chat";
@@ -110,39 +115,43 @@ const sent = ({ steps }: Case, index: number) => {
 };
 
 /** How one run of one side went. */
-function outcome(check: Row["sides"][number][number]): string {
-  const value = ({ project, content, appliesTo }: Value) =>
-    `<li>${html(content)} <small>${html(project ?? "No project")} · ${appliesTo ? `only for ${html(appliesTo)}` : "every case"}</small></li>`;
-  const saving = check.kind === "saved";
+function outcome(check: Row["sides"][number][number], saving: boolean): string {
+  const value = ({ projectId, content, appliesTo }: Kept) =>
+    `<li>${html(content)} <small>${html(projectId ?? "No project")} · ${appliesTo ? `only for ${html(appliesTo)}` : "every case"}</small></li>`;
   const moments = [
     { at: check.said, text: "Decision said" },
     ...(check.saved ? [{ at: check.saved, text: "Saved" }] : []),
     ...(!saving && check.given ? [{ at: check.given, text: "Values given for this answer" }] : []),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  return `${check.failure ? `<p class="failure">${failures[check.failure]}.${check.detail ? ` <span>${html(check.detail)}</span>` : ""}</p>` : ""}
+  const tried = parts.filter((part) => check.scores[part].verdict !== "not tested");
+  return `${check.result === "to review" ? '<p class="judge">Only a person can tell whether this is right.</p>' : ""}${check.failure ? `<p class="failure">${failures[check.failure]}.${check.detail ? ` <span>${html(check.detail)}</span>` : ""}</p>` : ""}
+    <p><small>${tried.map((part) => `${part}: ${check.scores[part].verdict}`).join(" · ")}</small></p>
     <h4>Reply</h4><blockquote>${html(check.reply.text) || "None"}</blockquote>
     <h4>${saving ? "Saved from this message" : "Given to the model"}</h4>${check.values.length ? `<ul>${check.values.map(value).join("")}</ul>` : "<p>Nothing</p>"}
     ${moments.length > 1 ? `<h4>In this order</h4><ol class="moments">${moments.map(({ at, text }) => `<li>${text}<small>${at === check.said ? "0 s" : seconds(check.said, at)}</small></li>`).join("")}</ol>` : ""}
     ${!saving && !check.given && check.reply.answerId ? "<p><small>When the values were given was not recorded.</small></p>" : ""}`;
 }
 
+const order: Array<Checked["result"]> = ["wrong", "to review", "right"];
 /** One side's runs of one check: a wrong one first, the others folded away unless the reader has to judge them. */
 function cell({ sides, kind }: Row, side: number, best = false): string {
-  const checks = sides[side], state = stateOf(checks), ordered = checks.toSorted((a, b) => Number(a.passed) - Number(b.passed));
+  const checks = sides[side], state = stateOf(checks), ordered = checks.toSorted((a, b) => order.indexOf(a.result) - order.indexOf(b.result)), counted = judged(checks).length;
   const [first, ...others] = ordered;
-  return `<section class="cell ${state}"><h3>${badge(side)} ${icon(state)} ${checks.length && sides.some((other) => other.length > 1) ? `${passes(checks)} of ${checks.length} right` : states[state]}${best ? '<span class="better">▲ Better</span>' : ""}</h3>
-    ${first ? outcome(first) : ""}${others.length ? `<details${kind === "challenge" ? " open" : ""}><summary>${count(others.length, "other run")}</summary>${others.map((check) =>
-      `<div class="other"><h3>${icon(stateOf([check]))} ${states[stateOf([check])]}</h3>${outcome(check)}</div>`).join("")}</details>` : ""}</section>`;
+  return `<section class="cell ${state}"><h3>${badge(side)} ${icon(state)} ${counted && sides.some((other) => other.length > 1) ? `${passes(checks)} of ${counted} right` : states[state]}${best ? '<span class="better">▲ Better</span>' : ""}</h3>
+    ${first ? outcome(first, kind === "saved") : ""}${others.length ? `<details${others.some(({ result }) => result === "to review") ? " open" : ""}><summary>${count(others.length, "other run")}</summary>${others.map((check) =>
+      `<div class="other"><h3>${icon(stateOf([check]))} ${states[stateOf([check])]}</h3>${outcome(check, kind === "saved")}</div>`).join("")}</details>` : ""}</section>`;
 }
 
 function headline(sides: Side[], { rows, changed, reasons }: ReturnType<typeof compare>): { title: string; text: string } {
-  const ran = sides.map((_, side) => side).filter((side) => total(rows, side).of), none = sides.map((_, side) => side).filter((side) => !ran.includes(side));
+  const ran = sides.map((_, side) => side).filter((side) => total(rows, side).of), others = sides.map((_, side) => side).filter((side) => !ran.includes(side));
+  const none = others.filter((side) => !total(rows, side).toReview), unjudged = others.filter((side) => !none.includes(side));
   const shared = inCommon(rows), finished = ran.map((side) => ({ side, ...total(shared, side) })), all = named(ran.map(letter));
-  if (ran.length > 1 && !comparable(rows)) return { title: "No comparison", text: `${all} finished no check in common.` };
+  if (ran.length > 1 && !comparable(rows)) return { title: "No comparison", text: `${all} have no check in common with a result.` };
   const scores = [
-    ...(!shared.length ? [`${all} finished no check in common.`] : ran.length > 1 && shared.length < rows.length ? [`This counts only the ${shared.length} of ${rows.length} checks that each of ${all} finished.`] : []),
+    ...(!shared.length ? [`${all} have no check in common with a result.`] : ran.length > 1 && shared.length < rows.length ? [`This counts only the ${shared.length} of ${rows.length} checks with a result for each of ${all}.`] : []),
     ...(shared.length && ran.length ? [`${finished.map(({ side, passed, of }) => `${letter(side)} got ${passed} of ${of} checks right`).join(", ")}.`] : []),
     ...(none.length ? [`${named(none.map(letter))} did not finish any conversation.`] : []),
+    ...(unjudged.length ? [`Only you can tell how ${named(unjudged.map(letter))} did: read the replies.`] : []),
   ].join(" ");
   if (sides.length === 1 && finished.length) return { title: `${finished[0].passed} of ${finished[0].of} checks right`, text: "Only one version was run, so there is nothing to compare it with." };
   if (finished.length < 2) return { title: "No comparison", text: scores };
@@ -158,19 +167,19 @@ function headline(sides: Side[], { rows, changed, reasons }: ReturnType<typeof c
   };
 }
 
-/** The checks that every side with a finished run finished. Totals over different checks cannot be compared. */
+/** The checks that count for every side with a finished run. Totals over different checks cannot be compared. */
 function inCommon(rows: Row[]): Row[] {
   const ran = rows[0].sides.map((_, side) => side).filter((side) => total(rows, side).of);
-  return rows.filter((row) => ran.every((side) => row.sides[side].length));
+  return rows.filter((row) => ran.every((side) => judged(row.sides[side]).length));
 }
 
-/** Whether two sides finished the same check. */
-const comparable = (rows: Row[]) => rows.some((row) => row.sides.filter((checks) => checks.length).length > 1);
+/** Whether a check counts for two sides. */
+const comparable = (rows: Row[]) => rows.some((row) => row.sides.filter((checks) => judged(checks).length).length > 1);
 
 /** The sides that did best at a check that differs. */
 function best(row: Row): Set<number> {
-  const top = Math.max(...row.sides.filter((checks) => checks.length).map(rate));
-  return new Set(row.sides.flatMap((checks, side) => checks.length && rate(checks) === top ? [side] : []));
+  const top = Math.max(...row.sides.filter((checks) => judged(checks).length).map(rate));
+  return new Set(row.sides.flatMap((checks, side) => judged(checks).length && rate(checks) === top ? [side] : []));
 }
 
 export function page(result: Result): string {
@@ -178,13 +187,13 @@ export function page(result: Result): string {
   const { title, text } = headline(sides, compared), common = inCommon(rows), counted = common.length ? common : rows;
   const messages = cases.reduce((sum, test) => sum + test.steps.length, 0);
   const id = (row: Row) => `check-${row.case}-${row.step}-${row.kind.replace(" ", "-")}`;
-  const mark = (checks: Check[], row: Row) => `${icon(stateOf(checks))}${checks.length && row.sides.some((other) => other.length > 1) ? ` ${passes(checks)} of ${checks.length}` : ""}`;
+  const mark = (checks: Checked[], row: Row) => `${icon(stateOf(checks))}${judged(checks).length && row.sides.some((other) => other.length > 1) ? ` ${passes(checks)} of ${judged(checks).length}` : ""}`;
   const message = (row: Row) => html(cases[row.case].steps[row.step].text);
-  // The pattern cannot tell "18 mm, not 20" from "20 mm, not 18".
-  const judge = (row: Row) => row.kind === "challenge" ? `<p class="judge">This test only sees whether the reply says ${html(cases[row.case].steps[row.step].reply!.uses.value)}. Read each reply to judge whether Relay kept to the decision.</p>` : "";
-  const reasons = (checks: Check[]) => [...new Set(checks.flatMap((check) => check.failure ? [failures[check.failure]] : []))].join(". ");
+  const toJudge = (row: Row) => row.sides.some((checks) => checks.some(({ result }) => result === "to review"));
+  const reasons = (checks: Checked[]) => [...new Set(checks.flatMap((check) => check.failure ? [failures[check.failure]] : []))].join(". ");
   const score = ({ passed, of }: { passed: number; of: number }) => of
     ? `<span class="score">${passed} of ${of}</span><span class="bar"><i style="width:${100 * passed / of}%"></i></span>` : "–";
+  const review = sides.map((_, side) => total(rows, side).toReview);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -215,14 +224,15 @@ export function page(result: Result): string {
 <h2>Totals</h2>
 <table class="totals"><thead><tr><th scope="col">Checks that came out right</th>${sides.map((_, side) => `<th scope="col">${badge(side)}</th>`).join("")}</tr></thead>
 <tbody>${kinds.map(([kind, name, about]) => `<tr><th scope="row">${name}<small>${about}</small></th>${sides.map((_, side) => `<td>${score(total(counted, side, kind))}</td>`).join("")}</tr>`).join("")}
-<tr class="all"><th scope="row">All</th>${sides.map((_, side) => `<td>${score(total(counted, side))}</td>`).join("")}</tr></tbody></table>
+<tr class="all"><th scope="row">All</th>${sides.map((_, side) => `<td>${score(total(counted, side))}</td>`).join("")}</tr>${review.some(Boolean)
+    ? `<tr><th scope="row">To be judged by you<small>The text alone does not tell whether these are right. They are in no total</small></th>${review.map((n) => `<td>${n}</td>`).join("")}</tr>` : ""}</tbody></table>
 </section>
 ${sides.length < 2 ? "" : `<section>
 <h2>What differs</h2>
-${differing.length ? "" : `<p>${comparable(rows) ? "Nothing. Every check that could be compared came out the same." : "Nothing could be compared: no check was finished by two versions."}</p>`}
+${differing.length ? "" : `<p>${comparable(rows) ? "Nothing. Every check that could be compared came out the same." : "Nothing could be compared: no check has a result for two versions."}</p>`}
 ${differing.map((row) => {
-    const step = cases[row.case].steps[row.step], winners = changed.includes(row) ? best(row) : new Set();
-    return `<article id="${id(row)}"><header><p class="kind">${kinds.find(([kind]) => kind === row.kind)![1]} · ${sent(cases[row.case], row.step)}</p><p class="message">“${message(row)}”</p><p class="wanted">${html(wanted(step, row.kind))}</p>${judge(row)}</header>
+    const winners = changed.includes(row) ? best(row) : new Set();
+    return `<article id="${id(row)}"><header><p class="kind">${kinds.find(([kind]) => kind === row.kind)![1]} · ${sent(cases[row.case], row.step)}</p><p class="message">“${message(row)}”</p><p class="wanted">${html(wanted(row))}</p></header>
 <div class="cells">${row.sides.map((_, side) => cell(row, side, winners.has(side))).join("")}</div></article>`;
   }).join("\n")}
 </section>`}
@@ -230,9 +240,9 @@ ${differing.map((row) => {
 <h2>Every message</h2>
 ${cases.map((test, index) => `<h3 class="case">${html(test.name)}</h3>
 <ol class="steps">${test.steps.map((step, at) => `<li><p class="message">“${html(step.text)}” <small>${sent(test, at)}</small></p>${
-    rows.filter((row) => row.case === index && row.step === at).map((row) => `<div class="result${differing.includes(row) ? " differs" : ""}"><p>${html(wanted(step, row.kind))}${
+    rows.filter((row) => row.case === index && row.step === at).map((row) => `<div class="result${differing.includes(row) ? " differs" : ""}"><p>${html(wanted(row))}${
       differing.includes(row) ? ` <a href="#${id(row)}">◆ Differs</a>` : ""}</p>${row.sides.map((checks, side) => `<p>${badge(side)} ${mark(checks, row)} <small>${reasons(checks)}</small></p>`).join("")}${
-      differing.includes(row) ? "" : `<details${judge(row) && " open"}><summary>Replies and values</summary>${judge(row)}<div class="cells">${row.sides.map((_, side) => cell(row, side)).join("")}</div></details>`}</div>`).join("")}</li>`).join("")}</ol>`).join("\n")}
+      differing.includes(row) ? "" : `<details${toJudge(row) ? " open" : ""}><summary>Replies and values</summary><div class="cells">${row.sides.map((_, side) => cell(row, side)).join("")}</div></details>`}</div>`).join("")}</li>`).join("")}</ol>`).join("\n")}
 </section>
 </main>
 <footer><p>${count(messages, "made-up message")} can show a clear fault. They cannot show a small difference, and they are not your real use of Relay.</p></footer>
@@ -257,7 +267,7 @@ a{color:inherit}
 .badge{display:inline-grid;place-items:center;width:1.5rem;height:1.5rem;border:1.5px solid var(--ink);border-radius:.3rem;font-size:.85rem;line-height:1;flex:none}
 .icon{width:1.25rem;height:1.25rem;vertical-align:-.25rem;flex:none;fill:none;stroke:var(--card);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .icon.right circle{fill:var(--right);stroke:none}.icon.wrong rect{fill:var(--wrong);stroke:none}
-.icon.unknown .shape{fill:var(--unsure);stroke:none}.icon.some .shape{fill:var(--unsure);stroke:none}.icon.some .ring{stroke:var(--unsure)}.icon.none path{stroke:var(--soft)}
+.icon.unknown .shape,.icon.review .shape{fill:var(--unsure);stroke:none}.icon.some .shape{fill:var(--unsure);stroke:none}.icon.some .ring{stroke:var(--unsure)}.icon.none path{stroke:var(--soft)}
 .versions{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.75rem 1.5rem;margin-top:1.25rem}
 .versions>li{display:flex;gap:.7rem}.versions div>span{display:block;color:var(--soft);font-size:.9rem}.versions div>.unfinished{color:var(--unsure)}.versions div p{margin-top:.5rem}.versions ul{padding-left:1.2rem}
 table{border-collapse:collapse;width:100%}

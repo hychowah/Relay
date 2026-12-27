@@ -48,7 +48,7 @@ test("the command names the first failure of each scripted fault, and what diffe
     assert.ok("checks" in late);
     const wait = (step: number) => Date.parse(late.replies[step].startedAt) - Date.parse(late.replies[step - 1].endedAt);
     assert.ok(wait(4) >= 3000 && wait(4) < 4500 && wait(5) < 1000, `sent ${wait(4)} and ${wait(5)} ms after the last reply`);
-    const saved = late.checks.find((check) => check.step === 3)!.saved!;
+    const saved = late.checks.find(({ check }) => check === "4 saved")!.saved!;
     assert.ok(Date.parse(late.replies[6].startedAt) >= Date.parse(saved) + 500, "Without a time a message waits until Relay is quiet");
   } finally {
     await rm(folder, { recursive: true });

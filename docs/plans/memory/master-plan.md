@@ -40,7 +40,8 @@ These stay; implementation details may change.
 | Running a comparison | `tools/memory-eval/` | It drives memory through the same interface as Relay |
 
 Evaluation lives in `server/evaluation/`.
-[The architecture](../../architecture.md#boundaries) holds the rules.
+[The architecture](../../architecture.md#boundaries) holds the rules, and
+[private comparisons](comparisons.md) what slice 6 builds.
 
 ## Slices
 

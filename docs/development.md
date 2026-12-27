@@ -447,6 +447,10 @@ step that failed: no answer came, the decision was not saved, it was saved in
 the wrong project or for the wrong case, something was saved that was not
 decided, it was saved too late, it was not given to the model, or it was given
 but not used. When that version did not record the step, the cause is unknown.
+Relay's own scorer (`server/evaluation/score.ts`) judges each part by itself, so
+a right answer beside a late save shows both. A check that the text alone does
+not settle, such as an answer of "20 mm, not 18 mm" or a value saved under
+another name, is in no total: read it to judge.
 A run that did not finish counts nowhere, and the command then exits with 1.
 That is one whose provider kept failing, or one with a request that the
 connection refused or that did not fit under the spending limit. A request

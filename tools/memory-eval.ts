@@ -12,7 +12,7 @@ import { scripts } from "../tests/fixtures/memory-eval/scripts.ts";
 import { sideModels } from "./memory-eval/models.ts";
 import { type Evidence, type Reply, startRelay } from "./memory-eval/relay.ts";
 import { compare, failures, page, type Result, type Side, total } from "./memory-eval/report.ts";
-import { score } from "./memory-eval/score.ts";
+import { judge } from "./memory-eval/suite.ts";
 
 function stop(reason: unknown): never {
   console.error(`${reason instanceof Error ? reason.message : reason}\nUse: node --import tsx tools/memory-eval.ts [--max-usd 1.50] <model>[:times][@checkout] ...`);
@@ -62,7 +62,7 @@ async function runCase({ checkout, model, paid, costs }: (typeof sides)[number],
     } finally {
       await relay.close();
     }
-    return { case: index, replies: got.replies, evidence: got.evidence, checks: score(cases[index], got.replies, got.evidence) };
+    return { case: index, replies: got.replies, evidence: got.evidence, checks: judge(cases[index], got.replies, got.evidence) };
   } catch (error) {
     return { case: index, ...got, unfinished: (error as Error).message };
   }
@@ -75,7 +75,7 @@ mkdirSync(folder, { recursive: true });
 function save(): Result {
   const result: Result = { date, cases, sides: sides.map(({ name, model, commit, uncommitted, costs, runs }) =>
     ({ name, model, commit, uncommitted, usd: costs.reduce((sum, cost) => sum + cost(), 0), runs })) };
-  writeFileSync(join(folder, "result.json"), JSON.stringify(result, (_, value) => value instanceof RegExp ? value.source : value, 2) + "\n");
+  writeFileSync(join(folder, "result.json"), JSON.stringify(result, null, 2) + "\n");
   return result;
 }
 
@@ -90,14 +90,14 @@ writeFileSync(join(folder, "report.html"), page(result));
 
 const { rows, changed, reasons } = compare(result);
 result.sides.forEach(({ name, runs }, side) => {
-  const { passed, of } = total(rows, side), unfinished = runs.flatMap((run) => "unfinished" in run ? [run.unfinished] : []);
-  console.log(`${name}: ${passed} of ${of} checks right${unfinished.length ? `; ${runs.length - unfinished.length} of ${runs.length} runs finished: ${[...new Set(unfinished)].join(" ")}` : ""}`);
+  const { passed, of, toReview } = total(rows, side), unfinished = runs.flatMap((run) => "unfinished" in run ? [run.unfinished] : []);
+  console.log(`${name}: ${passed} of ${of} checks right${toReview ? `; ${toReview} to be judged by a person` : ""}${unfinished.length ? `; ${runs.length - unfinished.length} of ${runs.length} runs finished: ${[...new Set(unfinished)].join(" ")}` : ""}`);
 });
 for (const row of [...changed, ...reasons]) {
   console.log(`\nDiffers: "${cases[row.case].steps[row.step].text}" (${row.kind})`);
   row.sides.forEach((checks, side) => {
     const wrong = new Set(checks.flatMap((check) => check.failure ? [failures[check.failure]] : []));
-    console.log(`  ${result.sides[side].name}: ${checks.filter((check) => check.passed).length} of ${checks.length}${wrong.size ? `. ${[...wrong].join(". ")}` : ""}`);
+    console.log(`  ${result.sides[side].name}: ${checks.filter((check) => check.result === "right").length} of ${checks.filter((check) => check.result !== "to review").length}${wrong.size ? `. ${[...wrong].join(". ")}` : ""}`);
   });
 }
 console.log(`\nReport: ${join(folder, "report.html")}`);

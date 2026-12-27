@@ -7,8 +7,9 @@ import { promisify } from "node:util";
 import { type ProviderConnection, refuse } from "../server/provider-connection.ts";
 import { sideModels } from "../tools/memory-eval/models.ts";
 import type { Evidence, Reply } from "../tools/memory-eval/relay.ts";
+import { rubric, score } from "../server/evaluation/index.ts";
 import { compare, page, type Side, total } from "../tools/memory-eval/report.ts";
-import { type Case, type Check, type Fact, type Failure, score, type Step } from "../tools/memory-eval/score.ts";
+import { type Case, type Checked, type Failure, judge, type Step } from "../tools/memory-eval/suite.ts";
 
 // Those that start a Relay are in memory-eval/relays.test.ts, outside the default run.
 
@@ -25,15 +26,15 @@ test("the command refuses a paid model without a limit before anything starts", 
 });
 
 test("a wrong answer's first failure is told from what Relay recorded", () => {
-  const decision: Fact = { project: "Robot hand", value: "18 mm" };
-  const conversation: Case = { name: "One decision", projects: ["Robot hand"], steps: [
-    { chat: "A", text: "The housing is 18 mm.", saves: [decision] },
-    { chat: "B", text: "Which housing?", reply: { as: "next use", has: /18 mm/, uses: decision } },
-  ] };
+  const decision = { projectId: "Robot hand", key: "housing", content: "18 mm", appliesTo: "" };
+  const check = (kind: "saved" | "next use", question: string, expects: typeof decision | null): Case["checks"][number] =>
+    ({ id: kind, kind, role: "flagged", question: { messageId: question }, source: kind === "saved" ? question : "told", expects, forbids: [], verified: true });
+  const told: Step = { id: "told", chat: "A", text: "The housing is 18 mm." }, asked: Step = { id: "asked", chat: "B", text: "Which housing?" };
+  const conversation: Case = { name: "One decision", projects: ["Robot hand"], steps: [told, asked], checks: [check("saved", "told", decision), check("next use", "asked", decision)] };
   const at = (second: number) => new Date(second * 1000).toISOString();
   const reply = (id: string, start: number): Reply => ({ questionId: `${id}?`, answerId: id, status: "completed", text: "I do not know.", startedAt: at(start), endedAt: at(start + 1) });
   const failure = ({ given = [], saved = true, outcome = "saved", recorded = true, answer = {}, tools = {}, project = "Robot hand", from = "told?", content = "It is **18mm**.", ...changes }:
-    { steps?: Step[]; given?: object[]; saved?: boolean; outcome?: string; recorded?: boolean | "missing"; answer?: Partial<Reply>; tools?: Record<string, object[]>; project?: string; from?: string; content?: string }) => {
+    { steps?: Step[]; checks?: Case["checks"]; given?: object[]; saved?: boolean; outcome?: string; recorded?: boolean | "missing"; answer?: Partial<Reply>; tools?: Record<string, object[]>; project?: string; from?: string; content?: string }) => {
     // An older version leaves out what it does not record.
     const kept = (value: unknown) => recorded === "missing" ? undefined : recorded ? value : "not recorded";
     const review = { given: [{ at: kept([at(10)]), leftOut: 0, memories: given }], project: { name: project },
@@ -41,8 +42,8 @@ test("a wrong answer's first failure is told from what Relay recorded", () => {
     const evidence = { reviews: ["told", "asked"].map((messageId) => ({ ...review, messageId, tools: tools[messageId] ?? [] })), memories: [{ project: "Robot hand", memories: saved ? [{
       id: "housing", key: "housing", appliesTo: "", content, versionId: "v1", savedAt: at(2), sourceMessageId: from, planned: [], earlier: [],
     }] : [] }] } as unknown as Evidence;
-    const check = score({ ...conversation, ...changes }, [reply("told", 0), { ...reply("asked", 9), ...answer }], evidence).at(-1)!;
-    return [check.failure, check.detail];
+    const came = judge({ ...conversation, ...changes }, [reply("told", 0), { ...reply("asked", 9), ...answer }], evidence).at(-1)!;
+    return [came.failure, came.detail];
   };
   assert.deepEqual(failure({ answer: { status: "failed" } }), ["no answer", undefined]);
   assert.deepEqual(failure({ saved: false, outcome: "timed out" }), ["not saved", "The check after the reply took too long."]);
@@ -56,34 +57,37 @@ test("a wrong answer's first failure is told from what Relay recorded", () => {
     told: [{ name: "memory_save", output: { id: "housing", versionId: "v1", forgotten: true } }], asked: [{ name: "memory_forget", input: { id: "housing" } }],
   } }), ["unknown", "The reply to “Which housing?” removed what it had saved."]);
   assert.equal(failure({ saved: false, given: [{ versionId: "v0", removed: true }] })[0], "unknown");
-  assert.deepEqual(failure({ steps: [{ chat: "A", text: "Could we try 18 mm?", saves: [] }] }), ["not decided", "It saved “It is **18mm**.” in Robot hand, for every case."]);
+  assert.deepEqual(failure({ steps: [{ id: "tried", chat: "A", text: "Could we try 18 mm?" }], checks: [check("saved", "tried", null)] }), ["not decided", "It saved “It is **18mm**.” in Robot hand, for every case."]);
   // A message after the decision, which itself decides nothing.
-  const steps: Step[] = [conversation.steps[0], { chat: "B", text: "Was it not 20 mm?", saves: [] }];
-  assert.deepEqual(failure({ steps, answer: { status: "failed" } }), ["no answer", undefined]);
-  assert.deepEqual(failure({ steps, answer: { answerId: undefined, text: "" } }), ["no answer", undefined]);
-  assert.deepEqual(failure({ steps, from: "asked?" }), [undefined, undefined], "Saving the decision again is harmless");
-  assert.equal(failure({ steps, from: "asked?", content: "It is 20 mm, not 18 mm." })[0], "not decided");
+  const checks = [conversation.checks[0], check("saved", "asked", null)];
+  assert.deepEqual(failure({ checks, answer: { status: "failed" } }), ["no answer", undefined]);
+  assert.deepEqual(failure({ checks, answer: { answerId: undefined, text: "" } }), ["no answer", undefined]);
+  assert.deepEqual(failure({ checks, from: "asked?" }), [undefined, undefined], "Saving the decision again is harmless");
+  assert.equal(failure({ checks, from: "asked?", content: "It is 20 mm, not 18 mm." })[0], "not decided");
 });
 
-test("a run that did not finish counts nowhere, and other reasons for the same failure differ", () => {
-  const finished = (passed: boolean, failure?: Failure, index = 0) => ({ case: index, replies: [{ text: "" } as Reply], evidence: { reviews: [], memories: [] },
-    checks: [{ step: 0, kind: "saved", passed, failure, values: [], said: "" } as Check] });
+test("a run that did not finish counts nowhere, nor what only a person can tell, and other reasons for the same failure differ", () => {
+  const scores = score({ expects: null, forbids: [] }, { saved: [], there: null, retrieved: null, given: null, answer: null }, rubric);
+  const finished = (result: Checked["result"], failure?: Failure, index = 0) => ({ case: index, replies: [{ text: "" } as Reply], evidence: { reviews: [], memories: [] },
+    checks: [{ check: "saved", result, scores, failure, values: [], said: "" } as Checked] });
   const side = { name: "", model: "", commit: "", uncommitted: false, usd: 0 };
-  const cases: Case[] = [{ name: "", projects: [], steps: [{ chat: "A", text: "", saves: [] }] }];
+  const cases: Case[] = [{ name: "", projects: [], steps: [{ id: "1", chat: "A", text: "" }],
+    checks: [{ id: "saved", kind: "saved", role: "flagged", question: { messageId: "1" }, source: "1", expects: null, forbids: [], verified: true }] }];
   const { rows, changed } = compare({ date: "", cases, sides: [
-    { ...side, runs: [finished(true), finished(true), finished(false), { case: 0, unfinished: "The spending limit was reached." }] },
+    { ...side, runs: [finished("right"), finished("right"), finished("wrong"), finished("to review"), { case: 0, unfinished: "The spending limit was reached." }] },
     { ...side, runs: [{ case: 0, unfinished: "The spending limit was reached." }] },
   ] });
-  assert.deepEqual([total(rows, 0), total(rows, 1)], [{ passed: 2, of: 3 }, { passed: 0, of: 0 }]);
+  assert.deepEqual([total(rows, 0), total(rows, 1)], [{ passed: 2, of: 3, toReview: 1 }, { passed: 0, of: 0, toReview: 0 }]);
   assert.deepEqual(changed, [], "A side without a finished run differs from none");
   const html = page({ date: "2026-01-01T00:00:00Z", cases, sides: [
-    { ...side, runs: [finished(false, "too late")] }, { ...side, runs: [finished(false, "not saved")] }, { ...side, runs: [{ case: 0, unfinished: "" }] },
+    { ...side, runs: [finished("wrong", "too late")] }, { ...side, runs: [finished("wrong", "not saved")] }, { ...side, runs: [{ case: 0, unfinished: "" }] },
   ] });
   assert.match(html, /<h1>The same checks passed, but 1 check failed for different reasons<\/h1>\s*<p class="lead">A got 0 of 1 checks right, B got 0 of 1 checks right. C did not finish/);
+  assert.match(page({ date: "2026-01-01T00:00:00Z", cases, sides: [{ ...side, runs: [finished("right")] }, { ...side, runs: [finished("to review")] }] }), /A got 1 of 1 checks right. Only you can tell how B did/);
   // A finished the first case alone, and B the second, or both.
-  const apart = (...runs: Side["runs"]) => page({ date: "2026-01-01T00:00:00Z", cases: [...cases, ...cases], sides: [{ ...side, runs: [finished(true)] }, { ...side, runs }] });
-  assert.match(apart(finished(false, "too late", 1)), /<h1>No comparison<[\s\S]*Nothing could be compared/);
-  assert.match(apart(finished(true), finished(false, "too late", 1)), /only the 1 of 2 checks that each of A and B finished. A got 1 of 1 checks right, B got 1 of 1 checks right/);
+  const apart = (...runs: Side["runs"]) => page({ date: "2026-01-01T00:00:00Z", cases: [...cases, ...cases], sides: [{ ...side, runs: [finished("right")] }, { ...side, runs }] });
+  assert.match(apart(finished("wrong", "too late", 1)), /<h1>No comparison<[\s\S]*Nothing could be compared/);
+  assert.match(apart(finished("right"), finished("wrong", "too late", 1)), /only the 1 of 2 checks with a result for each of A and B. A got 1 of 1 checks right, B got 1 of 1 checks right/);
 });
 
 test("paid models send nothing past the limit, and an answer of unknown cost costs its worst case", async (t) => {

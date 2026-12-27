@@ -18,6 +18,8 @@ import { type CaseView, valuesIn } from "./view.ts";
 // It stands beside memory, which it judges, so that it outlives every way of
 // remembering. The rest of Relay imports only this file.
 export { exchange };
+export { type Kept, parts, result, score, type Scores } from "./score.ts";
+export { rubric } from "./rubric.ts";
 export type { CaseView, Check, EvaluationHost };
 
 export interface Evaluation {
