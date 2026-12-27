@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Worker } from "node:worker_threads";
 import { createWorkspace, type AgentHarness } from "../server/app.ts";
 import { createFiles } from "../server/files.ts";
 import { pdfText } from "../server/pdf-text.ts";
@@ -249,20 +250,28 @@ test("PDF text is parsed off the service's thread and ends at the deadline or on
   const f = fixture(t);
   const file = join(f.base, "large.pdf");
   writeFileSync(file, pdf(Array.from({ length: 6000 }, (_, i) => `Line ${i}`)));
-  // A first read starts the worker code once, so the timed read below has time to parse pages.
-  await pdfText(join(f.shared, "paper.pdf"), Date.now() + 30_000);
-  // pdf.js on this thread would yield only to promises and starve its timers
-  // for the whole read; in the worker they keep running, however busy the machine.
-  let ticks = 0, finished = false;
-  const tick = setInterval(() => ticks++, 10);
+  // The deadline is a mocked timer that the test lets pass only after the worker
+  // has sent a page and a real 10 ms timer here has then run 20 times, however
+  // long that takes. pdf.js on this thread would starve that timer.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let pages = 0, ticks = 0, finished = false;
+  // Counts pages as the reader's worker sends them. A listener added to every
+  // new worker would also hold open the one tsx's compiler leaves unreferenced.
+  const emit = Worker.prototype.emit;
+  t.mock.method(Worker.prototype, "emit", function (this: Worker, event: string | symbol, message: { text?: string }) {
+    if (event === "message" && message.text !== undefined) pages++;
+    return emit.call(this, event, message);
+  });
+  const tick = setInterval(() => { if (pages && ++ticks === 20) t.mock.timers.tick(1500); }, 10);
+  t.after(() => clearInterval(tick));
   const reading = pdfText(file, Date.now() + 1500).finally(() => { finished = true; });
   assert.equal((await f.request("GET", "/api/settings/folders")).status, 200);
   assert.equal(finished, false, "the service answered while the PDF was parsed");
   const partial = await reading;
-  clearInterval(tick);
+  assert.ok(ticks >= 20, `the service's timers ran only ${ticks} times while pages arrived`);
   assert.equal(partial.complete, false);
   assert.ok(partial.read > 0 && partial.read < 6000, `${partial.read} pages were read`);
-  assert.ok(ticks >= 20, `the service's timers ran only ${ticks} times in 1.5 seconds`);
+  t.mock.timers.reset();
   const stop = new AbortController();
   setTimeout(() => stop.abort(), 50);
   await assert.rejects(pdfText(file, Date.now() + 30_000, stop.signal), /cancelled/);
