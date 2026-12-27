@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -18,3 +18,5 @@ export function build(t: TestContext, changes: Record<string, ((text: string) =>
 
 /** The processes that say this in their command line. One that has ended says nothing there. */
 export const running = (text: string) => readdirSync("/proc").filter((pid) => /^\d+$/.test(pid)).filter((pid) => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(text); } catch { return false; } });
+/** A file that a side with this in its command line has in its own file system, once it is there. */
+export const leftInside = (text: string, name: string) => running(text).map((pid) => `/proc/${pid}/root/work/${name}`).find((path) => existsSync(path));

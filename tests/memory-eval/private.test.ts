@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { serve } from "@hono/node-server";
 import type { ComparisonView } from "../../server/evaluation/index.ts";
-import { build, checkout, running } from "../fixtures/builds.ts";
+import { build, checkout, leftInside, running } from "../fixtures/builds.ts";
 import { confirm, holds, housing, type open } from "../fixtures/invented-cases.ts";
 
 type Relay = ReturnType<typeof open>;
@@ -119,8 +119,8 @@ test("a side that cannot run is named with the reason, before Relay is asked for
   assert.equal((await relay.run("--private", "retrieval", "@.", `@${kept}`)).code, 0);
 });
 
-/** Wherever a text stands in the checkout. The tree is as it was then, too. */
-const inCheckout = (text: string) => readdirSync(checkout, { recursive: true, withFileTypes: true })
+/** Wherever a text stands in a folder. */
+const inFolder = (folder: string, text: string) => readdirSync(folder, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && !/(^|\/)(node_modules|build|dist|\.dart_tool)(\/|$)/.test(join(entry.parentPath, entry.name))).map((entry) => join(entry.parentPath, entry.name)).filter((path) => readFileSync(path).includes(text));
 const tree = () => execFileSync("git", ["status", "--porcelain"], { cwd: checkout, encoding: "utf8" });
 
@@ -134,10 +134,13 @@ test("nothing private is shown or left, whether a side fails, or the command is 
   db.store.evaluation.prepare();
   const [, { id: second }] = await db.cases(), { expected } = await look();
   await confirm(db, second, [{ ...expected.data.checks[0], question: { messageId: db.store.snapshot(chat.id)!.messages[0].id }, source: null, expects: { projectId: hand, key: "secret", content: marker, appliesTo: "" }, forbids: [], verified: true }]);
-  const relay = await served(t, db), folders = join(db.folder, "comparisons");
+  const relay = await served(t, db);
   const tells = "const text = JSON.stringify(state); console.log(text); console.error(text); writeFileSync(\"left by a side\", text);";
   const faulty = (then: string) => build(t, { [memory]: (text) => `import { writeFileSync, writeSync } from "node:fs";\n${onceLoaded(`${tells} ${then}`)(text)}` });
-  const clean = (shown: string) => assert.deepEqual([shown.includes(marker), inCheckout(marker), tree()], [false, [], before]);
+  const clean = (shown: string) => {
+    assert.deepEqual([shown.includes(marker), inFolder(checkout, marker), tree()], [false, [], before]);
+    assert.deepEqual([inFolder(relay.temporary, marker), readdirSync(db.folder).filter((name) => !name.startsWith("relay.sqlite"))], [[], []], "Only Relay's database has it");
+  };
 
   // It throws, or sends what the command does not expect, once in the form of a message and once not.
   for (const [does, says] of [["throw new Error(text);", /2 attempts failed/], ["for (let n = 0; n < 9; n++) process.send(text);", /2 attempts failed/],
@@ -146,13 +149,12 @@ test("nothing private is shown or left, whether a side fails, or the command is 
     assert.equal(failed.code, 1);
     assert.match(failed.shown, says);
     clean(failed.shown);
-    assert.deepEqual(readdirSync(folders), []);
   }
 
   const spins = faulty("for (;;);");
   const started = async () => {
     const run = relay.start("--private", "retrieval", "@.", `@${spins}`);
-    while (!readdirSync(folders, { recursive: true }).some((name) => String(name).endsWith("left by a side"))) await delay(20);
+    while (!leftInside(relay.temporary, "left by a side")) await delay(20);
     return run;
   };
   const stopped = await started();
@@ -162,49 +164,36 @@ test("nothing private is shown or left, whether a side fails, or the command is 
   assert.match(shown, /^Stopped\. What was done is in comparison [0-9a-f-]{36}\.\n$/);
   assert.equal((await relay.comparison(shown)).status, "stopped");
   clean(shown);
-  assert.deepEqual([readdirSync(folders), running(relay.temporary)], [[], []]);
+  assert.deepEqual(running(relay.temporary), []);
 
   const killed = await started();
   killed.child.kill("SIGKILL");
   clean((await killed.done).shown);
   for (let n = 0; n < 50 && running(relay.temporary).length; n++) await delay(20);
-  assert.deepEqual([readdirSync(folders).length, running(relay.temporary)], [1, []], "No side runs on");
-  db.reopen();
-  assert.equal(existsSync(folders), false);
+  assert.deepEqual(running(relay.temporary), [], "No side runs on");
 });
 
-test("a stop while Relay makes the comparison ends it, and a side that lost its folder before it started tries again", async (t) => {
-  const { db, id } = await housing(t), folder = mkdtempSync(join(tmpdir(), "relay-slow-")), folders = join(db.folder, "comparisons");
-  t.after(() => rmSync(folder, { recursive: true, force: true }));
+test("a stop while Relay makes the comparison ends it", async (t) => {
+  const { db, id } = await housing(t), { fetch } = db;
   await confirm(db, id);
-  // Sides that take a while to start.
-  writeFileSync(join(folder, "unshare"), `#!/bin/sh\nsleep 0.4\nPATH='${process.env.PATH}' exec unshare "$@"\n`, { mode: 0o755 });
-  const relay = await served(t, db, { PATH: folder + delimiter + process.env.PATH });
-  const run = relay.start("--private", "retrieval", "@.", "@.");
-  while (!existsSync(folders) || readdirSync(folders, { recursive: true }).length < 3) await delay(5);
-  db.store.deleteConversation(db.chat("another").id);
-  const { code, shown } = await run.done;
-  assert.equal(code, 0, shown);
-
-  const fetch = db.fetch;
+  const relay = await served(t, db);
   db.fetch = async (request) => { const answer = await fetch(request); if (request.method === "POST" && request.url.endsWith("/comparisons")) { stopped.child.kill("SIGINT"); await delay(300); } return answer; };
   const stopped = relay.start("--private", "retrieval", "@.", "@."), { shown: said } = await stopped.done;
   assert.equal((await relay.comparison(said)).status, "stopped");
-  assert.deepEqual(readdirSync(folders), []);
 });
 
 test("a side finds nothing of the other, and a forget while it runs ends the attempt", async (t) => {
   const { db, id, production } = await housing(t);
   await confirm(db, id);
-  const relay = await served(t, db), folders = join(db.folder, "comparisons");
+  const relay = await served(t, db);
   // Each leaves a file, waits for the others to do so, and looks for more than its own.
-  const looks = (wait: number) => build(t, { [memory]: (text) => `import { readdirSync, writeFileSync } from "node:fs";\n${onceLoaded(`writeFileSync("seen", "seen"); for (const end = Date.now() + ${wait}; Date.now() < end;);
-    if (readdirSync(".").length !== 1 || readdirSync("..").length !== 1) throw new Error("Another.");`)(text)}` });
+  const looks = (wait: number) => build(t, { [memory]: (text) => `import { readdirSync, writeFileSync } from "node:fs";\n${onceLoaded(`writeFileSync("seen", ""); writeFileSync(crypto.randomUUID(), ""); for (const end = Date.now() + ${wait}; Date.now() < end;);
+    if (readdirSync(".").length !== 2) throw new Error("Another.");`)(text)}` });
   const alone = await relay.run("--private", "retrieval", `@${looks(500)}`, `@${looks(500)}`);
   assert.equal(alone.code, 0, alone.shown);
 
   const run = relay.start("--private", "retrieval", "@.", `@${looks(1500)}`);
-  while (!readdirSync(folders, { recursive: true }).some((name) => String(name).endsWith("seen"))) await delay(20);
+  while (!leftInside(relay.temporary, "seen")) await delay(20);
   await db.request("DELETE", `/api/memories/${production.id}`);
   const { code, shown } = await run.done;
   assert.equal(code, 1);

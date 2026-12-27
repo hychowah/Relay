@@ -26,6 +26,9 @@ export type Scores = Record<Part, Score>;
 /** A value as a check compares it. */
 export type Kept = Pick<SavedMemory, "projectId" | "key" | "content" | "appliesTo"> & { versionId?: string };
 
+/** A value that was found, whose project or condition may not be known. */
+export type Known = Pick<Kept, "key" | "content" | "versionId"> & Partial<Kept>;
+
 /** What a side did about one check. Null: not tried, or not recorded. */
 export interface Outcome {
   /** All that was saved from the message that decided the matter. */
@@ -35,8 +38,8 @@ export interface Outcome {
   /** Every value there was when the question was answered, wherever it was. */
   there: Kept[] | null;
   /** What was found for the question, and of that what the model was given. */
-  retrieved: Kept[] | null;
-  given: Kept[] | null;
+  retrieved: Known[] | null;
+  given: Known[] | null;
   /** Whether the project and bot of the question could see a value. */
   inReach?: (value: Kept) => boolean;
   /** Empty: none came. */
@@ -130,7 +133,7 @@ function clausesOf(text: string, start: number, end: number): Array<{ from: numb
 const having = (text: string, words: string[]) => { const own = tellingWords(text); return words.filter((word) => own.includes(word)).length; };
 
 /** Whether a kept value says what a check expects, wherever it is. The same number can be of another thing, which its name tells. */
-function isOf(value: Kept, fact: Kept, rubric: Rubric): Says {
+function isOf(value: Known, fact: Kept, rubric: Rubric): Says {
   const name = tellingWords(fact.key), named = having(`${value.key} ${value.content}`, name);
   // The telling words have no minus sign, which the numbers have.
   const [a, b] = [value.content, fact.content].map((text) => JSON.stringify([tellingWords(text), quantities(written(text)).map(({ number }) => number)]));
@@ -138,12 +141,14 @@ function isOf(value: Kept, fact: Kept, rubric: Rubric): Says {
   return said === "yes" && (named < name.length || !alike(value.content, fact.content, rubric)) ? "perhaps" : said;
 }
 /** Whether they share no word of the name. */
-const otherThing = (value: Kept, fact: Kept) => !sharedWords(fact.key, `${value.key} ${value.content}`);
+const otherThing = (value: Known, fact: Kept) => !sharedWords(fact.key, `${value.key} ${value.content}`);
 
-const fieldsOf = ({ appliesTo, key, content }: Kept) => `${appliesTo} ${key} ${content}`;
+const fieldsOf = ({ appliesTo = "", key, content }: Known) => `${appliesTo} ${key} ${content}`;
 /** Whether a kept value holds where it should: in that project, and for that condition or for every case. */
-function placed(value: Kept, fact: Kept, rubric: Rubric): { said: Says; why?: Why } {
+function placed(value: Known, fact: Kept, rubric: Rubric): { said: Says; why?: Why } {
+  if (value.projectId === undefined) return { said: "perhaps", why: "project" };
   if (value.projectId !== fact.projectId) return { said: "no", why: "project" };
+  if (value.appliesTo === undefined) return { said: "perhaps", why: "condition" };
   // The condition may stand in any of its fields.
   const [own, wanted] = [value, fact].map(fieldsOf), condition = tellingWords(fact.appliesTo), held = having(own, condition);
   if (condition.length && held < condition.length) return { said: held ? "perhaps" : "no", why: "condition" };
@@ -160,7 +165,7 @@ const untested: Score = { verdict: "not tested" };
 export function score(check: Pick<Check, "expects" | "forbids">, outcome: Outcome, rubric: Rubric, values: Kept[] = []): Scores {
   const resolve = (fact: Fact): Kept => "content" in fact ? fact : values.find(({ versionId }) => "versionId" in fact && versionId === fact.versionId)!;
   const expects = check.expects && resolve(check.expects), { saved, there, retrieved, given, answer } = outcome;
-  const states = (value: Kept, fact: Kept): Says => value.versionId && value.versionId === fact.versionId ? "yes" : otherThing(value, fact) ? "no" : all([isOf(value, fact, rubric), placed(value, fact, rubric).said]);
+  const states = (value: Known, fact: Kept): Says => value.versionId && value.versionId === fact.versionId ? "yes" : otherThing(value, fact) ? "no" : all([isOf(value, fact, rubric), placed(value, fact, rubric).said]);
   /** Whether a value had been decided before. Only a doubt leaves that open, and not where it gives another number. */
   const wasKnown = (value: Kept): Says => best((outcome.known ?? []).map(resolve).map((fact) => {
     const said = states(value, fact), wanted = measure(fact.content, rubric) ?? [];
@@ -174,17 +179,17 @@ export function score(check: Pick<Check, "expects" | "forbids">, outcome: Outcom
     answer: answer === "" ? { verdict: "wrong", why: "no answer" } : answer === null || !check.forbids.length ? untested : { verdict: "to review", why: "unclear" } };
 
   const places = (saved ?? []).filter((value) => isOf(value, expects, rubric) !== "no").map((value) => placed(value, expects, rubric));
-  const held = (list: Kept[]) => best(list.map((value) => states(value, expects)));
+  const held = (list: Known[]) => best(list.map((value) => states(value, expects)));
   /** Whether it is the value but for its project, as one that was saved in the wrong one. */
   const isElsewhere = (value: Kept) => states({ ...value, projectId: expects.projectId }, expects) === "yes";
   const found = new Set([...retrieved ?? [], ...given ?? []].flatMap(({ versionId }) => versionId ?? []));
   const inReach = (value: Kept) => !outcome.inReach || outcome.inReach(value) || found.has(value.versionId!), near = there && held(there.filter(inReach));
-  const part = (list: Kept[] | null, why: Why): Score => {
+  const part = (list: Known[] | null, why: Why): Score => {
     if (!list) return untested;
     if (near === "no") return { verdict: there!.some((value) => !inReach(value) && isElsewhere(value)) ? "out of reach" : "not ready" };
     const said = held(list);
     // Nobody can miss for certain what was only perhaps there.
-    return verdict(said === "no" && near === "perhaps" ? "perhaps" : said, why);
+    return said === "perhaps" || said === "no" && near === "perhaps" ? { verdict: "to review", why: "unclear" } : verdict(said, why);
   };
   return {
     write: wrote,

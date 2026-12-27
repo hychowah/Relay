@@ -1,20 +1,17 @@
 // The program that a side of a private comparison runs in: `sides.ts` puts a
 // copy of it beside the side's own source. It is a second host for that
 // memory, with one chat for each question and no Relay around it. It has no
-// network, sees only the side's files, and writes only to the working folder.
+// network, sees only the side's files, and writes only to a memory of its own.
 // It prints nothing, since what goes wrong here can hold private text.
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { ReplayInputs, ReplayQuestion } from "../../server/evaluation/index.ts";
+import type { Found, ReplayAnswer, ReplayInputs, ReplayQuestion } from "../../server/evaluation/index.ts";
 import type { ManagerDescription, MemoryHost, MemoryRead, openMemory } from "../../server/memory/index.ts";
 import type { Message, Run } from "../../shared/types.ts";
 
-/** A value by its id or, when the state had none of that id, as the side has it. */
-export type Found = { versionId: string } | { projectId: string | null; key: string; content: string; appliesTo: string };
-export type Answer = { check: string; retrieved: Found[]; given: Found[] };
 /** What it sends: first whether it is cut off from any network, and then the result, or that there is none. Not why, since that could hold private text. */
-export type Sent = { cutOff: boolean } | { failed: true } | { memory: ManagerDescription; answers: Answer[] };
+export type Sent = { cutOff: boolean } | { failed: true } | { memory: ManagerDescription; answers: ReplayAnswer[] };
 
 /** Opens the side's memory on an empty database, loads the state and repeats what each question looked up. */
 async function replay({ at, botId, state, questions }: ReplayInputs): Promise<Sent> {
@@ -54,10 +51,12 @@ async function replay({ at, botId, state, questions }: ReplayInputs): Promise<Se
   memory.load(state);
   const known = new Set(state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId)));
 
-  function answer({ check, lookups }: ReplayQuestion, index: number): Answer {
+  function answer({ check, lookups }: ReplayQuestion, index: number): ReplayAnswer {
     const runId = `run ${index}`;
     memory.context({ runId, step: 1 });
-    for (const [n, { tool, input }] of lookups.entries()) {
+    const [run] = chats[index].runs;
+    for (const [n, { tool, input, projectId }] of lookups.entries()) {
+      run.projectId = projectId;
       try { memory.call({ runId, step: 1, toolId: `lookup ${n}` }, tool, input); }
       // A refusal is an answer of this memory: it found nothing.
       catch (error) { if ((error as { kind?: unknown }).kind === undefined) throw error; }
@@ -66,9 +65,9 @@ async function replay({ at, botId, state, questions }: ReplayInputs): Promise<Se
     const given = (read: MemoryRead) => read.memories.map(({ versionId }) => versionId);
     const found = (of: (read: MemoryRead) => string[]): Found[] => [...new Map(reads.flatMap((read) => of(read).flatMap((versionId): Array<[string, Found]> => {
       if (known.has(versionId)) return [[versionId, { versionId }]];
-      // One that only this memory knows says what it is once it was given.
+      // One that only this memory knows says what it is once it was given. Whose it is and for which case, the record does not tell.
       const value = read.memories.find((item) => item.versionId === versionId);
-      return value && "content" in value ? [[versionId, { projectId: read.projectId, key: value.key, content: value.content, appliesTo: "" }]] : [];
+      return value && "content" in value ? [[versionId, { key: value.key, content: value.content }]] : [];
     }))).values()];
     return { check, retrieved: found((read) => read.returned ?? given(read)), given: found(given) };
   }

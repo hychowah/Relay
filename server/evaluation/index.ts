@@ -23,7 +23,7 @@ export { type Kept, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
 export { inCheckout } from "./private-folder.ts";
 export type { CaseView, Check, ComparisonView, EvaluationHost };
-export type { ReplayInputs, ReplayQuestion } from "./replay.ts";
+export type { Found, ReplayAnswer, ReplayInputs, ReplayQuestion } from "./replay.ts";
 
 export interface Evaluation {
   /**
@@ -125,7 +125,6 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
   function erase(caseIds: string[]) {
     host.transaction(() => {
       caseIds.forEach(remove);
-      comparisons.emptyFolders();
       host.erased();
     });
   }

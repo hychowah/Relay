@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { type ComparisonView, type ReplayInputs, rubric } from "../server/evaluation/index.ts";
@@ -10,7 +9,7 @@ type Relay = ReturnType<typeof open>;
 const made = (name: string, stages: Record<string, string> = {}, rest = "rest") => ({ name, memory: { contract: 1, rest,
   stages: { search: { id: stages.search ?? "search 1", contract: 1 }, ranking: { id: stages.ranking ?? "ranking 1", contract: 1 }, consolidation: null } } });
 const sides = [made("old"), made("new", { ranking: "ranking 2" })];
-type Made = { id: string; folder: string; attempts: Array<{ id: string; side: number; case: string }> };
+type Made = { id: string; attempts: Array<{ id: string; side: number; case: string }> };
 /** What a side that finds nothing, or all that was there, sends back. */
 const answers = ({ questions, state }: ReplayInputs, finds = true) => ({ ms: 5, answers: questions.map(({ check, projectId }) => {
   const found = finds ? state.memories.filter((memory) => memory.projectId === projectId).flatMap(({ versions }) => versions.map(({ versionId }) => ({ versionId }))) : [];
@@ -33,8 +32,8 @@ async function confirmed(t: TestContext) {
 
 test("a side is given only what there was, and a value that came later is told from one that was not found", async (t) => {
   const { db, id, hand, arm, late, production } = await confirmed(t), later = await db.byHand("housing diameter", "19 mm", { projectId: hand });
-  const { folder, attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
-  assert.deepEqual([dirname(dirname(folder)), statSync(folder).mode & 0o777, attempts.map(({ side, case: of }) => [side, of])], [db.folder, 0o700, [[0, id], [1, id]]]);
+  const { attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
+  assert.deepEqual(attempts.map(({ side, case: of }) => [side, of]), [[0, id], [1, id]]);
   const inputs = await db.request("POST", `/api/attempts/${attempts[0].id}/start`) as ReplayInputs, text = JSON.stringify(inputs);
   for (const value of [late, later]) assert.ok(!text.includes(value.versionId) && !text.includes(value.content), "Nothing from after the answer");
   assert.ok(text.includes(production.versionId) && !/expects|forbids/.test(text));
@@ -48,7 +47,7 @@ test("a side is given only what there was, and a value that came later is told f
   assert.deepEqual(view.cases[0].sides[0].checks[0].scores["ready in time"], { verdict: "wrong", why: "not there" });
   assert.equal(view.cases[0].chatSearch, true, "The message itself was there to find in the chats");
   assert.deepEqual(view.sides.map(({ right, wrong, notThere, better }) => [right, wrong, notThere, better]), [[2, 0, 2, 2], [0, 2, 2, 0]]);
-  assert.deepEqual([view.status, view.counted, view.unjudged, view.removed, existsSync(join(db.folder, "comparisons", view.id))], ["done", 4, 0, 0, false]);
+  assert.deepEqual([view.status, view.counted, view.unjudged, view.removed], ["done", 4, 0, 0]);
   assert.deepEqual(await db.request("GET", `/api/comparisons/${view.id}`), view);
 });
 
@@ -69,6 +68,18 @@ test("a value that memory had where the question could not see it is told from o
   const view = await compare(db, [true, false]), came = ["out of reach", "out of reach", "out of reach", "not ready", "not ready"];
   assert.deepEqual(judged(view).map((checks) => checks.map(([, result]) => result)), [[...came, "right"], [...came, "wrong"]]);
   assert.deepEqual(view.sides.map(({ right, wrong, notThere, outOfReach }) => [right, wrong, notThere, outOfReach]), [[1, 0, 2, 3], [0, 1, 2, 3]]);
+});
+
+test("a value that a side has under an id of its own waits for a person where its project or condition is not known", async (t) => {
+  const { db, id, production, look } = await housing(t), { expected } = await look();
+  await confirm(db, id, [{ ...expected.data.checks[0], expects: { versionId: production.versionId }, forbids: [], source: null, verified: true }]);
+  const { key, content } = production, whole = { key, content, projectId: production.projectId, appliesTo: "" };
+  const { id: comparison, attempts } = await db.request("POST", "/api/comparisons", { sides: [...sides, ...sides] }) as Made;
+  for (const [index, found] of [whole, { key, content }, { ...whole, projectId: undefined }, { ...whole, appliesTo: undefined }].entries()) {
+    const { questions: [{ check }] } = await db.request("POST", `/api/attempts/${attempts[index].id}/start`) as ReplayInputs;
+    await db.request("PUT", `/api/attempts/${attempts[index].id}`, { ms: 1, answers: [{ check, retrieved: [found], given: [found] }] });
+  }
+  assert.deepEqual(judged(await db.request("POST", `/api/comparisons/${comparison}/end`)).map(([[, result]]) => result), ["right", "to review", "to review", "to review"]);
 });
 
 test("a comparison names the one stage that differs, and with more than one says that it cannot tell", async (t) => {
@@ -168,13 +179,12 @@ for (const [what, take] of Object.entries(takes)) test(`${what} ends an attempt 
   const relay = await confirmed(t), { db } = relay;
   // A value that Relay does not know, which a memory of its own kind made of what it was given.
   const text = "Der Durchmesser: 18 mm, Zwetschge";
-  const { id, folder, attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
+  const { id, attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
   const send = async (index: number, inputs: ReplayInputs) => {
     const body = answers(inputs);
     body.answers[0].given.push({ projectId: relay.hand, key: "housing", content: text, appliesTo: "" } as never);
     return (await db.send("PUT", `/api/attempts/${attempts[index].id}`, body)).status;
   };
-  writeFileSync(join(folder, "written by a side"), text);
   const inputs: ReplayInputs[] = [];
   for (const attempt of attempts) inputs.push(await db.request("POST", `/api/attempts/${attempt.id}/start`));
   assert.equal(await send(0, inputs[0]), 204);
@@ -182,7 +192,6 @@ for (const [what, take] of Object.entries(takes)) test(`${what} ends an attempt 
 
   await take(relay);
   assert.equal(await send(1, inputs[1]), what === "a deleted chat" || what === "a deleted case" ? 404 : 409);
-  if (what !== "Trash" && what !== "a moved question") assert.deepEqual(readdirSync(folder), []);
   // The case is about the move too, until that report is taken elsewhere.
   if (what === "a moved question") await db.request("POST", `/api/cases/${relay.id}/split`, { reports: (await relay.look()).reports.filter(({ kind }) => kind === "project").map((report) => report.id) });
   const view = await db.request("GET", `/api/comparisons/${id}`) as ComparisonView, hidden = what === "Trash" || what === "a moved question";
@@ -261,21 +270,6 @@ test("a deleted chat takes text of a side that can say what a value from there q
   assert.deepEqual([(await db.request("GET", `/api/comparisons/${id}`)).removed, holds(db, "Mirabelle")], [1, []]);
 });
 
-test("a folder that cannot be emptied stops neither a forget nor a start", async (t) => {
-  const { db, production } = await confirmed(t), { folder } = await db.request("POST", "/api/comparisons", { sides }) as Made, shut = join(folder, "shut");
-  mkdirSync(shut);
-  writeFileSync(join(shut, "file"), "x");
-  chmodSync(shut, 0o500);
-  const warned = t.mock.method(console, "warn", () => {});
-  try {
-    assert.equal((await db.send("DELETE", `/api/memories/${production.id}`)).ok, true);
-    db.reopen();
-  } finally {
-    chmodSync(shut, 0o700);
-  }
-  assert.ok(warned.mock.calls.length >= 2 && warned.mock.calls.every(({ arguments: [text] }) => !String(text).includes(db.folder)));
-});
-
 test("a result scored while a chat was in Trash, or on a question that has moved, does not hold until it is scored or compared again", async (t) => {
   const { db, id, said, hand, arm, production, look } = await confirmed(t), first = await compare(db);
   const score = () => db.request("POST", `/api/comparisons/${first.id}/score`) as Promise<ComparisonView>, show = ({ counted, outdated, cases }: ComparisonView) => [counted, outdated, cases[0].chatSearch];
@@ -328,15 +322,15 @@ test("a side looks up again what the model did, and chat search finds the messag
   const question = { messageId: db.store.snapshot(chat.id)!.messages[0].id };
   await confirm(db, id, [{ ...expected.data.checks[0], question, source: null, expects: { versionId: production.versionId }, forbids: [], verified: true }]);
   const { attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made, inputs = await db.request("POST", `/api/attempts/${attempts[0].id}/start`) as ReplayInputs;
-  assert.deepEqual(inputs.questions.map(({ lookups }) => lookups), [[{ tool: "memory_search", input: { query: "housing diameter" } }, { tool: "project_read", input: { project: "Arm" } }]]);
+  assert.deepEqual(inputs.questions.map(({ lookups }) => lookups), [[{ tool: "memory_search", input: { query: "housing diameter" }, projectId: hand }, { tool: "project_read", input: { project: "Arm" }, projectId: hand }]]);
   assert.equal((await compare(db)).cases[0].chatSearch, true);
 });
 
-test("a start ends what a stop left under way and removes its folder", async (t) => {
-  const { db } = await confirmed(t), { id, folder, attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
+test("a start ends what a stop left under way", async (t) => {
+  const { db } = await confirmed(t), { id, attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
   const inputs = await db.request("POST", `/api/attempts/${attempts[0].id}/start`);
   db.reopen();
-  assert.deepEqual([existsSync(folder), (await db.request("GET", `/api/comparisons/${id}`)).status], [false, "stopped"]);
+  assert.equal((await db.request("GET", `/api/comparisons/${id}`)).status, "stopped");
   assert.equal((await db.send("PUT", `/api/attempts/${attempts[0].id}`, answers(inputs))).status, 409);
 
   const { id: whole, attempts: all } = await db.request("POST", "/api/comparisons", { sides }) as Made;
@@ -376,6 +370,90 @@ test("a start takes out the results that used what an older release forgot or de
     assert.deepEqual(holds(db, "Zwetschge"), []);
     assert.equal((await db.request("GET", `/api/comparisons/${id}`)).removed, 1);
   }
+});
+
+test("a forget takes no result for what an earlier one had reached, but does when it reaches that too", async (t) => {
+  const { db, id, late, asked, production, look } = await housing(t), { expected } = await look();
+  // It reaches the message that decided, which the case still names. The checks do not rest on it.
+  await db.request("DELETE", `/api/memories/${late.id}`);
+  await confirm(db, id, [{ ...expected.data.checks[0], question: { messageId: db.store.snapshot(asked.id)!.messages[0].id }, expects: { versionId: production.versionId }, forbids: [], source: null, verified: true }]);
+  const { source } = (await look()).expected.data, stays = async ({ id }: ComparisonView) => { const answer = await db.send("GET", `/api/comparisons/${id}`); return answer.ok && (await answer.json()).removed === 0; };
+  const forget = async (content: string) => db.request("DELETE", `/api/memories/${(await db.byHand("else", content)).id}`);
+  /** As the release of 2026-12-27 writes it, which knows no comparisons. */
+  const older = (at: string, ...ids: string[]) => db.reopen(() => {
+    const raw = new DatabaseSync(join(db.folder, "relay.sqlite"));
+    for (const id of ["the last forget", ...ids]) raw.prepare("INSERT INTO case_forgotten VALUES (?, NULL, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at").run(id, at);
+    raw.close();
+  });
+  const first = await compare(db);
+  await forget("Tabasco");
+  const { version } = await look();
+  db.reopen();
+  assert.deepEqual([await stays(first), (await look()).version], [true, version]);
+  // Its clock can have shown the time of the mark that is there, or an earlier one.
+  const [then] = db.store["db"].prepare("SELECT at FROM case_forgotten WHERE id = ?").all(source!).map(({ at }) => (at as string).slice(0, 24));
+  for (const at of [then, "2026-01-01T00:00:00.000Z"]) {
+    const next = await compare(db);
+    older(at);
+    assert.equal(await stays(next), true);
+    older(at, source!);
+    assert.equal(await stays(next), false);
+  }
+  const last = await compare(db);
+  await forget("hand bench prototype");
+  assert.equal(await stays(last), false);
+});
+
+test("a search is repeated in the project that the question was in then, and one before a save is not repeated", async (t) => {
+  const { db, hand, arm, production, look } = await housing(t), { expected } = await look();
+  const reply = async (name: string, act: (use: (tool: string, input: object) => Promise<unknown>) => Promise<unknown>, begins?: string, expects = production.versionId) => {
+    const text = "Which housing diameter for the Hand, and which for Arm?", chat = db.chat(name);
+    if (begins) {
+      const earlier = db.store.startRun(chat.id, text, "device", "tab");
+      await db.tool(name, "project_use", { project: begins });
+      db.store.finishRun(earlier.id, "completed");
+    }
+    const run = db.store.startRun(chat.id, text, "device", "tab"), step = db.step(name);
+    await act((tool, input) => db.tool(name, tool, input, step));
+    db.step(name);
+    db.store.message(chat.id, { id: name, role: "assistant", text: "Red.", createdAt: new Date().toISOString() });
+    db.store.steps.completed(run.id, name);
+    db.store.finishRun(run.id, "completed");
+    await db.flag(chat, name);
+    db.store.evaluation.prepare();
+    const { id, missing } = (await db.cases()).find(({ messageId }) => messageId === name)!;
+    await confirm(db, id, [{ ...expected.data.checks[0], question: { messageId: run.messageId }, source: null, expects: { versionId: expects }, forbids: [], verified: true }]);
+    const { attempts, id: comparison } = await db.request("POST", "/api/comparisons", { sides, case: id }) as Made;
+    if (!attempts.length) return [missing!.retrieval, (await db.request("GET", `/api/comparisons/${comparison}`)).leftOut.incomplete];
+    const inputs = await db.request("POST", `/api/attempts/${attempts[0].id}/start`) as ReplayInputs, { questions: [{ projectId, lookups }] } = inputs;
+    await db.request("PUT", `/api/attempts/${attempts[0].id}`, answers(inputs, false));
+    results.push(judged(await db.request("POST", `/api/comparisons/${comparison}/end`))[0][0][1]);
+    return [missing!.retrieval, projectId, lookups.map(({ tool, projectId }) => [tool, projectId])];
+  };
+  const search = { query: "housing" }, results: string[] = [];
+  assert.deepEqual(await reply("moved", async (use) => {
+    await use("memory_search", search);
+    await use("project_read", { project: "Arm" });
+    await use("project_use", { project: "Hand" });
+    await use("project_read", { project: "Arm" });
+  }), [[], hand, [["memory_search", null], ["project_read", null], ["project_read", hand]]]);
+  const save = { scope: "shared", key: "question", content: "Hand and Arm", words: "Which housing diameter for the Hand" };
+  assert.deepEqual(await reply("saved", async (use) => { await use("memory_search", search); await use("memory_save", save); }), [["changed"], 1]);
+  // Nothing tells from which project it read.
+  assert.deepEqual(await reply("between", async (use) => {
+    await use("project_use", { project: "Hand" });
+    await use("project_read", { project: "Arm" });
+    await use("memory_save", { ...save, scope: "project", project: "Hand" });
+  }), [["changed"], 1]);
+  // What another project says is no matter of a search.
+  assert.deepEqual(await reply("elsewhere", async (use) => { await use("memory_search", search); await db.byHand("cover", "4 mm", { projectId: arm }); }), [[], null, [["memory_search", null]]]);
+  // A search made in Arm could have found what is there, though the question went on to Hand.
+  const ofArm = (await db.request("GET", `/api/memories?projectId=${arm}`) as Array<{ key: string; versionId: string }>).find(({ key }) => key === "housing diameter")!;
+  assert.deepEqual(await reply("reach", async (use) => {
+    await use("memory_search", search);
+    await use("project_use", { project: "Hand" });
+  }, "Arm", ofArm.versionId), [[], hand, [["memory_search", arm]]]);
+  assert.equal(results.at(-1), "wrong", "Not out of reach");
 });
 
 test("the source of a release is given by the start of its id, and one that is not kept is not", async (t) => {

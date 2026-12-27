@@ -20,6 +20,8 @@ export type SeenValue = (Omit<StoredValue, "sourceConversationId" | "sourceMessa
 
 export const pageId = (projectId: string, version: number) => `${projectId} page ${version}`;
 const lastForget = "the last forget";
+/** Ends the time of each mark that this release has dealt with. An older one writes the time alone, so its marks can be told by that, whatever its clock said. */
+const seen = " seen";
 
 /**
  * What a case may use of the user's records: each answer is the content, or
@@ -99,38 +101,50 @@ export class Usable {
     return this.db.prepare("SELECT DISTINCT chat_id AS id FROM case_forgotten WHERE chat_id IS NOT NULL").all().map(({ id }) => id as string);
   }
 
-  /** Whether any of these says something forgotten, also in Trash: messages, searches, pages (`pageId`) and values by their words. */
-  saysForgotten(ids: string[]): boolean {
-    return ids.some((id) => this.forgottenAt(id));
-  }
-
   /** Whether the chat had something forgotten in it, which its agent can still have before it. */
   forgottenIn(chatId: string): boolean {
     return this.db.prepare("SELECT 1 FROM case_forgotten WHERE chat_id = ?").get(chatId) !== undefined;
   }
 
-  /** A forget of these values: from now on nothing that `says` them can be used, nor the messages they came from. */
-  forget(values: StoredValue[], says: (text: string) => boolean) {
+  /**
+   * A forget of these values: from now on nothing that `says` them can be used,
+   * nor the messages they came from. Gives the ids of what it reached, whether
+   * or not an earlier forget had reached that too.
+   */
+  forget(values: StoredValue[], says: (text: string) => boolean): Set<string> {
+    const reached = new Set<string>(), reach = (id: string, chatId: string | null) => { reached.add(id); this.mark(id, chatId, at); };
     const at = new Date(this.host.clock.now()).toISOString(), sources = new Set(values.map(({ sourceMessageId }) => sourceMessageId));
     const going = new Set(values.map(({ versionId }) => versionId));
     /** What is there without a chat. The marks of a page, a value or a bot that has gone since go too. */
     const there = [lastForget];
     for (const { id, chatId, text } of this.host.texts()) {
       if (chatId === null) there.push(id);
-      if (sources.has(id) || says(text)) this.mark(id, chatId, at);
+      if (sources.has(id) || says(text)) reach(id, chatId);
     }
     for (const { projectId, version, text } of this.host.memory.pages()) {
       there.push(pageId(projectId, version));
-      if (says(text)) this.mark(pageId(projectId, version), null, at);
+      if (says(text)) reach(pageId(projectId, version), null);
     }
     for (const { versionId, words, sourceMessageId } of this.host.memory.values()) if (!going.has(versionId)) {
       there.push(versionId);
-      // Also by its message: an older release that deletes the chat takes that link away.
-      if (words && (says(words) || this.forgottenAt(sourceMessageId ?? ""))) this.mark(versionId, null, at);
+      if (words && (says(words) || reached.has(sourceMessageId ?? ""))) reach(versionId, null);
+      // Also by its message from before: an older release that deletes the chat takes that link away.
+      else if (words && this.forgottenAt(sourceMessageId ?? "")) this.mark(versionId, null, at);
     }
-    for (const { id, chatId } of this.host.openRuns()) this.mark(id, chatId, at);
+    for (const { id, chatId } of this.host.openRuns()) reach(id, chatId);
     this.mark(lastForget, null, at);
     this.db.prepare("DELETE FROM case_forgotten WHERE chat_id IS NULL AND id NOT IN (SELECT value FROM json_each(?))").run(JSON.stringify(there));
+    return reached;
+  }
+
+  /** What the forgets of an older release reached since this one last ran, asked once at each start. Undefined when there were none. */
+  reachedBefore(): Set<string> | undefined {
+    const ids = new Set(this.db.prepare("SELECT id FROM case_forgotten WHERE at NOT LIKE ?").all(`%${seen}`).map(({ id }) => id as string));
+    this.db.prepare("UPDATE case_forgotten SET at = at || ? WHERE at NOT LIKE ?").run(seen, `%${seen}`);
+    if (!ids.has(lastForget)) return undefined;
+    // That release also marks a value anew at each forget because an earlier one had reached its message.
+    for (const { versionId, sourceMessageId } of this.host.memory.values([...ids])) if (sourceMessageId && !ids.has(sourceMessageId) && this.forgottenAt(sourceMessageId)) ids.delete(versionId);
+    return ids;
   }
 
   /** A reply from before the last forget that is stored only now: nobody can tell any more whether it says what was forgotten. */
@@ -150,11 +164,11 @@ export class Usable {
 
   /** When something forgotten was last found in what has this id. */
   private forgottenAt(id: string): string | undefined {
-    return this.db.prepare("SELECT at FROM case_forgotten WHERE id = ?").get(id)?.at as string | undefined;
+    return (this.db.prepare("SELECT at FROM case_forgotten WHERE id = ?").get(id)?.at as string | undefined)?.replace(seen, "");
   }
 
   private mark(id: string, chatId: string | null, at: string) {
-    this.db.prepare("INSERT INTO case_forgotten VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at").run(id, chatId, at);
+    this.db.prepare("INSERT INTO case_forgotten VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at").run(id, chatId, at + seen);
   }
 
   private worded<V extends MemoryVersion>(value: V): V {

@@ -2,22 +2,23 @@ import type { MemoryState } from "../memory/index.ts";
 import type { CaseRow } from "./cases.ts";
 import { type Check, type Expected, type Fact, messagesOf } from "./checks.ts";
 import type { EvaluationHost } from "./host.ts";
-import { type CaseInputs, exchange } from "./inputs.ts";
+import { type CaseInputs, exchange, type InputRead } from "./inputs.ts";
 import { pageId, type Usable } from "./usable.ts";
 
 /**
  * What a replay lacks. "question", "search", "messages": the question, a search
  * that the model made or a message to send again says something forgotten, or the
- * search is not recorded any more. "step": which step answered, and so what it
+ * search is not recorded any more. "changed": what a lookup could see changed
+ * before the answer, or its project is not known. "step": which step answered, and so what it
  * had, is not recorded. "values", "page": part of the state that it needs is not known any
  * more. "source": nobody has said which message decided the matter, or it is
  * gone. "bot": the bot's text has changed. "tools": the replies needed an app,
  * a screenshot or an app's view.
  */
-export type Missing = "question" | "search" | "messages" | "step" | "values" | "page" | "source" | "bot" | "tools";
+export type Missing = "question" | "search" | "changed" | "messages" | "step" | "values" | "page" | "source" | "bot" | "tools";
 
-/** Something the model looked up, to be looked up again. */
-export type Lookup = { tool: "memory_search"; input: { query: string } } | { tool: "project_read"; input: { project: string } };
+/** Something the model looked up, to be looked up again. `projectId`: where the question was then, since the model can move it after a search. */
+export type Lookup = { projectId: string | null } & ({ tool: "memory_search"; input: { query: string } } | { tool: "project_read"; input: { project: string } });
 
 /** The question of one check, as a side is asked it. */
 export interface ReplayQuestion {
@@ -37,6 +38,17 @@ export interface ReplayInputs {
   /** What memory held then, for the readers in the questions. */
   state: MemoryState;
   questions: ReplayQuestion[];
+}
+
+/** A value that a side found: by its id or, when the state had none of that id, as the side has it. What is left out of that is not known. */
+export type Found = { versionId: string } | { key: string; content: string; projectId?: string | null; appliesTo?: string };
+
+/** What a side sends back for one question. */
+export interface ReplayAnswer {
+  check: string;
+  retrieved: Found[];
+  /** Of that, what the model would have been given. */
+  given: Found[];
 }
 
 const factsOf = ({ expects, forbids }: Check) => [expects, ...forbids];
@@ -59,11 +71,30 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
   const stateFor = (position: number, projectIds: Array<string | null>) => usable.state(position, [...new Set(projectIds)].map((projectId) => ({ botId, projectId })));
   const both: Missing[] = asked && readable(asked.id) ? [] : ["question"];
   const compared = reads.flatMap(({ path, projectId }) => path === "project_read" ? [projectId] : []);
+  const lookedUp = reads.flatMap((read, index) => read.path === "memory_search" || read.path === "project_read" ? [{ ...read, from: askedFrom(index) }] : []);
+
+  /** The project that the question was in at a reading. Undefined when nothing tells it. `project_read` records the other project, so the readings around it tell: a move is a change to memory. */
+  function askedFrom(index: number): string | null | undefined {
+    const read = reads[index], own = ({ path }: InputRead) => path !== "project_read";
+    if (own(read)) return read.projectId;
+    const [before, after] = [reads.slice(0, index).findLast(own), reads.slice(index).find(own)];
+    return [before, after].find((other) => other && (other.position === read.position || before?.projectId === after?.projectId))?.projectId;
+  }
+
+  /** What is missing to repeat a lookup in the state of the answer, the only one that a side gets. */
+  function lacksLookup({ path, position, projectId, from }: (typeof lookedUp)[number]): Missing[] {
+    if (from === undefined || position === null) return ["changed"];
+    const compares = path === "project_read", reader = compares ? projectId : from;
+    const [then, last] = [position, cutoff!.position].map((n) => stateFor(n, [reader]));
+    if ([then, last].some((state) => lacks(state, reader).includes("values"))) return ["values"];
+    const seen = ({ memories, projects }: MemoryState) => JSON.stringify(compares ? [memories.filter((memory) => memory.projectId === reader), projects.find(({ id }) => id === reader)] : memories);
+    return seen(then) === seen(last) ? [] : ["changed"];
+  }
 
   function lacksRetrieval(): Missing[] {
-    const lookups = reads.flatMap(({ path, toolId }) => path === "memory_search" ? [toolId === null ? undefined : usable.search(toolId, tools)] : []);
-    return [...new Set([...both, ...lookups.some((lookup) => !lookup || "unavailable" in lookup) ? ["search" as const] : [],
-      ...cutoff && project ? [project.id, ...compared].flatMap((id) => lacks(stateFor(cutoff.position, [id]), id)) : ["step" as const]])];
+    const searches = lookedUp.flatMap(({ path, toolId }) => path === "memory_search" ? [toolId === null ? undefined : usable.search(toolId, tools)] : []);
+    return [...new Set([...both, ...searches.some((search) => !search || "unavailable" in search) ? ["search" as const] : [],
+      ...cutoff && project ? [...[project.id, ...compared].flatMap((id) => lacks(stateFor(cutoff.position, [id]), id)), ...lookedUp.flatMap(lacksLookup)] : ["step" as const]])];
   }
 
   function lacksManager(): Missing[] {
@@ -89,12 +120,12 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
    * Call it only when nothing is missing for it.
    */
   function retrieval(wanted: Check[]): { inputs: ReplayInputs; messageIds: string[]; quotedIds: string[]; otherIds: string[] } {
-    const { position, at } = cutoff!, questions: ReplayQuestion[] = [], used: Check[] = [], projectIds = [project!.id, ...compared];
+    const { position, at } = cutoff!, questions: ReplayQuestion[] = [], used: Check[] = [], projectIds = [project!.id, ...compared, ...lookedUp.map(({ from }) => from!)];
     const names = new Map(stateFor(position, projectIds).projects.map(({ id, name }) => [id, name]));
-    const lookups = reads.flatMap(({ path, toolId, projectId }): Lookup[] => {
-      if (path === "project_read") return [{ tool: "project_read", input: { project: names.get(projectId!)! } }];
-      const found = path === "memory_search" && usable.search(toolId!, tools);
-      return found && "query" in found ? [{ tool: "memory_search", input: { query: found.query } }] : [];
+    const lookups = lookedUp.flatMap(({ path, toolId, projectId, from }): Lookup[] => {
+      if (path === "project_read") return [{ tool: "project_read", input: { project: names.get(projectId!)! }, projectId: from! }];
+      const found = usable.search(toolId!, tools);
+      return "query" in found ? [{ tool: "memory_search", input: { query: found.query }, projectId: from! }] : [];
     });
     for (const check of wanted) {
       const { question } = check, original = "messageId" in question && question.messageId === asked!.id;

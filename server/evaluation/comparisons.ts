@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { type ManagerDescription, MemoryError } from "../memory/index.ts";
@@ -9,9 +9,9 @@ import { type Check, type Expected, fields } from "./checks.ts";
 import type { Flags } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
 import type { CaseInputs } from "./inputs.ts";
-import { idsOf, type ReplayInputs, replays } from "./replay.ts";
+import { type Found, idsOf, type ReplayAnswer, type ReplayInputs, replays } from "./replay.ts";
 import { rubric } from "./rubric.ts";
-import { type Kept, result, score, type Scores, type Verdict } from "./score.ts";
+import { type Kept, type Known, result, score, type Scores, type Verdict } from "./score.ts";
 import type { Unavailable, Usable } from "./usable.ts";
 import { blocked } from "./view.ts";
 
@@ -28,15 +28,13 @@ type LeftOut = "incomplete" | "disputed" | "excluded" | "unavailable" | "unseen"
 /** "ended": what it used changed while it ran, so its result was refused. "failed": the side did not manage it. */
 type AttemptStatus = "waiting" | "running" | "done" | "failed" | "ended";
 
-/** A value that a side found: by its id or, when Relay knows none, as the side has it. */
-type Found = { versionId: string } | Kept;
-
 /** What a side did with one case. It holds no text but that of a `Found`. */
 interface Outcome {
   ms: number;
   /** The values that the side was given, by their ids. */
   there: string[];
-  answers: Array<{ check: string; projectId: string | null; compared: string[]; retrieved: Found[]; given: Found[] }>;
+  /** `projectId`: where it was asked. `compared`: the other projects that it was to look into, and those that the question was in at a lookup. */
+  answers: Array<ReplayAnswer & { projectId: string | null; compared: string[] }>;
   /**
    * What it was given of the user's records, so that what is forgotten or
    * deleted reaches it. Text of its own can say anything that it was given, so
@@ -141,14 +139,13 @@ export class Comparisons {
     this.flags = flags;
     this.cases = cases;
     this.usable = usable;
-    // `forget`: the last forget that is known to have reached the row.
     db.exec(`CREATE TABLE IF NOT EXISTS case_comparisons (
         id TEXT PRIMARY KEY, at TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, data TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS case_attempts (
         id TEXT PRIMARY KEY, comparison_id TEXT NOT NULL REFERENCES case_comparisons(id) ON DELETE CASCADE, side INTEGER NOT NULL,
         case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE, status TEXT NOT NULL, inputs_revision INTEGER, expected_revision INTEGER,
-        handed TEXT, forget TEXT, outcome TEXT
+        handed TEXT, outcome TEXT
       );
       CREATE INDEX IF NOT EXISTS case_attempts_comparison ON case_attempts(comparison_id);
       CREATE INDEX IF NOT EXISTS case_attempts_case ON case_attempts(case_id);
@@ -161,67 +158,42 @@ export class Comparisons {
 
   /** Ends what a stop left under way, and takes out what an older release deleted or forgot without knowing these tables. */
   start() {
-    const folder = this.folder();
-    if (folder) removeFolder(folder);
     this.db.exec(`UPDATE case_comparisons SET status = CASE WHEN id IN (SELECT comparison_id FROM case_attempts WHERE status IN ('waiting', 'running')) THEN 'stopped' ELSE 'done' END WHERE status = 'running';
       UPDATE case_attempts SET status = 'ended', handed = NULL WHERE status IN ('waiting', 'running')`);
-    const forget = this.usable.version(0);
-    const here = (messageId: string) => this.host.chatOf(messageId) !== undefined;
-    const gone = this.attempts("outcome IS NOT NULL").filter(({ outcome, forget: seen }) => !outcome.used.messages.every(here) ||
-      seen !== forget && (own(outcome).length > 0 || this.usable.saysForgotten(outcome.used.messages) || this.host.memory.values(outcome.used.values).length < outcome.used.values.length));
+    const here = (messageId: string) => this.host.chatOf(messageId) !== undefined, reached = this.usable.reachedBefore();
+    const gone = this.attempts("outcome IS NOT NULL").filter(({ outcome }) => !outcome.used.messages.every(here) ||
+      // What was forgotten is not known here, so any text of a side may say it.
+      reached && (own(outcome).length > 0 || outcome.used.messages.some((id) => reached.has(id)) || this.host.memory.values(outcome.used.values).length < outcome.used.values.length));
     this.remove(gone.map(({ id }) => id));
     if (gone.length) this.host.erased();
-    this.db.prepare("UPDATE case_attempts SET forget = ?").run(forget);
     this.db.exec("DELETE FROM case_comparisons WHERE id NOT IN (SELECT comparison_id FROM case_attempts)");
   }
 
-  /** Called once `usable` knows of the forget, inside the change that makes it. What still runs can say the value in its result, whatever it was given, so it ends. */
-  forget(versionIds: Set<string>, says: (text: string) => boolean) {
+  /** Called with what `usable` says that the forget reached, inside the change that makes it. What still runs can say the value in its result, whatever it was given, so it ends. */
+  forget(versionIds: Set<string>, reached: Set<string>, says: (text: string) => boolean) {
     this.remove(this.attempts("outcome IS NOT NULL").filter(({ outcome }) => outcome.used.values.some((id) => versionIds.has(id)) ||
-      this.usable.saysForgotten([...outcome.used.messages, ...outcome.used.other]) || own(outcome).some(({ key, appliesTo, content }) => says(`${key} ${appliesTo} ${content}`))).map(({ id }) => id));
+      [...outcome.used.messages, ...outcome.used.other].some((id) => reached.has(id)) || own(outcome).some(({ key, appliesTo = "", content }) => says(`${key} ${appliesTo} ${content}`))).map(({ id }) => id));
     this.db.exec("UPDATE case_attempts SET status = 'ended', handed = NULL WHERE status = 'running'");
-    this.db.prepare("UPDATE case_attempts SET forget = ?").run(this.usable.version(0));
-    this.emptyFolders();
-  }
-
-  /** Called when something is deleted for good, since what runs can have written of it. */
-  emptyFolders() {
-    for (const { id } of this.db.prepare("SELECT id FROM case_comparisons WHERE status = 'running'").all()) this.emptied(id as string);
   }
 
   /** Those of its cases go with these. */
   chatDeleted(chatId: string) {
     this.remove(this.attempts("outcome IS NOT NULL").filter(({ outcome }) => outcome.used.messages.some((id) => this.host.chatOf(id) === chatId)).map(({ id }) => id));
-    this.emptyFolders();
   }
 
   private remove(ids: string[]) {
     this.db.prepare("DELETE FROM case_attempts WHERE id IN (SELECT value FROM json_each(?))").run(JSON.stringify(ids));
   }
 
-  private attempts<O = Outcome>(where: string, ...values: string[]): Array<Attempt & { outcome: O; forget: string | null }> {
+  private attempts<O = Outcome>(where: string, ...values: string[]): Array<Attempt & { outcome: O }> {
     return this.db.prepare(`SELECT id, comparison_id AS comparisonId, side, case_id AS caseId, status, inputs_revision AS inputsRevision, expected_revision AS expectedRevision,
-      handed, forget, outcome FROM case_attempts WHERE ${where} ORDER BY rowid`).all(...values)
-      .map((row) => ({ ...row, outcome: row.outcome && JSON.parse(row.outcome as string) }) as unknown as Attempt & { outcome: O; forget: string | null });
+      handed, outcome FROM case_attempts WHERE ${where} ORDER BY rowid`).all(...values)
+      .map((row) => ({ ...row, outcome: row.outcome && JSON.parse(row.outcome as string) }) as unknown as Attempt & { outcome: O });
   }
 
   private judgements(attemptId: string): Judgement[] {
     return this.db.prepare("SELECT at, by, expected_revision AS expectedRevision, scorer, rubric, data FROM case_judgements WHERE attempt_id = ? ORDER BY id").all(attemptId)
       .map((row) => ({ ...row, data: JSON.parse(row.data as string) }) as unknown as Judgement);
-  }
-
-  /** Where the sides may write, in the data folder. Null: Relay keeps nothing on disk. */
-  private folder(): string | null {
-    const file = this.db.location();
-    return file && join(dirname(realpathSync(file)), "comparisons");
-  }
-
-  /** The working folder of one comparison, with nothing in it. */
-  private emptied(id: string): string {
-    const folder = join(this.folder()!, id);
-    removeFolder(folder);
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    return folder;
   }
 
   private now = () => new Date(this.host.clock.now()).toISOString();
@@ -242,7 +214,7 @@ export class Comparisons {
   }
 
   /** Makes a comparison of the confirmed cases, or of one that is named. */
-  create(sides: Side[], caseId?: string): { id: string; folder: string; attempts: Array<{ id: string; side: number; case: string }> } {
+  create(sides: Side[], caseId?: string): { id: string; attempts: Array<{ id: string; side: number; case: string }> } {
     const id = randomUUID(), leftOut: ComparisonView["leftOut"] = { incomplete: 0, disputed: 0, excluded: 0, unavailable: 0, unseen: 0 };
     const rows = caseId === undefined ? this.cases.all() : [this.cases.get(caseId) ?? []].flat();
     if (caseId !== undefined && !rows.length) throw new MemoryError("missing", "Test case not found.");
@@ -254,9 +226,9 @@ export class Comparisons {
     const attempts = chosen.flatMap((row) => sides.map((_, side) => ({ id: randomUUID(), side, case: row.id })));
     return this.host.transaction(() => {
       this.db.prepare("INSERT INTO case_comparisons (id, at, status, attempts, data) VALUES (?, ?, 'running', ?, ?)").run(id, this.now(), attempts.length, JSON.stringify({ sides, leftOut }));
-      for (const attempt of attempts) this.db.prepare("INSERT INTO case_attempts (id, comparison_id, side, case_id, status, forget) VALUES (?, ?, ?, ?, 'waiting', ?)")
-        .run(attempt.id, id, attempt.side, attempt.case, this.usable.version(0));
-      return { id, folder: this.emptied(id), attempts };
+      for (const attempt of attempts) this.db.prepare("INSERT INTO case_attempts (id, comparison_id, side, case_id, status) VALUES (?, ?, ?, ?, 'waiting')")
+        .run(attempt.id, id, attempt.side, attempt.case);
+      return { id, attempts };
     });
   }
 
@@ -307,13 +279,14 @@ export class Comparisons {
       if (!Array.isArray(list) || list.length > 10_000) throw invalid("Send what was found as a list.");
       return list.map((item) => {
         const { versionId, projectId, key, content, appliesTo } = fields(item);
-        return there.has(versionId) ? { versionId } : { projectId: projectId === null ? null : text(projectId, 100), key: text(key, 1000), content: text(content, 100_000), appliesTo: text(appliesTo ?? "", 1000) };
+        return there.has(versionId) ? { versionId } : { key: text(key, 1000), content: text(content, 100_000),
+          ...projectId === undefined ? {} : { projectId: projectId === null ? null : text(projectId, 100) }, ...appliesTo === undefined ? {} : { appliesTo: text(appliesTo, 1000) } };
       });
     };
     const answers = open.handed.questions.map(({ check, projectId, lookups }) => {
       const answer = Array.isArray(body.answers) && body.answers.map(fields).find((item) => item.check === check);
       if (!answer) throw invalid("Answer each question.");
-      const compared = lookups.flatMap(({ tool, input }) => tool === "project_read" ? open.handed.state.projects.filter(({ name }) => name === input.project).map(({ id }) => id) : []);
+      const compared = lookups.flatMap(({ tool, input, projectId }) => tool === "project_read" ? open.handed.state.projects.filter(({ name }) => name === input.project).map(({ id }) => id) : projectId ?? []);
       return { check, projectId, compared, retrieved: found(answer.retrieved), given: found(answer.given) };
     });
     const { messageIds, quotedIds, otherIds } = open.used, hasOwn = own({ answers }).length > 0, { source } = open.expected.data;
@@ -341,7 +314,7 @@ export class Comparisons {
     // What there was in any project and of any bot, of which the side knows nothing: a value out of its reach is no fault of its search.
     const { memories } = this.usable.state(open.inputs.data.cutoff!.position, this.host.memory.values()), handed = new Set(outcome.there);
     const there = keptOf([...new Set([...handed, ...memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId))])]);
-    const whole = (list: Found[]) => list.flatMap((item) => "content" in item ? item : there.filter(({ versionId }) => versionId === item.versionId));
+    const whole = (list: Found[]): Known[] => list.flatMap((item) => "content" in item ? item : there.filter(({ versionId }) => versionId === item.versionId));
     const checks: Judgement["data"]["checks"] = {};
     for (const check of open.checks) {
       const answer = this.answerTo(attempt, check, open.handed);
@@ -451,7 +424,6 @@ export class Comparisons {
         const left = this.db.prepare("UPDATE case_attempts SET status = 'ended', handed = NULL WHERE comparison_id = ? AND status IN ('waiting', 'running')").run(id).changes;
         this.db.prepare("UPDATE case_comparisons SET status = ? WHERE id = ?").run(left ? "stopped" : "done", id);
       });
-      removeFolder(join(this.folder()!, id));
       return c.json(this.view(id));
     });
     app.post("/api/comparisons/:id/score", (c) => {
@@ -475,12 +447,6 @@ export class Comparisons {
     });
     return app;
   }
-}
-
-/** Never throws, since a file that a side holds on to must not stop a forget or a start. What stays goes at the next of either, or at the end. */
-function removeFolder(folder: string) {
-  try { rmSync(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 20 }); }
-  catch { console.warn("Relay could not remove all working files of a comparison. It tries again when it starts."); }
 }
 
 /** The text that an outcome holds itself. */

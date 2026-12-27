@@ -487,8 +487,13 @@ for. Packages of another lockfile are installed once, under
 `~/.cache/relay/modules`, and stay until you delete them.
 
 For each case a side gets the state that memory had when the answer was made,
-and looks up again what the model did. It runs without a network, in a file
-system that holds only its own files, for which it needs `unshare` and `bwrap`
+and looks up again what the model did, each time in the project that the
+question was in then: the model can search first and find the project after.
+It has only that one state. So a case is incomplete (`changed` in what it
+lacks) when what a lookup could see changed before the answer, as when the reply
+searched and then saved, or when nothing tells from which project it read
+another. A side runs without a network, in a file system that holds only its own
+files and an empty folder in memory, for which it needs `unshare` and `bwrap`
 (bubblewrap) on Linux. Only verified checks that can still be used count. Two
 results are no fault of a side, since no search could have gone right: a value
 that memory did not have yet is "not there yet", and one that it had only in
@@ -499,16 +504,15 @@ it. The rest of the cases is counted by why it was left out. One kept for a
 first use runs only by `--case`.
 
 Relay keeps each comparison under its id: what each side found, by ids, or as
-text for a value that Relay does not know, from a memory that makes its own;
-and every judgement of it. After a change to a check, to the scorer or to what counts
+text for a value that Relay does not know, from a memory that makes its own,
+which only a person can judge; and every judgement of it. After a change to a check, to the scorer or to what counts
 as right (`rubric.ts`), `--rescore` judges the same results again. What the text
 cannot settle waits for a person (`POST /api/attempts/:id/verdicts`).
 
 Nothing private is printed, only ids, counts and times, also when a side
-fails. A side can write only into a folder that Relay names in its data folder
-and removes at the end, or at its next start if the command was killed. A Forget
-ends all attempts under way, and takes the results that used the value or say
-it. A deleted chat takes those that used a message of it. An older release does
+fails. What a side writes never reaches the disk and goes when it ends, also
+when the command is killed. A Forget ends all attempts under way, and takes the
+results that used the value or say it. A deleted chat takes those that used a message of it. An older release does
 neither, and the next start of this one catches up. A change to what an
 attempt was given, such as Trash or another project for the question, ends it.
 

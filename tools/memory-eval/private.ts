@@ -1,9 +1,7 @@
 // Compares versions of memory on the user's own test cases, which a Relay on
 // this computer hands out and whose results it keeps. Cases and results are
 // private, so this prints ids, counts, times and fixed sentences, never what an
-// error or a side says, and writes only to the folder that Relay names.
-import { mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+// error or a side says, and writes nothing of them to the disk.
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -54,23 +52,15 @@ async function compare(run: Run, names: string[], caseId?: string): Promise<stri
   run.asked = ask("POST", "/api/comparisons", { sides: ready.map(({ name, memory }) => ({ name, memory })), case: caseId }, [404, 409]);
   const made = await run.asked;
   if (!made.body) throw new Refused(made.status === 409 ? "This Relay keeps no test cases." : caseId === undefined ? "This Relay is older than private comparisons." : "Relay has no such test case.");
-  const { id, folder, attempts } = made.body as { id: string; folder: string; attempts: Array<{ id: string; side: number }> };
+  const { id, attempts } = made.body as { id: string; attempts: Array<{ id: string; side: number }> };
   run.comparison = id;
 
   async function attempt({ id, side }: (typeof attempts)[number]) {
     const { body: inputs } = await ask("POST", `/api/attempts/${id}/start`, undefined, [404, 409]) as { body?: ReplayInputs };
     // What it needs is gone, and Relay has noted that.
     if (!inputs) return;
-    // Its own, so that it finds nothing of another side there.
-    const work = join(folder, id);
-    const tried = async () => {
-      mkdirSync(work, { mode: 0o700 });
-      const began = performance.now(), answers = await ready[side].run(inputs, work);
-      return { ms: performance.now() - began, answers };
-    };
-    // One that did not start lost its folder, which Relay empties when a chat or a case is deleted.
-    const result = await tried().catch((error) => { if (error instanceof Unavailable) return tried(); throw error; }).catch(() => ({ failed: true }));
-    rmSync(work, { recursive: true, force: true });
+    const began = performance.now();
+    const result = await ready[side].run(inputs).then((answers) => ({ ms: performance.now() - began, answers }), () => ({ failed: true }));
     // A stop ends the attempt, which did not fail.
     if (run.sides.closed) return;
     const { status } = await ask("PUT", `/api/attempts/${id}`, result, [400, 404, 409]);

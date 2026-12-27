@@ -8,10 +8,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inCheckout, type ReplayInputs } from "../../server/evaluation/index.ts";
+import { inCheckout, type ReplayAnswer, type ReplayInputs } from "../../server/evaluation/index.ts";
 import type { ManagerDescription } from "../../server/memory/index.ts";
 import { type Source, sourceIn } from "../../server/releases.ts";
-import type { Answer, Sent } from "./replay.ts";
+import type { Sent } from "./replay.ts";
 
 /** Why a side cannot take part, in a sentence with nothing private in it. */
 export class Unavailable extends Error {}
@@ -26,8 +26,8 @@ export interface SideName {
 export interface ReadySide {
   name: string;
   memory: ManagerDescription;
-  /** Repeats what a case looked up. Throws when the side did not manage it, without a reason, since that could hold private text. `work`: the folder that Relay handed out. */
-  run(inputs: ReplayInputs, work: string): Promise<Answer[]>;
+  /** Repeats what a case looked up. Throws when the side did not manage it, without a reason, since that could hold private text. */
+  run(inputs: ReplayInputs): Promise<ReplayAnswer[]>;
 }
 
 const own = fileURLToPath(new URL("../..", import.meta.url));
@@ -51,7 +51,7 @@ const invented: ReplayInputs = {
       versions: [{ versionId: "green", content: "The shade is green.", origin: "stated", statedAt: "2026-01-01T00:00:00.000Z", savedAt: "2026-01-01T00:00:00.000Z" }] }],
     forgotten: [], gaps: [],
   },
-  questions: [{ check: "shade", text: "Which colour is the shade?", projectId: "lamp", lookups: [{ tool: "memory_search", input: { query: "shade" } }] }],
+  questions: [{ check: "shade", text: "Which colour is the shade?", projectId: "lamp", lookups: [{ tool: "memory_search", input: { query: "shade" }, projectId: "lamp" }] }],
 };
 
 /** The sides of a comparison, with all that they have running and on disk. */
@@ -134,35 +134,36 @@ export class Sides {
     if (!files["server/memory/index.ts"]) throw new Unavailable("it is older than the interface of memory.");
     const base = realpathSync(tmpdir());
     if (inCheckout(base)) throw new Unavailable("the folder for temporary files lies in a Git checkout.");
-    const modules = await this.packages(files), folder = mkdtempSync(join(base, "relay-side-")), work = mkdtempSync(join(base, "relay-side-"));
-    this.folders.push(folder, work);
+    const modules = await this.packages(files), folder = mkdtempSync(join(base, "relay-side-"));
+    this.folders.push(folder);
     for (const [path, text] of Object.entries({ ...files, "replay.ts": readFileSync(new URL("replay.ts", import.meta.url), "utf8") })) {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), text);
     }
     symlinkSync(modules, join(folder, "node_modules"));
-    const run = (inputs: ReplayInputs, work: string) => this.replay({ folder, modules, work }, inputs);
-    const { memory, answers } = await run(invented, work).catch((error) => {
+    const run = (inputs: ReplayInputs) => this.replay({ folder, modules }, inputs);
+    const { memory, answers } = await run(invented).catch((error) => {
       throw error instanceof Unavailable ? error : new Unavailable("it does not run on an invented question. It may be older than the interface of memory.");
     });
     if (!memory.rest) throw new Unavailable("it is older than the interface of memory.");
     if (!answers?.[0]?.given?.some((value) => "versionId" in value && value.versionId === "green"))
       throw new Unavailable("it does not give the one memory there is to an invented question.");
-    return { memory, run: async (inputs, work) => (await run(inputs, work)).answers };
+    return { memory, run: async (inputs) => (await run(inputs)).answers };
   }
 
   /**
    * One run, in a process of its own: `unshare` gives it no network, and
    * `bwrap` a file system with only the side's files, its packages and the
-   * computer's programs, all read-only, and `work`. Node's own permissions
-   * would not do, since `node:sqlite` opens files past them. It ends when the
-   * command does.
+   * computer's programs, all read-only, and an empty `/work` in memory, which
+   * goes with the process, so that nothing of a case reaches the disk. Node's
+   * own permissions would not do, since `node:sqlite` opens files past them.
+   * It ends when the command does.
    */
-  private async replay({ folder, modules, work }: { folder: string; modules: string; work: string }, inputs: ReplayInputs): Promise<{ memory: ManagerDescription; answers: Answer[] }> {
+  private async replay({ folder, modules }: { folder: string; modules: string }, inputs: ReplayInputs): Promise<{ memory: ManagerDescription; answers: ReplayAnswer[] }> {
     if (this.closed) throw new Error("Stopped.");
-    const child = spawn("unshare", ["--user", "--map-current-user", "--net", "bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session",
+    const work = "/work", child = spawn("unshare", ["--user", "--map-current-user", "--net", "bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session", "--tmpfs", work,
       ...["/bin", "/lib", "/lib64"].flatMap((path) => existsSync(path) ? ["--symlink", `usr${path}`, path] : []),
-      ...["/usr", process.execPath, folder, modules].flatMap((path) => ["--ro-bind", path, path]), "--bind", work, work, "--remount-ro", "/", "--chdir", work,
+      ...["/usr", process.execPath, folder, modules].flatMap((path) => ["--ro-bind", path, path]), "--remount-ro", "/", "--chdir", work,
       process.execPath, join(folder, "replay.ts")],
     // What stands on a day is told by the days of this computer.
     { env: { PATH: process.env.PATH, TMPDIR: work, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone }, stdio: ["ignore", "ignore", "ignore", "ipc"] });

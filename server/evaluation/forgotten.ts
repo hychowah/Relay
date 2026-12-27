@@ -18,7 +18,7 @@ const gone = { forgotten: true } as const;
  */
 export function forget(host: EvaluationHost, usable: Usable, flags: Flags, cases: Cases, comparisons: Comparisons, values: StoredValue[]) {
   const ids = new Set(values.map(({ versionId }) => versionId)), says = mentioning(values);
-  usable.forget(values, says);
+  const reached = usable.forget(values, says);
 
   const answers = new Set<string>();
   const isAbout = (fact: Fact | null) => !!fact && "versionId" in fact && ids.has(fact.versionId), about = new Set<string>();
@@ -39,7 +39,7 @@ export function forget(host: EvaluationHost, usable: Usable, flags: Flags, cases
     for (const { revision, data } of cases.revisions(id, "inputs")) if (data.bot && "name" in data.bot && says(`${data.bot.name}\n${data.bot.objective}\n${data.bot.scope}`))
       cases.replace(id, "inputs", revision, { ...data, bot: { id: data.bot.id, changed: true } });
   }
-  comparisons.forget(ids, says);
+  comparisons.forget(ids, reached, says);
   flags.clearNotes((note, caseId) => about.has(caseId ?? "") || says(note));
   // The agent's note stands in the record of its call too.
   host.rewriteTools(["answer_wrong"], (record) => {

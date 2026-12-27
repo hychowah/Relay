@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { ReplayInputs } from "../../server/evaluation/index.ts";
 import { sourceIn } from "../../server/releases.ts";
 import { readSide, Sides, Unavailable } from "../../tools/memory-eval/sides.ts";
-import { build, checkout, running } from "../fixtures/builds.ts";
+import { build, checkout, leftInside, running } from "../fixtures/builds.ts";
 
 function temporary(t: TestContext): string {
   const folder = mkdtempSync(join(tmpdir(), "relay-sides-test-"));
@@ -140,14 +140,14 @@ const onceLoaded = (does: string) => (text: string) => `import { existsSync, wri
 const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
 
 test("a side that answered and ended while the command was busy has answered", async (t) => {
-  const { run } = await opened(t)(`@${build(t, { [memory]: onceLoaded("while (!existsSync(\"go\"));") })}`), work = temporary(t), answered = run(inputs, work);
-  while (!existsSync(join(work, "seen"))) await delay(1);
+  const { run } = await opened(t)(`@${build(t, { [memory]: onceLoaded("while (!existsSync(\"go\"));") })}`), sides = process.env.TMPDIR!, answered = run(inputs);
+  while (!leftInside(sides, "seen")) await delay(1);
   // Node reads what is there to be read and then looks which processes have ended, also since. So the side answers and ends within the first,
   // for which the end of another process has it look.
   const other = spawn("echo", ["said"]);
   other.stdout.once("data", () => {
-    writeFileSync(join(work, "go"), "");
-    while (running(work).length) pause();
+    writeFileSync(leftInside(sides, "seen")!.replace(/seen$/, "go"), "");
+    while (running(sides).length) pause();
   });
   while (!/^\d+ \(echo\) Z/.test(readFileSync(`/proc/${other.pid}/stat`, "utf8"))) pause();
   assert.equal((await answered)[0].check, "check");
@@ -155,14 +155,34 @@ test("a side that answered and ended while the command was busy has answered", a
 
 test("a side that crashes, fails or takes more than a minute ends at once, and none of that is an answer", async (t) => {
   const ready = opened(t), side = (does: string) => ready(`@${build(t, { [memory]: onceLoaded(does) })}`);
-  const [crashes, throws, spins] = [await side("process.kill(process.pid, \"SIGKILL\");"), await side("throw new Error();"), await side("for (;;);")], work = temporary(t);
+  const [crashes, throws, spins] = [await side("process.kill(process.pid, \"SIGKILL\");"), await side("throw new Error();"), await side("for (;;);")];
   // The minute never passes by itself here.
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  await assert.rejects(crashes.run(inputs, temporary(t)), /^Error: The side stopped\.$/);
-  await assert.rejects(throws.run(inputs, temporary(t)), /^Error: The side failed\.$/);
-  const late = assert.rejects(spins.run(inputs, work), /^Error: The side stopped\.$/);
-  while (!existsSync(join(work, "seen"))) await new Promise((done) => setImmediate(done));
+  await assert.rejects(crashes.run(inputs), /^Error: The side stopped\.$/);
+  await assert.rejects(throws.run(inputs), /^Error: The side failed\.$/);
+  const late = assert.rejects(spins.run(inputs), /^Error: The side stopped\.$/);
+  while (!leftInside(process.env.TMPDIR!, "seen")) await new Promise((done) => setImmediate(done));
   t.mock.timers.tick(60_000);
   await late;
-  assert.deepEqual(running(work), []);
+  assert.deepEqual(running(process.env.TMPDIR!), []);
+});
+
+test("what a side writes is in memory and goes with it, and each run begins with nothing", async (t) => {
+  // One file that a removal could not take, too.
+  const does = "if (readdirSync('.').length !== 1) throw new Error(); mkdirSync('shut'); writeFileSync('shut/planted', ''); chmodSync('shut', 0o500);";
+  const { run } = await opened(t)(`@${build(t, { [memory]: (text) => `import { chmodSync, mkdirSync, readdirSync } from "node:fs";\n${onceLoaded(does)(text)}` })}`);
+  for (let n = 0; n < 2; n++) assert.equal((await run(inputs)).length, 1);
+  assert.ok(!readdirSync(process.env.TMPDIR!, { recursive: true }).some((name) => /planted|seen/.test(String(name))));
+});
+
+test("a side looks up again in the project that the question was in then, and says of a value of its own only what is known", async (t) => {
+  const value = (id: string, projectId: string) => ({ id, botId: null, projectId, key: "housing", appliesTo: "", createdAt: at, versions: [{ versionId: `value ${id}`, content: "18 mm", origin: "stated" as const, statedAt: at, savedAt: at }] });
+  const { state, questions: [question] } = inputs, arm = { ...state.projects[0], id: "arm", name: "Arm" };
+  const both = { ...inputs, state: { ...state, projects: [...state.projects, arm], memories: [value("of Hand", "hand"), value("of Arm", "arm")] } };
+  const search = (projectId: string | null): ReplayInputs => ({ ...both, questions: [{ ...question, lookups: [{ tool: "memory_search", input: { query: "housing" }, projectId }] }] });
+  const ready = opened(t), { run } = await ready("");
+  const found = async (projectId: string | null) => (await run(search(projectId)))[0].retrieved;
+  assert.deepEqual([await found(null), await found("arm")], [[{ versionId: "value of Hand" }], [{ versionId: "value of Hand" }, { versionId: "value of Arm" }]]);
+  const own = build(t, { "server/memory/state.ts": (text) => text.replace("history.save(memory.id, version)", "history.save(memory.id, memory.projectId === \"lamp\" ? version : { ...version, versionId: \"own \" + version.versionId })") });
+  assert.deepEqual((await (await ready(`@${own}`)).run(search(null)))[0].given, [{ key: "housing", content: "18 mm" }]);
 });
