@@ -64,7 +64,7 @@ export function versionOf(data: unknown): MemoryVersion {
 const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, NULL AS until_seq, memory_versions.rowid AS place
     FROM memory_versions JOIN memories ON memories.id = memory_id
   UNION ALL SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, until_seq, place FROM ended_memories)`;
-export const nextMade = "(SELECT COALESCE(max(made), 0) + 1 FROM (SELECT made FROM memories UNION ALL SELECT made FROM ended_memories))";
+const nextMade = "(SELECT COALESCE(max(made), 0) + 1 FROM (SELECT made FROM memories UNION ALL SELECT made FROM ended_memories))";
 const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memory_changes))";
 
 /** A value with its memory. `ended`: it was undone or moved, and is kept only privately, for tests. */
@@ -154,7 +154,12 @@ export class History {
     (this.current!.did[kind] as unknown[]).push(...entries);
   }
 
-  /** Makes a memory, which has no value yet. Its number tells the order: clocks go back, and any of its values can be erased. */
+  /**
+   * Makes a memory, which has no value yet. Its number is its place in every
+   * list. The row's own would not do: it goes with the row when the last value
+   * is taken out, while that value stays here for past states, and the next
+   * memory can get the same. Nor would a time, since clocks go back.
+   */
   addMemory({ id, botId, projectId, key, appliesTo, createdAt }: MemoryPlace) {
     this.db.prepare(`INSERT INTO memories (id, bot_id, project_id, key, applies_to, created_at, made) VALUES (?, ?, ?, ?, ?, ?, ${nextMade})`)
       .run(id, botId, projectId, key, appliesTo, createdAt);

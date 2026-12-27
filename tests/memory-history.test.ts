@@ -529,3 +529,32 @@ test("a loaded past state gives a question the same as the live one did, in the 
   }
   assert.ok(compared > 100, `${compared}`);
 });
+
+test("memories without a number, from an older release, get the place that they had in every list, whatever the clock did", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T12:00:00Z") });
+  const db = open(t), hand = await db.project("Hand"), chat = db.store.createConversation("Chat", "session", null, null, hand).id;
+  const said = (key: string, later: number) => { t.mock.timers.setTime(Date.now() + later); return db.ask(chat, `${key} is red`, save("Hand", key, "red", `${key} is red`)).results[0]; };
+  const lists = async () => [(await db.request("GET", `/api/memories?projectId=${hand}`)).map(({ key }: SavedMemory) => key), db.store.memory.shownIn(chat).memoryIds.length];
+  /** All that is or was there, as past states list it. */
+  const past = (position: number) => db.store.memory.stateAt(position, [{ botId: null, projectId: hand }]).memories.map(({ key }) => key);
+  said("paint", 0);
+  // The clock went back.
+  said("cover", -200);
+  const undone = said("seal", 100);
+  said("screw", 200);
+  const all = db.store.memory.position();
+  await db.request("DELETE", `/api/memories/versions/${undone.versionId}`);
+  const before = await lists();
+  assert.deepEqual(before, [["paint", "cover", "screw"], 3]);
+  const older = (sql: string) => db.reopen(() => { const old = new DatabaseSync(db.path); old.exec(sql); old.close(); });
+  older("ALTER TABLE memories DROP COLUMN made; ALTER TABLE ended_memories DROP COLUMN made");
+  // Only the date tells the place of the one that is gone, and "paint" has a later one.
+  assert.deepEqual([await lists(), past(all)], [before, ["seal", "paint", "cover", "screw"]]);
+
+  // It runs again, takes out one that has a number, and makes another.
+  older(`UPDATE ended_memories SET made = NULL; INSERT INTO memories (id, key, created_at, project_id) VALUES ('new', 'belt', '2026-11-01T00:00:00.000Z', '${hand}');
+    INSERT INTO memory_versions VALUES ('new value', 'new', '{"versionId":"new value","content":"blue","origin":"stated","statedAt":"2026-12-02T00:00:00.000Z","savedAt":"2026-12-02T00:00:00.000Z","seq":${all}}')`);
+  assert.deepEqual([(await lists())[0], db.store["db"].prepare("SELECT made FROM memories ORDER BY rowid").all().map(({ made }) => made)], [["paint", "cover", "screw", "belt"], [2, 3, 4, 5]]);
+  said("nut", 1);
+  assert.deepEqual((await lists())[0], ["paint", "cover", "screw", "belt", "nut"]);
+});

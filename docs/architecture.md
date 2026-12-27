@@ -122,9 +122,12 @@ client and the web page from the same records.
   its own that have no new place. An Undo keeps none without a chat. Only a value
   that a test case uses stays longer (`MemoryHost.inUse`): memory erases it when
   a change to a case in `cases.ts`, or a deleted chat, leaves it unused. An older
-  release inserts into memory's tables by position, so a new column goes into a
-  table's JSON or into a table of its own. Only `memory_changes`, `ended_memories` and
-  `memory_reads` can grow: every insert into them names its columns.
+  release must still be able to insert: it fills `memory_versions`,
+  `forgotten_memories` and `project_pages` by position, so what is new there goes
+  into the row's JSON or into a table of its own. `memories`, `memory_changes`,
+  `ended_memories` and `memory_reads` can get a new column, which that release
+  leaves empty: what reads it must accept that, or the next start fills it
+  (`made` in `upgrade.ts`).
 - Not checked by a rule: a test case refers to messages and values by their ids.
   Only a report's note, what a person writes in a check and a bot's text are
   text of its own. New text there must be in the reach of `forgotten.ts`. All

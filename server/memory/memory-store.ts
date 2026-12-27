@@ -39,7 +39,7 @@ export class MemoryStore {
   private read(where: string, value: string): Memory[] {
     const today = localDay(this.host.clock.now());
     return this.db.prepare(`SELECT id, bot_id AS botId, project_id AS projectId, key, applies_to AS appliesTo, created_at AS createdAt
-      FROM memories WHERE ${where} ORDER BY rowid`).all(value).map((row) => {
+      FROM memories WHERE ${where} ORDER BY made`).all(value).map((row) => {
       const versions = this.versions(row.id as string);
       const { now, planned } = updates.standing(versions, today);
       const value = now ?? planned.at(-1)!;
@@ -71,7 +71,7 @@ export class MemoryStore {
     const saved = this.read(`id IN (SELECT memory_id FROM memory_versions
       WHERE json_extract(data, '$.sourceConversationId') = ?)`, conversationId);
     return {
-      memoryIds: this.db.prepare("SELECT id FROM memories ORDER BY rowid").all().map((row) => row.id as string),
+      memoryIds: this.db.prepare("SELECT id FROM memories ORDER BY made").all().map((row) => row.id as string),
       memoryVersions: Object.fromEntries(saved.flatMap((memory) => [
         ...[memory, ...memory.planned].map((version) => [version, "stands"] as const),
         ...memory.earlier.map((version) => [version, "replaced"] as const),

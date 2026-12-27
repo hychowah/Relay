@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { MemoryVersion } from "../../shared/types.ts";
-import { nextMade } from "./history.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 
 const memoryColumns = `id TEXT PRIMARY KEY, bot_id TEXT, key TEXT NOT NULL,
@@ -60,16 +59,32 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
       db.exec("ALTER TABLE memory_changes ADD COLUMN release_id TEXT");
     for (const table of ["memories", "ended_memories"]) if (!db.prepare(`PRAGMA table_info(${table})`).all().some((column) => column.name === "made"))
       db.exec(`ALTER TABLE ${table} ADD COLUMN made INTEGER`);
-    // Those from before 2026-12-28, or of an older release that ran since, in the order in which they were made as far as it is known.
-    for (const { id, made } of db.prepare(`SELECT id, max(made) AS made FROM (SELECT id, created_at, made, rowid AS place FROM memories
-        UNION ALL SELECT memory_id, created_at, made, NULL FROM ended_memories) GROUP BY id HAVING count(*) > count(made) ORDER BY min(created_at), max(place)`).all()) {
-      const number = made ?? db.prepare(`SELECT ${nextMade} AS next`).get()!.next;
-      db.prepare("UPDATE memories SET made = ? WHERE id = ?").run(number, id);
-      db.prepare("UPDATE ended_memories SET made = ? WHERE memory_id = ?").run(number, id);
-    }
+    numberMemories(db);
     // The baseline: what is here now is known from this change on, and no state before it.
     if (!db.prepare("SELECT 1 FROM memory_changes").get()) db.prepare("INSERT INTO memory_changes (at, data) VALUES (?, '{}')").run(timeNow(host));
   });
+}
+
+/**
+ * Numbers the memories in the order in which they were made, when some have no
+ * number: those from before 2026-12-28, or of an older release that ran since.
+ * The rows of those that are there tell their order. Of one that was taken out
+ * whole, only its number tells it or, without one, its date.
+ */
+function numberMemories(db: DatabaseSync) {
+  if (!db.prepare("SELECT 1 FROM (SELECT made FROM memories UNION ALL SELECT made FROM ended_memories) WHERE made IS NULL").get()) return;
+  type Row = { id: string; at: string; made: number | null };
+  const order = db.prepare("SELECT id, created_at AS at, made FROM memories ORDER BY rowid").all() as Row[];
+  const ended = db.prepare(`SELECT memory_id AS id, min(created_at) AS at, max(made) AS made FROM ended_memories
+    WHERE memory_id NOT IN (SELECT id FROM memories) GROUP BY memory_id ORDER BY max(made) IS NULL, max(made), min(created_at), min(place)`).all() as Row[];
+  for (const row of ended) {
+    const next = order.findIndex(({ at, made }) => row.made === null ? at > row.at : made === null || made > row.made);
+    order.splice(next < 0 ? order.length : next, 0, row);
+  }
+  for (const [index, { id }] of order.entries()) {
+    db.prepare("UPDATE memories SET made = ? WHERE id = ?").run(index + 1, id);
+    db.prepare("UPDATE ended_memories SET made = ? WHERE memory_id = ?").run(index + 1, id);
+  }
 }
 
 /**
