@@ -237,7 +237,6 @@ test("a deleted chat leaves its memories without a link to it, and takes the val
   assert.deepEqual(values(all), ["QZXcopied", "QZXlive", "QZXmoved", "QZXnowhere"], "Trash can still give it back");
   const before = db.store.memory.position();
   db.store.deleteConversation(chat.id);
-  db.store.memory.clearDeleted();
 
   assert.deepEqual(values(all), ["QZXlive", "QZXmoved"], "One with a new place stays, as in its old one");
   assert.equal(db.store.memory.position(), before + 1, "All of it is one change");
@@ -316,8 +315,10 @@ test("the file is cleared once after several deleted chats, or at the next start
   await workspace.purgeTrash();
   assert.equal(cleared(), 1, "Only when something was erased");
 
-  db.store.deleteConversation((await undoneIn("four")).id);
-  const waits = () => db.store["db"].prepare("SELECT * FROM memory_clearing").all().length;
+  const four = await undoneIn("four");
+  t.mock.method(db.store["erasedText"], "committed", () => {});
+  db.store.deleteConversation(four.id);
+  const waits = () => db.store["db"].prepare("SELECT * FROM erased_text").all().length;
   assert.equal(waits(), 1);
   db.reopen();
   assert.equal(waits(), 0);
@@ -332,7 +333,7 @@ test("a start that cannot clear the file after an older release leaves that to t
     if (sql === "VACUUM") throw new Error("disk full");
     return exec.call(this, sql);
   });
-  const waits = () => db.store["db"].prepare("SELECT * FROM memory_clearing").all().length;
+  const waits = () => db.store["db"].prepare("SELECT * FROM erased_text").all().length;
   db.reopen();
   assert.deepEqual([waits(), warn.mock.callCount()], [1, 1]);
   full.mock.restore();

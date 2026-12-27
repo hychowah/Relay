@@ -32,6 +32,7 @@ import type {
   ReasoningEffort,
 } from "../shared/types.ts";
 import { type Chat, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
+import { ErasedText } from "./erased-text.ts";
 import { ownerOnly } from "./owner-only.ts";
 import { Releases } from "./releases.ts";
 import { RunSteps } from "./run-steps.ts";
@@ -129,6 +130,7 @@ const trashWindow = 24 * 60 * 60 * 1000;
 
 export class Store implements MemoryHost {
   private db: DatabaseSync;
+  private erasedText: ErasedText;
   readonly memory: Memory;
   readonly releases: Releases;
   readonly steps: RunSteps;
@@ -198,6 +200,7 @@ export class Store implements MemoryHost {
         only INTEGER PRIMARY KEY CHECK (only = 1), id TEXT NOT NULL
       );
     `);
+    this.erasedText = new ErasedText(this.db);
     this.releases = new Releases(this.db);
     this.steps = new RunSteps(this.db);
     // Before the columns that name a project. Memory keeps the projects, so Relay's own queries ask it for a name.
@@ -237,17 +240,24 @@ export class Store implements MemoryHost {
   }
 
   transaction<T>(work: () => T): T {
-    const [begin, commit, rollback] = this.db.isTransaction
+    const isPart = this.db.isTransaction;
+    const [begin, commit, rollback] = isPart
       ? ["SAVEPOINT part", "RELEASE part", "ROLLBACK TO part; RELEASE part"] : ["BEGIN", "COMMIT", "ROLLBACK"];
     this.db.exec(begin);
+    let result: T;
     try {
-      const result = work();
+      result = work();
       this.db.exec(commit);
-      return result;
     } catch (error) {
       this.db.exec(rollback);
       throw error;
     }
+    if (!isPart) this.erasedText.committed();
+    return result;
+  }
+
+  erased() {
+    this.erasedText.note();
   }
 
   /** Pinned conversations first, then the newest first. */
@@ -406,10 +416,10 @@ export class Store implements MemoryHost {
       .run(title, id);
   }
 
-  /** Call `memory.clearDeleted` after it, or after the last of several. */
   deleteConversation(id: string) {
     this.transaction(() => {
       this.memory.chatDeleted(id);
+      this.erasedText.noteLog();
       this.db.prepare(`DELETE FROM tool_files WHERE tool_id IN
         (SELECT tools.id FROM tools JOIN runs ON runs.id = tools.run_id WHERE runs.conversation_id = ?)`).run(id);
       this.db.prepare("DELETE FROM tools WHERE run_id IN (SELECT id FROM runs WHERE conversation_id = ?)").run(id);
@@ -421,10 +431,6 @@ export class Store implements MemoryHost {
       this.db.prepare("DELETE FROM forwards WHERE source_id = ? OR target_id = ?").run(id, id);
       this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
     });
-    // The write-ahead log still held what was deleted. The chat is gone by now, also when this fails.
-    let cleared = false;
-    try { cleared = !this.db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()!.busy; } catch { /* As when another program is reading it. */ }
-    if (!cleared) console.warn("A deleted chat may still be in the database's log. The next deletion clears it.");
   }
 
   /** Adds one visit, or one address-bar open, to the page's row. Either may arrive first. */

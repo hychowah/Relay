@@ -106,11 +106,9 @@ export interface Memory {
   /**
    * Keeps the memories a chat left, without their link to it. Erases the
    * values from it that are kept only privately, but those of `kept`, and what
-   * was recorded of its readings. Call it inside the transaction that deletes the chat, and `clearDeleted` after it.
+   * was recorded of its readings. Call it inside the transaction that deletes the chat.
    */
   chatDeleted(chatId: string, kept?: string[]): void;
-  /** Clears the file of what `chatDeleted` erased, if anything. It can hold up Relay for a moment, so call it once, after the last of several chats. */
-  clearDeleted(): void;
   /** The user's own side: `/api/memories` and `/api/projects`. A refusal is thrown. */
   routes(): Hono;
 }
@@ -120,8 +118,8 @@ export interface Memory {
  * or upgrades its tables. The host's own tables must be there (see
  * `MemoryHost`), but `Store` calls this in the middle of its constructor,
  * before its later columns and its SQL function `project_name` exist. So
- * while it opens, memory may call only `rewriteTools`, `transaction` and `clock`
- * of the host.
+ * while it opens, memory may call only `rewriteTools`, `transaction`, `clock` and
+ * `erased` of the host.
  */
 export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
   openTables(db, host);
@@ -190,7 +188,6 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
       memories.chatDeleted(chatId, kept);
       reads.chatDeleted(chatId);
     },
-    clearDeleted: () => history.clearDeleted(),
     routes() {
       const app = new Hono();
       addMemories(app, host, projects, memories);

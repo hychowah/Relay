@@ -119,7 +119,7 @@
       "files": [
         "server/memory/**"
       ],
-      "forbid": "\\b(FROM|JOIN|INTO|UPDATE|TABLE(\\s+IF(\\s+NOT)?\\s+EXISTS)?)\\s+(conversations|messages|runs|tools|tool_files|captures|commands|reports|bots|forwards|checkpoints|wrong_answers|browser_pages|highlights|stored_data_cleanup|devices|current_conversation)\\b",
+      "forbid": "\\b(FROM|JOIN|INTO|UPDATE|TABLE(\\s+IF(\\s+NOT)?\\s+EXISTS)?)\\s+(?!(memories|memory_\\w+|\\w+_memories|memories_without_key|projects|project_pages|json_each|sqlite_\\w+|copies|SET|IF)\\b)\\w",
       "why": "The two sides share one database, and a query on the other side's tables goes around the interface unseen.",
       "fix": "Ask the host through MemoryHost in server/memory/host.ts.",
       "allow": [

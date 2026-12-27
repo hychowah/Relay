@@ -72,28 +72,6 @@ export interface MemorySave {
   ended: { how: "undone" | "moved"; position: number; at: string; movedTo?: string | null } | { how: "forgotten" } | null;
 }
 
-/** Whether erased text may still be in the file. It is noted with the erasing itself, so that a stop before the file is cleared does not lose it. */
-export const uncleared = (db: DatabaseSync) => db.prepare("SELECT 1 FROM memory_clearing").get() !== undefined;
-
-/**
- * Empties the file of what was deleted from it, with its write-ahead log.
- * `secure_delete` alone is not enough: SQLite leaves copies of moved rows in
- * the free part of a page. Outside a transaction only. It holds up Relay for
- * about a second per 150 MB.
- */
-export function clearFreeSpace(db: DatabaseSync) {
-  let cleared = true;
-  try { db.exec("VACUUM"); }
-  catch { cleared = false; }
-  // Also without the VACUUM: most of the deleted text goes with this alone. It fails by its answer while another program reads.
-  try { if (db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()!.busy) cleared = false; }
-  catch { cleared = false; }
-  try { if (cleared) db.exec("DELETE FROM memory_clearing"); }
-  catch { cleared = false; }
-  // What was forgotten is in no table by now, so the forget itself stands.
-  if (!cleared) console.warn("Deleted text may still be in the database file. The next forget, or the next start of Relay, clears it.");
-}
-
 /**
  * The numbered changes to memory, and the values that Undo and corrections
  * took away. Those are kept privately, to rebuild past states for tests:
@@ -102,11 +80,11 @@ export function clearFreeSpace(db: DatabaseSync) {
  */
 export class History {
   private db: DatabaseSync;
-  private host: Pick<MemoryHost, "transaction" | "clock" | "release">;
+  private host: Pick<MemoryHost, "transaction" | "clock" | "release" | "erased">;
   /** The change under way. */
   private current?: { seq: number; did: Change };
 
-  constructor(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock" | "release">) {
+  constructor(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock" | "release" | "erased">) {
     this.db = db;
     this.host = host;
   }
@@ -139,27 +117,18 @@ export class History {
     // Numbers are never used twice, so one that a run or a test names stays the same change.
     const last = this.db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'memory_changes'").get()!.seq as number;
     const current = this.current = { seq: last + 1, did: nothing() };
-    let result: T;
     try {
-      result = this.host.transaction(() => {
+      return this.host.transaction(() => {
         const done = work();
         const did = Object.entries(current.did).filter(([, entries]) => entries.length);
         if (did.length) this.db.prepare("INSERT INTO memory_changes (seq, at, run_id, chat_id, release_id, data) VALUES (?, ?, ?, ?, ?, ?)")
           .run(current.seq, timeNow(this.host), by.runId ?? null, by.chatId ?? null, this.host.release(), JSON.stringify(Object.fromEntries(did)));
-        if (current.did.forgotten.length) this.db.exec("INSERT OR IGNORE INTO memory_clearing VALUES (1)");
+        if (current.did.forgotten.length) this.host.erased();
         return done;
       });
     } finally {
       this.current = undefined;
     }
-    // In the host's transaction the file cannot be cleared: the host calls `clearDeleted` after it.
-    if (current.did.forgotten.length && !this.db.isTransaction) clearFreeSpace(this.db);
-    return result;
-  }
-
-  /** Clears the file of what was erased inside a transaction of the host, if anything was. */
-  clearDeleted() {
-    if (uncleared(this.db)) clearFreeSpace(this.db);
   }
 
   /** Adds to the change under way. */

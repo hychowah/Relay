@@ -16,9 +16,6 @@ export type Placed = Pick<Run, "projectId" | "projectBy" | "projectFirst">;
 /**
  * What memory needs from Relay. They share a database, but memory's queries
  * reach Relay's own records only through this, except one in `upgrade.ts`.
- *
- * A forget is gone from the file's bytes only when the host opens the database
- * with `secure_delete` on.
  */
 export interface MemoryHost {
   /** Undefined when it is deleted or in Trash. */
@@ -38,6 +35,8 @@ export interface MemoryHost {
   rewriteTools(names: string[], rewrite: (record: ToolRecord) => ToolRecord): void;
   /** Runs `work` whole or not at all. Inside another transaction it is a part of that one, which can still fail as a whole. */
   transaction<T>(work: () => T): T;
+  /** Text was erased in this transaction. The host clears it from the bytes of its file as soon as no transaction is open, also when it stops before that. */
+  erased(): void;
   /** All of memory's times come from here. `after` ends early, with an error, when `signal` aborts. */
   clock: { now(): number; after(ms: number, signal: AbortSignal): Promise<void> };
   /** The release of the host that runs now, or null when it was not recorded. */
