@@ -15,6 +15,8 @@ async function until(condition: () => boolean) {
   assert.fail("Expected state did not arrive.");
 }
 
+type AgentCall = [tool: string, input: Record<string, unknown>];
+
 /** A run of a conversation outside any project, as the memory rules read it. */
 const runOf = (conversationId: string, startedAt = "") => ({ conversationId, startedAt }) as SavedRun;
 
@@ -25,7 +27,7 @@ function setup(t: TestContext, check: (prompt: string) => Promise<string>) {
   addMemories(workspace.app, store);
   const states = new Map<string, Inspection>();
   const checks: string[] = [];
-  let agentCalls: [tool: string, input: Record<string, unknown>] | undefined;
+  let agentCalls: Array<AgentCall | (() => Promise<unknown>)> = [];
   const harness: AgentHarness = {
     async createSession() {
       const id = `session-${states.size + 1}`;
@@ -34,7 +36,7 @@ function setup(t: TestContext, check: (prompt: string) => Promise<string>) {
     },
     async deleteSession() {},
     async prompt(sessionId) {
-      if (agentCalls) await workspace.toolHandler(sessionId, ...agentCalls);
+      for (const call of agentCalls) await (typeof call === "function" ? call() : workspace.toolHandler(sessionId, ...call));
       states.get(sessionId)!.messages.push({ id: `reply-${sessionId}`, role: "assistant", text: "Done.", createdAt: new Date().toISOString() });
     },
     async inspect(sessionId) { return states.get(sessionId)!; },
@@ -49,7 +51,8 @@ function setup(t: TestContext, check: (prompt: string) => Promise<string>) {
   const snapshot = async (id: string) => await (await request(`/api/conversations/${id}`)).json() as Snapshot;
   return {
     checks, request, snapshot, store,
-    agentWillCall(tool: string, input: Record<string, unknown>) { agentCalls = [tool, input]; },
+    /** What happens during the next reply: the agent's calls, and what the user does meanwhile. */
+    agentWillCall(...calls: typeof agentCalls) { agentCalls = calls; },
     async chat(text: string) {
       const { id } = await (await request("/api/conversations", "POST", {})).json();
       assert.equal((await request(`/api/conversations/${id}/messages`, "POST", { text, deviceId: "desktop", tabId: "chat" })).status, 202);
@@ -90,10 +93,31 @@ test("the check is skipped when the agent already saved or forgot during the rep
   for (const tool of ["memory_save", "memory_forget"]) {
     const { chat, checks, agentWillCall, request } = setup(t, async () => proposal([]));
     const { id } = await (await request("/api/memories", "POST", { key: "editor", content: "Uses Vim." })).json();
-    agentWillCall(tool, { id, scope: "shared", key: "tone", content: "Plain English.", words: "plain English" });
+    agentWillCall([tool, { id, scope: "shared", key: "tone", content: "Plain English.", words: "plain English" }]);
     const after = await chat("Always use plain English, and forget my editor.");
     assert.deepEqual([checks.length, after.tools.map((record) => record.status), after.runs[0].memoryChecks!.map((check) => check.outcome)],
       [0, ["completed"], ["skipped"]]);
+  }
+});
+
+test("the check still runs when a save the agent tried was refused and not made good, unless it was also asked to forget", async (t) => {
+  const call = (words: string, more = {}): AgentCall => ["memory_save", { scope: "shared", key: "tone", content: "Plain English.", words, ...more }];
+  const refused = call("plain words"), saved = call("plain English");
+  for (const [calls, outcome] of [
+    [[refused], "saved"],
+    [[refused, saved], "skipped"],
+    [[saved, call("plain words", { key: "editor" })], "saved"],
+    [[saved, call("plain words", { appliesTo: "letters" })], "saved"],
+    [[refused, ["memory_forget", { id: "none" }]], "skipped"],
+  ] as Array<[AgentCall[], string]>) {
+    const { chat, checks, agentWillCall, store } = setup(t, async () => proposal([
+      { scope: "shared", key: "tone", content: "Use plain English.", words: "plain English" },
+      { scope: "shared", key: "editor", content: "Uses Vim.", words: "I use Vim" }]));
+    agentWillCall(...calls);
+    const after = await chat("Always use plain English. I use Vim.");
+    assert.deepEqual([checks.length, after.runs[0].memoryChecks!.map((check) => check.outcome)], [outcome === "saved" ? 1 : 0, [outcome]]);
+    if (outcome === "saved") assert.deepEqual(store.memory.list().map((memory) => [memory.key, memory.earlier.length]).sort(),
+      [["editor", 0], ["tone", 0]], "Each once, whoever saved it");
   }
 });
 
@@ -157,6 +181,23 @@ test("the check never re-creates what the user forgot after the message", async 
   during = async () => { await request(`/api/memories/${(await save()).id}`, "DELETE"); };
   const forgotten = await chat("Please always use plain English.");
   assert.deepEqual([forgotten.tools, forgotten.memoryIds], [[], []]);
+});
+
+test("the check never saves again what the user took back during the reply or the check", async (t) => {
+  for (const during of ["reply", "check"]) {
+    const takeBack = () => request(`/api/memories/versions/${store.memory.list()[0].versionId}`, "DELETE");
+    const { chat, checks, agentWillCall, request, store } = setup(t, async () => {
+      if (during === "check") await takeBack();
+      return proposal([{ scope: "shared", key: "tone", content: "Use plain English.", words: "plain English" }]);
+    });
+    await request("/api/memories", "POST", { key: "tone", content: "Formal." });
+    await delay(2);
+    agentWillCall(["memory_save", { scope: "shared", key: "tone", content: "Plain English.", words: "plain English" }],
+      ["memory_save", { scope: "shared", key: "editor", content: "Uses Vim.", words: "uses Vim" }],
+      async () => { if (during === "reply") await takeBack(); });
+    await chat("Always use plain English. I use Vim.");
+    assert.deepEqual([checks.length, store.memory.list().map((memory) => memory.content)], [1, ["Formal."]], during);
+  }
 });
 
 test("a forgotten or hand-edited memory changes when the user states it again", async (t) => {

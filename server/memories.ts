@@ -92,6 +92,10 @@ function proposals(reply: string, saved: Memory[]): Array<Record<string, unknown
       same(version.appliesFrom, entry.appliesFrom) && Boolean(version.open) === (entry.open === true))));
 }
 
+/** What a save is about. Two saves of one message with the same name are for the same thing. */
+const nameOf = ({ key, appliesTo, appliesFrom }: Record<string, unknown>) =>
+  [key, appliesTo, appliesFrom].map((part) => tidy(String(part ?? ""))).join("\n");
+
 /** A value as the agent reads it: what it says and when it holds, without Relay's own records. */
 const forAgent = (version: MemoryVersion) => ({
   content: version.content,
@@ -262,12 +266,14 @@ export function agentMemories(store: Store) {
     },
 
     /**
-     * After a completed reply in which the agent changed no memory, asks the
-     * model once, by `complete`, whether `message` (the run's own user message)
-     * holds something lasting, and saves what it proposes, as said when the
-     * message was sent. Never throws: a check that fails or times out saves
-     * nothing, and so does a save that is refused. The run records how it
-     * ended (`MemoryCheck`). Where there are projects it
+     * After a completed reply, asks the model once, by `complete`, whether
+     * `message` (the run's own user message) holds something lasting, and saves
+     * what it proposes, as said when the message was sent. It leaves alone what
+     * the agent saved in the reply, which the user may have taken back since,
+     * and skips a reply that saved all it tried to, or that tried to forget
+     * something, whose value the message may hold. Never throws: a check that
+     * fails or times out saves nothing, and so does a save that is refused. The
+     * run records how it ended (`MemoryCheck`). Where there are projects it
      * also sees the reply, so as not to save what the agent has just asked
      * about. `again` checks whatever the agent changed or asked, for a question
      * that the user has since put in another project.
@@ -277,8 +283,11 @@ export function agentMemories(store: Store) {
       const startedAt = new Date().toISOString(), timeout = AbortSignal.timeout(30_000), refused: string[] = [];
       const check = async (): Promise<MemoryCheck["outcome"]> => {
         const { messages, tools } = store.snapshot(run.conversationId)!;
-        if (!again && tools.some((tool) => tool.runId === run.id &&
-          ["memory_save", "memory_forget"].includes(tool.name))) return "skipped";
+        const called = (name: string) => again ? [] : tools.filter((tool) => tool.runId === run.id && tool.name === name);
+        const saves = called("memory_save").map(({ input, output }) =>
+          ({ name: nameOf(input as Record<string, unknown>), refused: Boolean((output as { error?: string } | null)?.error) }));
+        const made = saves.filter((save) => !save.refused).map((save) => save.name);
+        if (called("memory_forget").length || saves.length && saves.every((save) => made.includes(save.name))) return "skipped";
         const { botId, projectId } = scope(run);
         const projects = store.projects.list();
         const answer = again || !projects.length ? "" : messages.slice(messages.findIndex((item) => item.id === run.messageId) + 1).map((item) => item.text).join("\n");
@@ -286,7 +295,7 @@ export function agentMemories(store: Store) {
           projects.find((project) => project.id === projectId)?.name,
           projects.filter((project) => project.id !== projectId).map((project) => project.name), given(run).memories),
           AbortSignal.any([signal, timeout]));
-        const proposed = proposals(reply, store.memory.visible(scope(run)));
+        const proposed = proposals(reply, store.memory.visible(scope(run)))?.filter((entry) => !made.includes(nameOf(entry)));
         if (!proposed) return "failed";
         // While it was checked, the next answer may have put the question in a project and saved its decision there.
         const now = store.run(run.id)!, settled = now.projectId !== run.projectId || now.projectBy !== run.projectBy;
