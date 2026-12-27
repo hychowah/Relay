@@ -250,6 +250,21 @@ There, null reads "unknown" for the answer and "not recorded" for the message, a
 for the first half of an answer that broke off. `store.releases` has the
 manifest and the source files of each release that ran.
 
+Each mark, and each corrected project, also becomes a private test case, one for
+an answer. `store.evaluation.cases()` gives them, for code only so far. A case
+has its reports, which stand apart from its `inputs`: what the step that wrote
+the answer had, by ids, so that nothing saved, edited or released later gets in.
+Without a record of the step, `step` and `cutoff` are null. The report and the
+case, still "preparing", are written in one transaction. Relay prepares it once
+no reply is under way, or after its next start. Taking back the marks withdraws
+a case that nothing else supports, which keeps the reports with their notes. One
+that is not prepared yet goes with them.
+
+There are no cases, only marks, where the data folder lies in a Git checkout, as
+`runtime/` does, or is open to other accounts. To try them, point
+`RELAY_DATA_DIR` at a folder of your own outside every checkout. The Relays that
+the [memory evaluation](#memory-evaluation) starts make none.
+
 ### Crash reports on Android
 
 When Relay on a phone (Android 11 or later) crashes, stops responding, or is

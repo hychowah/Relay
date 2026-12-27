@@ -18,7 +18,7 @@ import { openTables } from "./upgrade.ts";
 // each answer was given of both. The rest of Relay imports only this file.
 export { MemoryError };
 export type { Gap, MemorySave } from "./history.ts";
-export type { Chat, MemoryHost, Placed } from "./host.ts";
+export type { Chat, Corrected, MemoryHost, Placed } from "./host.ts";
 export type { ManagerDescription, MemoryScope, MemoryState };
 /** The agent's memory and project tools: text, input, and what the record of a call keeps. */
 export { type MemoryToolName, memoryTools };
@@ -52,6 +52,8 @@ export interface MemoryRead {
   position: number | null;
   at: string | null;
   releaseId: string | null;
+  /** The project whose values it was given beside the bot's and the shared ones, null for none. */
+  projectId: string | null;
   /** Only for one from before releases were recorded, which name it since. */
   model: string | null;
   /** The ids of all that was found, in order; null when only the number of those left out is known. */
@@ -126,7 +128,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
   const history = new History(db, host), reads = new Reads(db, host, history), projects = new ProjectStore(db, host, history), memories = new MemoryStore(db, host, projects, history);
   const states = memoryStates(db, history, projects);
   memories.clearGone();
-  const agent = agentMemories(host, projects, memories, history, reads), placing = agentProjects(host, projects, memories);
+  const agent = agentMemories(host, projects, memories, history, reads), placing = agentProjects(host, projects, memories, history);
   const tools: Record<MemoryToolName, (run: Run, input: Record<string, unknown>, at: At) => unknown> = {
     memory_search: (run, input, at) => agent.search(run, typeof input.query === "string" ? input.query : "", at),
     memory_save: agent.saveSaid,
@@ -161,7 +163,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
       // An older step has no project of its own: it was in the run's, as it was before any correction.
       const first = run?.projectFirst ? run.projectFirst.id : run?.projectId;
       const given = reads.of(runId).map(({ projectId, pageVersion, included, ...read }) =>
-        ({ ...read, memories: memories.valuesOf(included), page: projects.pageGiven(projectId ?? first, pageVersion) }));
+        ({ ...read, projectId: read.path === null ? projectId ?? first ?? null : projectId, memories: memories.valuesOf(included), page: projects.pageGiven(projectId ?? first, pageVersion) }));
       const saves = history.savedBy(runId).map(({ versionId, ...save }) => ({ value: memories.valuesOf([versionId])[0], ...save }));
       // An older release recorded no paths, and maybe not that a save was this run's. A check can run again long after it, and tells nothing of the steps.
       const ofSteps = given.filter(({ path }) => path !== "check"), recorded = ofSteps.some(({ path }) => path !== null);
@@ -181,7 +183,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
         history.note("chats", { from, to: projectId });
       }, { chatId });
     },
-    correct: (runId, projectId) => history.change(() => placing.correct(runId, projectId), { chatId: host.run(runId)!.conversationId }),
+    correct: (runId, projectId) => history.change(() => placing.correct(runId, projectId, "user"), { chatId: host.run(runId)!.conversationId }),
     shownIn: (chatId) => ({ ...memories.savesFrom(chatId), openSuggestions: projects.openSuggestions(chatId) }),
     projectName: (id) => projects.nameOf(id),
     chatDeleted(chatId, kept = []) {

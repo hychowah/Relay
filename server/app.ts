@@ -777,6 +777,8 @@ export function createWorkspace(
     purgeTrash,
     toolHandler,
     agentContext,
+    /** Whether no reply and no check after one is under way. */
+    idle: () => runs.idle,
     setHarness(value: AgentHarness) {
       harness = value;
     },

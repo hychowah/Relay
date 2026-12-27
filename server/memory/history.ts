@@ -100,6 +100,11 @@ export class History {
     return this.db.prepare("SELECT max(seq) AS seq FROM memory_changes").get()!.seq as number;
   }
 
+  /** The number of the change under way. */
+  get changing(): number {
+    return this.current!.seq;
+  }
+
   /** The baseline: no state before it is known. */
   first(): number {
     return this.db.prepare("SELECT min(seq) AS seq FROM memory_changes").get()!.seq as number;

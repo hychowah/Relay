@@ -14,6 +14,21 @@ export interface Chat {
 export type Placed = Pick<Run, "projectId" | "projectBy" | "projectFirst">;
 
 /**
+ * The user's correction of a question's project, by their button or by the
+ * agent on their word. One correction can move several questions, each with its
+ * own values. The values are those that it took out of the one
+ * project, and those that stand for them in the other.
+ */
+export interface Corrected {
+  runId: string;
+  by: "user" | "agent";
+  before: { projectId: string | null; versionIds: string[] };
+  after: { projectId: string | null; versionIds: string[] };
+  /** The number of the change. */
+  position: number;
+}
+
+/**
  * What memory needs from Relay. They share a database, but memory's queries
  * reach Relay's own records only through this, except one in `upgrade.ts`.
  */
@@ -31,6 +46,8 @@ export interface MemoryHost {
   addCheck(runId: string, check: MemoryCheck): void;
   /** Records a completed tool call on a run, as if the agent had made it. */
   addTool(runId: string, name: string, input: unknown, output: unknown): void;
+  /** The user put an answered question in another project. Called for each question that a correction moves, inside that change, once all of it is done. */
+  corrected(event: Corrected): void;
   /** Rewrites the kept records of these tools in every chat, so that a forget reaches them. */
   rewriteTools(names: string[], rewrite: (record: ToolRecord) => ToolRecord): void;
   /** Runs `work` whole or not at all. Inside another transaction it is a part of that one, which can still fail as a whole. */

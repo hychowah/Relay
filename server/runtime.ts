@@ -32,7 +32,9 @@ export function providerConnection(dataDir: string) {
   }
 }
 
-export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[], readScreen?: ReadScreen) {
+export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[], readScreen?: ReadScreen,
+  /** `cases`: false in a Relay that is itself part of a test, so that a test makes no tests. */
+  { cases = true } = {}) {
   // Chats, memories, passes and page pictures: nobody else on this computer reads them.
   mkdirSync(dataDir, { recursive: true });
   ownerOnly([dataDir], 0o700);
@@ -46,7 +48,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
     return saved.mode === "fixture" ? {...saved, hasKey: false} : {...saved, ...await connection.status(saved.mode)};
   };
 
-  const store = new Store(resolve(dataDir, "relay.sqlite"));
+  const store = new Store(resolve(dataDir, "relay.sqlite"), { cases });
   store.recover();
   const workspace = createWorkspace(
     store,
@@ -121,6 +123,9 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   const trashTimer = setInterval(() => void workspace.purgeTrash(), 60_000);
   trashTimer.unref();
 
+  const caseTimer = setInterval(() => { if (workspace.idle()) store.evaluation.prepare(); }, 2000);
+  caseTimer.unref();
+
   async function changeProvider(input: ProviderUpdate) {
     const next = settings.prepare(input);
     const previous = configuration;
@@ -158,6 +163,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
     async close() {
       clearInterval(trashTimer);
       clearInterval(cleanTimer);
+      clearInterval(caseTimer);
       await workspace.close();
       await agent.close();
       await tabSearch.close();

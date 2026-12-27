@@ -30,7 +30,7 @@ import type {
   HistoryPage,
   ReasoningEffort,
 } from "../shared/types.ts";
-import { type Chat, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
+import { type Chat, type Corrected, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
 import { ErasedText } from "./erased-text.ts";
 import { type Evaluation, type EvaluationHost, openEvaluation } from "./evaluation/index.ts";
 import { ownerOnly } from "./owner-only.ts";
@@ -140,7 +140,8 @@ export class Store implements MemoryHost, EvaluationHost {
     after: (ms, signal) => delay(ms, undefined, { signal, ref: false }),
   };
 
-  constructor(path: string) {
+  /** `cases`: whether answers marked wrong become private test cases. */
+  constructor(path: string, { cases = true } = {}) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     // Before the first write, which makes the other two files with the first one's mode.
@@ -227,7 +228,7 @@ export class Store implements MemoryHost, EvaluationHost {
     if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {
       this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
     }
-    this.evaluation = openEvaluation(this.db, this);
+    this.evaluation = openEvaluation(this.db, this, { cases });
   }
 
   close() {
@@ -807,6 +808,10 @@ export class Store implements MemoryHost, EvaluationHost {
 
   addTool(runId: string, name: string, input: unknown, output: unknown) {
     this.finishTool(this.startTool(runId, name, input).id, output);
+  }
+
+  corrected(event: Corrected) {
+    this.evaluation.corrected(event);
   }
 
   rewriteTools(names: string[], rewrite: (record: ToolRecord) => ToolRecord) {

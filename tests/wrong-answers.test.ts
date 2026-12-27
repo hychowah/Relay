@@ -100,6 +100,8 @@ test("marks that an older release made are carried over, also when it runs again
     return chat.id;
   };
   const chat = chatWith("one", "two"), trashed = chatWith("three"), gone = chatWith("four");
+  store.message(chat, { id: "later", role: "user", text: "No", createdAt: "2026-12-26T10:00:00.000Z" }, null);
+  store.message(chat, { id: "after the mark", role: "user", text: "Well", createdAt: "2026-12-28T10:00:00.000Z" }, null);
   store.trashConversation(trashed);
   /** As a release from before this one leaves it: its own table. */
   const olderRelease = (work: (mark: (messageId: string, by: string, note: string) => void, db: DatabaseSync) => void) => {
@@ -115,6 +117,8 @@ test("marks that an older release made are carried over, also when it runs again
   olderRelease((mark) => { mark("two", "agent", "It is 18 mm"); mark("three", "user", ""); mark("four", "user", "No"); });
   assert.deepEqual([marks(chat), marks(trashed), marks(gone)], [[["two", "agent", "It is 18 mm"]], [["three", "user", ""]], [["four", "user", "No"]]]);
   assert.equal(store.snapshot(chat)!.wrongAnswers[0].at, "2026-12-27T09:00:00.000Z");
+
+  assert.equal(store.evaluation.cases().find(({ messageId }) => messageId === "two")!.reports[0].foundIn, "later");
 
   store.evaluation.unflag(chat, "two");
   olderRelease((mark, db) => {

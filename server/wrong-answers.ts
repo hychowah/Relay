@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import type { MemoryCheck, Run, WrongAnswer } from "../shared/types.ts";
+import { exchange } from "./evaluation/index.ts";
 import type { MemoryRead } from "./memory/index.ts";
 import type { Store } from "./store.ts";
 
@@ -64,22 +65,17 @@ export function addWrongAnswers(app: Hono, store: Store) {
     return c.body(null, 204);
   });
   app.get("/api/wrong-answers", (c) => c.json(store.conversations().flatMap(({ id, title }) => {
-    const { messages, runs, tools, wrongAnswers } = store.snapshot(id)!;
-    const questionOf = (answer: string) => messages.slice(0, messages.findIndex((message) => message.id === answer)).findLast((message) => message.role === "user");
-    const runOf = (answer: string) => {
-      const question = questionOf(answer);
-      return runs.find((item) => item.messageId ? item.messageId === question?.id : item.startedAt === question?.createdAt);
-    };
+    const chat = store.snapshot(id)!, { messages, runs, tools, wrongAnswers } = chat;
     // An answer in a project the user corrected is here too, marked or not.
-    const marked = new Set(wrongAnswers.map((mark) => runOf(mark.messageId)?.id));
+    const marked = new Set(wrongAnswers.map((mark) => exchange(chat, mark.messageId).run?.id));
     const corrected = runs.filter((run) => run.projectFirst && !marked.has(run.id)).flatMap((run) => {
-      const answer = messages.findLast((message) => message.role === "assistant" && questionOf(message.id)?.id === run.messageId);
+      const answer = exchange(chat, run.messageId!).answers.at(-1);
       return answer ? [{ messageId: answer.id, by: "user" as const, note: "Wrong project", at: run.projectFirst!.at }] : [];
     });
     return [...wrongAnswers, ...corrected].map((mark): AnswerReview => {
-      const run = runOf(mark.messageId);
+      const { question, run } = exchange(chat, mark.messageId);
       return {
-        ...mark, conversationId: id, conversationTitle: title, question: questionOf(mark.messageId)?.text,
+        ...mark, conversationId: id, conversationTitle: title, question: question?.text,
         answer: messages.find((message) => message.id === mark.messageId)!.text,
         given: run ? givenIn(store.memory.record(run.id).reads) : [],
         memoryChecks: run?.memoryChecks ?? (run && run.status !== "completed" ? [] : "not recorded"),

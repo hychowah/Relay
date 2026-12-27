@@ -193,15 +193,15 @@ export class MemoryStore {
    * question, `messageId`, out of project `from` to project `to`, as said when it was said, or takes it back when
    * `to` is null. The values before it stand again in `from`, where nothing
    * counts as forgotten. In `to` it is not saved when the user has said
-   * something newer there. False when there was nothing to take. Call it
-   * within a change.
+   * something newer there. Gives each value taken and the one made of it, or
+   * null for none. Call it within a change.
    */
-  move({ messageId, versionIds }: { messageId?: string; versionIds: string[] }, from: string, to: { id: string; name: string } | null): boolean {
+  move({ messageId, versionIds }: { messageId?: string; versionIds: string[] }, from: string, to: { id: string; name: string } | null): Array<{ from: string; to: string | null }> {
     const saved = this.db.prepare(`SELECT memories.id, key, applies_to AS appliesTo, memory_versions.data FROM memory_versions
       JOIN memories ON memories.id = memory_id WHERE project_id = ? AND (json_extract(data, '$.sourceMessageId') = ? OR memory_versions.id IN (
         SELECT value FROM json_each(?))) ORDER BY memory_versions.rowid`)
       .all(from, messageId ?? null, JSON.stringify(versionIds));
-    for (const { id, key, appliesTo, data } of saved) {
+    return saved.map(({ id, key, appliesTo, data }) => {
       const { versionId, savedAt: _, ...value } = versionOf(data);
       let moved: SavedMemory | undefined;
       try {
@@ -218,8 +218,8 @@ export class MemoryStore {
       const gone = this.db.prepare("DELETE FROM memories WHERE id = ? AND NOT EXISTS (SELECT 1 FROM memory_versions WHERE memory_id = memories.id)").run(id).changes > 0;
       // Forgetting it in `to` later would not reach the records of it here, such as a search that found it.
       this.clearRecords((entry) => entry.id === id && (gone || entry.versionId === undefined));
-    }
-    return saved.length > 0;
+      return { from: versionId, to: moved?.versionId ?? null };
+    });
   }
 
   /**

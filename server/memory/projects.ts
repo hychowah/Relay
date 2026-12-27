@@ -2,7 +2,8 @@ import type { Hono } from "hono";
 import type { Run } from "../../shared/types.ts";
 import { namesOne, plain, quoting } from "../word-search.ts";
 import { MemoryError } from "./error.ts";
-import type { MemoryHost } from "./host.ts";
+import type { History } from "./history.ts";
+import type { Corrected, MemoryHost } from "./host.ts";
 import { type MemoryStore, tidy } from "./memory-store.ts";
 import { firstLine, type ProjectStore, undecided } from "./project-store.ts";
 
@@ -56,7 +57,7 @@ export function addProjects(app: Hono, store: ProjectStore) {
  * suggests changes to its own project's page. `correct` is the user's say on
  * where a question was put.
  */
-export function agentProjects(host: MemoryHost, store: ProjectStore, memories: MemoryStore) {
+export function agentProjects(host: MemoryHost, store: ProjectStore, memories: MemoryStore, history: Pick<History, "changing">) {
   const named = (name: unknown) => {
     const projects = store.list();
     const found = projects.find((project) => tidy(project.name) === tidy(String(name)));
@@ -76,7 +77,7 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
    * anything they said was saved in a project, by them or by a later answer,
    * or has since been forgotten.
    */
-  function correct(runId: string, projectId: string | null): string[] {
+  function correct(runId: string, projectId: string | null, by: Corrected["by"]): string[] {
     const project = projectId === null ? null : store.get(projectId);
     if (project === undefined) throw new MemoryError("missing", "Project not found.");
     const run = host.run(runId)!, chat = host.chat(run.conversationId)!;
@@ -94,12 +95,16 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
     for (const { runId, suggestionId } of made("project_page_suggest"))
       if (from && suggestionId && together.some((item) => item.id === runId || saves.some((save) => save.runId === runId && save.sourceMessageId === item.messageId)))
         store.dismissSuggestion(from, suggestionId);
-    const moved = from !== null && together.map((item) => memories.move({ messageId: item.messageId,
+    const moved = together.map((item) => ({ item, values: from === null ? [] : memories.move({ messageId: item.messageId,
       versionIds: tools.filter((tool) => tool.runId === item.id).flatMap((tool) => (tool.output as { versionId?: string } | null)?.versionId ?? []),
-    }, from, project)).includes(true);
+    }, from, project) }));
     const ids = together.map((item) => item.id);
     for (const id of ids) store.place(id, projectId, "user");
-    return project !== null && !moved && !settled ? ids : [];
+    for (const { item, values } of moved) host.corrected({
+      runId: item.id, by, position: history.changing, before: { projectId: from, versionIds: values.map((value) => value.from) },
+      after: { projectId, versionIds: values.flatMap((value) => value.to ?? []) },
+    });
+    return project !== null && !moved.some(({ values }) => values.length) && !settled ? ids : [];
   }
 
   return {
@@ -152,7 +157,7 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
         // The same message sent twice moves as one.
         const elsewhere = fits.filter((item) => item.projectId !== project.id);
         if (!elsewhere.length && !undecided(meant)) throw new MemoryError("conflict", `That message is in ${project.name} already, so nothing was moved. For the latest message, call this without earlier.`);
-        for (const { id } of elsewhere) correct(id, project.id);
+        for (const { id } of elsewhere) correct(id, project.id, "agent");
         if (!elsewhere.length) store.place(meant.id, project.id, "agent");
         if (run.projectBy !== "agent") store.place(run.id, project.id, "carried");
         return { project: project.name, moved: elsewhere.length > 0, sourceMessageId: meant.messageId };

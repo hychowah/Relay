@@ -1,7 +1,8 @@
 // One throwaway Relay, as relay.ts's child: `serve.ts <checkout> <data folder>
 // <provider address>`. The only file that knows a version's code, which is one
-// function: `startWorkspace(dataDir, apps)` in its server/runtime.ts. relay.ts
-// gives it what a version reads: its environment and the pass in its data folder.
+// function: `startWorkspace` in its server/runtime.ts. It is told to make no
+// private test cases, since the evaluation marks every answer. relay.ts gives it
+// what a version reads: its environment and the pass in its data folder.
 // It ends, and its data folder goes, when its parent ends or lets go of it.
 import { rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -28,7 +29,7 @@ globalThis.fetch = async (input, init) => {
 
 try {
   const { startWorkspace } = await import(pathToFileURL(join(checkout, "server/runtime.ts")).href);
-  const workspace = await startWorkspace(dataDir, () => []);
+  const workspace = await startWorkspace(dataDir, () => [], undefined, { cases: false });
   try {
     serve({ fetch: workspace.app.fetch, hostname: "127.0.0.1", port: 0 }, (info: AddressInfo) => {
       if (process.connected) process.send!({ port: info.port });
