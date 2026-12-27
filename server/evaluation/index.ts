@@ -4,7 +4,7 @@ import type { Corrected, StoredValue } from "../memory/index.ts";
 import type { Hono } from "hono";
 import { type CaseRow, Cases } from "./cases.ts";
 import { type Check, type Expected, messagesOf } from "./checks.ts";
-import { Comparisons, type ComparisonView } from "./comparisons.ts";
+import { Comparisons, type ComparisonView, type FoundForCheck } from "./comparisons.ts";
 import { draft } from "./draft.ts";
 import { Flags, type NewReport, type Report } from "./flags.ts";
 import { forget } from "./forgotten.ts";
@@ -22,7 +22,7 @@ export { exchange };
 export { type Kept, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
 export { inCheckout } from "./private-folder.ts";
-export type { CaseView, Check, ComparisonView, EvaluationHost };
+export type { CaseView, Check, ComparisonView, EvaluationHost, FoundForCheck };
 export type { Found, ReplayAnswer, ReplayInputs, ReplayQuestion } from "./replay.ts";
 
 export interface Evaluation {

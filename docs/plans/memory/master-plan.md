@@ -99,6 +99,5 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    - Outside answering, Relay also calls methods that only `Memory` has, such
      as `shownIn` (without it `GET /api/conversations/:id` fails), `placeChat`
      and `eraseUnneeded`.
-3. Slice 8 needs two more reads from Relay: the values that one attempt found,
-   through `Usable`, since a result cannot be judged from what is shown today,
-   and a list of comparisons.
+3. Slice 8: the screens, by [their working
+   design](phases/phase-08/working/screens.md).

@@ -5,14 +5,14 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { type ManagerDescription, MemoryError } from "../memory/index.ts";
 import type { CaseRow, Cases } from "./cases.ts";
-import { type Check, type Expected, fields } from "./checks.ts";
+import { type Check, type Expected, type Fact, fields, type Gone } from "./checks.ts";
 import type { Flags } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
 import type { CaseInputs } from "./inputs.ts";
 import { type Found, idsOf, type ReplayAnswer, type ReplayInputs, replays } from "./replay.ts";
 import { rubric } from "./rubric.ts";
 import { type Kept, type Known, result, score, type Scores, type Verdict } from "./score.ts";
-import type { Unavailable, Usable } from "./usable.ts";
+import type { SeenValue, Unavailable, Usable } from "./usable.ts";
 import { blocked } from "./view.ts";
 
 /** One version of memory on trial. */
@@ -107,6 +107,20 @@ export interface ComparisonView {
   leftOut: Record<LeftOut, number>;
   /** Attempts that are gone since, with a case, a chat or a forgotten value. */
   removed: number;
+}
+
+/** A comparison in the list of them: its totals, and of its cases only how many there are. */
+type ListedComparison = Omit<ComparisonView, "cases"> & { cases: number };
+
+/** A value as a person reads it: one of memory's with its source, or the text of one that Relay does not know. */
+type Shown = SeenValue | Exclude<Fact, Gone | { versionId: string }> | Exclude<Found, { versionId: string }>;
+
+/** One result of a side beside what was asked and expected, from which a person can say whether it is right. */
+export interface FoundForCheck extends Record<"retrieved" | "given" | "forbids", Shown[]> {
+  /** The check. */
+  id: string;
+  question: { text: string; projectId: string | null };
+  expects: Shown | null;
 }
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -374,13 +388,14 @@ export class Comparisons {
     };
   }
 
-  /** A comparison as it can be shown now. */
-  view(id: string): ComparisonView {
+  /** A comparison as it can be shown now. `opened`: the cases already opened for another one, which takes most of the time. */
+  view(id: string, opened = new Map<string, ReturnType<Comparisons["open"]>>()): ComparisonView {
     const { sides, leftOut, attempts: made, ...comparison } = this.comparison(id), attempts = this.attempts<Outcome | null>("comparison_id = ?", id);
     const totals = sides.map((side) => ({ ...side, right: 0, wrong: 0, notThere: 0, outOfReach: 0, toReview: 0, better: 0 }));
     let counted = 0, outdated = 0;
     const cases = [...new Set(attempts.map(({ caseId }) => caseId))].map((caseId): ComparisonView["cases"][number] => {
-      const row = this.cases.get(caseId)!, open = this.open(row), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side);
+      const row = this.cases.get(caseId)!, open = opened.get(caseId) ?? this.open(row), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side);
+      opened.set(caseId, open);
       const found = own.map((attempt) => typeof open === "string" ? undefined : this.judged(attempt, open));
       if (found.length === sides.length && found.every((side) => side !== undefined)) {
         outdated += new Set(found.flatMap((side) => side.outdated)).size;
@@ -407,7 +422,28 @@ export class Comparisons {
     };
   }
 
-  /** Over HTTP, for the command and later a screen. A refusal is thrown. `off`: why there are no test cases here. */
+  /** All of them, the newest first. */
+  list(): ListedComparison[] {
+    const opened: Parameters<Comparisons["view"]>[1] = new Map();
+    return this.db.prepare("SELECT id FROM case_comparisons ORDER BY rowid DESC").all().map(({ id }) => {
+      const { cases, ...rest } = this.view(id as string, opened);
+      return { ...rest, cases: cases.length };
+    });
+  }
+
+  /** What an attempt found, for each check whose result holds. Nothing else of a comparison has text of a case. */
+  found(id: string): FoundForCheck[] {
+    const attempt = this.attempt(id, "done"), open = this.open(this.cases.get(attempt.caseId)!);
+    if (typeof open === "string") throw conflict("This test case cannot be used now.");
+    const { usable } = this, judged = this.judged(attempt, open)?.checks ?? [];
+    const shown = (list: Array<Fact | Found>) => list.flatMap((item): Shown[] => "content" in item ? [item] : "versionId" in item ? usable.values([item.versionId]) : []);
+    return open.checks.filter((check) => judged.some(({ id }) => id === check.id)).map((check) => {
+      const { text, projectId } = open.handed.questions.find((question) => question.check === check.id)!, { retrieved, given } = this.answerTo(attempt, check, open.handed)!;
+      return { id: check.id, question: { text, projectId }, expects: check.expects && shown([check.expects])[0], forbids: shown(check.forbids), retrieved: shown(retrieved), given: shown(given) };
+    });
+  }
+
+  /** Over HTTP, for the command and the screens. A refusal is thrown. `off`: why there are no test cases here. */
   routes(off: () => string | null): Hono {
     const app = new Hono();
     app.post("/api/comparisons", async (c) => {
@@ -417,6 +453,7 @@ export class Comparisons {
       if (caseId !== undefined && typeof caseId !== "string") throw invalid("Name a test case by its id.");
       return c.json(this.create(sides.map(readSide), caseId), 201);
     });
+    app.get("/api/comparisons", (c) => c.json(this.list()));
     app.get("/api/comparisons/:id", (c) => c.json(this.view(c.req.param("id"))));
     app.post("/api/comparisons/:id/end", (c) => {
       const id = c.req.param("id");
@@ -433,6 +470,7 @@ export class Comparisons {
       return c.json(this.view(id));
     });
     app.post("/api/attempts/:id/start", (c) => c.json(this.startAttempt(c.req.param("id"))));
+    app.get("/api/attempts/:id/found", (c) => c.json(this.found(c.req.param("id"))));
     app.put("/api/attempts/:id", async (c) => {
       this.finishAttempt(c.req.param("id"), await c.req.json());
       return c.body(null, 204);

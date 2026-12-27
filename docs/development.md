@@ -511,7 +511,9 @@ Relay keeps each comparison under its id: what each side found, by ids, or as
 text for a value that Relay does not know, from a memory that makes its own,
 which only a person can judge; and every judgement of it. After a change to a check, to the scorer or to what counts
 as right (`rubric.ts`), `--rescore` judges the same results again. What the text
-cannot settle waits for a person (`POST /api/attempts/:id/verdicts`).
+cannot settle waits for a person (`POST /api/attempts/:id/verdicts`), who sees
+in `GET /api/attempts/:id/found` what was asked, what was expected and what that
+side found. `GET /api/comparisons` lists them all with their totals.
 
 Nothing private is printed, only ids, counts and times, also when a side
 fails. What a side writes never reaches the disk and goes when it ends, also

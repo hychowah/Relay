@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
-import { type ComparisonView, type ReplayInputs, rubric } from "../server/evaluation/index.ts";
+import { type ComparisonView, type FoundForCheck, type ReplayInputs, rubric } from "../server/evaluation/index.ts";
 import { confirm, holds, housing, type open } from "./fixtures/invented-cases.ts";
 
 type Relay = ReturnType<typeof open>;
@@ -140,6 +140,40 @@ test("what only a person can tell is counted until they have said it, and their 
   assert.equal((await db.request("POST", `/api/comparisons/${view.id}/score`)).sides[0].right, 1);
   await confirm(db, second, [{ ...check, expects: { ...check.expects, content: "a blue paint" } }]);
   assert.equal((await db.request("POST", `/api/comparisons/${view.id}/score`)).cases[0].sides[0].checks[0].by, "relay", "It was said of another check");
+});
+
+test("what an attempt found is shown beside what was asked and expected, with nothing that is forgotten, in Trash or no longer asked", async (t) => {
+  const { db, id, hand, arm, late, production, asked, look } = await confirmed(t), { attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
+  const found = (index = 0) => db.request("GET", `/api/attempts/${attempts[index].id}/found`) as Promise<FoundForCheck[]>, refused = async () => (await db.send("GET", `/api/attempts/${attempts[0].id}/found`)).status;
+  assert.equal(await refused(), 409, "Nothing is found yet");
+  const own = { projectId: hand, key: "Farbe", content: "Mirabelle", appliesTo: "" };
+  for (const [index, attempt] of attempts.entries()) {
+    const body = answers(await db.request("POST", `/api/attempts/${attempt.id}/start`));
+    if (index) body.answers[0].given.push(own as never);
+    await db.request("PUT", `/api/attempts/${attempt.id}`, body);
+  }
+  const [flagged, , , control] = await found(), told = (list: FoundForCheck["given"]) => list.map((value) => "content" in value ? value.content : value);
+  assert.deepEqual(flagged.question, { text: "Which housing diameter does the bench prototype need?", projectId: hand });
+  assert.deepEqual([told([flagged.expects!]), told(flagged.forbids), told(flagged.retrieved), told(flagged.given)], [["20 mm"], ["18 mm"], ["18 mm", "3 mm"], ["18 mm", "3 mm"]]);
+  assert.ok("source" in flagged.expects! && flagged.expects.source?.messageId === late.sourceMessageId, "With the message that it came from");
+  assert.deepEqual([control.question.projectId, told(control.given)], [arm, ["30 mm"]]);
+  assert.deepEqual((await found(1))[0].given.at(-1), own, "A value that Relay does not know is shown as the side has it");
+
+  db.store.trashConversation(asked.id);
+  assert.equal(await refused(), 409);
+  db.store.restoreConversation(asked.id);
+  const { version, expected } = await look();
+  await db.request("PUT", `/api/cases/${id}/checks`, { version, checks: expected.data.checks.map((check, index) => index ? check : { ...check, expects: { versionId: production.versionId }, forbids: [] }) });
+  assert.deepEqual((await found()).map(({ id }) => id), expected.data.checks.slice(1).map(({ id }) => id), "No result holds for the check that was edited");
+  await db.request("DELETE", `/api/memories/${production.id}`);
+  assert.equal(await refused(), 404);
+});
+
+test("the list has every comparison with the totals that it shows itself, the newest first", async (t) => {
+  const { db } = await confirmed(t);
+  assert.deepEqual(await db.request("GET", "/api/comparisons"), []);
+  const both = [await compare(db, [true, false]), await compare(db)];
+  assert.deepEqual(await db.request("GET", "/api/comparisons"), both.reverse().map((view) => ({ ...view, cases: 1 })));
 });
 
 test("cases that cannot be tried are counted apart by why, and one kept for a first use only runs when it is named", async (t) => {
