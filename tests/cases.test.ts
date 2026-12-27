@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWorkspace } from "../server/app.ts";
 import type { CaseView, Check } from "../server/evaluation/index.ts";
+import { Usable } from "../server/evaluation/usable.ts";
 import { startWorkspace } from "../server/runtime.ts";
 import { Store } from "../server/store.ts";
 import { addWrongAnswers } from "../server/wrong-answers.ts";
@@ -515,6 +516,13 @@ test("what says a forgotten value in a page, in the words of another value or in
   const all = await db.cases(), kept = all[0].values!.find(({ versionId }) => versionId === housing.versionId) as SavedMemory;
   assert.doesNotMatch(JSON.stringify(all), /zinnober/i);
   assert.deepEqual([kept.content, kept.words, all[0].page!.text, all[0].missing!.retrieval.includes("page"), all[1].answer], ["18 mm", undefined, null, true, { id: "done", unavailable: "forgotten" }]);
+  // A past state, for a reader of the project and for one outside it, who is given the page's first line.
+  const { position } = all[0].inputs!.data.cutoff!, usable = new Usable((db.store as unknown as { db: DatabaseSync }).db, db.store);
+  for (const projectId of [hand, null]) {
+    const readers = [{ botId: null, projectId }];
+    assert.match(JSON.stringify(db.store.memory.stateAt(position, readers)), /zinnober/i);
+    assert.doesNotMatch(JSON.stringify(usable.state(position, readers)), /zinnober/i);
+  }
   await db.request("PUT", `/api/projects/${hand}/page`, { version: 1, text: "Colour: open" });
   const later = await db.cases();
   assert.doesNotMatch(JSON.stringify(later), /zinnober/i);

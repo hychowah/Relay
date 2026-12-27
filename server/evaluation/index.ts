@@ -6,11 +6,12 @@ import { type CaseRow, Cases } from "./cases.ts";
 import { type Check, type Expected, messagesOf } from "./checks.ts";
 import { draft } from "./draft.ts";
 import { Flags, type NewReport, type Report } from "./flags.ts";
-import { Forgotten } from "./forgotten.ts";
+import { forget } from "./forgotten.ts";
 import type { EvaluationHost } from "./host.ts";
 import { type CaseInputs, exchange, inputsOf } from "./inputs.ts";
 import { unsafePlace } from "./private-folder.ts";
 import { reviewRoutes } from "./review.ts";
+import { Usable } from "./usable.ts";
 import { type CaseView, valuesIn } from "./view.ts";
 
 // What was wrong with Relay's answers, and the private test cases made of it.
@@ -61,7 +62,7 @@ export interface Evaluation {
  * it keeps only the marks, as a Relay must that is itself part of a test.
  */
 export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: wanted }: { cases: boolean }): Evaluation {
-  const flags = new Flags(db, host), cases = new Cases(db, () => host.memory.eraseUnneeded()), forgotten = new Forgotten(db, host);
+  const flags = new Flags(db, host), cases = new Cases(db, () => host.memory.eraseUnneeded()), usable = new Usable(db, host);
   const now = () => new Date(host.clock.now()).toISOString();
   const off = () => wanted ? unsafePlace(db) : "This Relay makes no test cases.";
   /** Those that failed since this start, with the time to try them again. */
@@ -90,7 +91,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
   function inUse(versionIds: string[]): boolean {
     return using().some((row) => {
       // One that waits will need what the model was given.
-      const inputs = cases.latest(row.id, "inputs")?.data ?? inputsOf(host, forgotten, row.chatId, row.messageId);
+      const inputs = cases.latest(row.id, "inputs")?.data ?? inputsOf(host, usable, row.chatId, row.messageId);
       const ids = new Set(valuesIn(inputs, cases.latest(row.id, "expected")?.data, flags.of(row.id)));
       return versionIds.some((id) => ids.has(id));
     });
@@ -121,7 +122,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
   function chatDeleted(chatId: string) {
     cases.chatDeleted(chatId);
     flags.chatDeleted(chatId);
-    forgotten.chatDeleted(chatId);
+    usable.chatDeleted(chatId);
   }
 
   const start = () => host.transaction(() => {
@@ -138,7 +139,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
       if (!host.chat(chatId)?.messages.some((message) => message.id === messageId && message.role === "assistant")) return undefined;
       const at = now();
       // The agent still has the chat before it, with what was forgotten since.
-      report(chatId, { messageId, by, kind: "wrong", note: by === "agent" && forgotten.inChat(chatId) ? null : note, at, foundIn: foundIn(chatId, messageId, at) });
+      report(chatId, { messageId, by, kind: "wrong", note: by === "agent" && usable.forgottenIn(chatId) ? null : note, at, foundIn: foundIn(chatId, messageId, at) });
       return flags.marksIn(chatId).find((mark) => mark.messageId === messageId);
     },
     unflag(chatId, messageId) {
@@ -169,7 +170,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
         const { id } = row;
         try {
           host.transaction(() => {
-            const inputs = inputsOf(host, forgotten, row.chatId, row.messageId);
+            const inputs = inputsOf(host, usable, row.chatId, row.messageId);
             cases.revise(id, "inputs", "relay", now(), inputs);
             cases.revise(id, "expected", "relay", now(), propose(row, inputs));
             cases.setStatus(id, "candidate");
@@ -180,7 +181,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
         }
       }
     },
-    forgotten: (values) => forgotten.forget(values, flags, cases),
+    forgotten: (values) => forget(host, usable, flags, cases, values),
     inUse,
     chatsInUse: () => new Set(using().flatMap(({ id, chatId }) => {
       const expected = cases.latest(id, "expected")?.data;
@@ -196,8 +197,8 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
       forget: erase,
     }),
     chatDeleted,
-    recovered: (chatId, message) => forgotten.recovered(chatId, message),
-    routes: () => reviewRoutes(host, flags, cases, forgotten, {
+    recovered: (chatId, message) => usable.recovered(chatId, message),
+    routes: () => reviewRoutes(host, flags, cases, usable, {
       off, now, erase, propose: (row, source) => propose(row, cases.latest(row.id, "inputs")!.data, source),
     }),
   };

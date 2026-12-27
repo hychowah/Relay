@@ -3,9 +3,9 @@ import { MemoryError } from "../memory/index.ts";
 import type { CaseParts, CaseRow, Cases, CaseStatus } from "./cases.ts";
 import { readChecks } from "./checks.ts";
 import type { Flags } from "./flags.ts";
-import type { Forgotten } from "./forgotten.ts";
 import type { EvaluationHost } from "./host.ts";
 import { exchange } from "./inputs.ts";
+import type { Usable } from "./usable.ts";
 import { blocked, type CaseView, view } from "./view.ts";
 
 /** What a person can decide. "keep": confirmed, but kept out of the regression set until it is first used. */
@@ -18,10 +18,10 @@ const decisions: Record<string, { status: CaseStatus; set?: CaseParts["membershi
  * What a person does with the cases, over HTTP. `propose` drafts checks anew
  * from the message that a person says decided the matter. A refusal is thrown.
  */
-export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, forgotten: Forgotten, { off, now, propose, erase }: {
+export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, usable: Usable, { off, now, propose, erase }: {
   off(): string | null; now(): string; propose(row: CaseRow, source: string): CaseParts["expected"]; erase(ids: string[]): void;
 }): Hono {
-  const app = new Hono(), show = (id: string): CaseView => view(host, flags, cases, forgotten, cases.get(id)!);
+  const app = new Hono(), show = (id: string): CaseView => view(host, flags, cases, usable, cases.get(id)!);
   /** The case, which must be prepared and usable to be changed. */
   const open = (id: string): CaseRow => {
     const row = cases.get(id);
@@ -35,13 +35,13 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, f
   /** A change is made to the version that the person saw, so that it brings back nothing that was taken out since. */
   const seen = (id: string, version: unknown) => {
     const latest = cases.latest(id, "expected")!;
-    if (version !== forgotten.version(latest.revision)) throw new MemoryError("conflict", "The checks have changed since. Look at them again.");
+    if (version !== usable.version(latest.revision)) throw new MemoryError("conflict", "The checks have changed since. Look at them again.");
     return latest;
   };
 
   const questionOf = ({ chatId, messageId }: CaseRow) => {
-    const { question } = exchange(host.chat(chatId)!, messageId);
-    return question && !forgotten.at(question.id) ? question.text : null;
+    const { messages, runs } = host.chat(chatId)!, { question } = exchange({ messages, runs }, messageId), said = question && usable.message(question.id, { messages, runs });
+    return said && "text" in said ? said.text : null;
   };
 
   app.get("/api/cases", (c) => c.json({
@@ -66,7 +66,7 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, f
     const { version, messageId } = await c.req.json(), row = open(c.req.param("id")), before = seen(row.id, version);
     const chat = host.chat(typeof messageId === "string" ? host.chatOf(messageId) ?? "" : ""), message = chat?.messages.find(({ id }) => id === messageId);
     const asked = exchange(host.chat(row.chatId)!, row.messageId).question;
-    if (message?.role !== "user" || forgotten.at(message.id) || !asked || message.createdAt > asked.createdAt)
+    if (message?.role !== "user" || "unavailable" in usable.message(message.id, chat) || !asked || message.createdAt > asked.createdAt)
       throw new MemoryError("invalid", "Choose a message of yours from before the answer.");
     // What a person wrote or verified stays.
     const checks = before.by === "user" ? before.data.checks : propose(row, messageId).checks;
