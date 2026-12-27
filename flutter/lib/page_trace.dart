@@ -41,8 +41,12 @@ class PageTrace {
   /// load does this too: a new document starts it, and one WebKit brings back
   /// from its back/forward cache may have to stop it.
   Future<void> sync() async {
-    final full = _recorder?.recording ?? false;
-    final light = _shown && (_recorder?.reproducing ?? false);
+    // Android has no page trace. Even the stop script would prevent a new
+    // WebView from taking its VPN profile when the tab is first shown.
+    final recorder = _recorder;
+    if (recorder == null) return;
+    final full = recorder.recording;
+    final light = _shown && recorder.reproducing;
     try {
       if (!full && !light) {
         await _controller.runJavaScript('window.__relayTrace?.stop()');

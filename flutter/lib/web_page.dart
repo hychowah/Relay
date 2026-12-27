@@ -368,8 +368,22 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   BrowserRoute get _route =>
       spec.vpn && !vpnTabsOpen ? BrowserRoute.device : spec.route;
   bool get _vpn => _route == BrowserRoute.vpn;
-  // A VPN tab loads nothing until its route and WebRTC setting are in place.
+  // A VPN tab must load nothing until routed. On Android even a script
+  // (including a picture's password check) would lock in the default profile.
   bool _routed = false;
+  bool get _waitingForVpn => _vpn && !_routed;
+  void _requireRoute() {
+    if (_waitingForVpn) throw _vpnFailed('the tab could not be set up.');
+  }
+
+  @override
+  Future<PagePicture?> preview() async =>
+      _waitingForVpn ? null : super.preview();
+
+  @override
+  Future<bool> screenAllowed() async =>
+      !_waitingForVpn && await super.screenAllowed();
+
   Completer<void>? _navigation;
   String _title = '', _url = 'about:blank';
   final RelayApi? _history, _records;
@@ -1156,6 +1170,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   @override
   Future<Json> read() async {
+    _requireRoute();
     // A PDF still being fetched is worth a short wait for its text: the
     // server allows a read 8 seconds.
     await _pdfOpening?.timeout(const Duration(seconds: 5), onTimeout: () {});
@@ -1207,6 +1222,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     Duration within,
     String late,
   ) async {
+    _requireRoute();
     final id = '${++_pageRequests}';
     final reply = _pageReplies[id] = Completer<Json>();
     try {
@@ -1247,7 +1263,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   }
 
   @override
-  Future<void> showAgent(PageCue? cue) => drawPageCue(controller, cue, this);
+  Future<void> showAgent(PageCue? cue) async {
+    if (!_waitingForVpn) await drawPageCue(controller, cue, this);
+  }
 
   static String? _formsScript;
 
@@ -1278,7 +1296,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // Desktop only. The transcript pane polls this while it is open.
   @override
   Future<double?> playbackTime() async {
-    if (_disposed) return null;
+    if (_disposed || _waitingForVpn) return null;
     final result = await controller.runJavaScriptReturningResult(
       youtubePlaybackTimeScript,
     );
@@ -1288,7 +1306,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   @override
   Future<bool> playing() async {
-    if (_disposed) return false;
+    if (_disposed || _waitingForVpn) return false;
     final playing = Platform.isMacOS
         ? await _browserChannel.invokeMethod<bool>('playing', _webViewId)
         : Platform.isWindows
@@ -1304,7 +1322,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   @override
   Future<void> navigate(String text, {bool restoring = false}) async {
-    if (_vpn && !_routed) throw _vpnFailed('the tab could not be set up.');
+    _requireRoute();
     final target = await browserUrl(text, _route);
     spec.vpnGate?.loading('$target');
     _restoring = restoring;
@@ -1320,7 +1338,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   @override
   Future<void> browserAction(String action) async {
-    if (_vpn && !_routed) throw _vpnFailed('the tab could not be set up.');
+    _requireRoute();
     if (action == 'back' && await controller.canGoBack()) {
       await controller.goBack();
     }

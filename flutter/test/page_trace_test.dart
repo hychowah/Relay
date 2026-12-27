@@ -3,12 +3,70 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/shown_page_traces.dart';
 import 'package:relay_flutter/web_page.dart';
+import 'package:relay_flutter/workspace.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 import 'support/web_platform.dart';
 
 void main() {
+  test('showing a new Android VPN tab runs no script before setup', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final platform = TestWebPlatform();
+    WebViewPlatform.instance = platform;
+    final api = RelayApi(
+      Uri.parse('http://relay.test'),
+      client: MockClient((_) async => http.Response('[]', 200)),
+    );
+    final workspace = Workspace(
+      api: api,
+      deviceId: 'phone',
+      saveConversation: (_) async {},
+      // Android records loads and touches without the desktop page trace.
+      pages: (spec, changed) => createWebPage(spec, changed, history: api),
+    );
+    addTearDown(workspace.dispose);
+    workspace.apps.add(
+      WorkspaceApp.fromJson({'id': 'browser', 'name': 'Browser'}),
+    );
+    ShownPageTraces(workspace);
+    workspace.recorder.keepRecent();
+
+    final opening = workspace.openInNewTab(
+      'opener',
+      'https://site.test/',
+      vpn: true,
+      local: false,
+      show: true,
+    );
+    final controller = platform.controller;
+    expect(workspace.active!.vpn, isTrue);
+    final page = workspace.active!.page!;
+    final preview = page.preview();
+    final allowed = page.screenAllowed();
+    final browser = page.browser!;
+    final cue = browser.showAgent((now: AgentActivity.think, step: null));
+    final playing = browser.playing();
+    final reload = browser.browserAction('reload');
+    final read = browser.read();
+    await Future.wait([
+      expectLater(reload, throwsException),
+      expectLater(read, throwsException),
+    ]);
+    await cue;
+    expect(await playing, isFalse);
+    expect(await preview, isNull);
+    expect(await allowed, isFalse);
+    await controller.loaded.future;
+    expect(controller.scripts, isEmpty);
+    expect(controller.resultScripts, isEmpty);
+    controller.delegate.finished(controller.location);
+    await opening;
+    expect(workspace.error, isNull);
+    expect((await browser.read())['url'], controller.location);
+  });
+
   test(
     'the background traces only a shown page, lightly, and not while the '
     'user describes the bug; a recording traces every page in full',

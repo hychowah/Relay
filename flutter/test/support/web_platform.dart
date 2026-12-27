@@ -35,6 +35,7 @@ class TestController extends PlatformWebViewController {
   var location = 'https://youtube.test/', history = false;
   final loaded = Completer<void>();
   final scripts = <String>[];
+  final resultScripts = <String>[];
   @override
   Future<void> setJavaScriptMode(JavaScriptMode mode) async {}
   late Future<void> Function(JavaScriptAlertDialogRequest) alert;
@@ -76,18 +77,21 @@ class TestController extends PlatformWebViewController {
   // What the page answers about its load; none leaves the ask waiting.
   Json? load;
   @override
-  Future<Object> runJavaScriptReturningResult(String javaScript) async =>
-      javaScript.contains('filesWaiting')
-      ? (load == null ? await Completer<Object>().future : jsonEncode(load))
-      : javaScript.endsWith(')(false)')
-      ? password
-      : javaScript == youtubePlaybackTimeScript
-      ? playTime
-      : javaScript.startsWith('location.href')
-      ? '${document ?? location}\n${(document ?? location).split('#').first}'
-      : javaScript.contains('__relayHighlights?.add(')
-      ? highlighted
-      : jsonEncode({'url': location, 'title': 'YouTube', 'selection': ''});
+  Future<Object> runJavaScriptReturningResult(String javaScript) async {
+    resultScripts.add(javaScript);
+    return javaScript.contains('filesWaiting')
+        ? (load == null ? await Completer<Object>().future : jsonEncode(load))
+        : javaScript.endsWith(')(false)')
+        ? password
+        : javaScript == youtubePlaybackTimeScript
+        ? playTime
+        : javaScript.startsWith('location.href')
+        ? '${document ?? location}\n${(document ?? location).split('#').first}'
+        : javaScript.contains('__relayHighlights?.add(')
+        ? highlighted
+        : jsonEncode({'url': location, 'title': 'YouTube', 'selection': ''});
+  }
+
   @override
   Future<bool> canGoBack() async => history;
   @override
