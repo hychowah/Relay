@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import type { Expected } from "./checks.ts";
 import type { CaseInputs } from "./inputs.ts";
 
 /** "withdrawn": every report was taken back before a person had decided. */
@@ -10,7 +11,7 @@ export interface CaseRow {
   chatId: string;
   /** The answer in question or, for a question without one, the question. */
   messageId: string;
-  /** Always 1 so far. */
+  /** 1, or higher for a problem that a person split off. */
   part: number;
   status: CaseStatus;
   createdAt: string;
@@ -19,18 +20,23 @@ export interface CaseRow {
 /** The parts of a case, each with versions of its own. */
 export interface CaseParts {
   inputs: CaseInputs;
+  expected: Expected;
+  /** Where a confirmed case belongs: "unseen" ones are kept for a first use. */
+  membership: { set: "regression" | "unseen" };
 }
 
 /** One version of a part. An earlier one is never changed by a later. */
 export interface Revision<T> {
   revision: number;
   at: string;
+  /** Who made what is in it. For checks that a person has not touched it is Relay, also when they named the source. */
   by: "relay" | "user";
   data: T;
 }
 
 /**
- * The private test cases, one for each answer in question. A case in status
+ * The private test cases: one for each answer in question, and another where a
+ * person splits off a second problem with it. A case in status
  * "preparing" is all there is of the work to do, so what is waiting survives a
  * restart, and a case is prepared once.
  */
@@ -62,9 +68,11 @@ export class Cases {
   /** The case of a message, the first of its parts. */
   about = (messageId: string): CaseRow | undefined => this.read("message_id = ?", messageId).toSorted((a, b) => a.part - b.part)[0];
 
-  create(chatId: string, messageId: string, part: number, at: string): CaseRow {
+  /** The first case of a message, or another part of it. */
+  create(chatId: string, messageId: string, at: string): CaseRow {
     const id = randomUUID();
-    this.db.prepare("INSERT INTO cases (id, chat_id, message_id, part, status, created_at) VALUES (?, ?, ?, ?, 'preparing', ?)").run(id, chatId, messageId, part, at);
+    this.db.prepare(`INSERT INTO cases (id, chat_id, message_id, part, status, created_at)
+      SELECT ?1, ?2, ?3, COALESCE(max(part), 0) + 1, 'preparing', ?4 FROM cases WHERE message_id = ?3`).run(id, chatId, messageId, at);
     return this.get(id)!;
   }
 

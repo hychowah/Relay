@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { MemoryVersion } from "../../shared/types.ts";
+import type { MemoryVersion, SavedMemory } from "../../shared/types.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 import type { MemoryScope } from "./memory-store.ts";
 
@@ -65,6 +65,9 @@ const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, pro
     FROM memory_versions JOIN memories ON memories.id = memory_id
   UNION ALL SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, until_seq, place FROM ended_memories)`;
 const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memory_changes))";
+
+/** A value with its memory. `ended`: it was undone or moved, and is kept only privately, for tests. */
+export type StoredValue = SavedMemory & { ended: boolean };
 
 /** A value that a run saved. */
 export interface MemorySave {
@@ -247,6 +250,13 @@ export class History {
     this.db.prepare("DELETE FROM ended_memories WHERE version_id IN (SELECT value FROM json_each(?))").run(gone);
     this.note("forgotten", ...lacking);
     return lacking.map(({ botId, projectId }) => ({ botId, projectId }));
+  }
+
+  /** These values with their memories, also those kept only privately. One forgotten is left out. */
+  valuesById(versionIds: string[]): StoredValue[] {
+    return this.db.prepare(`SELECT memory_id AS id, bot_id AS botId, project_id AS projectId, key, applies_to AS appliesTo, data, until_seq IS NOT NULL AS ended
+      FROM ${values} WHERE version_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(versionIds))
+      .map(({ data, ended, ...memory }) => ({ ...memory as Pick<SavedMemory, "id" | "botId" | "projectId" | "key" | "appliesTo">, ...versionOf(data), ended: ended === 1 }));
   }
 
   /** Every value these owners had after change `n`, in the order they were saved, with its memory. */

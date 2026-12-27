@@ -1,0 +1,98 @@
+import { Hono } from "hono";
+import { MemoryError } from "../memory/index.ts";
+import type { CaseParts, CaseRow, Cases, CaseStatus } from "./cases.ts";
+import { readChecks } from "./checks.ts";
+import type { Flags } from "./flags.ts";
+import type { EvaluationHost } from "./host.ts";
+import { exchange } from "./inputs.ts";
+import { blocked, type CaseView, view } from "./view.ts";
+
+/** What a person can decide. "keep": confirmed, but kept out of the regression set until it is first used. */
+const decisions: Record<string, { status: CaseStatus; set?: CaseParts["membership"]["set"] }> = {
+  confirm: { status: "confirmed", set: "regression" }, keep: { status: "confirmed", set: "unseen" },
+  dismiss: { status: "dismissed" }, defer: { status: "deferred" }, withdraw: { status: "withdrawn" },
+};
+
+/**
+ * What a person does with the cases, over HTTP. `propose` drafts checks anew
+ * from the message that a person says decided the matter. A refusal is thrown.
+ */
+export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, { off, now, propose, remove }: {
+  off(): string | null; now(): string; propose(row: CaseRow, source: string): CaseParts["expected"]; remove(id: string): void;
+}): Hono {
+  const app = new Hono(), show = (id: string): CaseView => view(host, flags, cases, cases.get(id)!);
+  /** The case, which must be prepared and usable to be changed. */
+  const open = (id: string): CaseRow => {
+    const row = cases.get(id);
+    if (!row) throw new MemoryError("missing", "Test case not found.");
+    const reason = off();
+    if (reason) throw new MemoryError("conflict", `${reason} It cannot hold test cases.`);
+    if (row.status === "preparing") throw new MemoryError("conflict", "This test case is still being prepared.");
+    if (blocked(host, flags, cases, row)) throw new MemoryError("conflict", "This test case cannot be used now.");
+    return row;
+  };
+  /** A change is made to the version that the person saw, so that it brings back nothing that was taken out since. */
+  const seen = (id: string, revision: unknown) => {
+    const latest = cases.latest(id, "expected")!;
+    if (revision !== latest.revision) throw new MemoryError("conflict", "The checks have changed since. Look at them again.");
+    return latest;
+  };
+
+  app.get("/api/cases", (c) => c.json({
+    /** Why Relay makes no test cases here, or null when it does. */
+    off: off(),
+    cases: cases.all().map((row) => {
+      const unavailable = blocked(host, flags, cases, row);
+      return { ...row, reports: flags.of(row.id).length, ...unavailable ? { unavailable } : { question: exchange(host.chat(row.chatId)!, row.messageId).question?.text ?? null } };
+    }),
+  }));
+  app.get("/api/cases/:id", (c) => {
+    if (!cases.get(c.req.param("id"))) throw new MemoryError("missing", "Test case not found.");
+    return c.json(show(c.req.param("id")));
+  });
+  app.put("/api/cases/:id/checks", async (c) => {
+    const { revision, checks } = await c.req.json(), { id } = open(c.req.param("id"));
+    const { source } = seen(id, revision).data;
+    cases.revise(id, "expected", "user", now(), { source, checks: readChecks(checks, host) });
+    return c.json(show(id));
+  });
+  app.put("/api/cases/:id/source", async (c) => {
+    const { revision, messageId } = await c.req.json(), row = open(c.req.param("id")), before = seen(row.id, revision);
+    const chat = host.chat(typeof messageId === "string" ? host.chatOf(messageId) ?? "" : ""), message = chat?.messages.find(({ id }) => id === messageId);
+    const asked = exchange(host.chat(row.chatId)!, row.messageId).question;
+    if (message?.role !== "user" || !asked || message.createdAt > asked.createdAt)
+      throw new MemoryError("invalid", "Choose a message of yours from before the answer.");
+    // What a person wrote or verified stays.
+    const checks = before.by === "user" ? before.data.checks : propose(row, messageId).checks;
+    cases.revise(row.id, "expected", before.by, now(), { source: messageId, checks });
+    return c.json(show(row.id));
+  });
+  app.post("/api/cases/:id/review", async (c) => {
+    const { decision } = await c.req.json(), { id } = open(c.req.param("id"));
+    if (!Object.hasOwn(decisions, decision)) throw new MemoryError("invalid", `Choose one of: ${Object.keys(decisions).join(", ")}.`);
+    const { status, set } = decisions[decision];
+    if (set && !cases.latest(id, "expected")!.data.checks.some(({ verified }) => verified))
+      throw new MemoryError("conflict", "Verify at least one check first.");
+    host.transaction(() => {
+      cases.setStatus(id, status);
+      if (set && cases.latest(id, "membership")?.data.set !== set) cases.revise(id, "membership", "user", now(), { set });
+    });
+    return c.json(show(id));
+  });
+  // Makes a second case of the same answer, for another problem with it, and gives it these reports.
+  app.post("/api/cases/:id/split", async (c) => {
+    const { reports } = await c.req.json(), row = open(c.req.param("id")), own = flags.of(row.id).map(({ id }) => id);
+    if (!Array.isArray(reports) || !reports.every((id) => own.includes(id))) throw new MemoryError("invalid", "Choose reports of this test case.");
+    return c.json(show(host.transaction(() => {
+      const { id } = cases.create(row.chatId, row.messageId, now());
+      for (const report of reports) flags.putIn(id, report);
+      return id;
+    })), 201);
+  });
+  app.delete("/api/cases/:id", (c) => {
+    if (!cases.get(c.req.param("id"))) throw new MemoryError("missing", "Test case not found.");
+    remove(c.req.param("id"));
+    return c.json({ deleted: true });
+  });
+  return app;
+}

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { MemoryVersion, Run, Snapshot } from "../../shared/types.ts";
 import { describe, type ManagerDescription } from "./describe.ts";
 import { MemoryError } from "./error.ts";
-import { History, type MemorySave } from "./history.ts";
+import { History, type MemorySave, type StoredValue } from "./history.ts";
 import type { MemoryHost } from "./host.ts";
 import { addMemories, agentMemories } from "./memories.ts";
 import { localDay, type MemoryScope, MemoryStore } from "./memory-store.ts";
@@ -17,7 +17,7 @@ import { openTables } from "./upgrade.ts";
 // How Relay remembers: what the user said and decided, their projects, and what
 // each answer was given of both. The rest of Relay imports only this file.
 export { MemoryError };
-export type { Gap, MemorySave } from "./history.ts";
+export type { Gap, MemorySave, StoredValue } from "./history.ts";
 export type { Chat, Corrected, MemoryHost, Placed } from "./host.ts";
 export type { ManagerDescription, MemoryScope, MemoryState };
 /** The agent's memory and project tools: text, input, and what the record of a call keeps. */
@@ -87,6 +87,8 @@ export interface Memory {
   /** Checks an answered question once for something to keep. Never throws; records how it ended. `again`: after a correction. */
   afterReply(runId: string, complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again?: boolean): Promise<void>;
   record(runId: string): RunRecord;
+  /** These values with their memories, also those that Undo or a correction took out, for tests only. One forgotten is left out. */
+  values(versionIds: string[]): StoredValue[];
   /** The number of the last change to what memory holds. Each change is whole: a tool call, or a correction with all it moves, is one. */
   position(): number;
   /** What these readers could see after change `n`, and what is no longer known of it. */
@@ -172,6 +174,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
         ...(recorded && run && run.startedAt >= history.began() ? [] : ["saves" as const]),
       ] };
     },
+    values: (versionIds) => history.valuesById(versionIds),
     position: () => history.position(),
     stateAt: states.at,
     load: states.load,

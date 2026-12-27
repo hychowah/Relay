@@ -50,6 +50,24 @@ const tellingWords = (text: string) => {
   return searchTerms(words.join(" ")).filter((word) => !filler.has(word));
 };
 
+/** How many telling words two texts share. */
+export function sharedWords(a: string, b: string): number {
+  const words = new Set(tellingWords(a));
+  return tellingWords(b).filter((word) => words.has(word)).length;
+}
+
+/**
+ * Whether a text of any length says what a value says of its name: one of its
+ * quantities, such as 18 mm, all of its words in a row, or a line that
+ * plainly says it. It would rather take one that does not: 118 mm is another
+ * quantity, but the 18 mm of another thing counts.
+ */
+export function mentions(text: string, { key, content }: { key: string; content: string }): boolean {
+  const said = tellingWords(text), valued = tellingWords(content), row = (words: string[]) => ` ${words.join(" ")} `;
+  return valued.some((word) => /\d/.test(word) && /\p{L}/u.test(word) && said.includes(word)) || valued.length > 0 && row(said).includes(row(valued)) ||
+    text.split("\n").some((line) => lineSays(line, key, content));
+}
+
 /** Words a project's name can hold that do not tell which project is meant. */
 const nameless = new Set("my our your this that new old test work project projects".split(" "));
 /**

@@ -251,7 +251,8 @@ for the first half of an answer that broke off. `store.releases` has the
 manifest and the source files of each release that ran.
 
 Each mark, and each corrected project, also becomes a private test case, one for
-an answer. `store.evaluation.cases()` gives them, for code only so far. A case
+an answer. No screen shows them so far, only routes: `GET /api/cases` lists them
+and `GET /api/cases/:id` gives one. A case
 has its reports, which stand apart from its `inputs`: what the step that wrote
 the answer had, by ids, so that nothing saved, edited or released later gets in.
 Without a record of the step, `step` and `cutoff` are null. The report and the
@@ -259,6 +260,24 @@ case, still "preparing", are written in one transaction. Relay prepares it once
 no reply is under way, or after its next start. Taking back the marks withdraws
 a case that nothing else supports, which keeps the reports with their notes. One
 that is not prepared yet goes with them.
+
+While preparing, Relay proposes checks by fixed rules (`draft.ts`), without a
+model: it looks for a value that the user had said before the question and that
+the model was not given. It proposes that value as right, the one given in its
+place as wrong, the same question in a fresh chat, and what must stay as it is
+beside it. When it finds none, a person names the message that decided the
+matter (`PUT /api/cases/:id/source`). A proposal is no verdict. Only a person
+verifies checks (`PUT …/checks`) and confirms, keeps for later, defers,
+dismisses or withdraws the case (`POST …/review`); a case can be confirmed once
+one check is verified. `POST …/split` makes a second case of the same answer,
+for another problem with it, and `DELETE` removes a case but not the mark.
+
+Each part of a case, its `inputs`, `expected` checks and `membership`, has
+versions with numbers of its own. `missing` says what each kind of replay lacks,
+worked out at each read: `retrieval` finds and picks the values again, `manager`
+also saves them again. Neither is built yet. A case shows
+only why it is `unavailable` while its chat is in Trash, or when its question was
+put in another project and no report of the case is about that.
 
 There are no cases, only marks, where the data folder lies in a Git checkout, as
 `runtime/` does, or is open to other accounts. To try them, point

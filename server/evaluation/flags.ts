@@ -13,7 +13,7 @@ export interface Report extends WrongAnswer {
   position: number | null;
   /** What that change took from the one project to the other. */
   moved: Pick<Corrected, "before" | "after"> | null;
-  /** The case it is in. Null: it never was in one. */
+  /** The case it is in. Null: it never was in one. A deleted case's id stays, so that it is not made again. */
   caseId: string | null;
   /** When it was taken back. */
   withdrawnAt: string | null;

@@ -90,7 +90,7 @@ test("the agent marks an earlier answer by quoting it, and only one that its wor
   } finally { await workspace.close().catch(() => {}); store.close(); }
 });
 
-test("marks that an older release made are carried over, also when it runs again in between, and those of a chat it deleted go", (t) => {
+test("marks that an older release made are carried over, also when it runs again in between, and those of a chat it deleted go", async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "relay-marks-")), path = join(folder, "relay.sqlite");
   let store = new Store(path);
   t.after(() => { store.close(); rmSync(folder, { recursive: true, force: true }); });
@@ -118,7 +118,8 @@ test("marks that an older release made are carried over, also when it runs again
   assert.deepEqual([marks(chat), marks(trashed), marks(gone)], [[["two", "agent", "It is 18 mm"]], [["three", "user", ""]], [["four", "user", "No"]]]);
   assert.equal(store.snapshot(chat)!.wrongAnswers[0].at, "2026-12-27T09:00:00.000Z");
 
-  assert.equal(store.evaluation.cases().find(({ messageId }) => messageId === "two")!.reports[0].foundIn, "later");
+  const cases = store.evaluation.routes(), { cases: [{ id }] } = await (await cases.request("/api/cases")).json();
+  assert.equal((await (await cases.request(`/api/cases/${id}`)).json()).reports[0].foundIn, "later", "Where it came to light, though that release did not say");
 
   store.evaluation.unflag(chat, "two");
   olderRelease((mark, db) => {

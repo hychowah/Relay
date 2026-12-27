@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lineSays, namesOne, quoting, searchTerms, searchWords } from "../server/word-search.ts";
+import { lineSays, mentions, namesOne, quoting, searchTerms, searchWords } from "../server/word-search.ts";
 import { Store } from "../server/store.ts";
 
 const search = (query: string, texts: string[]) => searchWords(query, texts, (text) => text).map(({ item }) => item);
@@ -73,4 +73,10 @@ test("conversation search finds words in any order and shows the message around 
   } finally {
     store.close();
   }
+});
+
+test("a text mentions a value by one of its quantities, its words in a row or a line that says it, and 118 mm is not 18 mm", () => {
+  const says = (text: string, content = "18 mm, for the first prototype") => mentions(text, { key: "housing", content });
+  assert.deepEqual([says("Then\nit needs 18mm."), says("It needs 118 mm"), says("It needs 18 screws"), says("The first prototype")], [true, false, false, false]);
+  assert.deepEqual([says("We print in **PLA**", "PLA"), says("A plate", "PLA"), says("第一版用十八毫米", "十八毫米")], [true, false, true]);
 });

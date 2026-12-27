@@ -1,23 +1,22 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { WrongAnswer } from "../../shared/types.ts";
 import type { Corrected } from "../memory/index.ts";
-import { type CaseRow, Cases, type Revision } from "./cases.ts";
+import type { Hono } from "hono";
+import { type CaseRow, Cases } from "./cases.ts";
+import type { Check, Expected } from "./checks.ts";
+import { draft } from "./draft.ts";
 import { Flags, type NewReport, type Report } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
 import { type CaseInputs, exchange, inputsOf } from "./inputs.ts";
 import { unsafePlace } from "./private-folder.ts";
+import { reviewRoutes } from "./review.ts";
+import type { CaseView } from "./view.ts";
 
 // What was wrong with Relay's answers, and the private test cases made of it.
 // It stands beside memory, which it judges, so that it outlives every way of
 // remembering. The rest of Relay imports only this file.
 export { exchange };
-export type { EvaluationHost };
-
-/** A case with its reports and, once it is prepared, its inputs. */
-export interface CaseRecord extends CaseRow {
-  reports: Report[];
-  inputs?: Revision<CaseInputs>;
-}
+export type { CaseView, Check, EvaluationHost };
 
 export interface Evaluation {
   /**
@@ -33,9 +32,10 @@ export interface Evaluation {
   corrected(event: Corrected): void;
   /** Prepares the cases that wait. Call it while no reply is under way, since what a run or its check does last belongs to the case. */
   prepare(): void;
-  cases(): CaseRecord[];
   /** Call it inside the transaction that deletes the chat. */
   chatDeleted(chatId: string): void;
+  /** The user's review: `/api/cases`. A refusal is thrown. */
+  routes(): Hono;
 }
 
 /**
@@ -53,7 +53,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
   /** Puts a report in the case of its answer, making one if there is none. It opens a withdrawn case again, and the user's report also one they had dismissed. */
   function takeUp(chatId: string, report: Report) {
     if (off()) return;
-    const known = cases.about(report.messageId), row = known ?? cases.create(chatId, report.messageId, 1, now());
+    const row = cases.get(report.caseId ?? "") ?? cases.about(report.messageId) ?? cases.create(chatId, report.messageId, now());
     flags.putIn(row.id, report.id);
     if (row.status === "withdrawn" || row.status === "dismissed" && report.by === "user") cases.setStatus(row.id, "candidate");
   }
@@ -66,6 +66,20 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
   function foundIn(chatId: string, messageId: string, at: string): string | null {
     const { messages } = host.chat(chatId, true)!, later = messages.slice(messages.findIndex((message) => message.id === messageId) + 1);
     return later.findLast((message) => message.role === "user" && message.createdAt <= at)?.id ?? null;
+  }
+
+  function propose({ id, chatId, messageId }: CaseRow, inputs: CaseInputs, source?: string): Expected {
+    const chat = host.chat(chatId, true)!, { question } = exchange(chat, messageId);
+    const answer = chat.messages.find((message) => message.id === messageId && message.role === "assistant");
+    return draft(host, { botId: chat.botId, inputs, question, answer, reports: flags.of(id).filter(({ withdrawnAt }) => withdrawnAt === null) }, source);
+  }
+
+  /** The reports that were taken back go with it, since only the case shows them. The others are still marks. */
+  function remove(caseId: string) {
+    host.transaction(() => {
+      for (const { id, withdrawnAt } of flags.of(caseId)) if (withdrawnAt !== null) flags.remove(id);
+      cases.remove(caseId);
+    });
   }
 
   function chatDeleted(chatId: string) {
@@ -97,8 +111,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
           if (!row || flags.of(row.id).some((report) => report.withdrawnAt === null)) continue;
           if (row.status === "candidate") cases.setStatus(row.id, "withdrawn");
           if (row.status !== "preparing") continue;
-          for (const report of flags.of(row.id)) flags.remove(report.id);
-          cases.remove(row.id);
+          remove(row.id);
         }
       });
     },
@@ -110,10 +123,13 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
     prepare() {
       const waiting = cases.waiting().filter(({ id }) => (failed.get(id) ?? 0) <= host.clock.now());
       if (!waiting.length || off()) return;
-      for (const { id, chatId, messageId } of waiting) {
+      for (const row of waiting) {
+        const { id } = row;
         try {
           host.transaction(() => {
-            cases.revise(id, "inputs", "relay", now(), inputsOf(host, chatId, messageId));
+            const inputs = inputsOf(host, row.chatId, row.messageId);
+            cases.revise(id, "inputs", "relay", now(), inputs);
+            cases.revise(id, "expected", "relay", now(), propose(row, inputs));
             cases.setStatus(id, "candidate");
           });
         } catch {
@@ -122,7 +138,9 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
         }
       }
     },
-    cases: () => cases.all().map((row) => ({ ...row, reports: flags.of(row.id), inputs: cases.latest(row.id, "inputs") })),
     chatDeleted,
+    routes: () => reviewRoutes(host, flags, cases, {
+      off, now, remove, propose: (row, source) => propose(row, cases.latest(row.id, "inputs")!.data, source),
+    }),
   };
 }
