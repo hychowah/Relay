@@ -21,9 +21,7 @@ import type {
 import type { Harness } from "./harness.ts";
 import { AppRequestError } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
-import { agentMemories } from "./memories.ts";
-import { agentProjects } from "./projects.ts";
-import { localDay } from "./memory-store.ts";
+import { MemoryError, memoryTools, type MemoryToolName } from "./memory/index.ts";
 import { createRuns } from "./runs.ts";
 import type { Store, SavedRun, ResultFile } from "./store.ts";
 import { quoting } from "./word-search.ts";
@@ -115,8 +113,7 @@ export function createWorkspace(
   const app = new Hono();
   let trashCleanup: Promise<void> | undefined;
   let harness: AgentHarness;
-  const memories = agentMemories(store), projects = agentProjects(store);
-  const runs = createRuns(store, () => harness, memories);
+  const runs = createRuns(store, () => harness);
   let changingProvider = false;
 
   async function purgeTrash() {
@@ -152,6 +149,10 @@ export function createWorkspace(
     return entry.integration;
   }
 
+  function knownProject(id: string) {
+    if (store.memory.projectName(id) === undefined) throw new HTTPException(404, { message: "Project not found." });
+  }
+
   function botFor(conversationId: string) {
     const id = store.conversation(conversationId)?.botId;
     return id ? store.bot(id) : undefined;
@@ -176,8 +177,7 @@ export function createWorkspace(
     const bot = botFor(run.conversationId);
     const inScope = appScope(run.conversationId);
     const registered = apps().filter((entry) => inScope(entry.id));
-    const given = memories.given(run), project = projects.given(run);
-    store.memory.recordGiven(run.id, provider.model, given, run.projectId, project.project?.page.version);
+    const { projects, memories } = store.memory.context({ runId: run.id, model: provider.model });
     const view = run.navigationSurface ? undefined : run.context;
     const currentApp: AppContext | undefined = run.navigationSurface
       ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
@@ -185,7 +185,7 @@ export function createWorkspace(
     return {
       conversationId: run.conversationId,
       bot: bot ?? null,
-      ...project,
+      ...projects,
       responseStyle: run.responseStyle,
       allowedApps: registered
         .map(({ id, name, description, protocolVersion }) => ({ id, name, description, protocolVersion })),
@@ -194,10 +194,7 @@ export function createWorkspace(
       currentView: view && inScope(view.source.appId)
         ? { ...view, selection: view.selection?.slice(0, 4000) } : undefined,
       currentApp: currentApp && inScope(currentApp.appId) ? currentApp : undefined,
-      today: localDay(),
-      memories: given.memories,
-      memoriesLeftOut: given.leftOut,
-      forgottenKeys: store.memory.forgottenKeys({ botId: bot?.id ?? null, projectId: run.projectId ?? null }),
+      ...memories,
       checkpoint: snapshot.checkpoint,
       forwardedConversations: snapshot.forwards.flatMap((forward) => {
         const messages = forward.messageIds.flatMap((id) => store.historyMessage(run, forward.sourceConversationId, id) ?? []);
@@ -255,7 +252,7 @@ export function createWorkspace(
     };
   }
 
-  const handlers: Record<ToolName, ToolHandler> = {
+  const handlers: Record<Exclude<ToolName, MemoryToolName>, ToolHandler> = {
     history_search({ run, input }) {
       return store.searchHistory(run, textField(input.query, "query"))
         .slice(0, 12).map(({ message, ...match }) => ({ ...match, messageId: message.id, role: message.role, createdAt: message.createdAt }));
@@ -273,27 +270,6 @@ export function createWorkspace(
         return { ...page, messages: page.messages.map((message) => ({ ...message, text: message.text.slice(0, 2000),
           ...(message.text.length > 2000 ? { nextTextOffset: 2000 } : {}) })) };
       }
-    },
-    memory_search({ run, input }) {
-      return memories.search(run, typeof input.query === "string" ? input.query : "");
-    },
-    memory_save({ run, input }) {
-      return memories.saveSaid(run, input);
-    },
-    memory_forget({ run, input }) {
-      return memories.forget(run, input);
-    },
-    project_use({ run, input }) {
-      return projects.use(run, input);
-    },
-    project_read({ run, input }) {
-      const { id, name, page } = projects.other(run, input);
-      const given = memories.ofProject(id);
-      store.memory.recordGiven(run.id, provider.model, given, id, page.version);
-      return { project: name, page: page.text, memories: given.memories, memoriesLeftOut: given.leftOut };
-    },
-    project_page_suggest({ run, input }) {
-      return projects.suggestPage(run, input);
     },
     answer_wrong({ run, input }) {
       const { messages } = store.snapshot(run.conversationId)!;
@@ -390,15 +366,17 @@ export function createWorkspace(
     const run = store.activeSessionRun(sessionId);
     if (!run) throw new Error("No active Relay request for this session.");
     const input = raw as Record<string, unknown>;
-    // A page and a project's memories are kept once, with the project, where forgetting reaches them, and so are the words of an answer, in the chat.
-    const suggests = name === "project_page_suggest", reads = name === "project_read";
-    const tool = store.startTool(run.id, name, suggests ? { version: input.version } : name === "answer_wrong" ? { note: input.note } : input);
+    const memoryTool = Object.hasOwn(memoryTools, name) ? name as MemoryToolName : undefined;
+    const keeps = memoryTool && memoryTools[memoryTool].keeps;
+    // The words of an answer are kept once, in the chat, where forgetting reaches them.
+    const tool = store.startTool(run.id, name, keeps?.input ? keeps.input(input) : name === "answer_wrong" ? { note: input.note } : input);
     let output: unknown;
     const signal = runs.signal(run.id);
     try {
       if (!runs.live(run.id)) throw new Error("The request was cancelled.");
-      if (!Object.hasOwn(handlers, name)) throw new Error("Tool is not enabled.");
-      output = await handlers[name as ToolName]({ run, input, toolId: tool.id, signal });
+      if (memoryTool) output = store.memory.call({ runId: run.id, model: provider.model }, memoryTool, input);
+      else if (!Object.hasOwn(handlers, name)) throw new Error("Tool is not enabled.");
+      else output = await handlers[name as keyof typeof handlers]({ run, input, toolId: tool.id, signal });
     } catch (error) {
       output = {
         error: error instanceof Error ? error.message : "App operation failed.",
@@ -407,7 +385,7 @@ export function createWorkspace(
     }
     if (name !== "app_call") {
       store.finishTool(tool.id, name === "app_screen" ? operationToolResult(output).output
-        : suggests || reads ? { ...output as object, waitingText: undefined, page: undefined, memories: undefined } : output);
+        : keeps?.output ? keeps.output(output as object) : output);
       return output;
     }
     // A kept file stays in the conversation; the model gets only its relayFile id.
@@ -436,6 +414,8 @@ export function createWorkspace(
       return c.json({ error: error.message }, error.status);
     if (error instanceof HTTPException)
       return c.json({ error: error.message }, error.status);
+    if (error instanceof MemoryError)
+      return c.json({ error: error.message }, ({ invalid: 400, missing: 404, conflict: 409 } as const)[error.kind]);
     if (error instanceof SyntaxError)
       return c.json({ error: "Invalid JSON." }, 400);
     return c.json({ error: error.message || "Request failed." }, 502);
@@ -555,7 +535,7 @@ export function createWorkspace(
         ? body.title.trim().slice(0, 100)
         : "New conversation";
     if (body.botId && !store.bot(body.botId)) throw new HTTPException(404, { message: "Bot not found." });
-    if (body.projectId && !store.projects.get(body.projectId)) throw new HTTPException(404, { message: "Project not found." });
+    if (body.projectId) knownProject(body.projectId);
     const effort = body.reasoningEffort === undefined ? null : reasoningEffort(body.reasoningEffort);
     return c.json(
       store.createConversation(title, await harness.createSession(title), body.botId || null, effort, body.projectId || null),
@@ -679,12 +659,21 @@ export function createWorkspace(
     return c.json(runs.start(id, { text, deviceId, tabId, context, appContext, image, responseStyle: body.responseStyle }), 202);
   });
 
+  app.put("/api/conversations/:id/project", async (c) => {
+    const id = c.req.param("id"), { projectId } = await c.req.json() as Record<string, unknown>;
+    if (!store.conversation(id)) throw new HTTPException(404, { message: "Conversation not found." });
+    if (projectId !== null) knownProject(String(projectId));
+    if (store.activeRun(id)) throw new HTTPException(409, { message: "Wait for the current reply before changing the project." });
+    store.memory.placeChat(id, projectId as string | null);
+    return c.json(store.conversation(id));
+  });
+
   // "Wrong project" on a reply.
   app.put("/api/runs/:id/project", async (c) => {
     const run = store.run(c.req.param("id")), { projectId } = await c.req.json() as Record<string, unknown>;
     if (!run?.messageId) throw new HTTPException(404, { message: "Reply not found." });
     if (runs.busy(run.id) || changingProvider) throw new HTTPException(409, { message: "Wait for the current reply or settings change before changing the project." });
-    for (const id of projects.correct(run, projectId === null ? null : textField(projectId, "projectId"))) runs.recheck(id);
+    for (const id of store.memory.correct(run.id, projectId === null ? null : textField(projectId, "projectId"))) runs.recheck(id);
     return c.json(store.run(run.id));
   });
 

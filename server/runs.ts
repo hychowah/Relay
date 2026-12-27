@@ -1,7 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { AppContext, Run, ViewContext } from "../shared/types.ts";
 import type { Harness } from "./harness.ts";
-import type { agentMemories } from "./memories.ts";
 import type { SavedRun, Store } from "./store.ts";
 
 type RunAgent = Pick<Harness, "prompt" | "inspect" | "interrupt" | "complete">;
@@ -32,7 +31,6 @@ interface Question {
 export function createRuns(
   store: Store,
   agent: () => RunAgent,
-  memories: Pick<ReturnType<typeof agentMemories>, "afterReply">,
 ) {
   const turns = new Set<Promise<void>>();
   const admissions = new Map<string, Promise<void>>();
@@ -107,7 +105,7 @@ export function createRuns(
         if (state.status === "idle") {
           end("completed", undefined, usage);
           // After finishing, so a Stop during the check cannot cancel the reply.
-          await memories.afterReply(run, { id: messageId, text }, (prompt, signal) => agent().complete(prompt, signal),
+          await store.memory.afterReply(runId, (prompt, signal) => agent().complete(prompt, signal),
             controllers.get(runId)!.signal);
           return;
         }
@@ -151,10 +149,9 @@ export function createRuns(
 
     /** Starts the check after the reply again, once the user has put an ended run in another project. */
     recheck(runId: string) {
-      const run = store.run(runId)!, controller = new AbortController();
-      const question = store.snapshot(run.conversationId)!.messages.find((message) => message.id === run.messageId)!;
+      const controller = new AbortController();
       controllers.set(runId, controller);
-      track(runId, memories.afterReply(run, question, (prompt, signal) => agent().complete(prompt, signal), controller.signal, true));
+      track(runId, store.memory.afterReply(runId, (prompt, signal) => agent().complete(prompt, signal), controller.signal, true));
     },
 
     /**

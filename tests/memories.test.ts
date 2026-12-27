@@ -2,10 +2,10 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWorkspace, type AgentHarness } from "../server/app.ts";
-import { addMemories, agentMemories } from "../server/memories.ts";
 import { type SavedRun, Store } from "../server/store.ts";
 import type { Inspection } from "../server/harness.ts";
 import type { Memory, SavedMemory, Snapshot } from "../shared/types.ts";
+import { inside } from "./fixtures/memory-inside.ts";
 
 async function until(condition: () => boolean) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -24,7 +24,7 @@ const runOf = (conversationId: string, startedAt = "") => ({ conversationId, sta
 function setup(t: TestContext, check: (prompt: string) => Promise<string>) {
   const store = new Store(":memory:");
   const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
-  addMemories(workspace.app, store);
+  workspace.app.route("/", store.memory.routes());
   const states = new Map<string, Inspection>();
   const checks: string[] = [];
   let agentCalls: AgentCall[] = [];
@@ -113,17 +113,17 @@ test("a misquoted save does not stop the check, but any other call does, so that
       { scope: "shared", key: "writing style", content: "Use plain English.", words: "plain English" }]));
     agentWillCall(...calls);
     const after = await chat("Always use plain English. I use Vim.");
-    assert.deepEqual([after.runs[0].memoryChecks!.map((check) => check.outcome), store.memory.list().some((memory) => memory.key === "writing style")],
+    assert.deepEqual([after.runs[0].memoryChecks!.map((check) => check.outcome), inside(store).memory.list().some((memory) => memory.key === "writing style")],
       [[outcome], outcome === "saved"]);
   }
 });
 
 test("the check saves what is said again under other conditions, and a hand edit keeps a plan's", async (t) => {
   const { request, store } = setup(t, async () => "");
-  const chat = store.createConversation("Chat", "session"), memories = agentMemories(store);
+  const chat = store.createConversation("Chat", "session"), memories = inside(store).agent;
   const check = async (text: string, entry: Record<string, unknown>) => {
     const run = store.startRun(chat.id, text, "desktop", "chat");
-    await memories.afterReply(run, store.snapshot(chat.id)!.messages.at(-1)!,
+    await memories.afterReply(run.id,
       async () => proposal([{ scope: "shared", key: "Motor（D4）", content: "Use the larger motor.", words: "use the larger motor", ...entry }]),
       new AbortController().signal);
     store.finishRun(run.id, "completed");
@@ -137,11 +137,11 @@ test("the check saves what is said again under other conditions, and a hand edit
   const between = new Date(Date.parse(store.snapshot(chat.id)!.runs.at(-1)!.startedAt) - 1).toISOString();
   assert.throws(() => memories.save(runOf(chat.id), { id: "late", text: "the smaller one", createdAt: between },
     { scope: "shared", key: "Motor（D4）", content: "Use the smaller motor.", words: "the smaller one", ...planned }), /newer/, "Said before that, saved after it");
-  await request(`/api/memories/${store.memory.list()[0].id}`, "POST", { content: "Use the larger motor." });
-  assert.equal(store.memory.list()[0].appliesFrom, "the budget is approved", "An edit does not start the plan");
+  await request(`/api/memories/${inside(store).memory.list()[0].id}`, "POST", { content: "Use the larger motor." });
+  assert.equal(inside(store).memory.list()[0].appliesFrom, "the budget is approved", "An edit does not start the plan");
   await delay(2);
   assert.equal(await check("The budget is approved: use the larger motor.", { endsPlans: true }), 1);
-  const [motor] = store.memory.list();
+  const [motor] = inside(store).memory.list();
   assert.deepEqual([motor.content, motor.appliesFrom, motor.planned], ["Use the larger motor.", undefined, []]);
 });
 
@@ -213,8 +213,8 @@ test("the agent is given useful fields only, up to the limit, and told how many 
   const store = new Store(":memory:");
   t.after(() => store.close());
   const chat = store.createConversation("Chat", "session");
-  const memories = agentMemories(store);
-  const say = (index: number, content: string) => store.memory.save({ botId: null, key: `memory ${index}` },
+  const memories = inside(store).agent;
+  const say = (index: number, content: string) => inside(store).memory.save({ botId: null, key: `memory ${index}` },
     { content, origin: "stated", words: content, statedAt: new Date(Date.UTC(2026, 10, 1, 12, index)).toISOString() });
   for (let index = 0; index < 78; index++) say(index, "x".repeat(90));
   const { memories: given, characters, leftOut } = memories.given(runOf(chat.id));
@@ -232,7 +232,7 @@ test("the agent searches a memory's history and takes back a wrong save", async 
   const store = new Store(":memory:");
   t.after(() => store.close());
   const chat = store.createConversation("Chat", "session");
-  const memories = agentMemories(store);
+  const memories = inside(store).agent;
   const say = (id: string, text: string, content: string, minute: number) => memories.save(runOf(chat.id),
     { id, text, createdAt: `2026-12-01T09:0${minute}:00.000Z` }, { scope: "shared", key: "housing limit", content, words: text });
   say("first", "Use 18 mm for the housing", "18 mm", 1);
@@ -241,7 +241,7 @@ test("the agent searches a memory's history and takes back a wrong save", async 
   assert.deepEqual([found.content, found.words, found.earlier[0].content, found.earlier[0].sourceMessageId],
     ["20 mm", "Make it 20 mm, the motor grew", "18 mm", "first"]);
   const asked = "2026-12-01T09:03:00.000Z";
-  store.memory.save({ botId: null, key: "housing limit" }, { content: "19 mm", origin: "hand edit", statedAt: "2026-12-01T09:02:30.000Z" });
+  inside(store).memory.save({ botId: null, key: "housing limit" }, { content: "19 mm", origin: "hand edit", statedAt: "2026-12-01T09:02:30.000Z" });
   assert.deepEqual(memories.forget(runOf(chat.id, asked), { id, wrongSave: true }), { takenBack: "20 mm", key: "housing limit", now: "19 mm" },
     "The user's own edit stays");
   assert.deepEqual(memories.forget(runOf(chat.id, asked), { id }), { forgotten: true, key: "housing limit" });
@@ -257,7 +257,7 @@ test("the agent searches a memory's history and takes back a wrong save", async 
 
 test("a request to forget reaches only what was said before it, and clears that from the records of past runs", async (t) => {
   const { request, snapshot, store } = setup(t, async () => "");
-  const memories = agentMemories(store), key = "answer length";
+  const memories = inside(store).agent, key = "answer length";
   const chat = store.createConversation("Chat", "session"), other = store.createConversation("Other", "other");
   const at = (minute: number) => `2026-12-01T09:0${minute}:00.000Z`;
   /** One reply, in which the agent calls a memory tool. */
@@ -286,13 +286,13 @@ test("a request to forget reaches only what was said before it, and clears that 
   assert.match(JSON.stringify(forget({ id, wrongSave: true }, 1)), /after this message/);
   assert.deepEqual(forget({ id, wrongSave: true }, 4), { takenBack: "Short answers", key, now: "Long answers" });
 
-  store.memory.save({ botId: null, key }, { content: "Medium answers", origin: "hand edit", statedAt: at(7) });
+  inside(store).memory.save({ botId: null, key }, { content: "Medium answers", origin: "hand edit", statedAt: at(7) });
   assert.deepEqual(forget({ id }, 6), { forgotten: true, key, now: "Medium answers" }, "The later edit stays");
-  assert.deepEqual(store.memory.list()[0].earlier, []);
+  assert.deepEqual(inside(store).memory.list()[0].earlier, []);
   assert.doesNotMatch(await records(), /Short answers|One-line answers|"content":"Long answers/);
 
   await request(`/api/memories/${id}`, "DELETE");
-  assert.deepEqual(store.memory.list().map((memory) => memory.key), ["format"], "By hand, all of it goes");
+  assert.deepEqual(inside(store).memory.list().map((memory) => memory.key), ["format"], "By hand, all of it goes");
   assert.equal(((await snapshot(chat.id)).tools[0].output as SavedMemory).content, key, "The chat's line then names the memory");
   const typo = say(chat.id, "Loud answers", 8, { key: "tone" });
   forget({ id: typo.id, wrongSave: true }, 9);

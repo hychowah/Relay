@@ -53,7 +53,7 @@ const sentence = (i: number) =>
   `Message ${i} about the ${words[i % words.length]} and the ${words[(i * 3) % words.length]} plan. ` +
   "Synthetic filler text that stands in for an ordinary conversation turn. ".repeat(1 + (i % 4));
 
-function seed(dataDir: string) {
+async function seed(dataDir: string) {
   const store = new Store(join(dataDir, "relay.sqlite"));
   try {
     const bots = Array.from({ length: SEED.bots }, (_, i) =>
@@ -68,9 +68,12 @@ function seed(dataDir: string) {
         });
       if (c < SEED.trashed) store.trashConversation(conversation.id);
     }
-    for (let i = 0; i < SEED.memories; i++)
-      store.memory.save({ key: `memory ${i}`, botId: i % 3 === 0 ? bots[i % SEED.bots].id : null },
-        { content: sentence(i), origin: "stated", statedAt: new Date().toISOString() });
+    const memory = store.memory.routes();
+    for (let i = 0; i < SEED.memories; i++) {
+      const saved = await memory.request("/api/memories", { method: "POST", body: JSON.stringify({
+        key: `memory ${i}`, content: sentence(i), botId: i % 3 === 0 ? bots[i % SEED.bots].id : null }) });
+      if (!saved.ok) throw new Error(`Seeding a memory answered ${saved.status}.`);
+    }
     const big = store.createConversation("Big conversation", "perf-session-big");
     for (let m = 0; m < SEED.bigConversationMessages; m++)
       store.message(big.id, {
@@ -224,7 +227,7 @@ async function main() {
   try {
     const dataDir = join(work, "data");
     console.log("Seeding synthetic data...");
-    const bigId = seed(dataDir);
+    const bigId = await seed(dataDir);
     const port = await freePort();
     const base = `http://127.0.0.1:${port}`;
     console.log("Starting the server...");

@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
-import type { MemoryCheck, MemoryVersion, Run, WrongAnswer } from "../shared/types.ts";
+import type { MemoryCheck, Run, WrongAnswer } from "../shared/types.ts";
+import type { MemoryRead } from "./memory/index.ts";
 import type { Store } from "./store.ts";
 
 /**
@@ -12,13 +13,7 @@ export interface AnswerReview extends WrongAnswer {
   question?: string;
   answer: string;
   /** What the steps gave the model, in order; steps in a row that gave the same are one, with the time of each in `at`. None: Relay did not record it. */
-  given: Array<{
-    at: string[] | "not recorded"; model: string; steps: number; characters: number; leftOut: number;
-    /** A value undone or forgotten since has only its id. */
-    memories: Array<(MemoryVersion & { key: string }) | { versionId: string; removed: true }>;
-    /** The page as the step was given it, not as it is now. A version that Relay has no copy of has only its number. */
-    page: { project: string | null; version: number; text?: string; removed?: true } | null;
-  }>;
+  given: Array<Omit<MemoryRead, "at"> & { at: string[] | "not recorded" }>;
   /** Each check of the question for something to remember. A run that did not complete gets none after its reply. */
   memoryChecks: MemoryCheck[] | "not recorded";
   project: { name: string | null; by?: Run["projectBy"]; first?: { name: string | null; by?: Run["projectBy"] } };
@@ -31,12 +26,7 @@ export interface AnswerReview extends WrongAnswer {
  * what was saved, given, searched and read.
  */
 export function addWrongAnswers(app: Hono, store: Store) {
-  const nameOf = (projectId: string | null | undefined) => projectId ? store.projects.get(projectId)!.name : null;
-  const pageGiven = (projectId: string | null | undefined, version: number | null): AnswerReview["given"][number]["page"] => {
-    if (!projectId || version === null) return null;
-    const text = store.projects.pageAt(projectId, version);
-    return { project: nameOf(projectId), version, ...(text === undefined ? { removed: true as const } : { text }) };
-  };
+  const nameOf = (projectId: string | null | undefined) => projectId ? store.memory.projectName(projectId)! : null;
   const route = "/api/conversations/:id/messages/:messageId/wrong";
   app.put(route, async (c) => {
     const { note } = await c.req.json() as Record<string, unknown>;
@@ -66,9 +56,7 @@ export function addWrongAnswers(app: Hono, store: Store) {
       return {
         ...mark, conversationId: id, conversationTitle: title, question: questionOf(mark.messageId)?.text,
         answer: messages.find((message) => message.id === mark.messageId)!.text,
-        // An older step has no project of its own: it was in the run's, as it was before any correction.
-        given: run ? store.memory.given(run.id).map(({ at, pageVersion, projectId, ...step }) =>
-          ({ ...step, at: at ?? "not recorded", page: pageGiven(projectId ?? (run.projectFirst ? run.projectFirst.id : run.projectId), pageVersion) })) : [],
+        given: run ? store.memory.record(run.id).reads.map(({ at, page, ...step }) => ({ ...step, at: at ?? "not recorded", page })) : [],
         memoryChecks: run?.memoryChecks ?? (run && run.status !== "completed" ? [] : "not recorded"),
         project: { name: nameOf(run?.projectId), by: run?.projectBy,
           ...(run?.projectFirst ? { first: { name: nameOf(run.projectFirst.id), by: run.projectFirst.by } } : {}) },

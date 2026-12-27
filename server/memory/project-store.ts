@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
-import type { Conversation, Project, Run } from "../shared/types.ts";
-import { lineSays } from "./word-search.ts";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
+import type { Project, Run } from "../../shared/types.ts";
+import { lineSays } from "../word-search.ts";
+import type { MemoryHost } from "./host.ts";
 
 /** Whether nobody has settled which project the question is for. */
 export const undecided = (run: Pick<Run, "projectId" | "projectBy">) => run.projectBy !== "user" && (!run.projectId || run.projectBy === "carried");
@@ -11,21 +12,17 @@ export const undecided = (run: Pick<Run, "projectId" | "projectBy">) => run.proj
  * and the agent only suggests one. A waiting suggestion is always for the page
  * as it stands, because any change to the page drops it, or makes it anew where
  * lines it takes out are still there. `project_pages` keeps each version as it
- * was saved, to show what an answer was given, until a forget. `Store` opens
- * the database and holds the one instance, as `store.projects`.
+ * was saved, to show what an answer was given, until a forget.
  */
 export class ProjectStore {
   private db: DatabaseSync;
+  private host: MemoryHost;
+  private names: StatementSync;
 
-  constructor(db: DatabaseSync) {
+  constructor(db: DatabaseSync, host: MemoryHost) {
     this.db = db;
-    this.db.exec(`CREATE TABLE IF NOT EXISTS projects (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL,
-      page TEXT NOT NULL DEFAULT '', page_version INTEGER NOT NULL DEFAULT 0, suggestion TEXT
-    );
-    CREATE TABLE IF NOT EXISTS project_pages (
-      project_id TEXT NOT NULL REFERENCES projects(id), version INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (project_id, version)
-    )`);
+    this.host = host;
+    this.names = db.prepare("SELECT name FROM projects WHERE id = ?");
   }
 
   private read(where: string, ...values: Array<string | null>): Project[] {
@@ -55,35 +52,32 @@ export class ProjectStore {
     return this.get(id);
   }
 
-  /**
-   * The project a new question starts in: the one the user chose for its
-   * conversation, or else the last question's or, in a new forward, that of the
-   * last message forwarded.
-   */
-  startOf({ id, projectId }: Conversation): Pick<Run, "projectId" | "projectBy"> {
-    if (projectId) return { projectId, projectBy: "user" };
-    const last = this.db.prepare("SELECT json_extract(data, '$.projectId') AS id FROM runs WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 1").get(id) ??
-      this.db.prepare(`SELECT COALESCE(conversations.project_id, messages.project_id) AS id FROM forwards
-        JOIN messages ON messages.id = json_extract(forwards.data, '$.messageIds[#-1]') JOIN conversations ON conversations.id = conversation_id
-        WHERE target_id = ? ORDER BY forwards.rowid DESC LIMIT 1`).get(id);
-    return { projectId: last?.id as string | null | undefined ?? null, ...(this.list().length ? { projectBy: "carried" as const } : {}) };
+  /** Asked for each chat and run of a list, so it is prepared once. */
+  nameOf(id: string): string | undefined {
+    return this.names.get(id)?.name as string | undefined;
   }
 
   /**
-   * Puts a question in another project or in none: its run, and its messages,
-   * by which other conversations find them. When the agent moves one that was
-   * already answered in a project, the reply stays, because it was written with
-   * that project's page and memories.
+   * The project a new question starts in: the one the user chose for its
+   * chat, or else the last question's or, in a new forward, that of the last
+   * message forwarded.
+   */
+  startOf(chatId: string): Pick<Run, "projectId" | "projectBy"> {
+    const { projectId } = this.host.chat(chatId)!;
+    if (projectId) return { projectId, projectBy: "user" };
+    return { projectId: this.host.lastProject(chatId), ...(this.list().length ? { projectBy: "carried" as const } : {}) };
+  }
+
+  /**
+   * Puts a question in another project or in none. When the agent moves one
+   * that was already answered in a project, the reply stays, because it was
+   * written with that project's page and memories.
    */
   place(runId: string, projectId: string | null, by: Run["projectBy"]) {
-    const run = JSON.parse(this.db.prepare("SELECT data FROM runs WHERE id = ?").get(runId)!.data as string) as Run;
+    const run = this.host.run(runId)!;
     const projectFirst = run.projectFirst ?? (by === "user" ? { id: run.projectId ?? null, by: run.projectBy, at: new Date().toISOString() } : undefined);
-    this.db.prepare("UPDATE runs SET data = ? WHERE id = ?").run(JSON.stringify({ ...run, projectId, projectBy: by, projectFirst }), runId);
     const replyStays = by === "agent" && run.status !== "running" && Boolean(run.projectId);
-    this.db.prepare(`UPDATE messages SET project_id = ?1 WHERE conversation_id = ?2 AND (id = ?3 OR NOT ?4)
-      AND rowid >= (SELECT rowid FROM messages WHERE id = ?3) AND NOT EXISTS (SELECT 1 FROM messages AS next
-        WHERE next.conversation_id = ?2 AND next.rowid > (SELECT rowid FROM messages WHERE id = ?3) AND next.rowid <= messages.rowid
-        AND json_extract(next.data, '$.role') = 'user')`).run(projectId, run.conversationId, run.messageId ?? null, Number(replyStays));
+    this.host.setQuestionProject(runId, { projectId, projectBy: by, projectFirst }, !replyStays);
   }
 
   /** Something was saved in the question's project, so that is the agent's choice from now on, even where it was only carried there. */
@@ -117,6 +111,13 @@ export class ProjectStore {
     // Version 0 is the page before the user wrote one.
     return version === 0 ? "" : this.db.prepare("SELECT text FROM project_pages WHERE project_id = ? AND version = ?")
       .get(id, version)?.text as string | undefined;
+  }
+
+  /** The page as an answer was given it: which project's, and its text unless Relay has no copy. */
+  pageGiven(id: string | null | undefined, version: number | null) {
+    if (!id || version === null) return null;
+    const text = this.pageAt(id, version);
+    return { project: this.nameOf(id)!, version, ...(text === undefined ? { removed: true as const } : { text }) };
   }
 
   /**

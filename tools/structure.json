@@ -76,6 +76,43 @@
       "allow": [
         "flutter/lib/windows_web_view.dart"
       ]
+    },
+    {
+      "name": "memory and evaluation are reached only through their interface",
+      "files": [
+        "server/*.ts",
+        "server/integrations/**",
+        "server/fixtures/**",
+        "server/evaluation/**",
+        "tools/**"
+      ],
+      "forbid": "[\"'](\\.\\.?/)+(server/)?(memory|evaluation)/(?!index\\.ts[\"'])",
+      "why": "server/memory/ alone knows how Relay remembers, so that it can be changed or replaced without a change to the rest; code that reaches inside it ties the two together again.",
+      "fix": "Import from server/memory/index.ts. When it lacks what the host needs, add that to the interface; a memory feature itself goes inside.",
+      "allow": []
+    },
+    {
+      "name": "memory imports nothing of its host",
+      "files": [
+        "server/memory/*.ts"
+      ],
+      "forbid": "[\"']\\.\\./(?!\\.\\./shared/|word-search\\.ts[\"'])",
+      "why": "Memory must run behind another host than Store, so it knows only the database and the MemoryHost that it is given.",
+      "fix": "Ask the host through MemoryHost in server/memory/host.ts, or put a type both sides need in shared/.",
+      "allow": []
+    },
+    {
+      "name": "the host's SQL names no memory table",
+      "files": [
+        "server/*.ts",
+        "server/integrations/**",
+        "server/fixtures/**",
+        "server/evaluation/**"
+      ],
+      "forbid": "\\b(FROM|JOIN|INTO|UPDATE)\\s+(memories|memory_\\w+|\\w+_memories|projects|project_pages)\\b",
+      "why": "The two sides share one database, and a query on the other side's tables goes around the interface unseen.",
+      "fix": "Ask store.memory for it. In SQL, project_name(id) gives a project's name.",
+      "allow": []
     }
   ],
   "sizes": {

@@ -7,7 +7,8 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/` |
+| Service | `server/`, except `server/memory/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/`, Memory's `index.ts` |
+| Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -31,6 +32,8 @@ client and the web page from the same records.
   limit: a feature that needs new tables first looks at it as
   [Large files](#large-files) says and, if the look finds a cost, splits it
   in a commit of its own.
+- A memory feature: inside `server/memory/`. Its interface, `index.ts`, and
+  `MemoryHost` grow only when the other side needs something new.
 - A change to the app protocol: `shared/types.ts`, `server/integrations/http.ts`,
   `public/app-bridge.js`, the Room example and [the protocol](integration.md)
   together. Relay holds no code for one particular app.
@@ -73,6 +76,18 @@ client and the web page from the same records.
 - `web/` and `server/` meet only through `shared/`. Checked by the rule
   "web and server meet only in shared".
 - `shared/` imports only `shared/`. Checked by "shared imports only shared".
+- The service and the tools reach memory only through `server/memory/index.ts`,
+  so that how Relay remembers can change, or be replaced, without a change to
+  the rest. Checked by "memory and evaluation are reached only through their
+  interface". A test of memory's own rules reaches inside through
+  `tests/fixtures/memory-inside.ts`.
+- Memory imports only `shared/` and `server/word-search.ts`, and asks its host
+  for the rest. Checked by "memory imports nothing of its host".
+- Memory and `Store` share one database connection, so that one transaction
+  can cover both, but each side's SQL names only its own tables. "The host's
+  SQL names no memory table" checks `Store`'s side; memory's side is not
+  checked by a rule, and `server/memory/upgrade.ts` reads `messages` once, for
+  databases from before 2026-12-25.
 - Only `flutter/lib/windows_web_view.dart` imports `webview_all_windows`.
   Checked by "Windows web view stays in its adapter", which allows that file.
 - Not checked by a rule: the text the tab search shares reaches only
@@ -220,7 +235,7 @@ of two things follows, and size alone decides neither:
 | `flutter/lib/web_page.dart` | 1,630 | 2026-12-22 | Stays whole. The user raised it to 1,630 for an app's Ask button: one parameter, one branch in `_HostedPage` and one callback in `_AppPage`; the changes since 2026-12-12 each added one capability and none repeats a decision. The changes after `907364c` each added one capability, most in `_load`, and none repeats a decision; the user raised it to 1,530 for the image copy, and to 1,567 after app activity in bug recordings (`_HostedPage` and `_AppPage`, one change) and four edits of one to four lines. Platform code leaves by feature, every platform inside (`routed_web_view.dart`, `page_picture.dart`, `page_memory.dart`); what stays has Mac and Windows side by side in one member (`_fetch`, `playing`), so a `mac_browser.dart` would split those features. Revisit if a Mac-only fix edits several Mac parts. Highlights (own state, desktop only): move to `page_highlights.dart` when they next change, choosing there once between PDF viewer and page (`_draw`, `_highlight`, `_changeShown`). `_HostedPage` is a real boundary, as `hosted_page.dart`, without a cost yet |
 | `flutter/lib/windows_web_view.dart` | 947 | 2026-12-24 | Stays whole. The user recorded it when rebuilding a tab's back-forward list took it from 789 to 947. The look found one cost, "the app hears nothing during a rebuild" written in five event handlers, and the change removed it: the rebuild has a delegate of its own. The rebuild needs the private controller, its request delegate and its events, and only this file may import the WebView2 package. Revisit if another feature needs a mode of its own across the page-event handlers |
 | `flutter/lib/workspace.dart` | 1,505 | 2026-12-22 | Stays whole. Recent view command changes touched `_present`, and app icons touched the tab, `loadConfig`, `refreshApps` and `_loadPage`. On 2026-12-22 the user raised the recorded size to 1,505 for the app timeout fix. The fix belongs in one place, the wait for page readiness in `WorkspaceTab._attachPage`. Two of the five places that replace a page now share `WorkspaceTab._replaceApp`. The three reload paths still differ on purpose. Revisit if one change needs to edit several of them. Moving conversation state out first needs an interface for `_present` and `send`. Saving and restoring tabs stays in `workspace_session.dart`, a `part` |
-| `server/store.ts` | 921 | 2026-12-08 | Stays whole. Its ten changes each added one table or column with its own methods, in two to four places beside that table's code, and none repeated a decision; the conversation limits and pins did the same. Raised to 929 by the orchestrator, to whom the user left the decision. The memories left for `memory-store.ts` on 2026-12-25: how keys compare and who may replace a value were written both here and in `memories.ts`. Browser history with highlights is the one group with tables of its own that a `store-browser.ts` would hide: move it when a change to those tables has to read the rest of the file to be made |
+| `server/store.ts` | 921 | 2026-12-08 | Stays whole. Its ten changes each added one table or column with its own methods, in two to four places beside that table's code, and none repeated a decision; the conversation limits and pins did the same. Raised to 929 by the orchestrator, to whom the user left the decision. The memories left for what is now `memory/memory-store.ts` on 2026-12-25: how keys compare and who may replace a value were written both here and in `memories.ts`. Browser history with highlights is the one group with tables of its own that a `store-browser.ts` would hide: move it when a change to those tables has to read the rest of the file to be made |
 | `web/App.tsx`, `web/style.css` | 1,875, 2,305 | | Maintained fallback, not split |
 
 ## The Flutter shell

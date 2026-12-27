@@ -25,12 +25,12 @@ import type {
   BotInput,
   Forward,
   Checkpoint,
+  MemoryCheck,
   HistoryMatch,
   HistoryPage,
   ReasoningEffort,
 } from "../shared/types.ts";
-import { MemoryStore } from "./memory-store.ts";
-import { ProjectStore } from "./project-store.ts";
+import { type Chat, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
 import { searchTerms, searchWords } from "./word-search.ts";
 
 /** A file kept with a tool record: a built-in app's file, shown in the chat,
@@ -98,8 +98,7 @@ export interface Device {
   updatedAt: number;
 }
 
-const conversationColumns = `id, title, bot_id AS botId, project_id AS projectId,
-  (SELECT name FROM projects WHERE projects.id = project_id) AS projectName,
+const conversationColumns = `id, title, bot_id AS botId, project_id AS projectId, project_name(project_id) AS projectName,
   reasoning_effort AS reasoningEffort, created_at AS createdAt`;
 
 /** Whose question reads old messages: its conversation, and the project it is about. */
@@ -124,10 +123,9 @@ const reads = ({ conversationId, projectId = null }: Reader, { botId }: Conversa
 /** How long a conversation in Trash can be restored; then the purge deletes it for good. */
 const trashWindow = 24 * 60 * 60 * 1000;
 
-export class Store {
+export class Store implements MemoryHost {
   private db: DatabaseSync;
-  readonly memory: MemoryStore;
-  readonly projects: ProjectStore;
+  readonly memory: Memory;
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -187,8 +185,9 @@ export class Store {
         only INTEGER PRIMARY KEY CHECK (only = 1), id TEXT NOT NULL
       );
     `);
-    // Before the conversations and memories that name a project.
-    this.projects = new ProjectStore(this.db);
+    // Before the columns that name a project. Memory keeps the projects, so Relay's own queries ask it for a name.
+    this.memory = openMemory(this.db, this);
+    this.db.function("project_name", (id) => id === null ? null : this.memory.projectName(id as string) ?? null);
     const columns = this.db.prepare("PRAGMA table_info(conversations)").all();
     if (!columns.some((column) => column.name === "bot_id")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN bot_id TEXT REFERENCES bots(id)");
@@ -212,7 +211,6 @@ export class Store {
     if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {
       this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
     }
-    this.memory = new MemoryStore(this.db, this.projects);
   }
 
   close() {
@@ -333,10 +331,25 @@ export class Store {
   }
 
   /** Puts the conversation, and so all its messages, in a project or, with null, leaves each question in its own. */
-  setProject(id: string, projectId: string | null): Conversation {
-    this.requireConversation(id);
+  setChatProject(id: string, projectId: string | null) {
     this.db.prepare("UPDATE conversations SET project_id = ? WHERE id = ?").run(projectId, id);
-    return this.conversation(id)!;
+  }
+
+  lastProject(chatId: string): string | null {
+    const last = this.db.prepare("SELECT json_extract(data, '$.projectId') AS id FROM runs WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 1").get(chatId) ??
+      this.db.prepare(`SELECT COALESCE(conversations.project_id, messages.project_id) AS id FROM forwards
+        JOIN messages ON messages.id = json_extract(forwards.data, '$.messageIds[#-1]') JOIN conversations ON conversations.id = conversation_id
+        WHERE target_id = ? ORDER BY forwards.rowid DESC LIMIT 1`).get(chatId);
+    return (last?.id ?? null) as string | null;
+  }
+
+  setQuestionProject(runId: string, place: Placed, replyToo: boolean) {
+    const run = { ...this.run(runId)!, ...place };
+    this.db.prepare("UPDATE runs SET data = ? WHERE id = ?").run(JSON.stringify(run), runId);
+    this.db.prepare(`UPDATE messages SET project_id = ?1 WHERE conversation_id = ?2 AND (id = ?3 OR ?4)
+      AND rowid >= (SELECT rowid FROM messages WHERE id = ?3) AND NOT EXISTS (SELECT 1 FROM messages AS next
+        WHERE next.conversation_id = ?2 AND next.rowid > (SELECT rowid FROM messages WHERE id = ?3) AND next.rowid <= messages.rowid
+        AND json_extract(next.data, '$.role') = 'user')`).run(run.projectId ?? null, run.conversationId, run.messageId ?? null, Number(replyToo));
   }
 
   sessionId(conversationId: string): string | undefined {
@@ -369,7 +382,7 @@ export class Store {
       this.db.prepare("DELETE FROM messages WHERE conversation_id = ?").run(id);
       this.db.prepare("DELETE FROM checkpoints WHERE conversation_id = ?").run(id);
       this.db.prepare("DELETE FROM forwards WHERE source_id = ? OR target_id = ?").run(id, id);
-      this.memory.unlink(id);
+      this.memory.chatDeleted(id);
       this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
       this.db.exec("COMMIT");
     } catch (error) {
@@ -647,7 +660,7 @@ export class Store {
       status: "running",
       startedAt: new Date().toISOString(),
       responseStyle,
-      ...this.projects.startOf(this.requireConversation(conversationId)),
+      ...this.memory.begin(this.requireConversation(conversationId).id),
     };
     this.db.exec("BEGIN");
     try {
@@ -730,6 +743,10 @@ export class Store {
     }
   }
 
+  addCheck(runId: string, check: MemoryCheck) {
+    this.db.prepare("UPDATE runs SET data = json_insert(data, '$.memoryChecks[#]', json(?)) WHERE id = ?").run(JSON.stringify(check), runId);
+  }
+
   recover() {
     const rows = this.db
       .prepare("SELECT id FROM runs WHERE status = 'running'")
@@ -780,6 +797,19 @@ export class Store {
       throw error;
     }
     return record;
+  }
+
+  addTool(runId: string, name: string, input: unknown, output: unknown) {
+    this.finishTool(this.startTool(runId, name, input).id, output);
+  }
+
+  rewriteTools(names: string[], rewrite: (record: ToolRecord) => ToolRecord) {
+    const update = this.db.prepare("UPDATE tools SET data = ? WHERE id = ?");
+    const named = this.db.prepare("SELECT id, data FROM tools WHERE json_extract(data, '$.name') IN (SELECT value FROM json_each(?))");
+    for (const row of named.all(JSON.stringify(names))) {
+      const data = JSON.stringify(rewrite(JSON.parse(row.data as string)));
+      if (data !== row.data) update.run(data, row.id);
+    }
   }
 
   toolFile(conversationId: string, toolId: string): ResultFile | undefined {
@@ -906,33 +936,36 @@ export class Store {
     return row ? JSON.parse(row.data as string) : undefined;
   }
 
+  private records<T>(conversationId: string, sql: string): T[] {
+    return this.db.prepare(sql).all(conversationId).map((row) => JSON.parse(row.data as string));
+  }
+
+  /** Reads each list only when it is asked for, since a model step asks for a chat several times. */
+  chat(id: string): Chat | undefined {
+    const conversation = this.conversation(id), records = <T>(sql: string) => this.records<T>(id, sql);
+    return conversation && {
+      ...conversation,
+      get messages() { return records<Message>("SELECT data FROM messages WHERE conversation_id = ? ORDER BY rowid"); },
+      get runs() { return records<Run>("SELECT data FROM runs WHERE conversation_id = ? ORDER BY rowid"); },
+      get tools() { return records<ToolRecord>("SELECT tools.data FROM tools JOIN runs ON tools.run_id = runs.id WHERE runs.conversation_id = ? ORDER BY tools.rowid"); },
+    };
+  }
+
   snapshot(conversationId: string): Snapshot | undefined {
-    const conversation = this.conversation(conversationId);
-    if (!conversation) return undefined;
-    const read = <T>(sql: string): T[] =>
-      this.db
-        .prepare(sql)
-        .all(conversationId)
-        .map((row) => JSON.parse(row.data as string));
+    const conversation = this.conversation(conversationId), chat = this.chat(conversationId);
+    if (!conversation || !chat) return undefined;
     return {
       conversation,
       forwards: this.forwards(conversationId),
       checkpoint: this.checkpoint(conversationId),
-      ...this.memory.savesFrom(conversationId),
-      openSuggestions: this.projects.openSuggestions(conversationId),
-      messages: read<Message>(
-        "SELECT data FROM messages WHERE conversation_id = ? ORDER BY rowid",
-      ),
-      wrongAnswers: read<WrongAnswer>(`SELECT wrong_answers.data FROM wrong_answers
+      ...this.memory.shownIn(conversationId),
+      messages: chat.messages,
+      wrongAnswers: this.records<WrongAnswer>(conversationId, `SELECT wrong_answers.data FROM wrong_answers
         JOIN messages ON messages.id = wrong_answers.message_id WHERE messages.conversation_id = ? ORDER BY messages.rowid`),
-      runs: read<Run>(`SELECT json_set(data, '$.projectName', (SELECT name FROM projects
-        WHERE projects.id = json_extract(runs.data, '$.projectId'))) AS data FROM runs WHERE conversation_id = ? ORDER BY rowid`),
-      tools: read<ToolRecord>(
-        "SELECT tools.data FROM tools JOIN runs ON tools.run_id = runs.id WHERE runs.conversation_id = ? ORDER BY tools.rowid",
-      ),
-      commands: read<ViewCommand>(
-        "SELECT commands.data FROM commands JOIN runs ON commands.run_id = runs.id WHERE runs.conversation_id = ? ORDER BY commands.rowid",
-      ).map((command) => this.normalizeCommand(command)),
+      runs: chat.runs.map((run) => ({ ...run, projectName: run.projectId ? this.memory.projectName(run.projectId) ?? null : null })),
+      tools: chat.tools,
+      commands: this.records<ViewCommand>(conversationId, `SELECT commands.data FROM commands JOIN runs ON commands.run_id = runs.id
+        WHERE runs.conversation_id = ? ORDER BY commands.rowid`).map((command) => this.normalizeCommand(command)),
     };
   }
 }

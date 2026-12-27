@@ -2,17 +2,15 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createWorkspace, type AgentHarness } from "../server/app.ts";
 import type { Inspection } from "../server/harness.ts";
-import { addMemories, agentMemories } from "../server/memories.ts";
-import { addProjects } from "../server/projects.ts";
 import { Store } from "../server/store.ts";
 import { addWrongAnswers } from "../server/wrong-answers.ts";
 import type { Bot, Conversation, Project, Run, SavedMemory, Snapshot } from "../shared/types.ts";
+import { inside } from "./fixtures/memory-inside.ts";
 
 function setup(t: TestContext) {
   const store = new Store(":memory:");
   const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
-  addMemories(workspace.app, store);
-  addProjects(workspace.app, store);
+  workspace.app.route("/", store.memory.routes());
   addWrongAnswers(workspace.app, store);
   let sessions = 0;
   const checks: string[] = [];
@@ -91,7 +89,7 @@ test("two projects hold different values for one decision, and each conversation
   assert.equal((await call(`/api/conversations/${general.id}/project`, "PUT", { projectId: a.id })).status, 409, "A reply is running");
   turn.end();
   assert.deepEqual((await json<SavedMemory[]>(`/api/memories?projectId=${a.id}`)).map((memory) => memory.content), ["Use 18 mm for the housing"]);
-  assert.deepEqual([store.memory.list(), store.memory.list(bot.id)], [[], []]);
+  assert.deepEqual([inside(store).memory.list(), inside(store).memory.list(bot.id)], [[], []]);
 });
 
 test("a decision is saved in the project it was said in, though the conversation moves before the check ends", async (t) => {
@@ -100,13 +98,13 @@ test("a decision is saved in the project it was said in, though the conversation
   const { id } = await chat(a.id), text = "Use 18 mm for the housing";
   const { run, end } = await say(id, text);
   end();
-  await agentMemories(store).afterReply(run, { id: "message", text }, async (prompt) => {
+  await inside(store).agent.afterReply(run.id, async (prompt) => {
     assert.match(prompt, /Project: Arm\. .*\nThe user's other projects: Hand\./);
     assert.equal((await json<Conversation>(`/api/conversations/${id}/project`, "PUT", { projectId: b.id })).projectName, "Hand");
     return JSON.stringify({ memories: [{ scope: "project", key: "housing", content: "18 mm", words: text }] });
   }, new AbortController().signal);
-  const [saved] = store.memory.list(a.id);
-  assert.deepEqual([saved.content, store.memory.list(b.id)], ["18 mm", []]);
+  const [saved] = inside(store).memory.list(a.id);
+  assert.deepEqual([saved.content, inside(store).memory.list(b.id)], ["18 mm", []]);
   const { tools, memoryIds, memoryVersions } = await json<Snapshot>(`/api/conversations/${id}`);
   assert.equal((tools[0].output as { projectName: string }).projectName, "Arm");
   assert.deepEqual([memoryIds, memoryVersions], [[saved.id], { [saved.versionId]: "stands" }], "The chat still offers Undo");
@@ -157,7 +155,7 @@ test("the user owns the page: the agent suggests against the page as it stands, 
   assert.equal((await json<Project>(`/api/projects/${projectId}`, "POST", { name: "Light arm" })).name, "Light arm");
   assert.equal((await save(0, "Goal: a light arm")).status, 200);
   assert.deepEqual(turn.context().project, { name: "Light arm", chosenBy: "user", page: { version: 1, text: "Goal: a light arm" } });
-  assert.partialDeepStrictEqual(store.memory.given(turn.run.id), [{ pageVersion: 1 }]);
+  assert.partialDeepStrictEqual(inside(store).memory.given(turn.run.id), [{ pageVersion: 1 }]);
   assert.match((await suggest(0, "Housing: 18 mm")).error!, /has changed/);
 
   const first = await suggest(1, "Goal: a light arm\nHousing: 18 mm");
@@ -184,7 +182,7 @@ test("the user owns the page: the agent suggests against the page as it stands, 
     assert.deepEqual([(await decide(suggestionId!)).status, (await now()).page], [409, page2], "The page is the user's");
     assert.equal((await now()).suggestion?.text, left, "Relay suggests it without the line that says the value");
   }
-  assert.equal(store.projects.pageAt(projectId, 1), undefined, "An earlier version may hold it too");
+  assert.equal(inside(store).projects.pageAt(projectId, 1), undefined, "An earlier version may hold it too");
 
   // The line stays pointed out, and in no copy of the page, until the user takes it out or keeps it.
   const byAgent = async () => (await suggest(2, "Goal: a light arm", (await now()).suggestion!.id)).suggestionId!;
@@ -197,7 +195,7 @@ test("the user owns the page: the agent suggests against the page as it stands, 
   await save(2, `${page2.text}\nWeight: open`);
   assert.equal((await now()).suggestion!.text, "Goal: a light arm\nWeight: open");
   assert.equal((await decide((await now()).suggestion!.id)).status, 200);
-  assert.deepEqual([(await now()).page, store.projects.pageAt(projectId, 3)], [{ version: 4, text: "Goal: a light arm\nWeight: open" }, undefined]);
+  assert.deepEqual([(await now()).page, inside(store).projects.pageAt(projectId, 3)], [{ version: 4, text: "Goal: a light arm\nWeight: open" }, undefined]);
   await call(`/api/memories/versions/${(await add("weight", "Open")).versionId}`, "DELETE");
   assert.equal((await now()).suggestion, null, "Undoing a save says nothing against the page");
   assert.doesNotMatch(JSON.stringify((await json<Snapshot>(`/api/conversations/${id}`)).tools), /18 mm/);
@@ -205,7 +203,7 @@ test("the user owns the page: the agent suggests against the page as it stands, 
 
   const said = await turn.tool("memory_save", { scope: "project", key: "housing", content: "18 mm, wall 3 mm", words: "Use 18 mm" });
   await save(4, "Housing: 20 mm, wall 3 mm");
-  store.memory.save({ projectId, key: "housing" }, { content: "20 mm, wall 3 mm", origin: "stated", statedAt: "2999-01-01T00:00:00.000Z" });
+  inside(store).memory.save({ projectId, key: "housing" }, { content: "20 mm, wall 3 mm", origin: "stated", statedAt: "2999-01-01T00:00:00.000Z" });
   await turn.tool("memory_forget", { id: said.id });
   assert.equal((await now()).suggestion, null, "The line says what still stands");
   await call(`/api/memories/${(await add("housing", "20 mm")).id}`, "DELETE");
@@ -216,7 +214,7 @@ test("the user owns the page: the agent suggests against the page as it stands, 
 test("the agent puts each message in a project, and only that project's chats find it", async (t) => {
   const { chat, call, project, say, store } = setup(t);
   const [arm, hand] = [await project("Robot arm"), await project("Robot hand")];
-  store.projects.savePage(hand.id, 0, "# Goal\nA hand that lifts 2 kg\nHousing: 18 mm");
+  inside(store).projects.savePage(hand.id, 0, "# Goal\nA hand that lifts 2 kg\nHousing: 18 mm");
   const { id } = await chat();
   const first = await say(id, "Use 18 mm for the hand housing");
   assert.deepEqual([first.context().project, first.context().otherProjects],
@@ -260,9 +258,9 @@ test("the agent puts each message in a project, and only that project's chats fi
 test("another project is read only when the user names it, and nothing of it is kept with the chat", async (t) => {
   const { chat, project, say, store, json } = setup(t);
   const [hand, arm] = [await project("Robot hand"), await project("Robot arm")];
-  store.projects.savePage(arm.id, 0, "Housing: 30 mm");
-  const value = store.memory.save({ projectId: arm.id, key: "housing" }, { content: "30 mm", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
-  store.memory.save({ key: "answers" }, { content: "Short", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
+  inside(store).projects.savePage(arm.id, 0, "Housing: 30 mm");
+  const value = inside(store).memory.save({ projectId: arm.id, key: "housing" }, { content: "30 mm", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
+  inside(store).memory.save({ key: "answers" }, { content: "Short", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
   const { id } = await chat(hand.id);
   const vague = await say(id, "Compare it with the other robot project");
   assert.deepEqual(vague.context().otherProjects, [{ name: "Robot arm" }], "Nothing of its page, as there is nothing to choose");
@@ -275,10 +273,10 @@ test("another project is read only when the user names it, and nothing of it is 
   named.end();
   const { tools } = await json<Snapshot>(`/api/conversations/${id}`);
   assert.deepEqual(tools.at(-2)!.output, { project: "Robot arm", memoriesLeftOut: 0 });
-  const recorded = store.memory.given(named.run.id).at(-1)!;
+  const recorded = inside(store).memory.given(named.run.id).at(-1)!;
   assert.deepEqual([recorded.projectId, recorded.memories.map((memory) => memory.versionId)], [arm.id, [value.versionId]], "What it returned, without the shared one");
-  store.memory.forget(value.id);
-  assert.doesNotMatch(JSON.stringify([(await json<Snapshot>(`/api/conversations/${id}`)).tools, store.memory.given(named.run.id)]), /30 mm/);
+  inside(store).memory.forget(value.id);
+  assert.doesNotMatch(JSON.stringify([(await json<Snapshot>(`/api/conversations/${id}`)).tools, inside(store).memory.given(named.run.id)]), /30 mm/);
 });
 
 test("once the user says which project they meant, the decision before it is saved there", async (t) => {
@@ -296,7 +294,7 @@ test("once the user says which project they meant, the decision before it is sav
   assert.deepEqual((await json<Snapshot>(`/api/conversations/${id}`)).runs.map((run) => run.projectName), ["Robot hand", "Robot hand"]);
   const later = await say(id, "Go on");
   assert.match((await later.tool("memory_save", { ...save, key: "again" })).error!, /words must be copied/, "Only from the message just before");
-  assert.equal(store.memory.list(hand.id).length, 1);
+  assert.equal(inside(store).memory.list(hand.id).length, 1);
   later.end();
 
   // The chat is in the hand by now, and the agent asks all the same.
@@ -307,15 +305,15 @@ test("once the user says which project they meant, the decision before it is sav
     const answer = await say(id, "The arm");
     if (answer.context().project?.name !== project) await answer.tool("project_use", { project });
     assert.equal((await answer.tool("memory_save", { scope: "project", project, key: text, content: text, words: text })).sourceMessageId, unsure.run.messageId);
-    assert.equal((await answer.tool("memory_save", { scope: "project", project, key: `${text} too`, content: text, words: text })).projectId, store.projects.list()[1].id, "One message can hold two decisions");
+    assert.equal((await answer.tool("memory_save", { scope: "project", project, key: `${text} too`, content: text, words: text })).projectId, inside(store).projects.list()[1].id, "One message can hold two decisions");
     assert.match((await answer.tool("project_use", { project: "Robot hand" })).error!, /already settled/);
     answer.end();
     assert.deepEqual((await json<Snapshot>(`/api/conversations/${id}`)).runs.slice(-2).map((run) => [run.projectName, run.projectBy]), [[project, "agent"], [project, "agent"]]);
   }
-  const other = await say((await chat(store.projects.list()[1].id)).id, "Which motor?");
+  const other = await say((await chat(inside(store).projects.list()[1].id)).id, "Which motor?");
   assert.deepEqual((await other.tool("history_search", { query: "5010 wall lid" }) as unknown as Array<{ messageId: string; snippet: string }>).map((match) => match.snippet).filter((text) => /wall|5010/.test(text)),
     ["For the hand, with its 5010 motor, or the arm?", "Use 4 mm for the wall"], "Only the reply written in the arm came along");
-  store.projects.savePage(store.projects.list()[1].id, 0, "Goal: an arm");
+  inside(store).projects.savePage(inside(store).projects.list()[1].id, 0, "Goal: an arm");
   const out = await say(id, "Use 6 mm for the base");
   await out.tool("project_page_suggest", { version: 1, text: "Goal: an arm\nBase: 6 mm" });
   assert.match((await out.tool("project_use", { project: "Robot hand" })).error!, /already settled/, "Nor after a page suggestion");
@@ -345,19 +343,19 @@ test("Wrong project takes along the decision that the answer was for, and brings
   const projects = async () => (await json<Snapshot>(`/api/conversations/${id}`)).runs.map((run) => run.projectName);
   for (const [to, name] of [[leg.id, "Leg"], [arm.id, "Arm"]]) {
     await correct(first.answered, to);
-    assert.deepEqual([await projects(), store.memory.list(hand.id).length, store.memory.list(to).length], [[name, name], 0, 1]);
+    assert.deepEqual([await projects(), inside(store).memory.list(hand.id).length, inside(store).memory.list(to).length], [[name, name], 0, 1]);
   }
   checks.length = 0;
   await correct(first.answered, null);
   await correct(first.answered, leg.id);
-  assert.deepEqual([await projects(), store.memory.list(arm.id).length], [["Leg", "Leg"], 0]);
+  assert.deepEqual([await projects(), inside(store).memory.list(arm.id).length], [["Leg", "Leg"], 0]);
   assert.ok(checks.some((prompt) => prompt.includes("<user_message>\nUse 18 mm")), "Taken back, it is checked again where it was said");
 
   const second = await decide((await chat()).id, "Use 20 mm for the housing");
-  store.memory.forget(second.saved.id);
+  inside(store).memory.forget(second.saved.id);
   checks.length = 0;
   await correct(second.asked, arm.id);
-  assert.deepEqual([checks.length, store.memory.list(arm.id)], [0, []]);
+  assert.deepEqual([checks.length, inside(store).memory.list(arm.id)], [0, []]);
 
   // Taken back and checked again, the value is saved from the asked message, and still goes where the answer goes.
   for (const { again, to, forget } of [{ again: hand, to: null }, { again: leg, to: arm }, { again: leg, to: arm, forget: true }]) {
@@ -366,25 +364,25 @@ test("Wrong project takes along the decision that the answer was for, and brings
     reply.text = JSON.stringify({ memories: [{ scope: "project", project: again.name, key: "housing", content: "22 mm", words: "Use 22 mm" }] });
     checks.length = 0;
     await correct(answered, again.id);
-    while (checks.length < 2 || !store.memory.list(again.id).length) await new Promise((resolve) => setTimeout(resolve, 20));
-    if (forget) store.memory.forget(store.memory.list(again.id)[0].id);
+    while (checks.length < 2 || !inside(store).memory.list(again.id).length) await new Promise((resolve) => setTimeout(resolve, 20));
+    if (forget) inside(store).memory.forget(inside(store).memory.list(again.id)[0].id);
     await correct(answered, to && to.id);
-    assert.deepEqual([checks.length, [hand, arm, leg].flatMap(({ id, name }) => store.memory.list(id).map((memory) => `${name}: ${memory.content}`))],
+    assert.deepEqual([checks.length, [hand, arm, leg].flatMap(({ id, name }) => inside(store).memory.list(id).map((memory) => `${name}: ${memory.content}`))],
       [2, to && !forget ? ["Arm: 22 mm"] : []]);
-    for (const memory of store.memory.list(arm.id)) store.memory.forget(memory.id);
+    for (const memory of inside(store).memory.list(arm.id)) inside(store).memory.forget(memory.id);
   }
 });
 
 test("saying that an earlier message was for another project moves it with what it saved", async (t) => {
   const { chat, project, say, store, call, json } = setup(t);
   const [hand, arm] = [await project("Robot hand"), await project("Robot arm"), await project("Bike stand")];
-  store.projects.savePage(arm.id, 0, "Goal: an arm");
+  inside(store).projects.savePage(arm.id, 0, "Goal: an arm");
   const { id } = await chat(), text = "The robot's cover gets M4 screws and its cable is 2 m";
   const save = (name: string, key: string, words: string) => ({ scope: "project", project: name, key, content: words, words });
   type Moved = { error?: string; moved?: boolean };
   const move = async (reply: Awaited<ReturnType<typeof say>>, name: string, earlier: string) =>
     await reply.tool("project_use", { project: name, earlier }) as unknown as Moved;
-  const keys = () => [hand, arm].map(({ id }) => store.memory.list(id).map((memory) => memory.key).sort());
+  const keys = () => [hand, arm].map(({ id }) => inside(store).memory.list(id).map((memory) => memory.key).sort());
   const wrong = await say(id, text);
   await wrong.tool("project_use", { project: "Robot arm" });
   await wrong.tool("memory_save", save("Robot arm", "cover", "M4 screws"));
@@ -417,7 +415,7 @@ test("saying that an earlier message was for another project moves it with what 
   await split.tool("memory_save", save("Robot arm", "supply", "24 V"));
   await move(split, "Robot hand", "Use 6 mm for the base");
   assert.deepEqual(keys(), [["base", "cable", "cover"], ["supply"]]);
-  assert.ok(!store.projects.get(arm.id)!.suggestion, "The page suggestion of the answer that saved it goes too");
+  assert.ok(!inside(store).projects.get(arm.id)!.suggestion, "The page suggestion of the answer that saved it goes too");
   await split.tool("memory_save", save("Robot hand", "base size", "6 mm for the base"));
   assert.deepEqual(keys(), [["base", "base size", "cable", "cover"], ["supply"]], "Saved where the moved message is, though this one stays in the arm");
   assert.equal(store.run(split.run.id)!.projectId, arm.id);
@@ -429,7 +427,7 @@ test("saying that an earlier message was for another project moves it with what 
   assert.match((await move(compared, "Robot arm", "6 mm for the base")).error!, /before any app call/, "What a page says moves nothing");
   compared.end();
 
-  await call(`/api/memories/${store.memory.list(hand.id).find((memory) => memory.key === "cable")!.id}`, "DELETE");
+  await call(`/api/memories/${inside(store).memory.list(hand.id).find((memory) => memory.key === "cable")!.id}`, "DELETE");
   const back = await say(id, "The cover was for the arm after all");
   await move(back, "Robot arm", text);
   assert.match((await back.tool("memory_save", save("Robot arm", "cable", "its cable is 2 m"))).error!, /forgotten/, "A forgotten value does not come back with the move");
@@ -441,7 +439,7 @@ test("saying that an earlier message was for another project moves it with what 
   twice[0]!.end();
   twice.push(await say(id, "The lid is 3 mm"));
   twice[1]!.end();
-  await call(`/api/memories/${store.memory.list(arm.id).find((memory) => memory.key === "lid")!.id}`, "DELETE");
+  await call(`/api/memories/${inside(store).memory.list(arm.id).find((memory) => memory.key === "lid")!.id}`, "DELETE");
   const last = await say(id, "The lid was for the hand");
   await move(last, "Robot hand", "The lid is 3 mm");
   assert.deepEqual(twice.map(({ run }) => store.run(run.id)!).map((run) => [run.projectId, run.projectBy]), [[hand.id, "user"], [hand.id, "user"]], "Sent twice, moved as one, though nobody had settled the second");
@@ -457,24 +455,24 @@ test("a check that ends after the next answer saved the decision elsewhere does 
   start.end();
   const asked = await say(id, words);
   asked.end();
-  await agentMemories(store).afterReply(asked.run, { id: asked.run.messageId!, text: words }, async () => {
+  await inside(store).agent.afterReply(asked.run.id, async () => {
     const answered = await say(id, "That was for the arm");
     await answered.tool("project_use", { project: "Arm" });
     await answered.tool("memory_save", { scope: "project", project: "Arm", key: "wall", content: words, words });
     return JSON.stringify({ memories: [{ scope: "project", project: "Hand", key: "wall", content: words, words }, { scope: "shared", key: "units", content: "Uses mm", words }] });
   }, new AbortController().signal);
-  assert.deepEqual([store.memory.list(hand.id).length, store.memory.list(arm.id).length, store.run(asked.run.id)!.projectId], [0, 1, arm.id]);
-  assert.deepEqual(store.memory.list(null).map((memory) => memory.key), ["units"], "What belongs to no project is saved all the same");
+  assert.deepEqual([inside(store).memory.list(hand.id).length, inside(store).memory.list(arm.id).length, store.run(asked.run.id)!.projectId], [0, 1, arm.id]);
+  assert.deepEqual(inside(store).memory.list(null).map((memory) => memory.key), ["units"], "What belongs to no project is saved all the same");
   assert.partialDeepStrictEqual(store.run(asked.run.id)!.memoryChecks, [{ outcome: "saved", refused: ["The message was put in another project during the check."] }]);
 });
 
 test("Wrong project moves what the message saved, or checks it again, and the review shows both choices", async (t) => {
   const { chat, call, project, say, store, json, checks, reply } = setup(t);
   const [hand, arm] = [await project("Hand"), await project("Arm")];
-  const before = store.memory.save({ projectId: hand.id, key: "housing" }, { content: "18 mm", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
+  const before = inside(store).memory.save({ projectId: hand.id, key: "housing" }, { content: "18 mm", origin: "stated", statedAt: "2026-12-01T00:00:00.000Z" });
   const { id } = await chat(), text = "Use 30 mm for the housing";
   const correct = (run: Run, projectId: string | null) => call(`/api/runs/${run.id}/project`, "PUT", { projectId });
-  store.projects.savePage(hand.id, 0, "Goal: a hand");
+  inside(store).projects.savePage(hand.id, 0, "Goal: a hand");
   const turn = await say(id, text);
   await turn.tool("project_use", { project: "Hand" });
   const saved = await turn.tool("memory_save", { scope: "project", project: "Hand", key: "housing", content: "30 mm", words: text });
@@ -484,9 +482,9 @@ test("Wrong project moves what the message saved, or checks it again, and the re
   store.message(id, { id: "answer", role: "assistant", text: "Noted", createdAt: new Date().toISOString() });
   turn.end();
   while ((await correct(turn.run, arm.id)).status === 409) await new Promise((resolve) => setTimeout(resolve, 20));
-  const values = (projectId: string) => store.memory.list(projectId).map(({ content, earlier }) => [content, earlier.length]);
+  const values = (projectId: string) => inside(store).memory.list(projectId).map(({ content, earlier }) => [content, earlier.length]);
   assert.deepEqual([values(hand.id), values(arm.id)], [[["18 mm", 0]], [["30 mm", 0]]]);
-  const [moved] = store.memory.list(arm.id), chatNow = await json<Snapshot>(`/api/conversations/${id}`);
+  const [moved] = inside(store).memory.list(arm.id), chatNow = await json<Snapshot>(`/api/conversations/${id}`);
   assert.deepEqual([moved.words, moved.statedAt], [text, saved.statedAt]);
   assert.deepEqual([(chatNow.tools[1].output as SavedMemory & { projectName: string }).projectName, chatNow.memoryVersions], ["Arm", { [moved.versionId]: "stands" }]);
   assert.deepEqual([chatNow.runs[0].projectName, chatNow.runs[0].projectBy, checks.length], ["Arm", "user", 0]);
@@ -495,8 +493,8 @@ test("Wrong project moves what the message saved, or checks it again, and the re
   const [review] = await json<Array<{ project: unknown; note: string; answer: string }>>("/api/wrong-answers");
   assert.deepEqual([review.project, review.note, review.answer],
     [{ name: "Arm", by: "user", first: { name: "Hand", by: "agent" } }, "Wrong project", "Noted"]);
-  assert.deepEqual([store.memory.get(before.id)!.content, store.projects.get(hand.id)!.suggestion], ["18 mm", null]);
-  store.memory.forget(moved.id);
+  assert.deepEqual([inside(store).memory.get(before.id)!.content, inside(store).projects.get(hand.id)!.suggestion], ["18 mm", null]);
+  inside(store).memory.forget(moved.id);
   assert.doesNotMatch(JSON.stringify((await json<Snapshot>(`/api/conversations/${id}`)).tools), /30 mm/, "Forgotten there, it is in no record from here");
   await correct(turn.run, hand.id);
   assert.deepEqual([values(arm.id), values(hand.id), checks.length], [[], [["18 mm", 0]], 0], "What was forgotten is not saved again");
@@ -505,7 +503,7 @@ test("Wrong project moves what the message saved, or checks it again, and the re
   store.message(other.id, { id: "asks", role: "assistant", text: "Which project is the lid for?", createdAt: new Date().toISOString() });
   missed.end();
   let seen = "";
-  await agentMemories(store).afterReply(missed.run, { id: missed.run.messageId!, text: "Use 5 screws for the lid" },
+  await inside(store).agent.afterReply(missed.run.id,
     async (prompt) => { seen = prompt; return ""; }, new AbortController().signal);
   assert.match(seen, /<assistant_reply>\nWhich project is the lid for\?/, "The check sees what the agent asked");
   reply.text = JSON.stringify({ memories: [{ scope: "project", project: "Hand", key: "lid screws", content: "5 screws", words: "Use 5 screws" }] });
@@ -516,7 +514,7 @@ test("Wrong project moves what the message saved, or checks it again, and the re
   assert.deepEqual([checks.length, (tools[0].input as { key: string }).key, tools[0].output], [1, "lid screws", { takenBack: true, sourceMessageId: missed.run.messageId }], "It was checked again and saved in Hand, then taken back");
   assert.doesNotMatch(checks[0], /<assistant_reply>/, "The user has answered that by now");
   assert.deepEqual(store.run(missed.run.id)!.memoryChecks!.map((check) => check.outcome), ["failed", "saved"], "Each check has its own record");
-  assert.deepEqual([values(hand.id), store.memory.forgottenKeys({ botId: null, projectId: hand.id })], [[["18 mm", 0]], []]);
+  assert.deepEqual([values(hand.id), inside(store).memory.forgottenKeys({ botId: null, projectId: hand.id })], [[["18 mm", 0]], []]);
   await call(`/api/conversations/${other.id}/project`, "PUT", { projectId: arm.id });
   assert.equal((await correct(missed.run, hand.id)).status, 409, "The user chose the chat's project");
 });

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../server/store.ts";
 import type { MemoryValue, Message } from "../shared/types.ts";
+import { inside } from "./fixtures/memory-inside.ts";
 
 const botInput = (name: string) => ({ name, objective: "Help research", scope: "Saved reports", appIds: ["research"] });
 const message = (id: string, text: string, role: Message["role"] = "user"): Message => ({
@@ -32,7 +33,7 @@ test("messages from before each had a project are in the one their conversation 
   legacy.close();
   const store = new Store(path);
   try {
-    store.setProject("old", null);
+    store.setChatProject("old", null);
     const reader = { conversationId: store.createConversation("New", "session-new").id };
     assert.deepEqual(["hand", "arm"].map((projectId) => store.searchHistory({ ...reader, projectId }, "palm").length), [1, 0]);
   } finally {
@@ -61,9 +62,9 @@ test("legacy records migrate additively and bot memory, forwards and checkpoint 
     const bot = store.saveBot(botInput("Research"));
     const conversation = store.createConversation("Bot chat", "bot-session", bot.id);
     store.message(conversation.id, message("preference", "Use tables"));
-    const memory = store.memory.save({ botId: bot.id, key: "format" }, { ...said("Use tables", "2026-12-01"), sourceConversationId: conversation.id, sourceMessageId: "preference" });
-    const forgotten = store.memory.save({ botId: bot.id, key: "earlier-goal" }, said("An obsolete goal", "2026-12-01"));
-    store.memory.forget(forgotten.id);
+    const memory = inside(store).memory.save({ botId: bot.id, key: "format" }, { ...said("Use tables", "2026-12-01"), sourceConversationId: conversation.id, sourceMessageId: "preference" });
+    const forgotten = inside(store).memory.save({ botId: bot.id, key: "earlier-goal" }, said("An obsolete goal", "2026-12-01"));
+    inside(store).memory.forget(forgotten.id);
     const search = store.startTool(store.startRun(conversation.id, "Which goal?", "device", "tab").id, "memory_search", {});
     store.finishTool(search.id, [{ id: forgotten.id, scope: "bot", key: "earlier-goal", content: "An obsolete goal" }]);
     const forward = store.addForward("old", conversation.id, "Follow up this research");
@@ -71,8 +72,8 @@ test("legacy records migrate additively and bot memory, forwards and checkpoint 
     store.close();
     store = new Store(path);
     assert.deepEqual(store.bot(bot.id), bot);
-    assert.deepEqual(store.memory.list(bot.id), [{ ...memory, createdAt: memory.savedAt, planned: [], earlier: [] }]);
-    assert.deepEqual(store.memory.forgottenKeys(conversation), ["earlier-goal"]);
+    assert.deepEqual(inside(store).memory.list(bot.id), [{ ...memory, createdAt: memory.savedAt, planned: [], earlier: [] }]);
+    assert.deepEqual(inside(store).memory.forgottenKeys(conversation), ["earlier-goal"]);
     const snapshot = store.snapshot(conversation.id)!;
     assert.deepEqual(snapshot.forwards, [forward]);
     assert.deepEqual(snapshot.checkpoint, checkpoint);
@@ -157,13 +158,13 @@ test("memories saved before values had a history keep every record, and stay cor
     legacy.close();
     for (let opened = 0; opened < 2; opened++) {
       const store = new Store(path);
-      const [units, format] = store.memory.list();
+      const [units, format] = inside(store).memory.list();
       assert.deepEqual([units.id, units.content, units.origin, units.statedAt, units.sourceMessageId, units.words],
         ["agent", "Old units", "stated", "2026-11-02T00:00:00.000Z", "m", undefined]);
       assert.deepEqual([format.id, format.content, format.origin, format.statedAt, format.createdAt],
         ["edited", "Old format", "hand edit", "2026-11-03T00:00:00.000Z", "2026-11-01T00:00:00.000Z"]);
-      assert.deepEqual(store.memory.forgottenKeys(nobody), ["tone"]);
-      assert.throws(() => store.memory.save({ botId: null, key: "tone" }, said("Formal", "2026-12-01", { origin: "inferred" })), /forgot/);
+      assert.deepEqual(inside(store).memory.forgottenKeys(nobody), ["tone"]);
+      assert.throws(() => inside(store).memory.save({ botId: null, key: "tone" }, said("Formal", "2026-12-01", { origin: "inferred" })), /forgot/);
       store.close();
     }
   } finally {
@@ -195,15 +196,15 @@ test("records from before projects stay as they were, and one key can then stand
   legacy.close();
   const store = new Store(path);
   try {
-    assert.deepEqual(store.memory.list().map(({ id, projectId, content }) => [id, projectId, content]), [["old", null, "18 mm"]]);
-    assert.deepEqual([store.memory.forgottenKeys(nobody), store.conversation("chat")!.projectId], [["tone"], null]);
-    assert.deepEqual(store.memory.given("run").map(({ steps, at }) => [steps, at]), [[2, null]], "Nobody knows when");
+    assert.deepEqual(inside(store).memory.list().map(({ id, projectId, content }) => [id, projectId, content]), [["old", null, "18 mm"]]);
+    assert.deepEqual([inside(store).memory.forgottenKeys(nobody), store.conversation("chat")!.projectId], [["tone"], null]);
+    assert.deepEqual(inside(store).memory.given("run").map(({ steps, at }) => [steps, at]), [[2, null]], "Nobody knows when");
     for (const name of ["Arm", "Hand"]) {
-      const { id: projectId } = store.projects.create(name);
-      store.memory.save({ projectId, key: "housing" }, said(`${name}: 20 mm`, "2026-12-26"));
-      assert.deepEqual(store.memory.visible({ botId: null, projectId }).map((memory) => memory.content), [`${name}: 20 mm`, "18 mm"]);
+      const { id: projectId } = inside(store).projects.create(name);
+      inside(store).memory.save({ projectId, key: "housing" }, said(`${name}: 20 mm`, "2026-12-26"));
+      assert.deepEqual(inside(store).memory.visible({ botId: null, projectId }).map((memory) => memory.content), [`${name}: 20 mm`, "18 mm"]);
     }
-    assert.deepEqual(store.memory.visible(nobody).map((memory) => memory.content), ["18 mm"]);
+    assert.deepEqual(inside(store).memory.visible(nobody).map((memory) => memory.content), ["18 mm"]);
   } finally {
     store.close();
     await rm(directory, { recursive: true, force: true });
@@ -215,30 +216,30 @@ test("the user's newest statement stands however late it is saved, over hand edi
   const store = new Store(":memory:");
   try {
     const units = { botId: null, key: " Drawing   Units " };
-    const now = () => store.memory.list().map((memory) => memory.content);
-    store.memory.save(units, said("Use mm.", "2026-12-05"));
-    assert.throws(() => store.memory.save(units, said("Use inches.", "2026-12-04")), /newer/, "A late check of an older message");
+    const now = () => inside(store).memory.list().map((memory) => memory.content);
+    inside(store).memory.save(units, said("Use mm.", "2026-12-05"));
+    assert.throws(() => inside(store).memory.save(units, said("Use inches.", "2026-12-04")), /newer/, "A late check of an older message");
     assert.deepEqual(now(), ["Use mm."]);
 
-    store.memory.save(units, { content: "Use inches.", origin: "hand edit", statedAt: "2026-12-06T09:00:00.000Z" });
-    assert.throws(() => store.memory.save(units, said("Use cm.", "2026-12-09", { origin: "inferred" })), /plainer/, "The agent's guess");
-    const corrected = store.memory.save(units, said("Actually use mm.", "2026-12-07"));
+    inside(store).memory.save(units, { content: "Use inches.", origin: "hand edit", statedAt: "2026-12-06T09:00:00.000Z" });
+    assert.throws(() => inside(store).memory.save(units, said("Use cm.", "2026-12-09", { origin: "inferred" })), /plainer/, "The agent's guess");
+    const corrected = inside(store).memory.save(units, said("Actually use mm.", "2026-12-07"));
     assert.deepEqual(now(), ["Actually use mm."]);
-    assert.deepEqual(store.memory.list()[0].earlier.map((version) => version.content), ["Use inches.", "Use mm."]);
+    assert.deepEqual(inside(store).memory.list()[0].earlier.map((version) => version.content), ["Use inches.", "Use mm."]);
 
-    store.memory.undo(corrected.versionId);
+    inside(store).memory.undo(corrected.versionId);
     assert.deepEqual(now(), ["Use inches."], "Undo brings the earlier value back");
-    assert.deepEqual(store.memory.forgottenKeys(nobody), []);
+    assert.deepEqual(inside(store).memory.forgottenKeys(nobody), []);
 
-    store.memory.forget(corrected.id);
-    assert.deepEqual([now(), store.memory.forgottenKeys(nobody)], [[], ["drawing units"]]);
-    assert.throws(() => store.memory.save(units, said("Use mm.", "2026-12-09")), /forgot/, "Said before the forget");
-    assert.throws(() => store.memory.save(units, said("Use mm.", "2026-12-11", { origin: "inferred" })), /forgot/);
-    const again = store.memory.save(units, said("Use mm.", "2026-12-11"));
-    assert.deepEqual([now(), store.memory.forgottenKeys(nobody)], [["Use mm."], []]);
-    assert.deepEqual(store.memory.list()[0].earlier, [], "Forgetting removed the earlier values");
-    store.memory.undo(again.versionId);
-    assert.deepEqual([now(), store.memory.forgottenKeys(nobody)], [[], ["drawing units"]]);
+    inside(store).memory.forget(corrected.id);
+    assert.deepEqual([now(), inside(store).memory.forgottenKeys(nobody)], [[], ["drawing units"]]);
+    assert.throws(() => inside(store).memory.save(units, said("Use mm.", "2026-12-09")), /forgot/, "Said before the forget");
+    assert.throws(() => inside(store).memory.save(units, said("Use mm.", "2026-12-11", { origin: "inferred" })), /forgot/);
+    const again = inside(store).memory.save(units, said("Use mm.", "2026-12-11"));
+    assert.deepEqual([now(), inside(store).memory.forgottenKeys(nobody)], [["Use mm."], []]);
+    assert.deepEqual(inside(store).memory.list()[0].earlier, [], "Forgetting removed the earlier values");
+    inside(store).memory.undo(again.versionId);
+    assert.deepEqual([now(), inside(store).memory.forgottenKeys(nobody)], [[], ["drawing units"]]);
   } finally {
     store.close();
   }
@@ -249,35 +250,35 @@ test("an exception, a planned value and a reopened decision stand beside or in p
   const store = new Store(":memory:");
   try {
     const limit = { botId: null, key: "housing limit" };
-    const stands = () => store.memory.list().map((memory) => [memory.appliesTo, memory.content, memory.planned.map((version) => version.content)]);
-    store.memory.save(limit, said("18 mm", "2026-12-01"));
-    store.memory.save({ ...limit, appliesTo: "Bench prototype" }, said("20 mm", "2026-12-02"));
+    const stands = () => inside(store).memory.list().map((memory) => [memory.appliesTo, memory.content, memory.planned.map((version) => version.content)]);
+    inside(store).memory.save(limit, said("18 mm", "2026-12-01"));
+    inside(store).memory.save({ ...limit, appliesTo: "Bench prototype" }, said("20 mm", "2026-12-02"));
     assert.deepEqual(stands(), [["", "18 mm", []], ["bench prototype", "20 mm", []]]);
 
-    store.memory.save(limit, said("20 mm", "2026-12-03", { appliesFrom: "the next prototype" }));
-    store.memory.save(limit, said("17 mm", "2026-12-04"));
+    inside(store).memory.save(limit, said("20 mm", "2026-12-03", { appliesFrom: "the next prototype" }));
+    inside(store).memory.save(limit, said("17 mm", "2026-12-04"));
     assert.deepEqual(stands()[0], ["", "17 mm", ["20 mm"]], "The value in use changes, the plan stays");
-    store.memory.save(limit, said("20 mm now", "2026-12-05", { endsPlans: true }));
+    inside(store).memory.save(limit, said("20 mm now", "2026-12-05", { endsPlans: true }));
     assert.deepEqual(stands()[0], ["", "20 mm now", []]);
 
-    store.memory.save(limit, said("22 mm", "2026-12-06", { appliesFrom: "2026-12-20" }));
-    store.memory.save(limit, said("24 mm", "2026-12-06", { appliesFrom: "2026-12-30" }));
+    inside(store).memory.save(limit, said("22 mm", "2026-12-06", { appliesFrom: "2026-12-20" }));
+    inside(store).memory.save(limit, said("24 mm", "2026-12-06", { appliesFrom: "2026-12-30" }));
     assert.deepEqual(stands()[0], ["", "20 mm now", ["22 mm", "24 mm"]]);
     t.mock.timers.setTime(Date.parse("2026-12-21T12:00:00Z"));
     assert.deepEqual(stands()[0], ["", "22 mm", ["24 mm"]], "Its date came");
-    store.memory.save(limit, said("Stay with 22 mm", "2026-12-21", { endsPlans: true }));
+    inside(store).memory.save(limit, said("Stay with 22 mm", "2026-12-21", { endsPlans: true }));
     t.mock.timers.setTime(Date.parse("2026-12-31T12:00:00Z"));
     assert.deepEqual(stands()[0], ["", "Stay with 22 mm", []], "An ended plan does not start on its date");
 
-    store.memory.save(limit, said("Undecided again; it was 22 mm.", "2026-12-31", { open: true }));
-    assert.equal(store.memory.list()[0].open, true);
-    store.memory.save({ botId: null, key: "motor" }, said("Order the larger one", "2026-12-31", { appliesFrom: "the budget is approved" }));
+    inside(store).memory.save(limit, said("Undecided again; it was 22 mm.", "2026-12-31", { open: true }));
+    assert.equal(inside(store).memory.list()[0].open, true);
+    inside(store).memory.save({ botId: null, key: "motor" }, said("Order the larger one", "2026-12-31", { appliesFrom: "the budget is approved" }));
     assert.deepEqual(stands()[2], ["", "Order the larger one", []], "A planned value with nothing before it");
-    store.memory.save({ botId: null, key: "motor" }, said("Order two", "2027-01-01", { appliesFrom: "The budget  is approved" }));
+    inside(store).memory.save({ botId: null, key: "motor" }, said("Order two", "2027-01-01", { appliesFrom: "The budget  is approved" }));
     assert.deepEqual(stands()[2], ["", "Order two", []], "The same plan in other letters");
 
-    store.memory.save({ botId: null, key: "seal" }, said("Uses rubber", "2026-12-01", { origin: "inferred" }));
-    store.memory.save({ botId: null, key: "seal" }, said("Use silicone", "2026-12-02", { appliesFrom: "the next prototype" }));
+    inside(store).memory.save({ botId: null, key: "seal" }, said("Uses rubber", "2026-12-01", { origin: "inferred" }));
+    inside(store).memory.save({ botId: null, key: "seal" }, said("Use silicone", "2026-12-02", { appliesFrom: "the next prototype" }));
     assert.deepEqual(stands()[3], ["", "Uses rubber", ["Use silicone"]], "A plan leaves an inferred current value until then");
   } finally {
     store.close();
@@ -293,11 +294,11 @@ test("a value for a date starts on the user's own day, and what they say that mo
   const store = new Store(":memory:");
   try {
     const limit = { botId: null, key: "housing limit" };
-    store.memory.save(limit, said("18 mm", "2026-12-01"));
-    store.memory.save(limit, said("22 mm", "2026-12-10", { appliesFrom: "2026-12-20" }));
-    assert.equal(store.memory.list()[0].content, "22 mm");
-    store.memory.save(limit, { content: "19 mm", origin: "stated", statedAt: new Date().toISOString() });
-    assert.equal(store.memory.list()[0].content, "19 mm");
+    inside(store).memory.save(limit, said("18 mm", "2026-12-01"));
+    inside(store).memory.save(limit, said("22 mm", "2026-12-10", { appliesFrom: "2026-12-20" }));
+    assert.equal(inside(store).memory.list()[0].content, "22 mm");
+    inside(store).memory.save(limit, { content: "19 mm", origin: "stated", statedAt: new Date().toISOString() });
+    assert.equal(inside(store).memory.list()[0].content, "19 mm");
   } finally {
     store.close();
   }
@@ -310,18 +311,18 @@ test("each run records the memory values its model steps were given and when, an
     const chat = store.createConversation("Chat", "session");
     const run = store.startRun(chat.id, "Hello", "device", "tab");
     for (const [versionIds, leftOut] of [[["a"], 1], [["a"], 1], [["a"], 2], [["a", "b"], 1]] as const) {
-      store.memory.recordGiven(run.id, "model", { versionIds: [...versionIds], characters: 10, leftOut });
+      inside(store).memory.recordGiven(run.id, "model", { versionIds: [...versionIds], characters: 10, leftOut });
       t.mock.timers.tick(1000);
     }
     const at = (...seconds: number[]) => seconds.map((second) => `2026-12-10T09:00:0${second}.000Z`);
     const given = { model: "model", characters: 10, leftOut: 1, projectId: null, pageVersion: null };
     const removed = (versionId: string) => ({ versionId, removed: true });
-    assert.deepEqual(store.memory.given(run.id), [
+    assert.deepEqual(inside(store).memory.given(run.id), [
       { ...given, steps: 2, at: at(0, 1), memories: [removed("a")] }, { ...given, leftOut: 2, steps: 1, at: at(2), memories: [removed("a")] },
       { ...given, steps: 1, at: at(3), memories: [removed("a"), removed("b")] },
     ]);
     store.deleteConversation(chat.id);
-    assert.deepEqual(store.memory.given(run.id), []);
+    assert.deepEqual(inside(store).memory.given(run.id), []);
   } finally {
     store.close();
   }
