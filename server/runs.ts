@@ -132,9 +132,8 @@ export function createRuns(
      * was not recorded.
      */
     start(conversationId: string, question: Question): SavedRun {
-      const snapshot = store.snapshot(conversationId)!;
-      const previous = snapshot.runs.at(-1);
-      if (!snapshot.messages.length)
+      const { runs, messages } = store.chat(conversationId)!, previous = runs.at(-1);
+      if (!messages.length)
         store.renameConversation(conversationId, question.text.slice(0, 80));
       const { messageId, ...run } = store.startRun(conversationId, question.text, question.deviceId, question.tabId,
         question.context, question.appContext, question.image ? Buffer.from(question.image, "base64") : undefined,

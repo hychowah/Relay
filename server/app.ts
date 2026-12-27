@@ -180,7 +180,6 @@ export function createWorkspace(
   function agentContext(sessionId: string) {
     const run = store.activeSessionRun(sessionId);
     if (!run) return null;
-    const snapshot = store.snapshot(run.conversationId)!;
     const bot = botFor(run.conversationId);
     const inScope = appScope(run.conversationId);
     const registered = apps().filter((entry) => inScope(entry.id));
@@ -208,8 +207,8 @@ export function createWorkspace(
         ? { ...view, selection: view.selection?.slice(0, 4000) } : undefined,
       currentApp: currentApp && inScope(currentApp.appId) ? currentApp : undefined,
       ...memories,
-      checkpoint: snapshot.checkpoint,
-      forwardedConversations: snapshot.forwards.flatMap((forward) => {
+      checkpoint: store.checkpoint(run.conversationId),
+      forwardedConversations: store.forwards(run.conversationId).flatMap((forward) => {
         const messages = forward.messageIds.flatMap((id) => store.historyMessage(run, forward.sourceConversationId, id) ?? []);
         // Its messages may be in other projects than this question. The title repeats the first, and the note goes with the last.
         if (!messages.length) return [];
@@ -285,7 +284,7 @@ export function createWorkspace(
       }
     },
     answer_wrong({ run, input }) {
-      const { messages } = store.snapshot(run.conversationId)!;
+      const { messages } = store.chat(run.conversationId)!;
       const question = messages.findLastIndex((message) => message.role === "user");
       const answers = messages.slice(0, question).filter((message) => message.role === "assistant");
       if (!answers.length) throw new Error("There is no earlier answer in this conversation.");

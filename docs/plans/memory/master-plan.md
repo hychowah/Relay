@@ -79,10 +79,8 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
 
 ## Next
 
-1. Slice 5: one file per stage, then `MemoryManager` and `Memory` as two
-   interfaces ([working notes](phases/phase-05/working/replaceable-stages.md)).
-2. Slice 6: give a loaded state the live order. `stateAt` orders memories by
+1. Slice 6: give a loaded state the live order. `stateAt` orders memories by
    creation time and then by change; the live list goes by rowid, so two made
    in the same millisecond can swap.
-3. Slices 6 and 7: the module that builds a replay says what it lacks (now
+2. Slices 6 and 7: the module that builds a replay says what it lacks (now
    worked out in `view.ts`), and `view.ts` only shows it.

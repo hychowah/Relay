@@ -78,7 +78,14 @@ export interface RunRecord {
   missing: Array<"reads" | "steps" | "saves">;
 }
 
-export interface Memory {
+/**
+ * What a memory on trial must provide: all that an answer needs, the record of
+ * it, and a state to begin with. How it remembers is its own. It uses only the
+ * database and the host it is given: every time comes from the host's clock,
+ * and it reaches a model only by `complete` and by what its tools and its
+ * context say.
+ */
+export interface MemoryManager {
   /** How this memory works: its contract, stages, limits and prompts. No secret, and nothing of the user's. */
   describe(): ManagerDescription;
   /** The project a new question starts in. Changes nothing. */
@@ -89,17 +96,31 @@ export interface Memory {
   call(at: At, tool: MemoryToolName, input: unknown): unknown;
   /** Checks an answered question once for something to keep. Never throws; records how it ended. `again`: after a correction. */
   afterReply(runId: string, complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again?: boolean): Promise<void>;
+  /** All it gave and saved in a run, with when each value became usable. */
   record(runId: string): RunRecord;
+  /**
+   * Fills an empty memory with a state, as one change. "conflict" when it is
+   * not empty. Its projects become rows of the table `projects`, whose id
+   * Relay's chats refer to by a foreign key.
+   */
+  load(state: MemoryState): void;
+  /** The number of the last change to what memory holds. Each change is whole: a tool call, or a correction with all it moves, is one. */
+  position(): number;
+  /** Undefined for no such project. Relay asks for it whenever it reads a chat that the user put in one. */
+  projectName(id: string): string | undefined;
+}
+
+/**
+ * What Relay needs besides, to live with it: the user's own side, corrections
+ * and deletions, and the past states and values that tests are made of.
+ */
+export interface Memory extends MemoryManager {
   /** Every project's page, as it stands and in the versions that Relay keeps. */
   pages(): Array<{ projectId: string; version: number; text: string }>;
   /** These values, or all, with their memories, also those that Undo or a correction took out, for tests only. One forgotten is left out. */
   values(versionIds?: string[]): StoredValue[];
-  /** The number of the last change to what memory holds. Each change is whole: a tool call, or a correction with all it moves, is one. */
-  position(): number;
   /** What these readers could see after change `n`, and what is no longer known of it. */
   stateAt(n: number, readers: MemoryScope[]): MemoryState;
-  /** Fills an empty memory with a state, as one change. "conflict" when it is not empty. */
-  load(state: MemoryState): void;
   /** Puts a chat in a project or, with null, leaves each question in its own. "missing" for an unknown project. */
   placeChat(chatId: string, projectId: string | null): void;
   /**
@@ -110,8 +131,6 @@ export interface Memory {
   correct(runId: string, projectId: string | null): string[];
   /** What a chat shows of its saves and page suggestions. */
   shownIn(chatId: string): Pick<Snapshot, "memoryIds" | "memoryVersions" | "undoneVersions" | "openSuggestions">;
-  /** Undefined for no such project. */
-  projectName(id: string): string | undefined;
   /**
    * Keeps the memories a chat left, without their link to it. Erases what was
    * recorded of its readings, and the values from it that are kept only

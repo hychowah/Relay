@@ -9,7 +9,6 @@ import type { WordMatches } from "../../word-search.ts";
  * file. The number of a stage here goes up when its contract changes.
  */
 export const contracts = { routing: 1, extraction: 1, schedule: 1, updates: 1, search: 1, ranking: 1, context: 1 };
-export type StageName = keyof typeof contracts;
 
 // What the stages and the stored records agree on. No stage's hash covers it,
 // so a change to it raises the number of each stage that uses it.

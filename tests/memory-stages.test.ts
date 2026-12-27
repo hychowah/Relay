@@ -22,9 +22,9 @@ test("a changed stage file changes the id of that stage and nothing else that me
   };
   const { description } = await describe(), { consolidation, ...stages } = description.stages;
   assert.deepEqual([Object.keys(stages), consolidation], [["routing", "extraction", "schedule", "updates", "search", "ranking", "context"], null]);
-  for (const [name, { id, contract }] of Object.entries(stages)) {
+  for (const [name, stage] of Object.entries(stages)) {
     const edited = await describe(name);
-    assert.notEqual(edited.hash, id);
-    assert.deepEqual(edited.description, { ...description, stages: { ...description.stages, [name]: { id: edited.hash, contract } } });
+    assert.notEqual(edited.hash, stage!.id);
+    assert.deepEqual(edited.description, { ...description, stages: { ...description.stages, [name]: { ...stage, id: edited.hash } } });
   }
 });
