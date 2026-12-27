@@ -166,7 +166,9 @@ On Android the recording holds a **Page touch** note for each touch sequence
 it began, how far the first finger moved (`dx`, `dy`), its moves, time and
 most fingers, whether it ended with a lift or a cancel, and `unfinished`: how
 many earlier touches on that web view never ended with a lift or a cancel
-before the next one began. Each note also has `answerMs`, how long the page
+before the next one began. Until a VPN tab's route is ready, Relay records
+touches without asking the page to run a script, so the note omits
+`answerMs`. Otherwise the note includes `answerMs`, how long the page
 took to answer a trivial script after the touch, null with no answer within
 two seconds, and on an app tab `hostPresses`, the presses Relay's host page
 got on itself, outside the app's frame, since it opened. Full swipes ending

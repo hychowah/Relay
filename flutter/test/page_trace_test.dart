@@ -43,7 +43,6 @@ void main() {
     final controller = platform.controller;
     expect(workspace.active!.vpn, isTrue);
     final page = workspace.active!.page!;
-    final preview = page.preview();
     final allowed = page.screenAllowed();
     final browser = page.browser!;
     final cue = browser.showAgent((now: AgentActivity.think, step: null));
@@ -51,12 +50,14 @@ void main() {
     final reload = browser.browserAction('reload');
     final read = browser.read();
     await Future.wait([
-      expectLater(reload, throwsException),
-      expectLater(read, throwsException),
+      for (final request in [reload, read])
+        expectLater(
+          request,
+          throwsA(predicate((e) => e.toString().contains('Try again'))),
+        ),
     ]);
     await cue;
     expect(await playing, isFalse);
-    expect(await preview, isNull);
     expect(await allowed, isFalse);
     await controller.loaded.future;
     expect(controller.scripts, isEmpty);

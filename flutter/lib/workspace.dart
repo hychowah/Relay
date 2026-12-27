@@ -1208,7 +1208,9 @@ class Workspace extends ChangeNotifier {
           throw StateError('This bot cannot access the captured app.');
         }
       }
-      final permitted = allowedApps.any((app) => app.id == tab?.appId);
+      final permitted =
+          browser?.routeReady != false &&
+          allowedApps.any((app) => app.id == tab?.appId);
       if (permitted && includeContext) {
         if (browser != null) {
           await browser.read();

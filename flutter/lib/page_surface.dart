@@ -216,6 +216,9 @@ mixin BrowserSurface {
   /// only a shown page notes the mouse and scrolling in the background.
   set shown(bool shown) {}
 
+  /// Whether the tab's network route allows page scripts to run yet.
+  bool get routeReady => true;
+
   Future<Json> read();
 
   /// Whether the page plays sound now, which keeps a hidden tab loaded. On

@@ -240,7 +240,7 @@ abstract class _WebPage extends PageSurface {
       scrollOnAndroid(controller, onScroll);
   @override
   void recordTouches(BugRecorder recorder) =>
-      recordTouchesOnAndroid(controller, recorder, () => title);
+      recordTouchesOnAndroid(controller, recorder, this);
   @override
   String get title => spec.name;
   @override
@@ -371,18 +371,22 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // A VPN tab must load nothing until routed. On Android even a script
   // (including a picture's password check) would lock in the default profile.
   bool _routed = false;
-  bool get _waitingForVpn => _vpn && !_routed;
+  @override
+  bool get routeReady => !_vpn || _routed;
   void _requireRoute() {
-    if (_waitingForVpn) throw _vpnFailed('the tab could not be set up.');
+    if (routeReady) return;
+    if (!_ready.isCompleted) {
+      throw Exception('Relay is setting up this VPN tab. Try again shortly.');
+    }
+    throw _vpnFailed('the tab could not be set up.');
   }
 
   @override
-  Future<PagePicture?> preview() async =>
-      _waitingForVpn ? null : super.preview();
+  Future<PagePicture?> preview() async => routeReady ? super.preview() : null;
 
   @override
   Future<bool> screenAllowed() async =>
-      !_waitingForVpn && await super.screenAllowed();
+      routeReady && await super.screenAllowed();
 
   Completer<void>? _navigation;
   String _title = '', _url = 'about:blank';
@@ -1264,7 +1268,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   @override
   Future<void> showAgent(PageCue? cue) async {
-    if (!_waitingForVpn) await drawPageCue(controller, cue, this);
+    if (routeReady) await drawPageCue(controller, cue, this);
   }
 
   static String? _formsScript;
@@ -1296,7 +1300,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // Desktop only. The transcript pane polls this while it is open.
   @override
   Future<double?> playbackTime() async {
-    if (_disposed || _waitingForVpn) return null;
+    if (_disposed || !routeReady) return null;
     final result = await controller.runJavaScriptReturningResult(
       youtubePlaybackTimeScript,
     );
@@ -1306,7 +1310,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   @override
   Future<bool> playing() async {
-    if (_disposed || _waitingForVpn) return false;
+    if (_disposed || !routeReady) return false;
     final playing = Platform.isMacOS
         ? await _browserChannel.invokeMethod<bool>('playing', _webViewId)
         : Platform.isWindows
