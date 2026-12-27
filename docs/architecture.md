@@ -36,8 +36,8 @@ client and the web page from the same records.
 - A memory feature: inside `server/memory/`. Its interface, `index.ts`, and
   `MemoryHost` grow only when the other side needs something new. How it
   decides, such as which value stands or what fits, goes into a stage, whose
-  contract in `stages/contracts.ts` gets a new number when it changes. An
-  answer uses only `MemoryManager`; `tests/memory-manager.test.ts` runs one
+  contract in `stages/contracts.ts` gets a new number when its shape changes.
+  An answer uses only `MemoryManager`; `tests/memory-manager.test.ts` runs one
   with an invented memory that has nothing else.
 - What judges answers: inside `server/evaluation/`, never in memory, which it
   judges. Its interface and `EvaluationHost` grow as memory's do.
@@ -94,8 +94,12 @@ client and the web page from the same records.
 - A stage of memory imports only `stages/contracts.ts`, `shared/` and
   `server/word-search.ts`: it works on the data it is given, so that one file
   can be replaced alone. Checked by "a stage imports only its contract".
-  `describe()` names each stage by the hash of its file, which does not cover
-  what it imports; the kept build of the release does.
+  `describe()` names each stage by the hash of its file alone. `rest` beside
+  them is the hash of the other files of `server/memory/`, with
+  `stages/contracts.ts`, and of `server/word-search.ts`. Neither covers
+  memory's host, `shared/` or the packages. The kept build of the release
+  holds the first two and names the packages, but changes with every edit of
+  `server/`.
 - Memory and `Store` share one database connection, so that one transaction
   can cover both, but each side's queries name only its own tables. Checked by
   "the host's SQL names no memory table" and "memory's SQL names no table of

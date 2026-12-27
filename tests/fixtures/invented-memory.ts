@@ -36,7 +36,7 @@ export function openInventedMemory(db: DatabaseSync, host: MemoryHost): MemoryMa
   }
 
   return {
-    describe: () => ({ contract: 1, stages: {}, limits: {}, prompts: {} }),
+    describe: () => ({ contract: 1, stages: {}, rest: "", limits: {}, prompts: {} }),
     position: () => values.length,
     projectName: (id) => db.prepare("SELECT name FROM projects WHERE id = ?").get(id)?.name as string | undefined,
     begin: (chatId) => ({ projectId: host.chat(chatId)!.projectId }),

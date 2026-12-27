@@ -5,12 +5,12 @@ import type { Bot, Memory, MemoryValue, MemoryVersion, Project, Run } from "../.
  * way. Each is one file here, with the name of its stage, that another file can
  * replace when it keeps the stage's contract below. A stage works on what it is
  * given, and reads or writes no record. `describe` names it by the hash of its
- * file. The number of a stage here goes up when its contract changes.
+ * file. The number of a stage here goes up when its contract changes shape.
  */
 export const contracts = { routing: 1, extraction: 1, schedule: 1, updates: 1, search: 1, ranking: 1, context: 1 };
 
-// What the stages and the stored records agree on. No stage's hash covers it,
-// so a change to it raises the number of each stage that uses it.
+// What the stages and the stored records agree on. An edit here shows in `rest`
+// of what `describe` gives, not in the id of a stage.
 
 /** Whose memories a reader sees beside the shared ones: its bot's and its project's. */
 export interface MemoryScope {
