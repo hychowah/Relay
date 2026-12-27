@@ -21,8 +21,9 @@ import { type CaseView, valuesIn } from "./view.ts";
 export { exchange };
 export { type Kept, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
+export { inCheckout } from "./private-folder.ts";
 export type { CaseView, Check, ComparisonView, EvaluationHost };
-export type { ReplayInputs } from "./replay.ts";
+export type { ReplayInputs, ReplayQuestion } from "./replay.ts";
 
 export interface Evaluation {
   /**

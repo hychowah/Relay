@@ -37,8 +37,11 @@ export interface Manifest extends AgentSettings {
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const ownFolder = fileURLToPath(new URL("..", import.meta.url));
 
-/** The files that Relay's service runs, by their path. Hidden files, links and the folder of the user's data, which holds keys, are left out. */
-function sourceIn(root: string, dataFolder: string): Record<string, string> {
+/** The files of a build of Relay's service, by their path. */
+export type Source = Record<string, string>;
+
+/** Those in a checkout. Hidden files, links and the folder of the user's data, which holds keys, are left out. */
+export function sourceIn(root: string, dataFolder?: string): Source {
   // Not with `recursive`, which goes into linked folders.
   const within = (folder: string): string[] => join(root, folder) === dataFolder ? []
     : readdirSync(join(root, folder), { withFileTypes: true }).filter(({ name }) => !name.startsWith(".")).flatMap((entry) => {

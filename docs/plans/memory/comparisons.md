@@ -50,9 +50,10 @@ catches up.
 
 ## Privacy
 
-- A side runs in a process of its own without any network, which can read only
-  its own files and write only to the folder that Relay hands out inside its
-  data folder. Its database is in memory.
+- A side runs in a process of its own without any network, in a file system
+  that holds only its own files, read-only, and the folder that Relay hands out
+  inside its data folder. Its database is in memory. This needs `unshare` and
+  `bwrap` on Linux.
 - Nothing that a side prints is shown. The command prints ids, counts, times
   and fixed sentences.
 - Relay empties the folder on a Forget and when a chat or case is deleted for

@@ -211,6 +211,18 @@ test("a forget reaches what only the page said, and ends what still runs", async
   assert.ok(!holds(db, "Zinnober").includes("case_attempts"));
 });
 
+test("a late result is refused when a value it was not given was forgotten, or when the chat that only the case names was deleted", async (t) => {
+  for (const take of ["a forget", "a deleted chat"]) {
+    const { db, id, hand, said, look } = await housing(t), { expected } = await look();
+    await confirm(db, id, expected.data.checks.slice(2).map((check) => ({ ...check, source: null, verified: true })));
+    const later = await db.byHand("paint", "Zinnober", { projectId: hand }), { attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
+    const inputs = await db.request("POST", `/api/attempts/${attempts[0].id}/start`);
+    if (take === "a forget") await db.request("DELETE", `/api/memories/${later.id}`);
+    else db.store.deleteConversation(said.id);
+    assert.equal((await db.send("PUT", `/api/attempts/${attempts[0].id}`, answers(inputs))).status, 409, take);
+  }
+});
+
 test("a deleted chat takes text of a side that can say what a value from there quoted", async (t) => {
   const { db, hand, arm, look } = await housing(t), { expected } = await look(), from = db.chat("arm paint", arm), told = db.ask(from, "The arm paint is Mirabelle.", "Noted.");
   const saved = db.store.memory.call({ runId: told.run.id, step: null }, "memory_save", { scope: "project", project: "Arm", key: "paint", content: "Mirabelle", words: "The arm paint is Mirabelle." }) as { versionId: string };

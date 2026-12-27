@@ -2,7 +2,8 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-const inCheckout = (folder: string): boolean =>
+/** Whether a folder is a checkout or lies in one, where its files can end up in a commit. */
+export const inCheckout = (folder: string): boolean =>
   existsSync(join(folder, ".git")) || (dirname(folder) !== folder && inCheckout(dirname(folder)));
 
 /**

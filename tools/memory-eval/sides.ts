@@ -1,0 +1,190 @@
+// Gets one version of memory ready for a private comparison, and runs it.
+// Whatever can be wrong with it is found here on an invented state and
+// question, before Relay is asked for a case.
+import { type ChildProcess, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inCheckout, type ReplayInputs } from "../../server/evaluation/index.ts";
+import type { ManagerDescription } from "../../server/memory/index.ts";
+import { type Source, sourceIn } from "../../server/releases.ts";
+import type { Answer, Sent } from "./replay.ts";
+
+/** Why a side cannot take part, in a sentence with nothing private in it. */
+export class Unavailable extends Error {}
+
+/** A version of memory as the command line names it: a build, and the parts taken from others. */
+export interface SideName {
+  name: string;
+  build: string;
+  parts: Array<{ part: string; build: string }>;
+}
+
+export interface ReadySide {
+  name: string;
+  memory: ManagerDescription;
+  /** Repeats what a case looked up. Throws when the side did not manage it, without a reason, since that could hold private text. `work`: the folder that Relay handed out. */
+  run(inputs: ReplayInputs, work: string): Promise<Answer[]>;
+}
+
+const own = fileURLToPath(new URL("../..", import.meta.url));
+const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/** `[@build][+memory=build][+stage=build]`, where a build is a folder or a release, and this checkout when there is none. */
+export function readSide(name: string): SideName {
+  const [first, ...parts] = name.split(/\+(?=[a-z]+=)/).map((part) => part.trim());
+  if (first && !/^@./.test(first)) throw new Error(`${name} is not a side of a private comparison, in which no model runs: write @build+stage=build.`);
+  const read = parts.map((part) => ({ part: part.slice(0, part.indexOf("=")), build: part.slice(part.indexOf("=") + 1) }));
+  if (read.some(({ build }) => !build)) throw new Error(`${name} names a part without a build.`);
+  return { name, build: first.slice(1) || own, parts: read };
+}
+
+/** An invented state and question, on which a side shows that it runs. */
+const invented: ReplayInputs = {
+  at: "2026-01-02T00:00:00.000Z", botId: null,
+  state: {
+    projects: [{ id: "lamp", name: "Lamp", createdAt: "2026-01-01T00:00:00.000Z", page: { version: 1, text: "A lamp." } }],
+    memories: [{ id: "shade", botId: null, projectId: "lamp", key: "shade", appliesTo: "", createdAt: "2026-01-01T00:00:00.000Z",
+      versions: [{ versionId: "green", content: "The shade is green.", origin: "stated", statedAt: "2026-01-01T00:00:00.000Z", savedAt: "2026-01-01T00:00:00.000Z" }] }],
+    forgotten: [], gaps: [],
+  },
+  questions: [{ check: "shade", text: "Which colour is the shade?", projectId: "lamp", lookups: [{ tool: "memory_search", input: { query: "shade" } }] }],
+};
+
+/** The sides of a comparison, with all that they have running and on disk. */
+export class Sides {
+  /** Gives the source of a release that Relay kept. */
+  private release: (id: string) => Promise<Source | undefined>;
+  private folders: string[] = [];
+  private children = new Set<ChildProcess>();
+  private closed = false;
+
+  constructor(release: (id: string) => Promise<Source | undefined>) {
+    this.release = release;
+  }
+
+  /** Stops what runs and removes the copies of the sources. */
+  close() {
+    this.closed = true;
+    for (const child of this.children) child.kill("SIGKILL");
+    for (const folder of this.folders) rmSync(folder, { recursive: true, force: true });
+  }
+
+  /** Throws `Unavailable` when it cannot take part. */
+  async ready({ name, build, parts }: SideName): Promise<ReadySide> {
+    let files = await this.source(build);
+    for (const { part, build } of parts.toSorted((a, b) => Number(b.part === "memory") - Number(a.part === "memory"))) {
+      const from = await this.source(build);
+      if (part === "memory") {
+        const isMemory = (path: string) => path.startsWith("server/memory/");
+        files = Object.fromEntries([...Object.entries(files).filter(([path]) => !isMemory(path)), ...Object.entries(from).filter(([path]) => isMemory(path))]);
+        continue;
+      }
+      const path = `server/memory/stages/${part}.ts`, [into, other] = [(await this.tried(files)).memory, (await this.tried(from)).memory].map(({ stages }) => stages[part]);
+      if (!into || !other || !files[path] || !from[path]) throw new Unavailable(`there is no stage "${part}", or a build is older than the stages of memory.`);
+      if (into.contract !== other.contract) throw new Unavailable(`the stage "${part}" has another contract there.`);
+      files = { ...files, [path]: from[path] };
+    }
+    return { name, ...await this.tried(files) };
+  }
+
+  private async source(build: string): Promise<Source> {
+    if (existsSync(join(resolve(build), "server"))) {
+      try { return sourceIn(resolve(build)); }
+      catch { throw new Unavailable("its folder is no whole source of Relay."); }
+    }
+    if (!/^[0-9a-f]{8,64}$/.test(build)) throw new Unavailable("its folder is no source of Relay.");
+    const files = await this.release(build);
+    if (!files) throw new Unavailable("Relay has not kept the source of this release.");
+    return files;
+  }
+
+  /** The packages of a lockfile: this checkout's when it has the same one, else those in a private cache, into which they are installed once. */
+  private async packages(files: Source): Promise<string> {
+    const lock = hash(files["package-lock.json"]);
+    if (lock === hash(readFileSync(join(own, "package-lock.json"), "utf8"))) return realpathSync(join(own, "node_modules"));
+    const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "relay", "modules"), kept = join(cache, lock);
+    if (!existsSync(kept)) {
+      mkdirSync(cache, { recursive: true, mode: 0o700 });
+      // Named by its lockfile only when it is whole, so that one that was cut off is never used.
+      const part = mkdtempSync(join(cache, "part-"));
+      this.folders.push(part);
+      try {
+        for (const name of ["package.json", "package-lock.json"]) writeFileSync(join(part, name), files[name]);
+        const npm = spawn("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: part, stdio: "ignore", timeout: 10 * 60_000 });
+        this.children.add(npm);
+        const [code] = await once(npm, "exit").finally(() => this.children.delete(npm));
+        if (code !== 0) throw new Error("npm failed.");
+        renameSync(part, kept);
+      } catch {
+        if (!existsSync(kept)) throw new Unavailable("its packages could not be installed.");
+      } finally {
+        rmSync(part, { recursive: true, force: true });
+      }
+    }
+    return realpathSync(join(kept, "node_modules"));
+  }
+
+  /** Puts a source on disk with its packages, and tries it. */
+  private async tried(files: Source): Promise<Omit<ReadySide, "name">> {
+    if (!files["server/memory/index.ts"]) throw new Unavailable("it is older than the interface of memory.");
+    const base = realpathSync(tmpdir());
+    if (inCheckout(base)) throw new Unavailable("the folder for temporary files lies in a Git checkout.");
+    const modules = await this.packages(files), folder = mkdtempSync(join(base, "relay-side-")), work = mkdtempSync(join(base, "relay-side-"));
+    this.folders.push(folder, work);
+    for (const [path, text] of Object.entries({ ...files, "replay.ts": readFileSync(new URL("replay.ts", import.meta.url), "utf8") })) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    }
+    symlinkSync(modules, join(folder, "node_modules"));
+    const run = (inputs: ReplayInputs, work: string) => this.replay({ folder, modules, work }, inputs);
+    const { memory, answers } = await run(invented, work).catch((error) => {
+      throw error instanceof Unavailable ? error : new Unavailable("it does not run on an invented question. It may be older than the interface of memory.");
+    });
+    if (!memory.rest) throw new Unavailable("it is older than the interface of memory.");
+    if (!answers[0].given.some((value) => "versionId" in value && value.versionId === "green"))
+      throw new Unavailable("it does not give the one memory there is to an invented question.");
+    return { memory, run: async (inputs, work) => (await run(inputs, work)).answers };
+  }
+
+  /**
+   * One run, in a process of its own: `unshare` gives it no network, and
+   * `bwrap` a file system with only the side's files, its packages and the
+   * computer's programs, all read-only, and `work`. Node's own permissions
+   * would not do, since `node:sqlite` opens files past them. It ends when the
+   * command does.
+   */
+  private async replay({ folder, modules, work }: { folder: string; modules: string; work: string }, inputs: ReplayInputs): Promise<{ memory: ManagerDescription; answers: Answer[] }> {
+    if (this.closed) throw new Error("Stopped.");
+    const child = spawn("unshare", ["--user", "--map-current-user", "--net", "bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session",
+      ...["/bin", "/lib", "/lib64"].flatMap((path) => existsSync(path) ? ["--symlink", `usr${path}`, path] : []),
+      ...["/usr", process.execPath, folder, modules].flatMap((path) => ["--ro-bind", path, path]), "--bind", work, work, "--remount-ro", "/", "--chdir", work,
+      process.execPath, join(folder, "replay.ts")],
+    { env: { PATH: process.env.PATH, TMPDIR: work }, stdio: ["ignore", "ignore", "ignore", "ipc"] });
+    this.children.add(child);
+    const late = setTimeout(() => child.kill("SIGKILL"), 60_000);
+    try {
+      return await new Promise((done, fail) => {
+        let ready = false;
+        const alone = "this computer cannot cut it off from the network and other files, for which it needs unshare and bwrap (bubblewrap) on Linux.";
+        child.on("message", (sent: Sent) => {
+          if ("cutOff" in sent) {
+            if (!sent.cutOff) return fail(new Unavailable(alone));
+            ready = true;
+            child.send(inputs, () => {});
+          } else if ("failed" in sent) fail(new Error("The side failed."));
+          else done(sent);
+        });
+        const ended = () => fail(ready ? new Error("The side stopped.") : new Unavailable(alone));
+        child.on("error", ended).on("exit", ended);
+      });
+    } finally {
+      clearTimeout(late);
+      child.kill("SIGKILL");
+      this.children.delete(child);
+    }
+  }
+}
