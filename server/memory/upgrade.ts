@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { MemoryVersion } from "../../shared/types.ts";
-import { atomic } from "./memory-store.ts";
+import type { MemoryHost } from "./host.ts";
 
 /** Makes memory's tables where they are missing, and brings those of an older database up to date. */
-export function openTables(db: DatabaseSync) {
+export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction">) {
   // Before the memories that name a project.
   db.exec(`CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -31,13 +31,13 @@ export function openTables(db: DatabaseSync) {
       );
       CREATE INDEX IF NOT EXISTS run_memories_run ON run_memories(run_id);
     `);
-  migrate(db);
+  migrate(db, host);
   db.exec(`DROP INDEX IF EXISTS memory_name;
       CREATE UNIQUE INDEX IF NOT EXISTS memory_place ON memories (COALESCE(project_id, bot_id, ''), key, applies_to)`);
 }
 
 /** Before 2026-12-25 a memory held one value, in its own row, and a forgotten key had no date, which stays unknown. */
-function migrate(db: DatabaseSync) {
+function migrate(db: DatabaseSync, host: Pick<MemoryHost, "transaction">) {
   const has = (table: string, column: string) =>
     db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column);
   if (!has("forgotten_memories", "forgotten_at")) db.exec("ALTER TABLE forgotten_memories ADD COLUMN forgotten_at TEXT");
@@ -46,7 +46,7 @@ function migrate(db: DatabaseSync) {
   if (!has("run_memories", "project_id")) db.exec("ALTER TABLE run_memories ADD COLUMN project_id TEXT");
   if (!has("run_memories", "times")) db.exec("ALTER TABLE run_memories ADD COLUMN times TEXT");
   if (!has("memories", "data")) return;
-  atomic(db, () => {
+  host.transaction(() => {
     db.exec(`
         DROP INDEX IF EXISTS memory_scope_key;
         ALTER TABLE memories ADD COLUMN applies_to TEXT NOT NULL DEFAULT '';

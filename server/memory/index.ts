@@ -88,10 +88,11 @@ export interface Memory {
  * or upgrades its tables. The host's own tables must be there (see
  * `MemoryHost`), but `Store` calls this in the middle of its constructor,
  * before its later columns and its SQL function `project_name` exist. So
- * while it opens, memory may call only `rewriteTools` of the host.
+ * while it opens, memory may call only `rewriteTools`, `transaction` and `clock`
+ * of the host.
  */
 export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
-  openTables(db);
+  openTables(db, host);
   const projects = new ProjectStore(db, host), memories = new MemoryStore(db, host, projects);
   memories.clearGone();
   const agent = agentMemories(host, projects, memories), placing = agentProjects(host, projects, memories);
@@ -115,7 +116,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
       memories.recordGiven(runId, model, given, run.projectId, project.project?.page.version);
       return {
         projects: project,
-        memories: { today: localDay(), memories: given.memories, memoriesLeftOut: given.leftOut, forgottenKeys: agent.forgottenKeys(run) },
+        memories: { today: localDay(host.clock.now()), memories: given.memories, memoriesLeftOut: given.leftOut, forgottenKeys: agent.forgottenKeys(run) },
       };
     },
     call: ({ runId, model }, tool, input) => tools[tool](host.run(runId)!, input as Record<string, unknown>, model),

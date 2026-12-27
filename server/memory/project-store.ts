@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { Project, Run } from "../../shared/types.ts";
 import { lineSays } from "../word-search.ts";
-import type { MemoryHost } from "./host.ts";
+import { type MemoryHost, timeNow } from "./host.ts";
 
 /** Whether nobody has settled which project the question is for. */
 export const undecided = (run: Pick<Run, "projectId" | "projectBy">) => run.projectBy !== "user" && (!run.projectId || run.projectBy === "carried");
@@ -43,7 +43,7 @@ export class ProjectStore {
 
   create(name: string): Project {
     const id = randomUUID();
-    this.db.prepare("INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)").run(id, name, new Date().toISOString());
+    this.db.prepare("INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)").run(id, name, timeNow(this.host));
     return this.get(id)!;
   }
 
@@ -75,7 +75,7 @@ export class ProjectStore {
    */
   place(runId: string, projectId: string | null, by: Run["projectBy"]) {
     const run = this.host.run(runId)!;
-    const projectFirst = run.projectFirst ?? (by === "user" ? { id: run.projectId ?? null, by: run.projectBy, at: new Date().toISOString() } : undefined);
+    const projectFirst = run.projectFirst ?? (by === "user" ? { id: run.projectId ?? null, by: run.projectBy, at: timeNow(this.host) } : undefined);
     const replyStays = by === "agent" && run.status !== "running" && Boolean(run.projectId);
     this.host.setQuestionProject(runId, { projectId, projectBy: by, projectFirst }, !replyStays);
   }
@@ -126,7 +126,7 @@ export class ProjectStore {
    */
   suggest(id: string, version: number, text: string, conversationId: string | null,
     takesOut = this.get(id)?.suggestion?.takesOut): Project["suggestion"] | undefined {
-    const suggestion = { id: randomUUID(), text, conversationId, createdAt: new Date().toISOString(), takesOut };
+    const suggestion = { id: randomUUID(), text, conversationId, createdAt: timeNow(this.host), takesOut };
     const saved = this.db.prepare("UPDATE projects SET suggestion = ? WHERE id = ? AND page_version = ?")
       .run(JSON.stringify(suggestion), id, version).changes;
     return saved ? suggestion : undefined;

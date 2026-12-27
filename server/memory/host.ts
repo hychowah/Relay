@@ -38,4 +38,11 @@ export interface MemoryHost {
   addTool(runId: string, name: string, input: unknown, output: unknown): void;
   /** Rewrites the kept records of these tools in every chat, so that a forget reaches them. */
   rewriteTools(names: string[], rewrite: (record: ToolRecord) => ToolRecord): void;
+  /** Runs `work` whole or not at all. Inside another transaction it is a part of that one, which can still fail as a whole. */
+  transaction<T>(work: () => T): T;
+  /** All of memory's times come from here. `after` ends early, with an error, when `signal` aborts. */
+  clock: { now(): number; after(ms: number, signal: AbortSignal): Promise<void> };
 }
+
+/** The time now, as records hold it. */
+export const timeNow = ({ clock }: Pick<MemoryHost, "clock">) => new Date(clock.now()).toISOString();

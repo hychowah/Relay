@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import type { Memory, MemoryCheck, MemoryVersion, Message, Run, SavedMemory } from "../../shared/types.ts";
 import { plain, searchWords } from "../word-search.ts";
 import { MemoryError } from "./error.ts";
-import type { MemoryHost } from "./host.ts";
+import { type MemoryHost, timeNow } from "./host.ts";
 import { localDay, type MemoryScope, type MemoryStore, memoryScopes, scopeOf, tidy } from "./memory-store.ts";
 import { type ProjectStore, undecided } from "./project-store.ts";
 import { memoryReading } from "./tools.ts";
@@ -13,9 +13,9 @@ const required = (value: unknown, name: string): string => {
 };
 
 /** The user's own memory routes: list, add, correct, take back and forget. */
-export function addMemories(app: Hono, host: Pick<MemoryHost, "bot">, projects: ProjectStore, store: MemoryStore) {
+export function addMemories(app: Hono, host: Pick<MemoryHost, "bot" | "clock">, projects: ProjectStore, store: MemoryStore) {
   const byHand = (body: { content: unknown }) => ({
-    content: required(body.content, "Memory").slice(0, 2000), origin: "hand edit" as const, statedAt: new Date().toISOString(),
+    content: required(body.content, "Memory").slice(0, 2000), origin: "hand edit" as const, statedAt: timeNow(host),
   });
   app.get("/api/memories", (c) => c.json(store.list(c.req.query("projectId") || c.req.query("botId") || null)));
   app.post("/api/memories", async (c) => {
@@ -43,7 +43,7 @@ export function addMemories(app: Hono, host: Pick<MemoryHost, "bot">, projects: 
   });
 }
 
-const checkPrompt = (message: string, answer: string, bot: { name: string; objective: string } | undefined,
+const checkPrompt = (today: string, message: string, answer: string, bot: { name: string; objective: string } | undefined,
   project: string | undefined, others: string[], memories: unknown[]) => `<relay_memory_check>
 Decide what a personal assistant should remember about its user from the one message below. Save only what will still be true next time and will change later answers. Most messages hold nothing to save. Read the message like this:
 ${memoryReading}
@@ -51,7 +51,7 @@ ${memoryReading}
 - Anything already saved: save nothing, unless the user states it again. Then give it again exactly as it is saved, because it counts from now on. To change a saved memory, use its scope, key and appliesTo as they are.${answer ? `
 - The assistant's reply is below only to show whether it asked the user something. If it asks which project the message is for, or whether to save it: save nothing.` : ""}
 
-Today: ${localDay()}
+Today: ${today}
 Bot: ${bot ? `${bot.name}: ${bot.objective}` : "none, so scope is never bot"}
 Project: ${project ? `${project}. Scope project saves there: add "project":${JSON.stringify(project)}` : "none, so scope is never project"}
 The user's other projects: ${others.length ? `${others.join(", ")}. If the message is, or may be, about one of these, save nothing of it` : "none"}
@@ -280,7 +280,8 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
      */
     async afterReply(runId: string,
       complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again = false) {
-      const startedAt = new Date().toISOString(), timeout = AbortSignal.timeout(30_000), refused: string[] = [];
+      const startedAt = timeNow(host), refused: string[] = [], late = new AbortController(), done = new AbortController();
+      void host.clock.after(30_000, done.signal).then(() => late.abort(), () => {});
       const check = async (): Promise<MemoryCheck["outcome"]> => {
         const run = host.run(runId)!, { messages, tools } = host.chat(run.conversationId)!;
         const message = messages.find((item) => item.id === run.messageId)!;
@@ -289,10 +290,10 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
         const { botId, projectId } = scope(run);
         const all = projects.list();
         const answer = again || !all.length ? "" : messages.slice(messages.indexOf(message) + 1).map((item) => item.text).join("\n");
-        const reply = await complete(checkPrompt(message.text, answer, botId ? host.bot(botId) : undefined,
+        const reply = await complete(checkPrompt(localDay(host.clock.now()), message.text, answer, botId ? host.bot(botId) : undefined,
           all.find((project) => project.id === projectId)?.name,
           all.filter((project) => project.id !== projectId).map((project) => project.name), given(run).memories),
-          AbortSignal.any([signal, timeout]));
+          AbortSignal.any([signal, late.signal]));
         const proposed = proposals(reply, store.visible(scope(run)));
         if (!proposed) return "failed";
         // While it was checked, the next answer may have put the question in a project and saved its decision there.
@@ -312,9 +313,10 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
       };
       const outcome = await check().catch(() => {
         if (!signal.aborted) console.warn("The after-reply memory check did not finish.");
-        return timeout.aborted && !signal.aborted ? "timed out" as const : "failed" as const;
+        return late.signal.aborted && !signal.aborted ? "timed out" as const : "failed" as const;
       });
-      host.addCheck(runId, { startedAt, endedAt: new Date().toISOString(), outcome, ...(refused.length ? { refused } : {}) });
+      done.abort();
+      host.addCheck(runId, { startedAt, endedAt: timeNow(host), outcome, ...(refused.length ? { refused } : {}) });
     },
   };
 }

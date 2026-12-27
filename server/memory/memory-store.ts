@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Memory, MemoryValue, MemoryVersion, SavedMemory, Snapshot } from "../../shared/types.ts";
-import type { MemoryHost } from "./host.ts";
+import { type MemoryHost, timeNow } from "./host.ts";
 import type { ProjectStore } from "./project-store.ts";
 
 /** Keys and cases compare trimmed, in lowercase and with single spaces. */
 export const tidy = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** The day on this computer's calendar, as YYYY-MM-DD. */
-export const localDay = (at: string | number = Date.now()) => new Date(at).toLocaleDateString("sv");
+export const localDay = (at: string | number) => new Date(at).toLocaleDateString("sv");
 
 /** Which of `versions`, all told or all inferred, stand on `today`. */
 function newest(versions: MemoryVersion[], today: string) {
@@ -59,26 +59,13 @@ export const scopeOf = (memory: MemoryScope) => memory.projectId ? "project" : m
 /** Names a memory's owner in SQL. Bot and project ids never meet, and the shared memories' owner is ''. */
 const owner = "COALESCE(memories.project_id, memories.bot_id, '')";
 
-/** Runs `work` whole or not at all. */
-export function atomic<T>(db: DatabaseSync, work: () => T): T {
-  db.exec("BEGIN");
-  try {
-    const result = work();
-    db.exec("COMMIT");
-    return result;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
-
 /** The memories, their values and what each run was given of them. */
 export class MemoryStore {
   private db: DatabaseSync;
-  private host: Pick<MemoryHost, "rewriteTools">;
+  private host: Pick<MemoryHost, "rewriteTools" | "transaction" | "clock">;
   private projects: Pick<ProjectStore, "forget">;
 
-  constructor(db: DatabaseSync, host: Pick<MemoryHost, "rewriteTools">, projects: Pick<ProjectStore, "forget">) {
+  constructor(db: DatabaseSync, host: Pick<MemoryHost, "rewriteTools" | "transaction" | "clock">, projects: Pick<ProjectStore, "forget">) {
     this.db = db;
     this.host = host;
     this.projects = projects;
@@ -100,7 +87,7 @@ export class MemoryStore {
   }
 
   private read(where: string, value: string): Memory[] {
-    const today = localDay();
+    const today = localDay(this.host.clock.now());
     return this.db.prepare(`SELECT id, bot_id AS botId, project_id AS projectId, key, applies_to AS appliesTo, created_at AS createdAt
       FROM memories WHERE ${where} ORDER BY rowid`).all(value).map((row) => {
       const versions = this.versions(row.id as string);
@@ -157,12 +144,12 @@ export class MemoryStore {
       .get(ownerId, key);
     if (forgotten && !outlives(value, (forgotten.at as string | null) ?? ""))
       throw new Error("The user forgot this memory. Save it only if they state it again.");
-    return atomic(this.db, () => {
+    return this.host.transaction(() => {
       const existing = this.db.prepare(`SELECT id FROM memories WHERE ${owner} = ? AND key = ? AND applies_to = ?`)
         .get(ownerId, key, appliesTo)?.id as string | undefined;
-      const id = existing ?? randomUUID(), savedAt = new Date().toISOString();
+      const id = existing ?? randomUUID(), savedAt = timeNow(this.host);
       const version: MemoryVersion = { ...value, versionId: randomUUID(), savedAt };
-      const { now, planned } = standing([...this.versions(id), version], localDay());
+      const { now, planned } = standing([...this.versions(id), version], localDay(this.host.clock.now()));
       if (now !== version && !planned.includes(version)) throw new Error("The user has already said something newer or plainer about this.");
       if (!existing) this.db.prepare("INSERT INTO memories (id, bot_id, project_id, key, applies_to, created_at) VALUES (?, ?, ?, ?, ?, ?)")
         .run(id, botId, projectId, key, appliesTo, savedAt);
@@ -223,12 +210,12 @@ export class MemoryStore {
    * is undone was wrong, which says nothing against the user's own page, so
    * `fromPage` is false for it.
    */
-  private remove(id: string, kept: MemoryVersion[], at = new Date().toISOString(), fromPage = true) {
+  private remove(id: string, kept: MemoryVersion[], at = timeNow(this.host), fromPage = true) {
     const row = this.db.prepare("SELECT bot_id AS botId, project_id AS projectId, key FROM memories WHERE id = ?")
       .get(id) as unknown as MemoryScope & { key: string } | undefined;
     if (!row) throw new Error("Memory not found");
     const keptIds = kept.map((version) => version.versionId);
-    atomic(this.db, () => {
+    this.host.transaction(() => {
       this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
         ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = max(COALESCE(forgotten_at, ''), excluded.forgotten_at)`)
         .run(row.projectId ?? row.botId ?? "", row.key, at);
@@ -292,7 +279,7 @@ export class MemoryStore {
   /** Records what one step of a run gave the model now: memories, and its project then with the page's version. Steps in a row given the same share a row, with the time of each. */
   recordGiven(runId: string, model: string, given: { versionIds: string[]; characters: number; leftOut: number },
     projectId: string | null = null, pageVersion: number | null = null) {
-    const versions = JSON.stringify(given.versionIds), at = new Date().toISOString();
+    const versions = JSON.stringify(given.versionIds), at = timeNow(this.host);
     const last = this.db.prepare("SELECT rowid, versions, left_out, page_version, project_id FROM run_memories WHERE run_id = ? ORDER BY rowid DESC LIMIT 1").get(runId);
     if (last?.versions === versions && last.left_out === given.leftOut && last.page_version === pageVersion && last.project_id === projectId) this.db.prepare("UPDATE run_memories SET steps = steps + 1, times = json_insert(times, '$[#]', ?) WHERE rowid = ?").run(at, last.rowid);
     else this.db.prepare(`INSERT INTO run_memories (run_id, model, versions, characters, left_out, steps, page_version, project_id, times)

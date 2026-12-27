@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type {
   Conversation,
   TrashedConversation,
@@ -126,6 +127,10 @@ const trashWindow = 24 * 60 * 60 * 1000;
 export class Store implements MemoryHost {
   private db: DatabaseSync;
   readonly memory: Memory;
+  readonly clock: MemoryHost["clock"] = {
+    now: () => Date.now(),
+    after: (ms, signal) => delay(ms, undefined, { signal, ref: false }),
+  };
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -215,6 +220,20 @@ export class Store implements MemoryHost {
 
   close() {
     this.db.close();
+  }
+
+  transaction<T>(work: () => T): T {
+    const [begin, commit, rollback] = this.db.isTransaction
+      ? ["SAVEPOINT part", "RELEASE part", "ROLLBACK TO part; RELEASE part"] : ["BEGIN", "COMMIT", "ROLLBACK"];
+    this.db.exec(begin);
+    try {
+      const result = work();
+      this.db.exec(commit);
+      return result;
+    } catch (error) {
+      this.db.exec(rollback);
+      throw error;
+    }
   }
 
   /** Pinned conversations first, then the newest first. */
@@ -371,8 +390,7 @@ export class Store implements MemoryHost {
   }
 
   deleteConversation(id: string) {
-    this.db.exec("BEGIN");
-    try {
+    this.transaction(() => {
       this.db.prepare(`DELETE FROM tool_files WHERE tool_id IN
         (SELECT tools.id FROM tools JOIN runs ON runs.id = tools.run_id WHERE runs.conversation_id = ?)`).run(id);
       this.db.prepare("DELETE FROM tools WHERE run_id IN (SELECT id FROM runs WHERE conversation_id = ?)").run(id);
@@ -384,11 +402,7 @@ export class Store implements MemoryHost {
       this.db.prepare("DELETE FROM forwards WHERE source_id = ? OR target_id = ?").run(id, id);
       this.memory.chatDeleted(id);
       this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 
   /** Adds one visit, or one address-bar open, to the page's row. Either may arrive first. */
@@ -417,14 +431,9 @@ export class Store implements MemoryHost {
       return;
     }
     const forget = this.db.prepare("DELETE FROM browser_pages WHERE url = ?");
-    this.db.exec("BEGIN");
-    try {
+    this.transaction(() => {
       for (const url of urls) forget.run(url);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 
   /** Each page of the history, aged from its last visit. */
@@ -626,16 +635,11 @@ export class Store implements MemoryHost {
     const before = this.db.prepare(`SELECT project_id FROM messages WHERE conversation_id = ?
       AND rowid < (SELECT rowid FROM messages WHERE id = ?) ORDER BY rowid DESC LIMIT 1`).get(conversationId, questionId);
     const move = this.db.prepare("UPDATE messages SET rowid = (SELECT max(rowid) + 1 FROM messages) WHERE id = ?");
-    this.db.exec("BEGIN");
-    try {
+    this.transaction(() => {
       for (const message of history)
         if (message.role === "assistant") this.message(conversationId, message, before?.project_id as string | null | undefined);
       for (const row of current) move.run(row.id);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 
   startRun(
@@ -662,8 +666,7 @@ export class Store implements MemoryHost {
       responseStyle,
       ...this.memory.begin(this.requireConversation(conversationId).id),
     };
-    this.db.exec("BEGIN");
-    try {
+    this.transaction(() => {
       this.message(conversationId, {
         id: messageId,
         role: "user",
@@ -677,11 +680,7 @@ export class Store implements MemoryHost {
       this.db
         .prepare("INSERT INTO runs VALUES (?, ?, ?, ?)")
         .run(run.id, conversationId, run.status, JSON.stringify(run));
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
     return run;
   }
 
@@ -787,15 +786,10 @@ export class Store implements MemoryHost {
     const record: ToolRecord = JSON.parse(row.data as string);
     if (record.status !== "running") return record;
     Object.assign(record, { status: "completed", output }, file && shown ? { file: { name: file.name, mimeType: file.mimeType } } : {});
-    this.db.exec("BEGIN");
-    try {
+    this.transaction(() => {
       if (file) this.db.prepare("INSERT INTO tool_files VALUES (?, ?, ?, ?)").run(id, file.name, file.mimeType, file.bytes);
       this.db.prepare("UPDATE tools SET data = ? WHERE id = ?").run(JSON.stringify(record), id);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
     return record;
   }
 

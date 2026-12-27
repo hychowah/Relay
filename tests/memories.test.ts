@@ -152,15 +152,14 @@ test("a check that saves nothing leaves the reply completed and says how it ende
     [async () => proposal([{ scope: "shared", key: "tone", content: "Plain.", words: "plain English" }, { scope: "team" }]), 0, "failed"],
     [async () => proposal([{ scope: "shared", key: "editor", content: "Uses Vim.", words: "I use Vim" }]), 0, "refused", /copied exactly/],
   ] as const) {
-    const late = outcome === "timed out" ? t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort()) : undefined;
-    const { chat } = setup(t, answer);
+    const { chat, store } = setup(t, answer);
+    if (outcome === "timed out") t.mock.method(store.clock, "after", async () => {});
     const warn = t.mock.method(console, "warn", () => {});
     const after = await chat("Always use plain English.");
     assert.equal(after.runs[0].status, "completed");
     assert.deepEqual([after.tools, after.memoryIds], [[], []]);
     assert.equal(warn.mock.callCount(), warnings);
     warn.mock.restore();
-    late?.mock.restore();
     const [check, ...more] = after.runs[0].memoryChecks!;
     assert.deepEqual([check.outcome, check.refused?.length, more], [outcome, refused && 1, []]);
     if (refused) assert.match(check.refused![0], refused);

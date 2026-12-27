@@ -72,15 +72,15 @@ Slices 2 and 3 go live together, after one database copy.
 
 ## Next
 
-1. Merge slice 1.
-2. Slice 2. Its history must also record the project that
-   `Store.createConversation` gives a new chat, which memory is not told. The
-   five plain errors in `memory-store.ts` become `MemoryError`, and deleting a
-   memory that does not exist answers 404.
-3. Slices 2 and 3: remove memory's foreign keys to `bots` and `runs`, before
+1. Slice 2, by its [working design](phases/phase-02/working/history.md). Its
+   history must also record the project that `Store.createConversation` gives a
+   new chat, which memory is not told. The five plain errors in
+   `memory-store.ts` become `MemoryError`, and deleting a memory that does not
+   exist answers 404.
+2. Slices 2 and 3: remove memory's foreign keys to `bots` and `runs`, before
    slice 6 needs a replay host. `chatDeleted` then removes the chat's read
    records itself; today the runs are gone when it is called. Then add
    `REFERENCES` to the rule on memory's SQL.
-4. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
+3. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
    from "The latest user message overrides memories" to "before saying noted".
    Until then, check that passage before changing the shape of `MemoryContext`.
