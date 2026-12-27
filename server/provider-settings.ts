@@ -1,8 +1,9 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HTTPException } from "hono/http-exception";
 import type { ProviderMode, ProviderUpdate } from "../shared/types.ts";
 import { defaultModels, isProviderMode, liveProviders, providerNames, effortChoices, supportsReasoningEffort } from "../shared/provider.ts";
+import { ownerOnly } from "./owner-only.ts";
 
 const alternatives = new Intl.ListFormat("en-GB", { type: "disjunction" });
 
@@ -34,7 +35,7 @@ export class ProviderSettingsStore {
         for (const connection of legacy) delete connection?.apiKey;
         this.write(this.mode, this.connections);
       }
-      chmodSync(this.file, 0o600);
+      ownerOnly([this.file], 0o600);
     }
   }
 
@@ -49,7 +50,7 @@ export class ProviderSettingsStore {
   private write(mode: ProviderMode, connections: Partial<Record<ProviderMode, Connection>>) {
     const temporary = this.file + ".tmp";
     writeFileSync(temporary, JSON.stringify({mode, connections}) + "\n", {mode: 0o600});
-    chmodSync(temporary, 0o600);
+    ownerOnly([temporary], 0o600);
     renameSync(temporary, this.file);
   }
 

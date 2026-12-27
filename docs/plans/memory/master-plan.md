@@ -73,11 +73,8 @@ Slices 2 and 3 go live together, after one database copy.
 ## Next
 
 1. Merge slice 2.
-2. Decide how the user reaches two kinds of value that Relay keeps privately
-   and shows nowhere: an undone one whose chat is gone, since **Forget for
-   good** is on the chat's line only, and one that a correction took out of a
-   project without a new place. Forgetting a memory of the same name, owner and
-   condition also removes them.
+2. Slice 3: delete a privately kept value with its chat, as the user decided,
+   an undone one and one that a correction took away. Today it stays, unlinked.
 3. Slice 3: name the release in `memory_changes`. Remove memory's foreign key
    to `runs`, before slice 6 needs a replay host. `chatDeleted` then removes
    the chat's read records itself; today it needs them gone with the runs.
@@ -85,3 +82,6 @@ Slices 2 and 3 go live together, after one database copy.
 4. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
    from "The latest user message overrides memories" to "before saying noted".
    Until then, check that passage before changing the shape of `MemoryContext`.
+5. Slice 6: give a loaded state the live order. `stateAt` orders memories by
+   creation time and then by change; the live list goes by rowid, so two made
+   in the same millisecond can swap.

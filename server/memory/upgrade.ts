@@ -10,7 +10,7 @@ const memoryColumns = `id TEXT PRIMARY KEY, bot_id TEXT, key TEXT NOT NULL,
 /** Makes memory's tables where they are missing, and brings those of an older database up to date. */
 export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock">) {
   const has = (table: string) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(table) !== undefined;
-  const beforeHistory = has("memories") && !has("memory_changes");
+  const noHistory = has("memories") && !(has("memory_changes") && db.prepare("SELECT 1 FROM memory_changes").get());
   // Before the memories that name a project.
   db.exec(`CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -40,8 +40,8 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
   releaseBots(db, host);
   db.exec(`DROP INDEX IF EXISTS memory_name;
       CREATE UNIQUE INDEX IF NOT EXISTS memory_place ON memories (COALESCE(project_id, bot_id, ''), key, applies_to)`);
-  // Until 2026-12-27 deleted text stayed in the file's free space.
-  if (beforeHistory) clearFreeSpace(db);
+  // An older release was here, and leaves deleted text in the file's free space.
+  if (noHistory) clearFreeSpace(db);
   // An older release works beside these but does not know them: its changes get
   // no number, and its forgets do not reach them. Emptying both before it runs
   // makes this release begin a new history after it.

@@ -67,12 +67,14 @@ const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memor
  * about a second per 150 MB.
  */
 export function clearFreeSpace(db: DatabaseSync) {
-  try {
-    db.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
-  } catch {
-    // What was forgotten is in no table by now, so the forget itself stands.
-    console.warn("Deleted text may still be in the database file. The next forget clears it.");
-  }
+  let cleared = true;
+  try { db.exec("VACUUM"); }
+  catch { cleared = false; }
+  // Also without the VACUUM: most of the deleted text goes with this alone. It fails by its answer while another program reads.
+  try { if (db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()!.busy) cleared = false; }
+  catch { cleared = false; }
+  // What was forgotten is in no table by now, so the forget itself stands.
+  if (!cleared) console.warn("Deleted text may still be in the database file. The next forget clears it.");
 }
 
 /**

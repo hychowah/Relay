@@ -1,5 +1,6 @@
-import { chmodSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { ownerOnly } from "./owner-only.ts";
 import { Store } from "./store.ts";
 import { createWorkspace, type ReadScreen, type RegisteredApp } from "./app.ts";
 import { addBugReports } from "./bug-reports.ts";
@@ -32,7 +33,7 @@ export function providerConnection(dataDir: string) {
 export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[], readScreen?: ReadScreen) {
   // Chats, memories, passes and page pictures: nobody else on this computer reads them.
   mkdirSync(dataDir, { recursive: true });
-  chmodSync(dataDir, 0o700);
+  ownerOnly([dataDir], 0o700);
   const settings = new ProviderSettingsStore(dataDir);
   const connection = providerConnection(dataDir);
   let configuration = settings.status();

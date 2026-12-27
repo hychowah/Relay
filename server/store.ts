@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
@@ -32,6 +32,7 @@ import type {
   ReasoningEffort,
 } from "../shared/types.ts";
 import { type Chat, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
+import { ownerOnly } from "./owner-only.ts";
 import { searchTerms, searchWords } from "./word-search.ts";
 
 /** A file kept with a tool record: a built-in app's file, shown in the chat,
@@ -136,7 +137,7 @@ export class Store implements MemoryHost {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     // Before the first write, which makes the other two files with the first one's mode.
-    if (path !== ":memory:") for (const file of [path, `${path}-wal`, `${path}-shm`]) if (existsSync(file)) chmodSync(file, 0o600);
+    if (path !== ":memory:") ownerOnly([path, `${path}-wal`, `${path}-shm`].filter((file) => existsSync(file)), 0o600);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA secure_delete = ON;
@@ -410,7 +411,8 @@ export class Store implements MemoryHost {
       this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
     });
     // The write-ahead log still held what was deleted.
-    this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    if (this.db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()!.busy)
+      console.warn("A deleted chat may still be in the database's log, since another program is reading it. The next deletion clears it.");
   }
 
   /** Adds one visit, or one address-bar open, to the page's row. Either may arrive first. */

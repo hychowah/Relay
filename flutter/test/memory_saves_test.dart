@@ -90,6 +90,41 @@ void main() {
     expect(find.byIcon(Icons.delete_outline), findsNothing);
   });
 
+  testWidgets('an armed Undo is not an armed Forget for good', (tester) async {
+    final forgotten = <String>[];
+    Future<void> show(Map<String, String> versions, Set<String> undone) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MemorySaves(
+                tools: [
+                  save('a', {'id': 'm1', 'versionId': 'v1', 'content': 'Tea.'}),
+                ],
+                memoryIds: const {'m1'},
+                versions: versions,
+                undone: undone,
+                onUndo: (_) async {},
+                onForget: (id) async => forgotten.add(id),
+              ),
+            ),
+          ),
+        );
+    await show({'v1': 'stands'}, {});
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Take back'), findsOneWidget);
+
+    // Undone on another device meanwhile.
+    await show({}, {'v1'});
+    await tester.pumpAndSettle();
+    expect(find.text('Forget for good'), findsNothing);
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(forgotten, isEmpty);
+    expect(find.text('Forget for good'), findsOneWidget);
+  });
+
   testWidgets('a line says when its value holds; an old save has no Undo', (
     tester,
   ) async {

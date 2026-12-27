@@ -86,7 +86,9 @@ class MemorySaves extends StatelessWidget {
           ),
         ),
         if (version != null && versions[version] == 'stands')
+          // Keys, or an armed Undo would turn into an armed Forget for good.
           ConfirmDeleteButton(
+            key: ValueKey('undo $version'),
             text: 'Undo',
             tooltip: 'Take this back. Any earlier value returns.',
             label: 'Take back',
@@ -94,6 +96,7 @@ class MemorySaves extends StatelessWidget {
           )
         else if (version != null && keptPrivately)
           ConfirmDeleteButton(
+            key: ValueKey('forget $version'),
             tooltip:
                 'Forget for good. Relay still keeps this privately, for tests.',
             label: 'Forget for good',

@@ -1,10 +1,12 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import fs, { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { type MemoryScope, type MemoryToolName, memoryTools } from "../server/memory/index.ts";
+import { ProviderSettingsStore } from "../server/provider-settings.ts";
 import { Store } from "../server/store.ts";
 import type { Project, SavedMemory } from "../shared/types.ts";
 
@@ -262,4 +264,62 @@ test("a database from before the history keeps its rows, is closed to others, an
   assert.deepEqual([baseline.memories.map(({ versions }) => versions.map(({ content }) => content)), baseline.gaps], [[["Plain"], ["18 mm", "20 mm"]], []]);
   await db.request("DELETE", `/api/memories/versions/${first.versionId}`);
   assert.deepEqual(memory.stateAt(1, readers), baseline, "Also after a value of it was undone");
+});
+
+test("after the way back to an older release, nothing that was deleted is left in the file", async (t) => {
+  const db = open(t), undone = await db.byHand("tone", "QZXMARK undone");
+  await db.request("DELETE", `/api/memories/versions/${undone.versionId}`);
+  db.reopen(() => {
+    // The steps of docs/running.md, and then what an older release forgets. No memory is left.
+    const old = new DatabaseSync(db.path);
+    old.exec(`PRAGMA secure_delete = OFF; DELETE FROM memory_changes; DELETE FROM ended_memories;
+      INSERT INTO forgotten_memories VALUES ('', 'QZXMARK forgotten', NULL); DELETE FROM forgotten_memories WHERE key = 'QZXMARK forgotten'`);
+    old.close();
+    for (const text of ["undone", "forgotten"]) assert.ok(readFileSync(db.path).includes(`QZXMARK ${text}`), text);
+  });
+  assert.ok(!readFileSync(db.path).includes("QZXMARK"));
+  assert.equal(db.store.memory.position(), 4, "A new baseline, with a number not used before");
+});
+
+test("a deletion that another program holds up, or whose VACUUM fails, says so and still clears what it can", async (t) => {
+  const db = open(t), warn = t.mock.method(console, "warn", () => {});
+  const forget = async (key: string) => db.request("DELETE", `/api/memories/${(await db.byHand(key, "QZXMARK")).id}`);
+  const chat = db.store.createConversation("Chat", "session");
+  db.store.trashConversation(chat.id);
+  const reader = new DatabaseSync(db.path);
+  reader.exec("BEGIN; SELECT * FROM memories");
+  reader.prepare("SELECT count(*) FROM memories").get();
+  await forget("tone");
+  assert.equal(warn.mock.callCount(), 1);
+  db.store.deleteConversation(chat.id);
+  assert.equal(warn.mock.callCount(), 2);
+  reader.exec("COMMIT");
+  reader.close();
+  const exec = db.store["db"].exec.bind(db.store["db"]);
+  t.mock.method(db.store["db"], "exec", (sql: string) => {
+    if (sql.includes("VACUUM")) throw new Error("database or disk is full");
+    exec(sql);
+  });
+  await forget("size");
+  assert.equal(warn.mock.callCount(), 3);
+  assert.equal(statSync(`${db.path}-wal`).size, 0, "The log is emptied without it");
+});
+
+test("a drive that keeps no access rights does not stop Relay: it warns once, without a path", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const refused = t.mock.method(fs, "chmodSync", () => { throw new Error("EPERM"); });
+  syncBuiltinESMExports();
+  try {
+    const { path, reopen } = open(t);
+    reopen();
+    const settings = () => new ProviderSettingsStore(dirname(path), {});
+    settings().save({ mode: "fixture", model: "scripted" });
+    assert.equal(settings().status().model, "scripted");
+    assert.equal(refused.mock.callCount(), 4);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.ok(!String(warn.mock.calls[0].arguments).includes(path));
+  } finally {
+    refused.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
