@@ -15,8 +15,8 @@ export function addConversationPins(app: Hono, store: Store) {
 }
 
 /**
- * Conversations as Stored data. Its items leave out pinned conversations and
- * those already in Trash. Forgetting one marks it past restoring, and [purge]
+ * Conversations as Stored data. Its items leave out pinned conversations,
+ * those that a test case needs, and those already in Trash. Forgetting one marks it past restoring, and [purge]
  * then deletes its agent session and records, retrying while the agent is
  * unavailable. One with a running reply stays until a later clean.
  */
@@ -24,7 +24,7 @@ export const conversationsData = (store: Store, purge: () => void): StoredCatego
   id: "conversations",
   name: "Conversations",
   description: "Chats with the agent, with their screenshots and copied images. Auto-clean deletes them "
-    + "for good, counting age from the last message; pinned conversations are always kept.",
+    + "for good, counting age from the last message; pinned conversations, and those that a test case needs, are always kept.",
   defaultDays: null,
   countLimit: true,
   items: () => store.conversationItems(),

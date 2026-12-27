@@ -291,7 +291,9 @@ export function createWorkspace(
       const words = String(input.answer ?? "").trim(), meant = words ? quoting(words, answers, (message) => message.text) : answers;
       if (!meant) throw new Error("More than one of your answers has those words. Copy a longer part of the one you mean.");
       if (!meant.length) throw new Error("answer must be copied exactly from your answer that was wrong.");
-      return store.evaluation.flag(run.conversationId, meant.at(-1)!.id, "agent", textField(input.note, "note").slice(0, 1000));
+      const messageId = meant.at(-1)!.id;
+      store.evaluation.flag(run.conversationId, messageId, "agent", textField(input.note, "note").slice(0, 1000));
+      return { messageId, by: "agent" };
     },
     checkpoint_save({ run, input }) {
       return store.saveCheckpoint(run.conversationId, textField(input.content, "content").slice(0, 4000));
@@ -385,8 +387,8 @@ export function createWorkspace(
     // A late call of an earlier run is of no step of this one.
     const step = caller?.runId === run.id ? caller.step : undefined;
     if (step !== undefined && from.messageId) store.steps.wrote({ runId: run.id, step }, from.messageId);
-    // The words of an answer are kept once, in the chat, where forgetting reaches them.
-    const tool = store.startTool(run.id, name, keeps?.input ? keeps.input(input) : name === "answer_wrong" ? { note: input.note } : input, step);
+    // An answer's words are kept once, in the chat, and a note with its mark, where forgetting reaches them.
+    const tool = store.startTool(run.id, name, keeps?.input ? keeps.input(input) : name === "answer_wrong" ? {} : input, step);
     let output: unknown;
     const signal = runs.signal(run.id);
     try {

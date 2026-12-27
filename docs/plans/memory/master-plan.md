@@ -57,8 +57,6 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
 | 7. Manager replay | The original messages again at their original pace, with recorded or, once allowed, real models | One manager misses a deadline that another meets; nothing is sent without permission; the whole acceptance test passes |
 | 8. Screens | **Test cases** in Relay: review, confirmed cases, comparisons | The screen and the command show the same numbers; the user has checked it on the Mac |
 
-Slice 4 has a [working document](phases/phase-04/working/private-cases.md).
-
 ## Decided by the user on 2026-12-27
 
 - Every part is built, also what is not needed yet.
@@ -78,12 +76,9 @@ Slice 4 has a [working document](phases/phase-04/working/private-cases.md).
 
 ## Next
 
-1. Slice 4: give `chatDeleted` the undone values that a test uses, to keep, and
-   erase them once no test does. By then they have no link to their chat. An
-   Undo erases a value without a chat at once, so it needs them too.
-2. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
+1. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
    from "The latest user message overrides memories" to "before saying noted".
    Until then, check that passage before changing the shape of `MemoryContext`.
-3. Slice 6: give a loaded state the live order. `stateAt` orders memories by
+2. Slice 6: give a loaded state the live order. `stateAt` orders memories by
    creation time and then by change; the live list goes by rowid, so two made
    in the same millisecond can swap.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lineSays, mentions, namesOne, quoting, searchTerms, searchWords } from "../server/word-search.ts";
+import { lineSays, mentioning, mentions, namesOne, quoting, searchTerms, searchWords } from "../server/word-search.ts";
 import { Store } from "../server/store.ts";
 
 const search = (query: string, texts: string[]) => searchWords(query, texts, (text) => text).map(({ item }) => item);
@@ -79,4 +79,8 @@ test("a text mentions a value by one of its quantities, its words in a row or a 
   const says = (text: string, content = "18 mm, for the first prototype") => mentions(text, { key: "housing", content });
   assert.deepEqual([says("Then\nit needs 18mm."), says("It needs 118 mm"), says("It needs 18 screws"), says("The first prototype")], [true, false, false, false]);
   assert.deepEqual([says("We print in **PLA**", "PLA"), says("A plate", "PLA"), says("第一版用十八毫米", "十八毫米")], [true, false, true]);
+  assert.deepEqual([says("It's Zinnober, not blue", "The housing is Zinnober"), says("The housing is blue", "The housing is Zinnober"), says("It is late", "IT"), says("That is IT, not HR", "IT")], [true, false, false, true]);
+  assert.deepEqual([says("The blue one goes on it", "on"), says("The housing is on", "on")], [false, true]);
+  const colour = mentioning([{ key: "colour", content: "Zinnober", words: "I like Zinnober" }]);
+  assert.deepEqual([colour("I like Assam, as I said"), colour("I like Zinnober")], [false, true]);
 });

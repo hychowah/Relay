@@ -56,16 +56,42 @@ export function sharedWords(a: string, b: string): number {
   return tellingWords(b).filter((word) => words.has(word)).length;
 }
 
+/** Words without any marks, as they are written. */
+const bare = (text: string) => ` ${text.replace(/[^\p{L}\d]+/gu, " ").trim()} `;
+
 /**
  * Whether a text of any length says what a value says of its name: one of its
- * quantities, such as 18 mm, all of its words in a row, or a line that
- * plainly says it. It would rather take one that does not: 118 mm is another
- * quantity, but the 18 mm of another thing counts.
+ * quantities, such as 18 mm, all of its words in a row, a line that plainly
+ * says it or, without a quantity, a line with most of its words that the name
+ * lacks. It would rather take one that does not: 118 mm is another quantity,
+ * but the 18 mm of another thing counts. A value of only common words, such as
+ * "on", must stand in a line with a word of the name, unless it is all capitals.
  */
 export function mentions(text: string, { key, content }: { key: string; content: string }): boolean {
-  const said = tellingWords(text), valued = tellingWords(content), row = (words: string[]) => ` ${words.join(" ")} `;
-  return valued.some((word) => /\d/.test(word) && /\p{L}/u.test(word) && said.includes(word)) || valued.length > 0 && row(said).includes(row(valued)) ||
-    text.split("\n").some((line) => lineSays(line, key, content));
+  const valued = tellingWords(content), named = tellingWords(key), own = valued.filter((word) => !named.includes(word));
+  if (!valued.length) return bare(content).trim() !== "" && text.split("\n").some((line) => bare(line).includes(bare(content)) &&
+    (/\p{Lu}/u.test(content) && content === content.toUpperCase() || sharedWords(line, key) > 0));
+  const quantities = valued.filter((word) => /\d/.test(word) && /\p{L}/u.test(word)), said = tellingWords(text);
+  const row = (words: string[]) => ` ${words.join(" ")} `;
+  return quantities.some((word) => said.includes(word)) || row(said).includes(row(valued)) || text.split("\n").some((line) => {
+    if (lineSays(line, key, content)) return true;
+    const held = quantities.length ? [] : tellingWords(line).filter((word) => own.includes(word));
+    return held.length * 2 > own.length && held.some((word) => /\D/.test(word));
+  });
+}
+
+/**
+ * The same for many texts and several values, and also for the `words` the user
+ * said each in, when three or more of them stand there in a row. Most texts
+ * have none of the words, which this sees first.
+ */
+export function mentioning(values: Array<{ key: string; content: string; words?: string }>): (text: string) => boolean {
+  const quotes = values.map(({ words }) => tellingWords(words ?? "")).filter((words) => words.length > 2).map((words) => ` ${words.join(" ")} `);
+  const hints = values.map((value) => ({ value, words: tellingWords(value.content).map((word) => word.match(/\d+/)?.[0] ?? word) }));
+  return (text) => {
+    const said = plain(text);
+    return quotes.length > 0 && quotes.some((quote) => ` ${tellingWords(text).join(" ")} `.includes(quote)) || hints.some(({ value, words }) => (!words.length || words.some((word) => said.includes(word))) && mentions(text, value));
+  };
 }
 
 /** Words a project's name can hold that do not tell which project is meant. */
@@ -78,8 +104,7 @@ const nameless = new Set("my our your this that new old test work project projec
  */
 export function namesOne(text: string, name: string, others: string[]): boolean {
   const said = new Set(tellingWords(text)), taken = new Set(others.flatMap(tellingWords)), words = tellingWords(name);
-  const bare = (value: string) => value.replace(/[^\p{L}\d]+/gu, " ").trim();
-  if (!words.length) return bare(name) !== "" && ` ${bare(text)} `.includes(` ${bare(name)} `);
+  if (!words.length) return bare(name).trim() !== "" && bare(text).includes(bare(name));
   return words.every((word) => said.has(word)) ||
     words.some((word) => said.has(word) && !taken.has(word) && !nameless.has(word) && !/^\d/.test(word));
 }

@@ -1,16 +1,17 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { WrongAnswer } from "../../shared/types.ts";
-import type { Corrected } from "../memory/index.ts";
+import type { Corrected, StoredValue } from "../memory/index.ts";
 import type { Hono } from "hono";
 import { type CaseRow, Cases } from "./cases.ts";
-import type { Check, Expected } from "./checks.ts";
+import { type Check, type Expected, messagesOf } from "./checks.ts";
 import { draft } from "./draft.ts";
 import { Flags, type NewReport, type Report } from "./flags.ts";
+import { Forgotten } from "./forgotten.ts";
 import type { EvaluationHost } from "./host.ts";
 import { type CaseInputs, exchange, inputsOf } from "./inputs.ts";
 import { unsafePlace } from "./private-folder.ts";
 import { reviewRoutes } from "./review.ts";
-import type { CaseView } from "./view.ts";
+import { type CaseView, valuesIn } from "./view.ts";
 
 // What was wrong with Relay's answers, and the private test cases made of it.
 // It stands beside memory, which it judges, so that it outlives every way of
@@ -19,6 +20,12 @@ export { exchange };
 export type { CaseView, Check, EvaluationHost };
 
 export interface Evaluation {
+  /**
+   * Catches up with what happened without it: marks that an older release made
+   * and chats that it deleted, and marks from while there were no cases. Call it
+   * once, when the host can use this interface, which memory asks through it.
+   */
+  start(): void;
   /**
    * Marks one of the chat's answers as wrong, in place of an earlier mark,
    * though the agent's never replaces the user's, and makes a case of it.
@@ -32,8 +39,18 @@ export interface Evaluation {
   corrected(event: Corrected): void;
   /** Prepares the cases that wait. Call it while no reply is under way, since what a run or its check does last belongs to the case. */
   prepare(): void;
-  /** Call it inside the transaction that deletes the chat. */
+  /** Takes these values out of notes, checks and cases, also where there are no cases. Called inside the change that forgets them. */
+  forgotten(values: StoredValue[]): void;
+  /** Whether a case uses one of these values. One dismissed or withdrawn uses nothing any more. */
+  inUse(versionIds: string[]): boolean;
+  /** The chats that cases need: their own, and those of the messages that their checks rest on. */
+  chatsInUse(): Set<string>;
+  /** The cases as a kind of stored data, for the user to clear. */
+  stored(): { id: string; name: string; description: string; defaultDays: null; items(): Array<{ id: string; at: number; bytes: number }>; forget(ids: string[]): void };
+  /** Call it inside the transaction that deletes the chat, before memory's own. */
   chatDeleted(chatId: string): void;
+  /** Hears of a reply of an earlier run that is stored only now. */
+  recovered(chatId: string, message: { id: string; createdAt: string }): void;
   /** The user's review: `/api/cases`. A refusal is thrown. */
   routes(): Hono;
 }
@@ -44,7 +61,7 @@ export interface Evaluation {
  * it keeps only the marks, as a Relay must that is itself part of a test.
  */
 export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: wanted }: { cases: boolean }): Evaluation {
-  const flags = new Flags(db, host), cases = new Cases(db);
+  const flags = new Flags(db, host), cases = new Cases(db, () => host.memory.eraseUnneeded()), forgotten = new Forgotten(db, host);
   const now = () => new Date(host.clock.now()).toISOString();
   const off = () => wanted ? unsafePlace(db) : "This Relay makes no test cases.";
   /** Those that failed since this start, with the time to try them again. */
@@ -68,6 +85,17 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
     return later.findLast((message) => message.role === "user" && message.createdAt <= at)?.id ?? null;
   }
 
+  const using = () => cases.all().filter(({ status }) => status !== "dismissed" && status !== "withdrawn");
+
+  function inUse(versionIds: string[]): boolean {
+    return using().some((row) => {
+      // One that waits will need what the model was given.
+      const inputs = cases.latest(row.id, "inputs")?.data ?? inputsOf(host, forgotten, row.chatId, row.messageId);
+      const ids = new Set(valuesIn(inputs, cases.latest(row.id, "expected")?.data, flags.of(row.id)));
+      return versionIds.some((id) => ids.has(id));
+    });
+  }
+
   function propose({ id, chatId, messageId }: CaseRow, inputs: CaseInputs, source?: string): Expected {
     const chat = host.chat(chatId, true)!, { question } = exchange(chat, messageId);
     const answer = chat.messages.find((message) => message.id === messageId && message.role === "assistant");
@@ -82,26 +110,40 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
     });
   }
 
+  /** The user's own delete, which leaves nothing of what they wrote in the file. */
+  function erase(caseIds: string[]) {
+    host.transaction(() => {
+      caseIds.forEach(remove);
+      host.erased();
+    });
+  }
+
   function chatDeleted(chatId: string) {
     cases.chatDeleted(chatId);
     flags.chatDeleted(chatId);
+    forgotten.chatDeleted(chatId);
   }
 
-  host.transaction(() => {
-    for (const chatId of flags.carryMarks(foundIn)) if (!host.chat(chatId, true)) chatDeleted(chatId);
+  const start = () => host.transaction(() => {
+    // An older release knows nothing of these tables: it leaves here what it deletes elsewhere.
+    if (flags.carryMarks(foundIn)) for (const chatId of new Set([...flags.chats(), ...cases.all().map((row) => row.chatId)])) if (!host.chat(chatId, true)) chatDeleted(chatId);
     // Marks from before there were cases, or from while they were off.
     for (const { chatId, report } of flags.withoutCase()) takeUp(chatId, report);
+    host.memory.eraseUnneeded();
   });
 
   return {
+    start,
     flag(chatId, messageId, by, note) {
       if (!host.chat(chatId)?.messages.some((message) => message.id === messageId && message.role === "assistant")) return undefined;
       const at = now();
-      report(chatId, { messageId, by, kind: "wrong", note, at, foundIn: foundIn(chatId, messageId, at) });
+      // The agent still has the chat before it, with what was forgotten since.
+      report(chatId, { messageId, by, kind: "wrong", note: by === "agent" && forgotten.inChat(chatId) ? null : note, at, foundIn: foundIn(chatId, messageId, at) });
       return flags.marksIn(chatId).find((mark) => mark.messageId === messageId);
     },
     unflag(chatId, messageId) {
-      if (host.chatOf(messageId) !== chatId) return;
+      // A case in Trash stays as it is.
+      if (host.chatOf(messageId) !== chatId || !host.chat(chatId)) return;
       host.transaction(() => {
         for (const { id, kind, caseId } of flags.standing(messageId)) if (kind === "wrong") {
           const row = caseId === null ? undefined : cases.get(caseId);
@@ -127,7 +169,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
         const { id } = row;
         try {
           host.transaction(() => {
-            const inputs = inputsOf(host, row.chatId, row.messageId);
+            const inputs = inputsOf(host, forgotten, row.chatId, row.messageId);
             cases.revise(id, "inputs", "relay", now(), inputs);
             cases.revise(id, "expected", "relay", now(), propose(row, inputs));
             cases.setStatus(id, "candidate");
@@ -138,9 +180,25 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
         }
       }
     },
+    forgotten: (values) => forgotten.forget(values, flags, cases),
+    inUse,
+    chatsInUse: () => new Set(using().flatMap(({ id, chatId }) => {
+      const expected = cases.latest(id, "expected")?.data;
+      return [chatId, ...[expected?.source ?? null, ...(expected?.checks ?? []).flatMap(messagesOf)].flatMap((source) => source && host.chatOf(source) || [])];
+    })),
+    stored: () => ({
+      id: "test-cases", name: "Test cases", defaultDays: null,
+      description: "Private tests that Relay makes of answers marked wrong. Deleting them leaves the marks. A value you have undone that only a test still held is deleted with it.",
+      items() {
+        const sizes = cases.sizes();
+        return cases.all().map(({ id, createdAt }) => ({ id, at: Date.parse(createdAt), bytes: sizes.get(id) ?? 0 }));
+      },
+      forget: erase,
+    }),
     chatDeleted,
-    routes: () => reviewRoutes(host, flags, cases, {
-      off, now, remove, propose: (row, source) => propose(row, cases.latest(row.id, "inputs")!.data, source),
+    recovered: (chatId, message) => forgotten.recovered(chatId, message),
+    routes: () => reviewRoutes(host, flags, cases, forgotten, {
+      off, now, erase, propose: (row, source) => propose(row, cases.latest(row.id, "inputs")!.data, source),
     }),
   };
 }

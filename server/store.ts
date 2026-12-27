@@ -30,7 +30,7 @@ import type {
   HistoryPage,
   ReasoningEffort,
 } from "../shared/types.ts";
-import { type Chat, type Corrected, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
+import { type Chat, type Corrected, type StoredValue, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
 import { ErasedText } from "./erased-text.ts";
 import { type Evaluation, type EvaluationHost, openEvaluation } from "./evaluation/index.ts";
 import { ownerOnly } from "./owner-only.ts";
@@ -229,6 +229,7 @@ export class Store implements MemoryHost, EvaluationHost {
       this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
     }
     this.evaluation = openEvaluation(this.db, this, { cases });
+    this.evaluation.start();
   }
 
   close() {
@@ -279,11 +280,12 @@ export class Store implements MemoryHost, EvaluationHost {
   }
 
   /**
-   * Each conversation that auto-clean may delete: not pinned, not in Trash.
+   * Each conversation that auto-clean may delete: not pinned, not in Trash and needed by no test case.
    * Its age counts from its last message, and its size takes in its tool
    * records, screenshots and copied images.
    */
   conversationItems(): StoredItem[] {
+    const inUse = this.evaluation.chatsInUse();
     return this.db.prepare(`SELECT c.id, COALESCE(m.last, c.created_at) AS at,
       COALESCE(m.bytes, 0) + COALESCE(s.bytes, 0) + COALESCE(t.bytes, 0) AS bytes FROM conversations c
       LEFT JOIN (SELECT conversation_id, MAX(json_extract(data, '$.createdAt')) AS last,
@@ -294,7 +296,7 @@ export class Store implements MemoryHost, EvaluationHost {
         SUM(LENGTH(CAST(tools.data AS BLOB)) + COALESCE(LENGTH(tool_files.bytes), 0)) AS bytes
         FROM tools JOIN runs ON runs.id = tools.run_id LEFT JOIN tool_files ON tool_files.tool_id = tools.id
         GROUP BY runs.conversation_id) t ON t.conversation_id = c.id
-      WHERE c.trashed_at IS NULL AND c.pinned = 0`).all()
+      WHERE c.trashed_at IS NULL AND c.pinned = 0`).all().filter(({ id }) => !inUse.has(id as string))
       .map((row) => ({ id: row.id as string, at: Date.parse(row.at as string), bytes: row.bytes as number }));
   }
 
@@ -644,10 +646,14 @@ export class Store implements MemoryHost, EvaluationHost {
       AND rowid >= (SELECT rowid FROM messages WHERE id = ?) ORDER BY rowid`).all(conversationId, questionId);
     const before = this.db.prepare(`SELECT project_id FROM messages WHERE conversation_id = ?
       AND rowid < (SELECT rowid FROM messages WHERE id = ?) ORDER BY rowid DESC LIMIT 1`).get(conversationId, questionId);
+    const textOf = this.db.prepare("SELECT json_extract(data, '$.text') AS text FROM messages WHERE id = ?");
     const move = this.db.prepare("UPDATE messages SET rowid = (SELECT max(rowid) + 1 FROM messages) WHERE id = ?");
     this.transaction(() => {
       for (const message of history)
-        if (message.role === "assistant") this.message(conversationId, message, before?.project_id as string | null | undefined);
+        if (message.role === "assistant") {
+          if (textOf.get(message.id)?.text !== message.text) this.evaluation.recovered(conversationId, message);
+          this.message(conversationId, message, before?.project_id as string | null | undefined);
+        }
       for (const row of current) move.run(row.id);
     });
   }
@@ -808,6 +814,26 @@ export class Store implements MemoryHost, EvaluationHost {
 
   addTool(runId: string, name: string, input: unknown, output: unknown) {
     this.finishTool(this.startTool(runId, name, input).id, output);
+  }
+
+  inUse(versionIds: string[]) {
+    return this.evaluation.inUse(versionIds);
+  }
+
+  forgotten(values: StoredValue[]) {
+    this.evaluation.forgotten(values);
+  }
+
+  *texts() {
+    for (const { id, chatId, text } of this.db.prepare("SELECT id, conversation_id AS chatId, json_extract(data, '$.text') AS text FROM messages").iterate())
+      yield { id: id as string, chatId: chatId as string, text: text as string };
+    for (const { id, chatId, text } of this.db.prepare(`SELECT tools.id, conversation_id AS chatId, json_extract(tools.data, '$.input.query') AS text FROM tools
+      JOIN runs ON runs.id = run_id WHERE json_extract(tools.data, '$.name') = 'memory_search'`).iterate()) yield { id: id as string, chatId: chatId as string, text: String(text ?? "") };
+    for (const { id, name, objective, scope } of this.bots()) yield { id, chatId: null, text: `${name}\n${objective}\n${scope}` };
+  }
+
+  openRuns() {
+    return this.db.prepare("SELECT id, conversation_id AS chatId FROM runs WHERE json_extract(data, '$.status') = 'running'").all().map((row) => ({ ...row }) as { id: string; chatId: string });
   }
 
   corrected(event: Corrected) {

@@ -85,7 +85,7 @@ test("the agent marks an earlier answer by quoting it, and only one that its wor
     assert.match((await wrong("Are you sure"))!.error!, /copied exactly from your answer/, "The user's words are no answer");
     assert.equal((await wrong("housing is 20 mm in production")).messageId, "The hand's housing is **20 mm** in production.");
     assert.equal((await wrong("")).messageId, "You are welcome.", "Blank is not given");
-    assert.deepEqual(store.snapshot(chat.id)!.tools.at(-2)!.input, { note: "It is 18 mm." }, "Forgetting would not reach the quoted words here");
+    assert.deepEqual(store.snapshot(chat.id)!.tools.at(-2)!.input, {}, "Forgetting would not reach the quoted words here");
     assert.equal(store.snapshot(chat.id)!.wrongAnswers.length, 2);
   } finally { await workspace.close().catch(() => {}); store.close(); }
 });

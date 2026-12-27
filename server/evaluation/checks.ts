@@ -2,15 +2,18 @@ import type { SavedMemory } from "../../shared/types.ts";
 import { MemoryError } from "../memory/index.ts";
 import type { EvaluationHost } from "./host.ts";
 
+/** In place of what said something that the user has forgotten since. */
+export type Gone = { forgotten: true };
+
 /** What should be so: a value by its id or, where Relay holds none, as a person wrote it. */
-export type Fact = { versionId: string } | Pick<SavedMemory, "projectId" | "key" | "content" | "appliesTo">;
+export type Fact = Gone | { versionId: string } | Pick<SavedMemory, "projectId" | "key" | "content" | "appliesTo">;
 
 /** One question and what a right answer to it holds. */
 export interface Check {
   id: string;
   /** "flagged": the question itself. "next use": the same thing asked in a fresh chat. "control": something near it that was right and must stay so. */
   role: "flagged" | "next use" | "control";
-  question: { messageId: string } | { text: string; projectId: string | null };
+  question: Gone | { messageId: string } | { text: string; projectId: string | null };
   /** Null: the message decided nothing, so nothing may be saved. */
   expects: Fact | null;
   forbids: Fact[];
@@ -32,8 +35,12 @@ export interface Expected {
 const invalid = (message: string) => new MemoryError("invalid", message);
 const roles = ["flagged", "next use", "control"];
 
-/** Reads checks that a person wrote, edited or verified. */
-export function readChecks(raw: unknown, host: EvaluationHost): Check[] {
+/** The messages that a check rests on. */
+export const messagesOf = ({ source, question }: Check): string[] => [source ?? [], "messageId" in question ? question.messageId : []].flat();
+
+/** Reads checks that a person wrote, edited or verified. What those of `before` name may be gone. */
+export function readChecks(raw: unknown, host: EvaluationHost, before: Check[]): Check[] {
+  const known = new Set(before.flatMap(messagesOf));
   if (!Array.isArray(raw) || raw.length > 20) throw invalid("Send at most 20 checks.");
   const text = (value: unknown, name: string, most = 2000) => {
     if (typeof value !== "string" || !value.trim() || value.length > most) throw invalid(`${name} must be a text of at most ${most} characters.`);
@@ -44,11 +51,12 @@ export function readChecks(raw: unknown, host: EvaluationHost): Check[] {
     return id as string | null;
   };
   const message = (id: unknown) => {
-    if (typeof id !== "string" || !host.chatOf(id)) throw invalid("Message not found.");
+    if (typeof id !== "string" || !known.has(id) && !host.chatOf(id)) throw invalid("Message not found.");
     return id;
   };
   const fact = (value: Record<string, unknown> | null | undefined): Fact => {
     if (!value) throw invalid("A check needs a value.");
+    if (value.forgotten === true) return { forgotten: true };
     if (!("versionId" in value)) return {
       projectId: project(value.projectId ?? null), key: text(value.key, "The name", 100), content: text(value.content, "The value"),
       appliesTo: value.appliesTo ? text(value.appliesTo, "The case", 100) : "",
@@ -62,7 +70,7 @@ export function readChecks(raw: unknown, host: EvaluationHost): Check[] {
     if (!Array.isArray(item.forbids) || item.forbids.length > 20) throw invalid("Send at most 20 forbidden values.");
     return {
       id: text(item.id, "The check's id", 100), role: item.role as Check["role"],
-      question: item.question?.messageId !== undefined ? { messageId: message(item.question.messageId) }
+      question: item.question?.forgotten === true ? { forgotten: true } : item.question?.messageId !== undefined ? { messageId: message(item.question.messageId) }
         : { text: text(item.question?.text, "The question"), projectId: project(item.question.projectId ?? null) },
       expects: item.expects === null ? null : fact(item.expects), forbids: item.forbids.map(fact),
       source: item.source === null || item.source === undefined ? null : message(item.source),

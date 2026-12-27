@@ -78,7 +78,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   addVpnSites(workspace.app, dataDir);
   addConversationPins(workspace.app, store);
   const stored = addStoredData(workspace.app, store, [
-    conversationsData(store, () => void workspace.purgeTrash()), browserHistoryData(store), highlightsData(store),
+    conversationsData(store, () => void workspace.purgeTrash()), browserHistoryData(store), highlightsData(store), store.evaluation.stored(),
   ]);
   // A clean-up that fails must not stop the server or its start.
   const cleanStoredData = () => {

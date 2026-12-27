@@ -4,9 +4,11 @@ import type { Corrected } from "../memory/index.ts";
 import type { EvaluationHost } from "./host.ts";
 
 /** One report that an answer was wrong, or that its question was in the wrong project. */
-export interface Report extends WrongAnswer {
+export interface Report extends Omit<WrongAnswer, "note"> {
   id: number;
   kind: "wrong" | "project";
+  /** Null: it said something that the user has forgotten since. */
+  note: string | null;
   /** The user's last message when it was reported, where the mistake came to light. Null: nothing was said since the answer. */
   foundIn: string | null;
   /** The number of the change to memory by which the user's correction moved things. */
@@ -30,7 +32,7 @@ export class Flags {
     this.db = db;
     this.host = host;
     db.exec(`CREATE TABLE IF NOT EXISTS flags (
-        id INTEGER PRIMARY KEY, chat_id TEXT NOT NULL, message_id TEXT NOT NULL, by TEXT NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL,
+        id INTEGER PRIMARY KEY, chat_id TEXT NOT NULL, message_id TEXT NOT NULL, by TEXT NOT NULL, kind TEXT NOT NULL, note TEXT, at TEXT NOT NULL,
         found_in TEXT, change_seq INTEGER, moved TEXT, case_id TEXT, withdrawn_at TEXT
       );
       CREATE INDEX IF NOT EXISTS flags_chat ON flags(chat_id);
@@ -41,18 +43,17 @@ export class Flags {
   /**
    * Until 2026-12-27 a mark was a row of `wrong_answers`, one for an answer. An
    * older release that runs here again makes and fills that table anew, so
-   * this then repeats for what was marked there. Gives the chats of the
-   * reports, some of which it may have deleted, or none when it was not here.
+   * this then repeats for what was marked there. Says whether one was here.
    * `foundIn` tells where a mistake of a chat came to light, for one marked then.
    */
-  carryMarks(foundIn: (chatId: string, messageId: string, at: string) => string | null): string[] {
-    if (!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'wrong_answers'").get()) return [];
+  carryMarks(foundIn: (chatId: string, messageId: string, at: string) => string | null): boolean {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'wrong_answers'").get()) return false;
     for (const { data } of this.db.prepare("SELECT data FROM wrong_answers ORDER BY rowid").all()) {
       const mark = JSON.parse(data as string) as WrongAnswer, chatId = this.host.chatOf(mark.messageId);
       if (chatId) this.add(chatId, { ...mark, kind: "wrong", foundIn: foundIn(chatId, mark.messageId, mark.at) });
     }
     this.db.exec("DROP TABLE wrong_answers");
-    return this.db.prepare("SELECT DISTINCT chat_id AS id FROM flags").all().map(({ id }) => id as string);
+    return true;
   }
 
   private read(where: string, ...values: Array<string | number>): Report[] {
@@ -76,6 +77,11 @@ export class Flags {
   /** The reports about a message that were not taken back. */
   standing(messageId: string): Report[] {
     return this.read("message_id = ? AND withdrawn_at IS NULL", messageId);
+  }
+
+  /** The chats that have reports. */
+  chats(): string[] {
+    return this.db.prepare("SELECT DISTINCT chat_id AS id FROM flags").all().map(({ id }) => id as string);
   }
 
   /** The reports in a case, also those taken back. */
@@ -103,10 +109,16 @@ export class Flags {
 
   /** The mark on each answer: the user's, or else the agent's last. */
   marksIn(chatId: string): WrongAnswer[] {
-    return this.db.prepare(`SELECT message_id AS messageId, by, note, at FROM flags AS mark WHERE chat_id = ? AND kind = 'wrong' AND withdrawn_at IS NULL
+    return this.db.prepare(`SELECT message_id AS messageId, by, COALESCE(note, '') AS note, at FROM flags AS mark WHERE chat_id = ? AND kind = 'wrong' AND withdrawn_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM flags WHERE message_id = mark.message_id AND kind = 'wrong' AND withdrawn_at IS NULL
         AND (by = 'user', id) > (mark.by = 'user', mark.id)) ORDER BY id`)
       .all(chatId).map((row) => ({ ...row }) as unknown as WrongAnswer);
+  }
+
+  /** Takes out the notes that `gone` picks. */
+  clearNotes(gone: (note: string, caseId: string | null) => boolean) {
+    const clear = this.db.prepare("UPDATE flags SET note = NULL WHERE id = ?");
+    for (const { id, note, caseId } of this.read("note <> ''")) if (gone(note!, caseId)) clear.run(id);
   }
 
   chatDeleted(chatId: string) {

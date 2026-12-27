@@ -236,7 +236,7 @@ value, when the page went on saying it in other words, in a line reformatted
 since, or in one the user chose to keep. An undone value stays privately in
 memory's history, for tests, until the user forgets it for good or its chat is
 deleted. One without a chat, also one written or edited by hand, is erased by
-the Undo.
+the Undo. One that a test case uses stays until none does.
 
 This list joins steps in a row that were given the same. The records behind it
 say more, for code only so far. `store.memory.record(runId)` has a row for each
@@ -267,10 +267,11 @@ the model was not given. It proposes that value as right, the one given in its
 place as wrong, the same question in a fresh chat, and what must stay as it is
 beside it. When it finds none, a person names the message that decided the
 matter (`PUT /api/cases/:id/source`). A proposal is no verdict. Only a person
-verifies checks (`PUT …/checks`) and confirms, keeps for later, defers,
-dismisses or withdraws the case (`POST …/review`); a case can be confirmed once
-one check is verified. `POST …/split` makes a second case of the same answer,
-for another problem with it, and `DELETE` removes a case but not the mark.
+verifies checks (`PUT …/checks`, which names the `version` it saw) and
+confirms, keeps for later, defers, dismisses or withdraws the case (`POST
+…/review`); a case can be confirmed once one check is verified. `POST …/split`
+makes a second case of the same answer, for another problem with it, and
+`DELETE` removes a case but not the mark.
 
 Each part of a case, its `inputs`, `expected` checks and `membership`, has
 versions with numbers of its own. `missing` says what each kind of replay lacks,
@@ -278,6 +279,26 @@ worked out at each read: `retrieval` finds and picks the values again, `manager`
 also saves them again. Neither is built yet. A case shows
 only why it is `unavailable` while its chat is in Trash, or when its question was
 put in another project and no report of the case is about that.
+
+A forget reaches the cases (`forgotten.ts`). It takes the value out of every
+note and check that says it, and out of all that a person wrote in a case about
+that value. Messages that say it stay in their chats, but no case shows or uses
+them again. The same holds for a page, for the words of another value, for the
+reply of a run under way, and for one from before the forget that is recovered
+later. It goes by words: any text with the same quantity, such as 18 mm, counts
+as saying it, and so does a line with most words of a value without one. In a
+case about something else it does not see the same said in other words. The
+agent's notes are not kept in a chat that had something forgotten in it, since
+the agent still has that chat before it. What is said or saved after the forget
+counts as said again, also by the agent, or in a page or a bot that the user
+saves with the old words still in it.
+
+An undone value that a case uses stays when its chat is deleted, and is erased
+once no case uses it. Automatic clean-up, and Clear in **Stored data**, keep
+the chats that a case needs. A dismissed or withdrawn case needs nothing, so
+what it used can go, and stays gone if the case is opened again. A deleted chat
+takes its cases along. **Stored data** lists the cases as **Test cases** and
+can clear them.
 
 There are no cases, only marks, where the data folder lies in a Git checkout, as
 `runtime/` does, or is open to other accounts. To try them, point

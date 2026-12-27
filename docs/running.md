@@ -224,9 +224,10 @@ MB. It does not reach your backups, and the original message stays in its chat.
 An undone memory stays privately in the database until you choose **Forget for
 good** or its chat is deleted, by you or by auto-clean. Both clear it from the
 file in the same way. A memory whose chat is already deleted, or that you wrote
-or edited yourself, is cleared as soon as it is undone. After a deleted chat or
-such an Undo, its words can still stand in an old version of a project's page or
-in a suggestion for one, which only a forget clears. What the agent found or
+or edited yourself, is cleared as soon as it is undone. While a test case uses
+an undone memory, it stays longer, until no case does. After a deleted chat or
+such an Undo, its words can still stand in an old version of a project's page
+or in a suggestion for one, which only a forget clears. What the agent found or
 read of a deleted chat from another chat also stays, with that other chat.
 
 To go back to a release without the memory history (`server/memory/history.ts`),
@@ -245,7 +246,15 @@ it again, with what the older one recorded in between.
 A release from before `server/evaluation/` shows only the answers that are
 marked wrong while it runs. The earlier marks stay in the database, but they
 cannot be seen or taken back there. The next start of a release with that folder
-shows both, and removes the marks of chats deleted in between.
+shows both, and removes the marks of chats deleted in between. The older one does
+not know the test cases either: what you forget there stays in them and in the
+notes on your marks. If you may forget something there, first clear **Test
+cases** in **Stored data** and take back the marks whose notes say it.
+
+Each answer marked wrong becomes a private test case in the same database,
+unless the data folder lies in a Git checkout or is open to other accounts.
+Forgetting a memory also takes it out of these cases and of the notes on your
+marks.
 
 ## Manage app servers
 

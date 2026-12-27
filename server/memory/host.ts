@@ -1,4 +1,5 @@
 import type { Bot, MemoryCheck, Message, Run, ToolRecord } from "../../shared/types.ts";
+import type { StoredValue } from "./history.ts";
 
 /** A chat as memory reads it. The host may read each list only when it is asked for. */
 export interface Chat {
@@ -48,6 +49,10 @@ export interface MemoryHost {
   addTool(runId: string, name: string, input: unknown, output: unknown): void;
   /** The user put an answered question in another project. Called for each question that a correction moves, inside that change, once all of it is done. */
   corrected(event: Corrected): void;
+  /** Whether a test uses one of these values, so that they stay privately though their chat goes. */
+  inUse(versionIds: string[]): boolean;
+  /** The user forgets these values, and all that says them must go. Called inside that change, while memory still has them. */
+  forgotten(values: StoredValue[]): void;
   /** Rewrites the kept records of these tools in every chat, so that a forget reaches them. */
   rewriteTools(names: string[], rewrite: (record: ToolRecord) => ToolRecord): void;
   /** Runs `work` whole or not at all. Inside another transaction it is a part of that one, which can still fail as a whole. */

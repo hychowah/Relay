@@ -9,7 +9,7 @@ adds, moves or removes an area.
 |---|---|---|---|
 | Service | `server/`, except `server/memory/` and `server/evaluation/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown; `run-steps.ts`: its model steps, what the provider answered and which text each wrote), the releases of Relay that ran, with their source (`releases.ts`), the clearing of deleted text from the database file (`erased-text.ts`), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/`, the `index.ts` of Memory and of Evaluation |
 | Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, the numbered changes to them from which any past state is rebuilt (`history.ts`, `state.ts`), the record of what each step was given (`reads.ts`), projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
-| Evaluation | `server/evaluation/` | What was wrong with Relay's answers: the reports by the user or the agent (`flags.ts`) and the private test cases made of them (`cases.ts`, `inputs.ts`), for which the data folder must be private (`private-folder.ts`), with the checks that Relay proposes (`draft.ts`) and a person reviews (`view.ts`, `review.ts`). `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts`, Memory's `index.ts` |
+| Evaluation | `server/evaluation/` | What was wrong with Relay's answers: the reports by the user or the agent (`flags.ts`) and the private test cases made of them (`cases.ts`, `inputs.ts`), for which the data folder must be private (`private-folder.ts`), with the checks that Relay proposes (`draft.ts`) and a person reviews (`view.ts`, `review.ts`), and what a forget takes out of them (`forgotten.ts`). `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts`, Memory's `index.ts` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -107,10 +107,17 @@ client and the web page from the same records.
   links have no number. An undone value, or one that a correction moved, goes to
   `ended_memories`. Only `history.ts` reads the values there, to rebuild past
   states for tests. A Forget erases them there too, and a deleted chat those of
-  its own that have no new place. An Undo keeps none without a chat. An older
+  its own that have no new place. An Undo keeps none without a chat. Only a value
+  that a test case uses stays longer (`MemoryHost.inUse`), and every change to
+  the cases in `cases.ts` lets memory erase what none uses any more. An older
   release inserts into memory's tables by position, so a new column goes into a
   table's JSON or into a table of its own. Only `memory_changes`, `ended_memories` and
   `memory_reads` can grow: every insert into them names its columns.
+- Not checked by a rule: a test case refers to messages and values by their ids.
+  Only a report's note, what a person writes in a check and a bot's text are
+  text of its own. New text there must be in the reach of `forgotten.ts`, and a
+  message is shown only by way of `view.ts` or `review.ts`, which leave out what
+  says something forgotten.
 - Not checked by a rule: each step begins and records what memory gave it in one
   transaction (`agentContext` in `app.ts`). OpenCode asks for that again before
   every request, also for a retry and after a compaction. The plugin names the

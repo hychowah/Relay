@@ -270,7 +270,7 @@ test("a deleted chat leaves other chats' records of what still stands", async (t
   assert.deepEqual(tools(), before);
 });
 
-test("a deleted chat leaves the values it is told to keep, with the copies of them", async (t) => {
+test("a deleted chat leaves the undone values that a test uses, with the copies of them, until none does", async (t) => {
   const db = open(t), hand = await db.project("Hand"), arm = await db.project("Arm"), readers = [{ botId: null, projectId: hand }];
   const chat = db.store.createConversation("Chat", "session"), scope = "shared";
   const { results } = db.ask(chat.id, "One and two", ["memory_save", { scope, key: "one", content: "1", words: "One" }], ["memory_save", { scope, key: "two", content: "2", words: "two" }]);
@@ -279,8 +279,13 @@ test("a deleted chat leaves the values it is told to keep, with the copies of th
   db.store.memory.correct(run.id, arm);
   const [copy] = await db.request("GET", `/api/memories?projectId=${arm}`) as SavedMemory[];
   for (const { versionId } of [...results, copy]) await db.request("DELETE", `/api/memories/versions/${versionId}`);
-  db.store.memory.chatDeleted(chat.id, [results[0].versionId, moved.versionId]);
+  let used = [results[0].versionId, moved.versionId];
+  t.mock.method(db.store, "inUse", (ids: string[]) => ids.some((id) => used.includes(id)));
+  db.store.memory.chatDeleted(chat.id);
   assert.deepEqual(db.store.memory.stateAt(n, readers).memories.map(({ versions: [{ content, sourceConversationId }] }) => [content, sourceConversationId]), [["1", undefined], ["3", undefined]]);
+  used = [moved.versionId];
+  db.store.memory.eraseUnneeded();
+  assert.deepEqual(db.store.memory.stateAt(n, readers).memories.map(({ versions: [{ content }] }) => content), ["3"]);
 });
 
 test("a value that is undone when its chat is gone, or that the user wrote, goes for good", async (t) => {

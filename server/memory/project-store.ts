@@ -175,6 +175,12 @@ export class ProjectStore {
     if (suggestion.conversationId !== null) this.takeOut(id, suggestion.takesOut ?? []);
   }
 
+  /** Every page that is there, as it stands and in its kept versions. */
+  pages(): Array<{ projectId: string; version: number; text: string }> {
+    return this.db.prepare("SELECT id AS projectId, page_version AS version, page AS text FROM projects UNION SELECT project_id, version, text FROM project_pages")
+      .all().map((row) => ({ ...row }) as unknown as { projectId: string; version: number; text: string });
+  }
+
   /** Drops the kept versions of a project's page or, with null, of every page: they may hold a forgotten value in any words. */
   dropCopies(id: string | null) {
     this.db.prepare("DELETE FROM project_pages WHERE ? IS NULL OR project_id = ?").run(id, id);

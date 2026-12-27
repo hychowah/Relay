@@ -81,19 +81,22 @@ export interface MemorySave {
   ended: { how: "undone" | "moved"; position: number; at: string; movedTo?: string | null } | { how: "forgotten" } | null;
 }
 
+type HistoryHost = Pick<MemoryHost, "transaction" | "clock" | "release" | "erased" | "inUse">;
+
 /**
  * The numbered changes to memory, and the values that Undo and corrections
  * took away. Those are kept privately, to rebuild past states for tests:
- * nothing else reads them. A forget erases them, and so does deleting their
- * chat, unless they have a new place. An Undo keeps none without a chat.
+ * nothing else reads them. A forget erases them. So does deleting their chat,
+ * unless they have a new place, and an Undo of one without a chat; but one
+ * that a test uses stays until none does.
  */
 export class History {
   private db: DatabaseSync;
-  private host: Pick<MemoryHost, "transaction" | "clock" | "release" | "erased">;
+  private host: HistoryHost;
   /** The change under way. */
   private current?: { seq: number; did: Change };
 
-  constructor(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock" | "release" | "erased">) {
+  constructor(db: DatabaseSync, host: HistoryHost) {
     this.db = db;
     this.host = host;
   }
@@ -195,15 +198,15 @@ export class History {
   }
 
   /**
-   * The values kept only privately that were saved from a chat, with their
-   * copies: undone, or taken out by a correction without a new place. One of
-   * `kept` stays, and so does the one that a correction made from it, since
-   * erasing that takes both.
+   * The values kept only privately that nothing needs once chat `chatId` is
+   * gone, with their copies: undone, or taken out by a correction without a new
+   * place. One with a chat is still there for the user to forget. One that a
+   * test uses stays with its copies, since erasing any takes them all.
    */
-  privateFrom(chatId: string, kept: string[]): EndedValue[] {
-    const last = this.db.prepare("SELECT version_id AS id FROM ended_memories WHERE moved_to IS NULL AND json_extract(data, '$.sourceConversationId') = ?")
-      .all(chatId).map((row) => this.withCopies([row.id as string])).filter((copies) => !copies.some((copy) => kept.includes(copy)));
-    return this.ended(last.flat());
+  unneeded(chatId: string | null): EndedValue[] {
+    const last = this.db.prepare("SELECT version_id AS id FROM ended_memories WHERE moved_to IS NULL AND COALESCE(json_extract(data, '$.sourceConversationId'), ?1, '') = COALESCE(?1, '')")
+      .all(chatId).map((row) => this.withCopies([row.id as string]));
+    return this.ended(last.filter((copies) => !this.host.inUse(copies)).flat());
   }
 
   /** These ended values, each with the memory it was in. */
@@ -231,7 +234,7 @@ export class History {
   }
 
   /** These values with the copies that corrections left of them in other projects. */
-  private withCopies(versionIds: string[]): string[] {
+  withCopies(versionIds: string[]): string[] {
     return this.db.prepare(`WITH RECURSIVE copies(id) AS (SELECT value FROM json_each(?)
       UNION SELECT version_id FROM ended_memories JOIN copies ON moved_to = copies.id) SELECT id FROM copies`)
       .all(JSON.stringify(versionIds)).map((row) => row.id as string);
@@ -252,10 +255,10 @@ export class History {
     return lacking.map(({ botId, projectId }) => ({ botId, projectId }));
   }
 
-  /** These values with their memories, also those kept only privately. One forgotten is left out. */
-  valuesById(versionIds: string[]): StoredValue[] {
+  /** These values, or all, with their memories, also those kept only privately. One forgotten is left out. */
+  valuesById(versionIds?: string[]): StoredValue[] {
     return this.db.prepare(`SELECT memory_id AS id, bot_id AS botId, project_id AS projectId, key, applies_to AS appliesTo, data, until_seq IS NOT NULL AS ended
-      FROM ${values} WHERE version_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(versionIds))
+      FROM ${values} WHERE ?1 IS NULL OR version_id IN (SELECT value FROM json_each(?1))`).all(versionIds ? JSON.stringify(versionIds) : null)
       .map(({ data, ended, ...memory }) => ({ ...memory as Pick<SavedMemory, "id" | "botId" | "projectId" | "key" | "appliesTo">, ...versionOf(data), ended: ended === 1 }));
   }
 

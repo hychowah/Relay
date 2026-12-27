@@ -64,11 +64,11 @@ const owner = "COALESCE(memories.project_id, memories.bot_id, '')";
 /** The memories, their values and what each run was given of them. */
 export class MemoryStore {
   private db: DatabaseSync;
-  private host: Pick<MemoryHost, "rewriteTools" | "clock">;
+  private host: Pick<MemoryHost, "rewriteTools" | "clock" | "forgotten">;
   private projects: Pick<ProjectStore, "forget" | "dropCopies">;
   private history: History;
 
-  constructor(db: DatabaseSync, host: Pick<MemoryHost, "rewriteTools" | "clock">, projects: Pick<ProjectStore, "forget" | "dropCopies">, history: History) {
+  constructor(db: DatabaseSync, host: Pick<MemoryHost, "rewriteTools" | "clock" | "forgotten">, projects: Pick<ProjectStore, "forget" | "dropCopies">, history: History) {
     this.db = db;
     this.host = host;
     this.projects = projects;
@@ -161,7 +161,7 @@ export class MemoryStore {
   /**
    * Takes back one value, so the value before it stands again. It stays
    * privately in the history while its chat is there, from which the user can
-   * forget it, and else goes for good; false then. Taking back the only one also keeps its name
+   * forget it. Without a chat, false then, it goes for good, unless a test uses it. Taking back the only one also keeps its name
    * from being saved again, unless the user says it at `at` or later, and
    * clears the records of past runs. A wrong save says nothing against the
    * user's own page, but the agent's waiting suggestion may hold it.
@@ -172,7 +172,7 @@ export class MemoryStore {
     const id = found.memory_id as string, memory = this.place(id)!, kept = versionOf(found.data).sourceConversationId !== undefined;
     this.history.change(() => {
       this.history.end(versionId);
-      if (!kept) this.eraseEnded(this.history.ended([versionId]));
+      if (!kept) this.eraseUnneeded();
       if (this.versions(id).length) return;
       this.history.forgetName(memory, memory.key, at);
       this.projects.forget(memory.projectId, memory.key, [], []);
@@ -261,6 +261,8 @@ export class MemoryStore {
 
   /** Erases values of a memory with their moved copies. Where they were seen, the kept versions of the page and, in a project they were moved from, the waiting suggestion may hold them too. */
   private erase(versionIds: string[], { projectId, key }: MemoryScope & { key: string }) {
+    const forgotten = this.history.valuesById(this.history.withCopies(versionIds));
+    if (forgotten.length) this.host.forgotten(forgotten);
     this.projects.dropCopies(projectId);
     for (const from of new Set(this.history.erase(versionIds).map((owner) => owner.projectId))) if (from !== projectId) {
       this.projects.dropCopies(from);
@@ -303,15 +305,19 @@ export class MemoryStore {
 
   /**
    * Keeps the memories a deleted conversation left, without their link to it.
-   * A value from it that is kept only privately goes, unless it is one of
-   * `kept`.
+   * A value from it that is kept only privately goes, unless a test uses it.
    */
-  chatDeleted(conversationId: string, kept: string[]) {
-    const gone = this.history.privateFrom(conversationId, kept);
-    if (gone.length) this.history.change(() => this.eraseEnded(gone));
+  chatDeleted(conversationId: string) {
+    this.eraseUnneeded(conversationId);
     this.db.prepare(`UPDATE memory_versions SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
       WHERE json_extract(data, '$.sourceConversationId') = ?`).run(conversationId);
     this.history.unlink(conversationId);
+  }
+
+  /** Erases the values kept only privately that have no chat, or only this one, and that no test uses. */
+  eraseUnneeded(chatId: string | null = null) {
+    const gone = this.history.unneeded(chatId);
+    if (gone.length) this.history.change(() => this.eraseEnded(gone));
   }
 
   /**

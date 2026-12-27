@@ -36,7 +36,7 @@ export function draft(host: EvaluationHost, { botId, inputs, question, answer, r
   };
   const moved = reports.flatMap((report) => report.moved ?? []), given = new Set(inputs.reads.flatMap(({ included }) => included));
   const readable = known([inputs.project?.id ?? null, ...moved.map(({ after }) => after.projectId)]);
-  const told = [question.text, ...reports.map(({ note }) => note)].join("\n");
+  const told = [question.text, ...reports.map(({ note }) => note ?? "")].join("\n");
   const fits = picked ? readable.filter((value) => value.sourceMessageId === picked)
     : readable.filter((value) => !given.has(value.versionId) &&
       // What the question itself says was no secret to the answer, unless it went to the wrong project.

@@ -1,5 +1,6 @@
 import type { Bot, Message, Run } from "../../shared/types.ts";
 import type { Chat, MemoryRead } from "../memory/index.ts";
+import type { Forgotten } from "./forgotten.ts";
 import type { EvaluationHost } from "./host.ts";
 
 /** One time that memory gave the run something, by ids. */
@@ -22,7 +23,7 @@ export interface CaseInputs {
   cutoff: { position: number; at: string } | null;
   /** The project whose values it was given beside the bot's and the shared ones, with a null id for none. Null: not recorded. */
   project: { id: string | null } | null;
-  /** Null for no bot. `changed`: its text of the time is not known any more. */
+  /** Null for no bot. `changed`: its text of the time is not known any more, or says something forgotten. */
   bot: Pick<Bot, "id" | "name" | "objective" | "scope" | "appIds"> | { id: string; changed: true } | null;
   /** Up to that step, in order, or all of the run's when the step is not recorded. */
   reads: InputRead[];
@@ -39,7 +40,7 @@ export function exchange({ messages, runs }: Pick<Chat, "messages" | "runs">, me
 }
 
 /** The inputs of the case about a message, from what was recorded at the time. */
-export function inputsOf(host: EvaluationHost, chatId: string, messageId: string): CaseInputs {
+export function inputsOf(host: EvaluationHost, forgotten: Forgotten, chatId: string, messageId: string): CaseInputs {
   const chat = host.chat(chatId, true)!, { question, run } = exchange(chat, messageId);
   const wrote = run && host.steps.of(run.id).find((step) => step.messageId === messageId);
   const all = (run ? host.memory.record(run.id).reads : []).filter(({ path }) => path !== "check");
@@ -52,7 +53,7 @@ export function inputsOf(host: EvaluationHost, chatId: string, messageId: string
     questionId: question?.id ?? null, runId: run?.id ?? null, releaseId: run?.releaseId ?? null, effort: run?.effort ?? null,
     step: wrote?.step ?? null, cutoff: wrote ? { position: wrote.seq, at: wrote.at } : null,
     project: given.length && given.every((read) => read.projectId === projectId) ? { id: projectId } : null,
-    bot: !chat.botId ? null : bot && run && bot.updatedAt <= run.startedAt
+    bot: !chat.botId ? null : bot && run && bot.updatedAt <= run.startedAt && bot.updatedAt > (forgotten.at(bot.id) ?? "")
       ? { id: bot.id, name: bot.name, objective: bot.objective, scope: bot.scope, appIds: bot.appIds } : { id: chat.botId, changed: true },
     reads: reads.map(({ step, path, toolId, position, at, projectId, returned, leftOut, characters, memories, page }) => ({
       step, path, toolId, position, at, projectId, returned, leftOut, characters,

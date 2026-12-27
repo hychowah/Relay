@@ -87,8 +87,10 @@ export interface Memory {
   /** Checks an answered question once for something to keep. Never throws; records how it ended. `again`: after a correction. */
   afterReply(runId: string, complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again?: boolean): Promise<void>;
   record(runId: string): RunRecord;
-  /** These values with their memories, also those that Undo or a correction took out, for tests only. One forgotten is left out. */
-  values(versionIds: string[]): StoredValue[];
+  /** Every project's page, as it stands and in the versions that Relay keeps. */
+  pages(): Array<{ projectId: string; version: number; text: string }>;
+  /** These values, or all, with their memories, also those that Undo or a correction took out, for tests only. One forgotten is left out. */
+  values(versionIds?: string[]): StoredValue[];
   /** The number of the last change to what memory holds. Each change is whole: a tool call, or a correction with all it moves, is one. */
   position(): number;
   /** What these readers could see after change `n`, and what is no longer known of it. */
@@ -108,11 +110,13 @@ export interface Memory {
   /** Undefined for no such project. */
   projectName(id: string): string | undefined;
   /**
-   * Keeps the memories a chat left, without their link to it. Erases the
-   * values from it that are kept only privately, but those of `kept`, and what
-   * was recorded of its readings. Call it inside the transaction that deletes the chat.
+   * Keeps the memories a chat left, without their link to it. Erases what was
+   * recorded of its readings, and the values from it that are kept only
+   * privately and that no test uses. Call it inside the transaction that deletes the chat.
    */
-  chatDeleted(chatId: string, kept?: string[]): void;
+  chatDeleted(chatId: string): void;
+  /** Erases the values kept only privately that have no chat and that no test uses. Call it when a test stops using values. */
+  eraseUnneeded(): void;
   /** The user's own side: `/api/memories` and `/api/projects`. A refusal is thrown. */
   routes(): Hono;
 }
@@ -175,6 +179,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
       ] };
     },
     values: (versionIds) => history.valuesById(versionIds),
+    pages: () => projects.pages(),
     position: () => history.position(),
     stateAt: states.at,
     load: states.load,
@@ -189,8 +194,9 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
     correct: (runId, projectId) => history.change(() => placing.correct(runId, projectId, "user"), { chatId: host.run(runId)!.conversationId }),
     shownIn: (chatId) => ({ ...memories.savesFrom(chatId), openSuggestions: projects.openSuggestions(chatId) }),
     projectName: (id) => projects.nameOf(id),
-    chatDeleted(chatId, kept = []) {
-      memories.chatDeleted(chatId, kept);
+    eraseUnneeded: () => memories.eraseUnneeded(),
+    chatDeleted(chatId) {
+      memories.chatDeleted(chatId);
       reads.chatDeleted(chatId);
     },
     routes() {

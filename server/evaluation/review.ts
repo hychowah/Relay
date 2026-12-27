@@ -3,6 +3,7 @@ import { MemoryError } from "../memory/index.ts";
 import type { CaseParts, CaseRow, Cases, CaseStatus } from "./cases.ts";
 import { readChecks } from "./checks.ts";
 import type { Flags } from "./flags.ts";
+import type { Forgotten } from "./forgotten.ts";
 import type { EvaluationHost } from "./host.ts";
 import { exchange } from "./inputs.ts";
 import { blocked, type CaseView, view } from "./view.ts";
@@ -17,10 +18,10 @@ const decisions: Record<string, { status: CaseStatus; set?: CaseParts["membershi
  * What a person does with the cases, over HTTP. `propose` drafts checks anew
  * from the message that a person says decided the matter. A refusal is thrown.
  */
-export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, { off, now, propose, remove }: {
-  off(): string | null; now(): string; propose(row: CaseRow, source: string): CaseParts["expected"]; remove(id: string): void;
+export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, forgotten: Forgotten, { off, now, propose, erase }: {
+  off(): string | null; now(): string; propose(row: CaseRow, source: string): CaseParts["expected"]; erase(ids: string[]): void;
 }): Hono {
-  const app = new Hono(), show = (id: string): CaseView => view(host, flags, cases, cases.get(id)!);
+  const app = new Hono(), show = (id: string): CaseView => view(host, flags, cases, forgotten, cases.get(id)!);
   /** The case, which must be prepared and usable to be changed. */
   const open = (id: string): CaseRow => {
     const row = cases.get(id);
@@ -32,10 +33,15 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, {
     return row;
   };
   /** A change is made to the version that the person saw, so that it brings back nothing that was taken out since. */
-  const seen = (id: string, revision: unknown) => {
+  const seen = (id: string, version: unknown) => {
     const latest = cases.latest(id, "expected")!;
-    if (revision !== latest.revision) throw new MemoryError("conflict", "The checks have changed since. Look at them again.");
+    if (version !== forgotten.version(latest.revision)) throw new MemoryError("conflict", "The checks have changed since. Look at them again.");
     return latest;
+  };
+
+  const questionOf = ({ chatId, messageId }: CaseRow) => {
+    const { question } = exchange(host.chat(chatId)!, messageId);
+    return question && !forgotten.at(question.id) ? question.text : null;
   };
 
   app.get("/api/cases", (c) => c.json({
@@ -43,7 +49,7 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, {
     off: off(),
     cases: cases.all().map((row) => {
       const unavailable = blocked(host, flags, cases, row);
-      return { ...row, reports: flags.of(row.id).length, ...unavailable ? { unavailable } : { question: exchange(host.chat(row.chatId)!, row.messageId).question?.text ?? null } };
+      return { ...row, reports: flags.of(row.id).length, ...unavailable ? { unavailable } : { question: questionOf(row) } };
     }),
   }));
   app.get("/api/cases/:id", (c) => {
@@ -51,20 +57,20 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, {
     return c.json(show(c.req.param("id")));
   });
   app.put("/api/cases/:id/checks", async (c) => {
-    const { revision, checks } = await c.req.json(), { id } = open(c.req.param("id"));
-    const { source } = seen(id, revision).data;
-    cases.revise(id, "expected", "user", now(), { source, checks: readChecks(checks, host) });
+    const { version, checks } = await c.req.json(), { id } = open(c.req.param("id"));
+    const { source, checks: before } = seen(id, version).data;
+    host.transaction(() => cases.revise(id, "expected", "user", now(), { source, checks: readChecks(checks, host, before) }));
     return c.json(show(id));
   });
   app.put("/api/cases/:id/source", async (c) => {
-    const { revision, messageId } = await c.req.json(), row = open(c.req.param("id")), before = seen(row.id, revision);
+    const { version, messageId } = await c.req.json(), row = open(c.req.param("id")), before = seen(row.id, version);
     const chat = host.chat(typeof messageId === "string" ? host.chatOf(messageId) ?? "" : ""), message = chat?.messages.find(({ id }) => id === messageId);
     const asked = exchange(host.chat(row.chatId)!, row.messageId).question;
-    if (message?.role !== "user" || !asked || message.createdAt > asked.createdAt)
+    if (message?.role !== "user" || forgotten.at(message.id) || !asked || message.createdAt > asked.createdAt)
       throw new MemoryError("invalid", "Choose a message of yours from before the answer.");
     // What a person wrote or verified stays.
     const checks = before.by === "user" ? before.data.checks : propose(row, messageId).checks;
-    cases.revise(row.id, "expected", before.by, now(), { source: messageId, checks });
+    host.transaction(() => cases.revise(row.id, "expected", before.by, now(), { source: messageId, checks }));
     return c.json(show(row.id));
   });
   app.post("/api/cases/:id/review", async (c) => {
@@ -91,7 +97,7 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, {
   });
   app.delete("/api/cases/:id", (c) => {
     if (!cases.get(c.req.param("id"))) throw new MemoryError("missing", "Test case not found.");
-    remove(c.req.param("id"));
+    erase([c.req.param("id")]);
     return c.json({ deleted: true });
   });
   return app;
