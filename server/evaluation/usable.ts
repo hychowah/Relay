@@ -118,9 +118,10 @@ export class Usable {
       there.push(pageId(projectId, version));
       if (says(text)) this.mark(pageId(projectId, version), null, at);
     }
-    for (const { versionId, words } of this.host.memory.values()) if (!going.has(versionId)) {
+    for (const { versionId, words, sourceMessageId } of this.host.memory.values()) if (!going.has(versionId)) {
       there.push(versionId);
-      if (words && says(words)) this.mark(versionId, null, at);
+      // Also by its message: an older release that deletes the chat takes that link away.
+      if (words && (says(words) || this.forgottenAt(sourceMessageId ?? ""))) this.mark(versionId, null, at);
     }
     for (const { id, chatId } of this.host.openRuns()) this.mark(id, chatId, at);
     this.mark(lastForget, null, at);

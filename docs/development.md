@@ -271,8 +271,9 @@ verifies checks (`PUT …/checks`) and confirms, keeps for later, defers,
 dismisses or withdraws the case (`POST …/review`). Each of these names the
 `version` it saw. A case can be confirmed once a verified check can be used, and
 an edit that leaves none makes it a candidate again. `POST …/split` makes a
-second case of the same answer, for another problem with it, and gives it one or
-more of the reports. `DELETE` removes a case but not the mark.
+second case of the same answer, for another problem with it, and gives it some of
+the reports, never all. In a case with one report, a second problem gets a check
+of its own instead. `DELETE` removes a case but not the mark.
 
 Each part of a case, its `inputs`, `expected` checks and `membership`, has
 versions with numbers of its own. `missing` says what each kind of replay lacks,
@@ -289,15 +290,16 @@ reply of a run under way, and for one from before the forget that is recovered
 later. It goes by words, and rather takes too much than too little: any text
 with the same quantity, such as 18 mm, counts as saying it, and so does a line
 with the memory's name and one of its numbers, or with most words of a value
-without a quantity. A small number alone, or a value of only common words, such
-as "no" or "on", counts just in a line that also has a word of the name. In a case
-about something else it does not see the same said in other words, nor a unit
-written out, such as 18 millimetres. A year counts alone, so that a forgotten
+without a quantity. A small number alone, or a value that has only common words
+beside the name, such as "no" or "on", counts just in a line that also has a word
+of the name. In a case about something else it does not see the same said in other
+words, 18 millimetres for 18 mm, 2,500 mm for 2.5 mm, or "No support needed" for
+"no" under the name "supports". A year counts alone, so that a forgotten
 28 December 2026 takes every note that says 2026. The agent's notes are not kept
 in a chat that had something forgotten in it, since the agent still has that
-chat before it. What is said or saved after the forget counts as said
-again, also by the agent, or in a page or a bot that the user saves with the old
-words still in it.
+chat before it. What is said or saved after the forget counts as said again, also
+by the agent, or in a page or a bot that the user saves with the old words still
+in it.
 
 An undone value that a case uses stays when its chat is deleted, and is erased
 once no case uses it. Automatic clean-up, and Clear in **Stored data**, keep

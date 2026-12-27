@@ -321,6 +321,8 @@ test("a report of another problem can be split off, and a deleted case is not ma
   await db.tool("print", "answer_wrong", { note: "The cover was missing", answer: "It needs 18 mm." });
   const [{ reports }] = await db.cases(), agent = reports[1].id;
   assert.equal((await db.send("POST", `/api/cases/${id}/split`, { reports: [999] })).status, 400);
+  const all = await db.send("POST", `/api/cases/${id}/split`, { reports: reports.map((report) => report.id) });
+  assert.deepEqual([all.status, /at least one report/.test(await all.text())], [400, true], "Nothing would withdraw a case without a report");
   const { id: split } = await db.request("POST", `/api/cases/${id}/split`, { reports: [agent] });
   assert.equal((await db.send("POST", `/api/cases/${split}/review`, { decision: "dismiss" })).status, 409, "Not while it is being prepared");
   db.store.evaluation.prepare();
@@ -465,6 +467,7 @@ function inOlderRelease(folder: string, { deletes = [], marks = [], by = "user",
   raw.exec("CREATE TABLE wrong_answers (message_id TEXT PRIMARY KEY, data TEXT NOT NULL)");
   for (const messageId of marks) raw.prepare("INSERT INTO wrong_answers VALUES (?, ?)").run(messageId, JSON.stringify({ messageId, by, note, at: new Date().toISOString() }));
   for (const id of deletes) raw.exec(`DELETE FROM tools WHERE run_id IN (SELECT id FROM runs WHERE conversation_id = '${id}'); DELETE FROM runs WHERE conversation_id = '${id}';
+    UPDATE memory_versions SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId') WHERE json_extract(data, '$.sourceConversationId') = '${id}';
     DELETE FROM messages WHERE conversation_id = '${id}'; DELETE FROM conversations WHERE id = '${id}'`);
   raw.close();
 }
@@ -600,6 +603,21 @@ test("what says a forgotten value in a page, in the words of another value or in
   assert.deepEqual(marked(), [housing.versionId, `${hand} page 1`, "the last forget"].sort());
   await db.request("DELETE", `/api/memories/${housing.id}`);
   assert.deepEqual(marked(), ["the last forget"]);
+});
+
+test("words withheld for the message they came from stay so when an older release deletes its chat", async (t) => {
+  const db = open(t), said = db.chat("said"), asked = db.chat("asked"), words = "the coat goes on as before";
+  const told = db.ask(said, `The lid is Zinnober and ${words}`, "Noted.");
+  const save = (key: string, content: string, words: string) => db.store.memory.call({ runId: told.run.id, step: null }, "memory_save", { scope: "shared", key, content, words }) as SavedMemory;
+  const lid = save("lid", "Zinnober", "The lid is Zinnober"), coat = save("coat", "as before", words);
+  await db.flag(asked, db.ask(asked, "Which coat?", "None.").answer);
+  db.store.evaluation.prepare();
+  const shown = async () => (await db.cases())[0].values!.map((value) => "content" in value && value.versionId === coat.versionId ? value.words : "gone");
+  assert.ok((await shown()).includes(words));
+  await db.request("DELETE", `/api/memories/${lid.id}`);
+  assert.deepEqual((await shown()).sort(), ["gone", undefined]);
+  db.reopen(() => inOlderRelease(db.folder, { deletes: [said.id] }));
+  assert.deepEqual((await shown()).sort(), ["gone", undefined]);
 });
 
 test("a case in Trash keeps its mark, and one that needs another chat's message keeps that chat and can be edited without it", async (t) => {

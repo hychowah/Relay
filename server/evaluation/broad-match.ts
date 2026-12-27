@@ -17,7 +17,7 @@ const spelled = (text: string) => text.normalize("NFKC")
   .replace(/(?<=\d)[ -]?(?:(?:°|deg(?:ree)?s?\b)(?: ?[CF]\b)?|[CF]\b)/gi, " degrees ");
 /** The ways to read a text's numbers: "2,50" is a 2 and a 50, and 2.5; "18.0" is 18.0, and 18. */
 const readings = (text: string): string[] => {
-  const written = spelled(text), decimal = written.replace(/(?<![\d.,])(\d+),(\d+)(?![\d,])/g, "$1.$2")
+  const written = spelled(text), decimal = written.replace(/(?<![\d.,])(\d+),(\d+)(?!,?\d)/g, "$1.$2")
     .replace(/(?<![\d.])(\d+)(\.\d*?)0+(?!\.?\d)/g, (_, whole, rest) => rest === "." ? whole : whole + rest);
   return decimal === written ? [written] : [written, decimal];
 };
@@ -41,8 +41,9 @@ const quantitiesOf = (value: string[]): string[][] => value.flatMap((part, index
  * name and one of its numbers, that plainly says it or, without a quantity,
  * that has most of its words that the name lacks. It takes too much rather than
  * too little: 118 mm is not 18 mm, but the 18 mm of another thing counts, and so
- * does 6061-T6 for 7075-T6. A value of only common words, such as "no" or "on",
- * must stand in a line with a word of the name, or anywhere as it is when all in capitals.
+ * does 6061-T6 for 7075-T6. What a value says beside the name can be only common
+ * words, such as "no" or "always on": they count in a line that also has a word
+ * of the name, or anywhere as they are when all in capitals.
  */
 export function mentions(text: string, { key, content }: { key: string; content: string }): boolean {
   const written = readings(text).join("\n");
@@ -54,12 +55,14 @@ function holds(written: string, key: string, content: string, meant: string): bo
   const telling = value.filter((part) => !filler.has(part)), quantities = quantitiesOf(value);
   if (value.every((part) => common.has(part))) return value.length > 0 && lines.some((line) =>
     /\p{Lu}/u.test(content) && content === content.toUpperCase() && bare(line).includes(bare(content)) ||
-    row(parts(line)).includes(row(value)) && sharedWords(line, key) > 0);
+    sharedWords(line, key) > 0 && (telling.length ? telling.every((part) => parts(line).includes(part)) : row(parts(line)).includes(row(value))));
   const said = parts(written);
   if (quantities.some((quantity) => row(said).includes(row(quantity))) ||
     telling.some((part) => /^\D/.test(part)) && row(said.filter((part) => !filler.has(part))).includes(row(telling))) return true;
   const named = tellingWords(key), own = tellingWords(meant).filter((word) => !named.includes(word)), numbers = value.filter((part) => /^\d/.test(part));
+  const needsName = own.every((word) => common.has(word));
   return lines.some((line) => {
+    if (needsName && !sharedWords(line, key)) return false;
     if (numbers.length && parts(line).some((part) => numbers.includes(part)) && sharedWords(line, key) > 0 || lineSays(line, key, meant)) return true;
     const held = quantities.length ? [] : tellingWords(line).filter((word) => own.includes(word));
     return held.length * 2 > own.length && held.some((word) => /\D/.test(word));

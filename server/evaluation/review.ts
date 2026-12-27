@@ -98,6 +98,7 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, u
   app.post("/api/cases/:id/split", async (c) => {
     const { reports } = fields(await c.req.json()), row = open(c.req.param("id")), own = flags.of(row.id).map(({ id }) => id);
     if (!Array.isArray(reports) || !reports.length || !reports.every((id) => own.includes(id))) throw new MemoryError("invalid", "Choose reports of this test case.");
+    if (own.every((id) => reports.includes(id))) throw new MemoryError("invalid", "Leave at least one report in this test case. With one report, add a check for the other problem instead.");
     return c.json(show(host.transaction(() => {
       const { id } = cases.create(row.chatId, row.messageId, now());
       for (const report of reports) flags.putIn(id, report);
