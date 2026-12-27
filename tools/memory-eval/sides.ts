@@ -182,7 +182,8 @@ export class Sides {
           else done(sent);
         });
         const ended = () => fail(ready ? new Error("The side stopped.") : new Unavailable(alone));
-        child.on("error", ended).on("exit", ended);
+        // Its "exit" can come before its last message has been read.
+        child.on("error", ended).on("close", ended);
       });
     } finally {
       clearTimeout(late);

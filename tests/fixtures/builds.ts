@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -15,3 +15,6 @@ export function build(t: TestContext, changes: Record<string, ((text: string) =>
   else rmSync(join(folder, path));
   return folder;
 }
+
+/** The processes that say this in their command line. One that has ended says nothing there. */
+export const running = (text: string) => readdirSync("/proc").filter((pid) => /^\d+$/.test(pid)).filter((pid) => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(text); } catch { return false; } });

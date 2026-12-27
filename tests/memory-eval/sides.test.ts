@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { DatabaseSync } from "node:sqlite";
+import type { ReplayInputs } from "../../server/evaluation/index.ts";
 import { sourceIn } from "../../server/releases.ts";
 import { readSide, Sides, Unavailable } from "../../tools/memory-eval/sides.ts";
-import { build, checkout } from "../fixtures/builds.ts";
+import { build, checkout, running } from "../fixtures/builds.ts";
 
 function temporary(t: TestContext): string {
   const folder = mkdtempSync(join(tmpdir(), "relay-sides-test-"));
@@ -127,4 +130,39 @@ test("a side reaches no network, no file but its own, also not by SQLite, and no
   // The same tries work outside, so that they show something.
   await import(join(build(t, { [ranking]: probe(true) }), ranking));
   assert.equal(existsSync(reached), true);
+});
+
+const at = "2026-01-01T00:00:00.000Z";
+const inputs: ReplayInputs = { at, botId: null, questions: [{ check: "check", text: "Which note?", projectId: "hand", lookups: [] }],
+  state: { projects: [{ id: "hand", name: "Hand", createdAt: at, page: { version: 0, text: "" } }], memories: [], forgotten: [], gaps: [] } };
+/** A side that does this once it has the state of a case, not the invented one, and leaves "seen" before. */
+const onceLoaded = (does: string) => (text: string) => `import { existsSync, writeFileSync } from "node:fs";\n${text.replace("load: states.load,", `load(state) { states.load(state); if (state.projects.some(({ id }) => id === "hand")) { writeFileSync("seen", ""); ${does} } },`)}`;
+const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+
+test("a side that answered and ended while the command was busy has answered", async (t) => {
+  const { run } = await opened(t)(`@${build(t, { [memory]: onceLoaded("while (!existsSync(\"go\"));") })}`), work = temporary(t), answered = run(inputs, work);
+  while (!existsSync(join(work, "seen"))) await delay(1);
+  // Node reads what is there to be read and then looks which processes have ended, also since. So the side answers and ends within the first,
+  // for which the end of another process has it look.
+  const other = spawn("echo", ["said"]);
+  other.stdout.once("data", () => {
+    writeFileSync(join(work, "go"), "");
+    while (running(work).length) pause();
+  });
+  while (!/^\d+ \(echo\) Z/.test(readFileSync(`/proc/${other.pid}/stat`, "utf8"))) pause();
+  assert.equal((await answered)[0].check, "check");
+});
+
+test("a side that crashes, fails or takes more than a minute ends at once, and none of that is an answer", async (t) => {
+  const ready = opened(t), side = (does: string) => ready(`@${build(t, { [memory]: onceLoaded(does) })}`);
+  const [crashes, throws, spins] = [await side("process.kill(process.pid, \"SIGKILL\");"), await side("throw new Error();"), await side("for (;;);")], work = temporary(t);
+  // The minute never passes by itself here.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await assert.rejects(crashes.run(inputs, temporary(t)), /^Error: The side stopped\.$/);
+  await assert.rejects(throws.run(inputs, temporary(t)), /^Error: The side failed\.$/);
+  const late = assert.rejects(spins.run(inputs, work), /^Error: The side stopped\.$/);
+  while (!existsSync(join(work, "seen"))) await new Promise((done) => setImmediate(done));
+  t.mock.timers.tick(60_000);
+  await late;
+  assert.deepEqual(running(work), []);
 });
