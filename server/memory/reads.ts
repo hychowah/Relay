@@ -2,21 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Run } from "../../shared/types.ts";
 import type { History } from "./history.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
+import type { Reading } from "./stages/contracts.ts";
 
 /** How values reached a model: with a step's workspace text, by a tool, or for the check after the reply. */
 export type ReadPath = "context" | "memory_search" | "project_read" | "check";
-
-/** The values of one reading, by their ids. */
-export interface Reading {
-  /** All that was found, in order. */
-  returned: string[];
-  /** Those that the model was given. */
-  included: string[];
-  /** The memories that it was not given, for lack of room, each by the value that stands. */
-  leftOut: string[];
-  /** The length of what it was given. */
-  characters: number;
-}
 
 /** A model step that reads, and its tool call when it reads by a tool. The step is null when it is not known, and for a check. */
 export interface Reader {

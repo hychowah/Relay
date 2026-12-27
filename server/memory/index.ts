@@ -6,10 +6,11 @@ import { MemoryError } from "./error.ts";
 import { History, type MemorySave, type StoredValue } from "./history.ts";
 import type { MemoryHost } from "./host.ts";
 import { addMemories, agentMemories } from "./memories.ts";
-import { localDay, type MemoryScope, MemoryStore } from "./memory-store.ts";
+import { MemoryStore } from "./memory-store.ts";
 import { ProjectStore } from "./project-store.ts";
 import { addProjects, agentProjects } from "./projects.ts";
 import { type Reader, type ReadPath, Reads } from "./reads.ts";
+import { type GivenMemory, type GivenProjects, localDay, type MemoryScope } from "./stages/contracts.ts";
 import { type MemoryState, memoryStates } from "./state.ts";
 import { memoryGuidance, type MemoryToolName, memoryTools } from "./tools.ts";
 import { openTables } from "./upgrade.ts";
@@ -32,10 +33,10 @@ export interface At extends Reader {
 export type MemoryContext = {
   /** How to read and use the rest: one passage of the text before the state. */
   guidance: string;
-  projects: ReturnType<ReturnType<typeof agentProjects>["given"]>;
+  projects: GivenProjects;
   memories: {
     today: string;
-    memories: ReturnType<ReturnType<typeof agentMemories>["given"]>["memories"];
+    memories: GivenMemory[];
     /** How many did not fit. */
     memoriesLeftOut: number;
     forgottenKeys: string[];
@@ -78,7 +79,7 @@ export interface RunRecord {
 }
 
 export interface Memory {
-  /** How this memory works: its contract, limits and prompts. No secret, and nothing of the user's. */
+  /** How this memory works: its contract, stages, limits and prompts. No secret, and nothing of the user's. */
   describe(): ManagerDescription;
   /** The project a new question starts in. Changes nothing. */
   begin(chatId: string): Pick<Run, "projectId" | "projectBy">;

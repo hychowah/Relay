@@ -4,8 +4,10 @@ import { namesOne, plain, quoting } from "../word-search.ts";
 import { MemoryError } from "./error.ts";
 import type { History } from "./history.ts";
 import type { Corrected, MemoryHost } from "./host.ts";
-import { type MemoryStore, tidy } from "./memory-store.ts";
+import type { MemoryStore } from "./memory-store.ts";
 import { firstLine, type ProjectStore, undecided } from "./project-store.ts";
+import { context } from "./stages/context.ts";
+import { tidy } from "./stages/contracts.ts";
 
 /** The most a page holds: about one screen, and it is given to the model at every step. */
 export const pageLimit = 4000;
@@ -109,23 +111,20 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
 
   return {
     /**
-     * The question's project with its page, the others by name, with what each
-     * is about where the agent has to choose among them, and the chat's earlier
-     * messages that the user moved, which the agent's own replies still say are
-     * elsewhere. A waiting suggestion is left out, so that no answer takes a
+     * What a step gives of the projects: the question's own, the others, and the
+     * chat's earlier messages that the user moved, which the agent's own replies
+     * still say are elsewhere. A waiting suggestion is left out, so that no answer takes a
      * draft for a decision.
      */
     given(run: Run) {
       const chat = host.chat(run.conversationId)!, all = store.list(), own = all.find((project) => project.id === run.projectId);
-      const chosen = Boolean(chat.projectId);
       const { messages, runs } = chat;
-      const moved = runs.filter((item) => item.projectFirst).map((item) => ({
-        message: messages.find((message) => message.id === item.messageId)?.text.slice(0, 200), project: item.projectId ? store.nameOf(item.projectId) : null }));
-      return {
-        project: own ? { name: own.name, chosenBy: chosen ? "user" : "relay", page: own.page } : null,
-        otherProjects: all.filter((project) => project !== own).map(({ name, page }) => chosen ? { name } : { name, about: firstLine(page.text) }),
-        ...(moved.length ? { movedByUser: moved } : {}),
-      };
+      return context.projects({
+        own, chosen: Boolean(chat.projectId),
+        others: all.filter((project) => project !== own).map(({ name, page }) => ({ name, about: firstLine(page.text) })),
+        moved: runs.filter((item) => item.projectFirst).map((item) => ({
+          message: messages.find((message) => message.id === item.messageId)?.text, project: item.projectId ? store.nameOf(item.projectId) : null })),
+      });
     },
 
     /**

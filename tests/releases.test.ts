@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -117,6 +118,8 @@ test("a real start and a switch of the model each name their release, a step kee
   assert.deepEqual([manifest.provider, manifest.model, manifest.effort], ["fixture", "Scripted local fixture", "default"]);
   const root = fileURLToPath(new URL("..", import.meta.url));
   assert.equal(files["server/releases.ts"], readFileSync(join(root, "server/releases.ts"), "utf8"));
+  for (const [name, stage] of Object.entries(manifest.memory.stages))
+    if (stage) assert.equal(stage.id, createHash("sha256").update(files[`server/memory/stages/${name}.ts`]).digest("hex"), "The kept build has the stage that the release names");
   const kept = JSON.stringify([manifest, releases.manifest(second as string), files]);
   for (const text of [...planted, dataDir, root, homedir()]) assert.ok(!kept.includes(text), text);
 });

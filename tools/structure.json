@@ -102,6 +102,16 @@
       "allow": []
     },
     {
+      "name": "a stage imports only its contract",
+      "files": [
+        "server/memory/stages/*.ts"
+      ],
+      "forbid": "\\b(from|import)\\s*\\(?\\s*[\"'`](?!(\\./contracts|\\.\\./\\.\\./word-search)\\.ts[\"'`]|(\\.\\./){3}shared/)",
+      "why": "A trial replaces one stage and nothing else. That holds only while a stage decides on what it is given, and knows neither the database nor another stage.",
+      "fix": "Read and write outside the stage and hand it plain data. What it needs of another stage comes through its caller, and a type both use goes into server/memory/stages/contracts.ts.",
+      "allow": []
+    },
+    {
       "name": "the host's SQL names no memory table",
       "files": [
         "server/*.ts",

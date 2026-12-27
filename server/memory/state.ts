@@ -2,8 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { MemoryVersion } from "../../shared/types.ts";
 import { MemoryError } from "./error.ts";
 import type { Gap, History, MemoryPlace } from "./history.ts";
-import type { MemoryScope } from "./memory-store.ts";
 import { firstLine, type ProjectStore } from "./project-store.ts";
+import type { MemoryScope } from "./stages/contracts.ts";
 
 /** What some readers could see after one change, as plain data that an empty memory can load. */
 export interface MemoryState {

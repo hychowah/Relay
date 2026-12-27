@@ -8,7 +8,7 @@ adds, moves or removes an area.
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
 | Service | `server/`, except `server/memory/` and `server/evaluation/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown; `run-steps.ts`: its model steps, what the provider answered and which text each wrote), the releases of Relay that ran, with their source (`releases.ts`), the clearing of deleted text from the database file (`erased-text.ts`), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/`, the `index.ts` of Memory and of Evaluation |
-| Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, the numbered changes to them from which any past state is rebuilt (`history.ts`, `state.ts`), the record of what each step was given (`reads.ts`), projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
+| Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, the numbered changes to them from which any past state is rebuilt (`history.ts`, `state.ts`), the record of what each step was given (`reads.ts`), projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. The decisions that a trial may make in another way are its stages, one file each in `stages/`: `routing.ts`, `extraction.ts`, `schedule.ts`, `updates.ts`, `search.ts`, `ranking.ts` and `context.ts`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
 | Evaluation | `server/evaluation/` | What was wrong with Relay's answers: the reports by the user or the agent (`flags.ts`) and the private test cases made of them (`cases.ts`, `inputs.ts`), for which the data folder must be private (`private-folder.ts`), with the checks that Relay proposes (`draft.ts`) and a person reviews (`view.ts`, `review.ts`), what a case may still use of the chats and of memory (`usable.ts`), and what a forget takes out of them (`forgotten.ts`), found by a match that takes too much on purpose (`broad-match.ts`). `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts`, Memory's `index.ts` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
@@ -34,7 +34,9 @@ client and the web page from the same records.
   [Large files](#large-files) says and, if the look finds a cost, splits it
   in a commit of its own.
 - A memory feature: inside `server/memory/`. Its interface, `index.ts`, and
-  `MemoryHost` grow only when the other side needs something new.
+  `MemoryHost` grow only when the other side needs something new. How it
+  decides, such as which value stands or what fits, goes into a stage, whose
+  contract in `stages/contracts.ts` gets a new number when it changes.
 - What judges answers: inside `server/evaluation/`, never in memory, which it
   judges. Its interface and `EvaluationHost` grow as memory's do.
 - A change to the app protocol: `shared/types.ts`, `server/integrations/http.ts`,
@@ -87,6 +89,11 @@ client and the web page from the same records.
   reaches inside through `tests/fixtures/memory-inside.ts`.
 - Memory imports only `shared/` and `server/word-search.ts`, and asks its host
   for the rest. Checked by "memory imports nothing of its host".
+- A stage of memory imports only `stages/contracts.ts`, `shared/` and
+  `server/word-search.ts`: it works on the data it is given, so that one file
+  can be replaced alone. Checked by "a stage imports only its contract".
+  `describe()` names each stage by the hash of its file, which does not cover
+  what it imports; the kept build of the release does.
 - Memory and `Store` share one database connection, so that one transaction
   can cover both, but each side's queries name only its own tables. Checked by
   "the host's SQL names no memory table" and "memory's SQL names no table of

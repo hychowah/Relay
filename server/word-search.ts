@@ -93,30 +93,43 @@ export function lineSays(line: string, name: string, value: string): boolean {
     shared.length > Math.min(held.length, said.size - numbers.length) / 2;
 }
 
-/**
- * The `items` that hold any word of `query`, best first: those with the whole
- * query as written, then by how many of its words they hold. A word counts for
- * more the fewer items hold it, so "the" does not outweigh "housing". Equals
- * keep the order given. `term` is what to show the item at.
- */
-export function searchWords<T>(query: string, items: Iterable<T>, textOf: (item: T) => string): Array<{ item: T; term: string }> {
-  const phrase = plain(query).replace(edges, "");
-  const terms = searchTerms(query);
-  const holders = terms.map(() => 0);
-  const found: Array<{ item: T; whole: boolean; held: number[] }> = [];
+const phraseOf = (query: string) => plain(query).replace(edges, "");
+
+/** The items that a query found among `total`: whether each holds the whole query as written, and which words of it. */
+export interface WordMatches<T> {
+  matches: Array<{ item: T; whole: boolean; held: string[] }>;
+  total: number;
+}
+
+/** The `items` that hold any word of `query`, in the order given. */
+export function matchWords<T>(query: string, items: Iterable<T>, textOf: (item: T) => string): WordMatches<T> {
+  const phrase = phraseOf(query), terms = searchTerms(query), matches: WordMatches<T>["matches"] = [];
   let total = 0;
   for (const item of items) {
     total++;
-    const text = plain(textOf(item));
-    const held = terms.flatMap((term, index) => text.includes(term) ? [index] : []);
-    for (const index of held) holders[index]++;
-    if (held.length) found.push({ item, whole: text.includes(phrase), held });
+    const text = plain(textOf(item)), held = terms.filter((term) => text.includes(term));
+    if (held.length) matches.push({ item, whole: text.includes(phrase), held });
   }
-  const weights = holders.map((count) => Math.log(1 + total / Math.max(1, count)));
-  const score = (held: number[]) => held.reduce((sum, index) => sum + weights[index], 0);
-  return found.map(({ item, whole, held }) => ({
-    item, term: whole ? phrase : terms[held.reduce((best, index) => weights[index] > weights[best] ? index : best)],
-    whole, score: score(held),
+  return { matches, total };
+}
+
+/**
+ * Best first: those with the whole query as written, then by how many of its
+ * words they hold. A word counts for more the fewer items hold it, so "the"
+ * does not outweigh "housing". Equals keep the order given. `term` is what to
+ * show the item at.
+ */
+export function rankMatches<T>(query: string, { matches, total }: WordMatches<T>): Array<{ item: T; term: string }> {
+  const phrase = phraseOf(query), holders = new Map<string, number>();
+  for (const { held } of matches) for (const term of held) holders.set(term, (holders.get(term) ?? 0) + 1);
+  const weights = new Map([...holders].map(([term, count]) => [term, Math.log(1 + total / count)]));
+  const weight = (term: string) => weights.get(term)!;
+  return matches.map(({ item, whole, held }) => ({
+    item, term: whole ? phrase : held.reduce((best, term) => weight(term) > weight(best) ? term : best),
+    whole, score: held.reduce((sum, term) => sum + weight(term), 0),
   })).sort((a, b) => Number(b.whole) - Number(a.whole) || b.score - a.score)
     .map(({ item, term }) => ({ item, term }));
 }
+
+/** The `items` that hold any word of `query`, best first. */
+export const searchWords = <T>(query: string, items: Iterable<T>, textOf: (item: T) => string) => rankMatches(query, matchWords(query, items, textOf));

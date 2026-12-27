@@ -4,6 +4,7 @@ import type { Project, Run } from "../../shared/types.ts";
 import { lineSays } from "../word-search.ts";
 import type { History } from "./history.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
+import { routing } from "./stages/routing.ts";
 
 /** What a page says first, to know its project by. */
 export const firstLine = (page: string) => page.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#"))?.slice(0, 200) ?? "";
@@ -70,15 +71,9 @@ export class ProjectStore {
     return this.names.get(id)?.name as string | undefined;
   }
 
-  /**
-   * The project a new question starts in: the one the user chose for its
-   * chat, or else the last question's or, in a new forward, that of the last
-   * message forwarded.
-   */
+  /** The project a new question starts in. */
   startOf(chatId: string): Pick<Run, "projectId" | "projectBy"> {
-    const { projectId } = this.host.chat(chatId)!;
-    if (projectId) return { projectId, projectBy: "user" };
-    return { projectId: this.host.lastProject(chatId), ...(this.list().length ? { projectBy: "carried" as const } : {}) };
+    return routing.start({ chosen: this.host.chat(chatId)!.projectId, last: this.host.lastProject(chatId), anyProject: this.list().length > 0 });
   }
 
   /**

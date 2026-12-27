@@ -5,58 +5,8 @@ import { type EndedValue, type History, versionOf } from "./history.ts";
 import type { Memory, MemoryValue, MemoryVersion, SavedMemory, Snapshot } from "../../shared/types.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 import type { ProjectStore } from "./project-store.ts";
-
-/** Keys and cases compare trimmed, in lowercase and with single spaces. */
-export const tidy = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
-
-/** The day on this computer's calendar, as YYYY-MM-DD. */
-export const localDay = (at: string | number) => new Date(at).toLocaleDateString("sv");
-
-/** Which of `versions`, all told or all inferred, stand on `today`. */
-function newest(versions: MemoryVersion[], today: string) {
-  const dated = ({ appliesFrom = "" }: MemoryVersion) => /^\d{4}-\d{2}-\d{2}$/.test(appliesFrom);
-  const from = (version: MemoryVersion) => tidy(version.appliesFrom ?? "");
-  const waits = (version: MemoryVersion, day: string) =>
-    version.appliesFrom !== undefined && !(dated(version) && version.appliesFrom <= day);
-  const values = versions.toSorted((a, b) => a.statedAt.localeCompare(b.statedAt))
-    .filter((version, index, sorted) => !sorted.slice(index + 1).some((later) =>
-      (later.endsPlans || from(later) === from(version)) && waits(version, localDay(later.statedAt))));
-  // The day a value counts from. A date already past when the user named it does not make the statement older.
-  const since = (version: MemoryVersion) => {
-    const said = localDay(version.statedAt);
-    return dated(version) && version.appliesFrom! > said ? version.appliesFrom! : said;
-  };
-  const now = values.filter((version) => !waits(version, today))
-    .reduce<MemoryVersion | undefined>((best, version) => best && since(best) > since(version) ? best : version, undefined);
-  return { now, planned: values.filter((version) => waits(version, today)) };
-}
-
-/**
- * Which of a memory's values stand on `today`. The user's newest statement
- * does, however late it was saved. A value for later stands beside it as
- * planned until its date comes, or, when it waits for something that is not a
- * date, until the user replaces it or ends the plans. An inferred value counts
- * only while the user has not said what holds now, or in place of no plan.
- */
-function standing(versions: MemoryVersion[], today: string) {
-  const told = newest(versions.filter((version) => version.origin !== "inferred"), today);
-  if (told.now) return told;
-  const inferred = newest(versions.filter((version) => version.origin === "inferred"), today);
-  return { now: inferred.now, planned: told.planned.length ? told.planned : inferred.planned };
-}
-
-/** Whether a value outlives a forget the user asked for at `at`: only what they said themselves, then or later, does. */
-const outlives = (value: MemoryValue, at: string) => value.origin !== "inferred" && value.statedAt >= at;
-
-/** Whose memories a reader sees beside the shared ones: its bot's and its project's. */
-export interface MemoryScope {
-  botId: string | null;
-  projectId: string | null;
-}
-
-/** The widest first. Where two disagree, the narrowest applies. */
-export const memoryScopes = ["shared", "bot", "project"] as const;
-export const scopeOf = (memory: MemoryScope) => memory.projectId ? "project" : memory.botId ? "bot" : "shared";
+import { localDay, type MemoryScope, scopeOf, tidy } from "./stages/contracts.ts";
+import { updates } from "./stages/updates.ts";
 
 /** Names a memory's owner in SQL. Bot and project ids never meet, and the shared memories' owner is ''. */
 const owner = "COALESCE(memories.project_id, memories.bot_id, '')";
@@ -91,7 +41,7 @@ export class MemoryStore {
     return this.db.prepare(`SELECT id, bot_id AS botId, project_id AS projectId, key, applies_to AS appliesTo, created_at AS createdAt
       FROM memories WHERE ${where} ORDER BY rowid`).all(value).map((row) => {
       const versions = this.versions(row.id as string);
-      const { now, planned } = standing(versions, today);
+      const { now, planned } = updates.standing(versions, today);
       const value = now ?? planned.at(-1)!;
       const others = planned.filter((version) => version !== value);
       return {
@@ -111,10 +61,9 @@ export class MemoryStore {
     return this.read("id = ?", id)[0];
   }
 
-  /** All that a reader sees: its project's memories, then its bot's, then the shared, each newest first. Never another project's or bot's. */
+  /** All that a reader sees: its project's memories, its bot's and the shared. Never another project's or bot's. A stage gives them their order. */
   visible({ botId, projectId }: MemoryScope): Memory[] {
-    return [projectId, botId, ""].filter((id) => id !== null).flatMap((id) =>
-      this.list(id).sort((a, b) => b.statedAt.localeCompare(a.statedAt)));
+    return [projectId, botId, ""].filter((id) => id !== null).flatMap((id) => this.list(id));
   }
 
   /** What tells a conversation how each save made in it stands now, though the conversation has moved to another project. */
@@ -143,14 +92,14 @@ export class MemoryStore {
     if (!key || !value.content.trim()) throw new MemoryError("invalid", "Memory key and content are required");
     const forgotten = this.db.prepare("SELECT forgotten_at AS at FROM forgotten_memories WHERE scope = ? AND key = ?")
       .get(ownerId, key);
-    if (forgotten && !outlives(value, (forgotten.at as string | null) ?? ""))
+    if (forgotten && !updates.outlives(value, (forgotten.at as string | null) ?? ""))
       throw new MemoryError("conflict", "The user forgot this memory. Save it only if they state it again.");
     return this.history.change(() => {
       const existing = this.db.prepare(`SELECT id FROM memories WHERE ${owner} = ? AND key = ? AND applies_to = ?`)
         .get(ownerId, key, appliesTo)?.id as string | undefined;
       const id = existing ?? randomUUID(), savedAt = timeNow(this.host);
       const version: MemoryVersion = { ...value, versionId: randomUUID(), savedAt };
-      const { now, planned } = standing([...this.versions(id), version], localDay(this.host.clock.now()));
+      const { now, planned } = updates.standing([...this.versions(id), version], localDay(this.host.clock.now()));
       if (now !== version && !planned.includes(version)) throw new MemoryError("conflict", "The user has already said something newer or plainer about this.");
       if (!existing) this.history.addMemory({ id, botId, projectId, key, appliesTo, createdAt: savedAt });
       this.history.save(id, version);
@@ -232,7 +181,7 @@ export class MemoryStore {
   forget(id: string, asked?: string) {
     const memory = this.place(id), ended = this.history.endedOf(id);
     if (!memory) return this.forgetEnded(ended);
-    const versions = this.versions(id), kept = asked === undefined ? [] : versions.filter((version) => outlives(version, asked));
+    const versions = this.versions(id), kept = asked === undefined ? [] : versions.filter((version) => updates.outlives(version, asked));
     const gone = versions.filter((version) => !kept.includes(version));
     this.history.change(() => {
       this.history.forgetName(memory, memory.key, asked ?? timeNow(this.host));

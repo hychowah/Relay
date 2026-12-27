@@ -46,7 +46,7 @@ export interface Evidence {
 
 /** How long after the last provider request and the last reply Relay counts as quiet. A check after a reply starts well within it. */
 const quietMs = 1000;
-/** How long after a failed request it may be sent again: a check after a reply ends after 30 s, by the timeout in `afterReply` of server/memory/memories.ts. */
+/** How long after a failed request it may be sent again: a check after a reply ends after 30 s, by `checkTime` of server/memory/stages/schedule.ts. */
 const retryMs = 35_000;
 const longestReplyMs = 120_000;
 

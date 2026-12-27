@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { MemoryVersion, SavedMemory } from "../../shared/types.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
-import type { MemoryScope } from "./memory-store.ts";
+import type { MemoryScope } from "./stages/contracts.ts";
 
 /** What is no longer known of a past state. */
 export type Gap =
