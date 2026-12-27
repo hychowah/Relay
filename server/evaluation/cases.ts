@@ -42,7 +42,7 @@ export interface Revision<T> {
  */
 export class Cases {
   private db: DatabaseSync;
-  /** Called after each change by which a case can stop using values. */
+  /** Called after each change to a case by which it can stop using values. */
   private freed: () => void;
 
   constructor(db: DatabaseSync, freed: () => void) {
@@ -81,7 +81,7 @@ export class Cases {
 
   setStatus(id: string, status: CaseStatus) {
     this.db.prepare("UPDATE cases SET status = ? WHERE id = ?").run(status, id);
-    this.freed();
+    if (status === "dismissed" || status === "withdrawn") this.freed();
   }
 
   remove(id: string) {
@@ -89,9 +89,9 @@ export class Cases {
     this.freed();
   }
 
+  /** What this frees memory erases afterwards, when nothing of the chat is left here. */
   chatDeleted(chatId: string) {
     this.db.prepare("DELETE FROM cases WHERE chat_id = ?").run(chatId);
-    this.freed();
   }
 
   revise<P extends keyof CaseParts>(id: string, part: P, by: Revision<unknown>["by"], at: string, data: CaseParts[P]) {

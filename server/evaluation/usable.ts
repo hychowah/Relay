@@ -26,10 +26,10 @@ const lastForget = "the last forget";
  * why it must not be used. What says something forgotten stays where it is in
  * Relay, and only its id is kept here: messages, searches, bots, versions of a
  * page, values whose words say more than they hold, and runs under way, whose
- * reply can say what the model was given before. So whatever a person is shown
- * or a model is given of a case is read here and not from the host. Only
- * `draft.ts` reads there, to choose what to propose: its checks hold ids, and a
- * question made of a memory's name.
+ * reply and searches can say what the model was given before. So whatever a
+ * person is shown or a model is given of a case is read here and not from the
+ * host. Only `draft.ts` reads there, to choose what to propose: its checks hold
+ * ids, and a question made of a memory's name.
  */
 export class Usable {
   private db: DatabaseSync;
@@ -53,9 +53,9 @@ export class Usable {
 
   /** What the model searched memory for, by one of these calls of its chat. */
   search(id: string, tools: ToolRecord[]): { id: string; query: string } | { id: string; unavailable: Unavailable } {
-    const input = tools.find((tool) => tool.id === id)?.input as { query?: unknown } | undefined;
-    if (!input) return { id, unavailable: "gone" };
-    return this.forgottenAt(id) ? { id, unavailable: "forgotten" } : { id, query: String(input.query ?? "") };
+    const call = tools.find((tool) => tool.id === id);
+    if (!call) return { id, unavailable: "gone" };
+    return this.forgottenAt(id) || this.forgottenAt(call.runId) ? { id, unavailable: "forgotten" } : { id, query: String((call.input as { query?: unknown }).query ?? "") };
   }
 
   /** The values with these ids, in order. One whose words say something forgotten comes without them. */
@@ -94,6 +94,11 @@ export class Usable {
     return last ? `${revision}/${last}` : `${revision}`;
   }
 
+  /** The chats that had something forgotten in them. */
+  chats(): string[] {
+    return this.db.prepare("SELECT DISTINCT chat_id AS id FROM case_forgotten WHERE chat_id IS NOT NULL").all().map(({ id }) => id as string);
+  }
+
   /** Whether the chat had something forgotten in it, which its agent can still have before it. */
   forgottenIn(chatId: string): boolean {
     return this.db.prepare("SELECT 1 FROM case_forgotten WHERE chat_id = ?").get(chatId) !== undefined;
@@ -102,11 +107,24 @@ export class Usable {
   /** A forget of these values: from now on nothing that `says` them can be used, nor the messages they came from. */
   forget(values: StoredValue[], says: (text: string) => boolean) {
     const at = new Date(this.host.clock.now()).toISOString(), sources = new Set(values.map(({ sourceMessageId }) => sourceMessageId));
-    for (const { id, chatId, text } of this.host.texts()) if (sources.has(id) || says(text)) this.mark(id, chatId, at);
-    for (const { projectId, version, text } of this.host.memory.pages()) if (says(text)) this.mark(pageId(projectId, version), null, at);
-    for (const { versionId, words } of this.host.memory.values()) if (words && says(words)) this.mark(versionId, null, at);
+    const going = new Set(values.map(({ versionId }) => versionId));
+    /** What is there without a chat. The marks of a page, a value or a bot that has gone since go too. */
+    const there = [lastForget];
+    for (const { id, chatId, text } of this.host.texts()) {
+      if (chatId === null) there.push(id);
+      if (sources.has(id) || says(text)) this.mark(id, chatId, at);
+    }
+    for (const { projectId, version, text } of this.host.memory.pages()) {
+      there.push(pageId(projectId, version));
+      if (says(text)) this.mark(pageId(projectId, version), null, at);
+    }
+    for (const { versionId, words } of this.host.memory.values()) if (!going.has(versionId)) {
+      there.push(versionId);
+      if (words && says(words)) this.mark(versionId, null, at);
+    }
     for (const { id, chatId } of this.host.openRuns()) this.mark(id, chatId, at);
     this.mark(lastForget, null, at);
+    this.db.prepare("DELETE FROM case_forgotten WHERE chat_id IS NULL AND id NOT IN (SELECT value FROM json_each(?))").run(JSON.stringify(there));
   }
 
   /** A reply from before the last forget that is stored only now: nobody can tell any more whether it says what was forgotten. */

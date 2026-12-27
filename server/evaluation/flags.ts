@@ -43,17 +43,18 @@ export class Flags {
   /**
    * Until 2026-12-27 a mark was a row of `wrong_answers`, one for an answer. An
    * older release that runs here again makes and fills that table anew, so
-   * this then repeats for what was marked there. Says whether one was here.
-   * `foundIn` tells where a mistake of a chat came to light, for one marked then.
+   * this then repeats for what was marked there. Gives the reports made of
+   * them, or undefined when no such table was here.
+   * `reportOf` makes a report of a mark in a chat.
    */
-  carryMarks(foundIn: (chatId: string, messageId: string, at: string) => string | null): boolean {
-    if (!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'wrong_answers'").get()) return false;
-    for (const { data } of this.db.prepare("SELECT data FROM wrong_answers ORDER BY rowid").all()) {
+  carryMarks(reportOf: (chatId: string, mark: WrongAnswer) => NewReport): Array<{ chatId: string; report: Report }> | undefined {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'wrong_answers'").get()) return undefined;
+    const carried = this.db.prepare("SELECT data FROM wrong_answers ORDER BY rowid").all().flatMap(({ data }) => {
       const mark = JSON.parse(data as string) as WrongAnswer, chatId = this.host.chatOf(mark.messageId);
-      if (chatId) this.add(chatId, { ...mark, kind: "wrong", foundIn: foundIn(chatId, mark.messageId, mark.at) });
-    }
+      return chatId ? [{ chatId, report: this.add(chatId, reportOf(chatId, mark)) }] : [];
+    });
     this.db.exec("DROP TABLE wrong_answers");
-    return true;
+    return carried;
   }
 
   private read(where: string, ...values: Array<string | number>): Report[] {

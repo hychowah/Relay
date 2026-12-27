@@ -86,7 +86,12 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
     return later.findLast((message) => message.role === "user" && message.createdAt <= at)?.id ?? null;
   }
 
-  const using = () => cases.all().filter(({ status }) => status !== "dismissed" && status !== "withdrawn");
+  /** Without the agent's note where something was forgotten in its chat: it still has that before it. */
+  const reportOf = (chatId: string, { messageId, by, note, at }: WrongAnswer): NewReport =>
+    ({ messageId, by, kind: "wrong", note: by === "agent" && usable.forgottenIn(chatId) ? null : note, at, foundIn: foundIn(chatId, messageId, at) });
+
+  /** The cases that use something. One whose chat an older release deleted uses nothing, until `start` takes it out. */
+  const using = () => cases.all().filter(({ status, messageId }) => status !== "dismissed" && status !== "withdrawn" && host.chatOf(messageId) !== undefined);
 
   function inUse(versionIds: string[]): boolean {
     return using().some((row) => {
@@ -126,8 +131,14 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
   }
 
   const start = () => host.transaction(() => {
-    // An older release knows nothing of these tables: it leaves here what it deletes elsewhere.
-    if (flags.carryMarks(foundIn)) for (const chatId of new Set([...flags.chats(), ...cases.all().map((row) => row.chatId)])) if (!host.chat(chatId, true)) chatDeleted(chatId);
+    const carried = flags.carryMarks(reportOf);
+    if (carried) {
+      // An older release knows nothing of these tables: it leaves here what it deletes elsewhere.
+      const gone = [...new Set([...flags.chats(), ...cases.all().map((row) => row.chatId), ...usable.chats()])].filter((chatId) => !host.chat(chatId, true));
+      gone.forEach(chatDeleted);
+      if (gone.length) host.erased();
+      for (const { chatId, report } of carried) takeUp(chatId, report);
+    }
     // Marks from before there were cases, or from while they were off.
     for (const { chatId, report } of flags.withoutCase()) takeUp(chatId, report);
     host.memory.eraseUnneeded();
@@ -137,9 +148,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
     start,
     flag(chatId, messageId, by, note) {
       if (!host.chat(chatId)?.messages.some((message) => message.id === messageId && message.role === "assistant")) return undefined;
-      const at = now();
-      // The agent still has the chat before it, with what was forgotten since.
-      report(chatId, { messageId, by, kind: "wrong", note: by === "agent" && usable.forgottenIn(chatId) ? null : note, at, foundIn: foundIn(chatId, messageId, at) });
+      report(chatId, reportOf(chatId, { messageId, by, note, at: now() }));
       return flags.marksIn(chatId).find((mark) => mark.messageId === messageId);
     },
     unflag(chatId, messageId) {

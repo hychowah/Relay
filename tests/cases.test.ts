@@ -27,7 +27,7 @@ function open(t: TestContext, folder = mkdtempSync(join(tmpdir(), "relay-cases-"
   start(options);
   t.after(() => { store.close(); rmSync(folder, { recursive: true, force: true }); });
   const send = (method: string, route: string, body?: object) =>
-    workspace.app.request(route, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+    workspace.app.request(route, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const request = async (method: string, route: string, body?: object) => {
     const answer = await send(method, route, body);
     assert.ok(answer.ok, `${method} ${route} answered ${answer.status}`);
@@ -272,6 +272,7 @@ test("without a value to propose, a person picks the message that decided the ma
   const db = open(t), chat = db.chat("chat"), other = db.chat("other");
   const told = db.ask(other, "The limit is 12 bar", "Noted."), save = () => db.store.memory.call({ runId: told.run.id, step: null }, "memory_save", { scope: "shared", key: "pressure", content: "12 bar", words: "The limit is 12 bar" });
   const saved = save() as SavedMemory, { answer } = db.ask(chat, "How far can I pump it?", "Up to 14 bar.");
+  await delay(2);
   const after = db.ask(chat, "No, 12 bar", "I see.");
   await db.flag(chat, answer);
   db.store.evaluation.prepare();
@@ -285,7 +286,7 @@ test("without a value to propose, a person picks the message that decided the ma
 
 test("a person edits and verifies checks, each time as a new version, and only then confirms", async (t) => {
   const { db, id, hand, decided, look } = await housing(t), route = `/api/cases/${id}`, before = await look();
-  const review = async (decision: string) => (await db.send("POST", `${route}/review`, { decision })).status;
+  const review = async (decision: string) => (await db.send("POST", `${route}/review`, { version: (await look()).version, decision })).status;
   assert.deepEqual([await review("confirm"), await review("perhaps")], [409, 400], "A proposal is no verdict");
   const checks: Check[] = before.expected.data.checks.map((check) => ({ ...check, verified: true }));
   checks[1] = { ...checks[1], question: { text: "And the prototype?", projectId: hand }, expects: { projectId: hand, key: "housing diameter", content: "20.5 mm", appliesTo: "" }, from: "2026-12-28" };
@@ -303,8 +304,14 @@ test("a person edits and verifies checks, each time as a new version, and only t
   assert.deepEqual([(await look()).status, (await look()).membership.data], ["confirmed", { set: "unseen" }]);
   assert.equal(await review("confirm"), 200);
   assert.deepEqual((await look()).membership.data, { set: "regression" });
+  assert.equal((await db.send("POST", `${route}/review`, { version: "1", decision: "dismiss" })).status, 409, "Nor a decision on what they did not see");
+  assert.equal(await put({ version: "3", checks: [{ ...checks[0], verified: false }] }), 200);
+  assert.deepEqual([(await look()).status, await review("confirm")], ["candidate", 409], "Without a verified check it is confirmed no more");
   await review("dismiss");
   assert.equal((await look()).status, "dismissed");
+  for (const [method, part, body] of [["PUT", "checks", null], ["PUT", "source", null], ["POST", "review", null], ["POST", "split", null], ["POST", "split", { reports: [] }],
+    ...[{ expects: "18 mm" }, { forbids: [5] }, { question: null }].map((wrong) => ["PUT", "checks", { version: "4", checks: [{ ...checks[0], ...wrong }] }] as const)] as const)
+    assert.equal((await db.send(method, `${route}/${part}`, body as object)).status, 400, JSON.stringify(body));
   assert.equal((await db.send("PUT", "/api/cases/none/checks", {})).status, 404);
 });
 
@@ -329,7 +336,7 @@ test("a report of another problem can be split off, and a deleted case is not ma
 
 test("a case shows nothing and takes no change while its chat is in Trash, and names what is gone", async (t) => {
   const { db, id, said, asked, late, look } = await housing(t), route = `/api/cases/${id}`, before = await look();
-  const review = async (decision: string) => (await db.send("POST", `${route}/review`, { decision })).status;
+  const review = async (decision: string) => (await db.send("POST", `${route}/review`, { version: (await look()).version, decision })).status;
   db.store.trashConversation(asked.id);
   const { cases: [listed] } = await db.request("GET", "/api/cases"), row = { id, chatId: asked.id, messageId: before.messageId, part: 1, status: "candidate", createdAt: before.createdAt };
   assert.deepEqual([await look(), listed], [{ ...row, unavailable: "trash" }, { ...row, reports: 1, unavailable: "trash" }]);
@@ -341,6 +348,8 @@ test("a case shows nothing and takes no change while its chat is in Trash, and n
   assert.deepEqual([(await look()).unusable, (await look()).missing.manager], [before.expected.data.checks.slice(0, 2).map((check) => check.id), ["source"]], "The chat of the source is in Trash");
   db.store.restoreConversation(said.id);
   await db.request("DELETE", `/api/memories/${late.id}`);
+  await db.request("PUT", `${route}/checks`, { version: (await look()).version, checks: (await look()).expected.data.checks.map((check) => ({ ...check, verified: true })) });
+  assert.equal(await review("confirm"), 409, "No check of it can be used");
   const after = await look();
   assert.deepEqual([after.unusable.length, after.values.find(({ versionId }) => versionId === late.versionId)], [4, { versionId: late.versionId, unavailable: "gone" }]);
   assert.deepEqual([await review("defer"), (await look()).status, await review("withdraw"), (await look()).status], [200, "deferred", 200, "withdrawn"]);
@@ -418,9 +427,9 @@ test("automatic clean-up keeps the chats that a waiting or confirmed case needs,
   const free = () => db.store.conversationItems().map((item) => item.id);
   assert.deepEqual(free(), [other.id]);
   await db.request("PUT", `/api/cases/${id}/checks`, { version: "1", checks: (await look()).expected.data.checks.map((check) => ({ ...check, verified: true })) });
-  await db.request("POST", `/api/cases/${id}/review`, { decision: "confirm" });
+  await db.request("POST", `/api/cases/${id}/review`, { version: "2", decision: "confirm" });
   assert.deepEqual(free(), [other.id]);
-  await db.request("POST", `/api/cases/${id}/review`, { decision: "dismiss" });
+  await db.request("POST", `/api/cases/${id}/review`, { version: "2", decision: "dismiss" });
   assert.deepEqual(free().sort(), [said.id, asked.id, other.id].sort());
   const { answer } = db.ask(other, "One?", "Two.");
   await db.flag(other, answer);
@@ -439,7 +448,7 @@ test("an undone value whose chat is deleted stays while a case of another chat u
     const { values, unusable, missing } = await look(), kept = values.filter((value) => "ended" in value && value.ended) as Array<SavedMemory & { source: unknown }>;
     assert.deepEqual(kept.map(({ content, source, words }) => [content, source, words !== undefined]).sort(), [["18 mm", null, false], ["20 mm", null, true]]);
     assert.deepEqual([unusable.length, missing.manager], [2, ["source"]], "The message itself is gone");
-    if (end === "dismiss") await db.request("POST", `${route}/review`, { decision: "dismiss" });
+    if (end === "dismiss") await db.request("POST", `${route}/review`, { version: "1", decision: "dismiss" });
     if (end === "delete") await db.request("DELETE", route);
     if (end === "clear") db.store.evaluation.stored().forget(db.store.evaluation.stored().items().map((item) => item.id));
     if (end === "chat") db.store.deleteConversation(asked.id);
@@ -450,18 +459,74 @@ test("an undone value whose chat is deleted stays while a case of another chat u
   }
 });
 
+/** What a release from before the cases does with the stopped Relay's database. */
+function inOlderRelease(folder: string, { deletes = [], marks = [], by = "user", note = "Again" }: { deletes?: string[]; marks?: string[]; by?: string; note?: string }) {
+  const raw = new DatabaseSync(join(folder, "relay.sqlite"));
+  raw.exec("CREATE TABLE wrong_answers (message_id TEXT PRIMARY KEY, data TEXT NOT NULL)");
+  for (const messageId of marks) raw.prepare("INSERT INTO wrong_answers VALUES (?, ?)").run(messageId, JSON.stringify({ messageId, by, note, at: new Date().toISOString() }));
+  for (const id of deletes) raw.exec(`DELETE FROM tools WHERE run_id IN (SELECT id FROM runs WHERE conversation_id = '${id}'); DELETE FROM runs WHERE conversation_id = '${id}';
+    DELETE FROM messages WHERE conversation_id = '${id}'; DELETE FROM conversations WHERE id = '${id}'`);
+  raw.close();
+}
+
+test("chats that an older release deleted go whole, whichever goes first, also with a case that uses an undone value and one that waits", async (t) => {
+  for (const first of [0, 1]) {
+    const db = open(t), kept = db.chat("kept"), paint = await db.byHand("paint", "Zinnober"), tone = await db.byHand("tone", "Karmesin");
+    const chats = [db.chat("one"), db.chat("two")].sort((a, b) => a.id.localeCompare(b.id)), using = chats[first], waiting = chats[1 - first], unmarked = db.chat("unmarked");
+    await db.flag(using, db.ask(using, "Which paint?", "Blue.").answer);
+    db.store.evaluation.prepare();
+    db.ask(unmarked, "Is it Karmesin?", "No.");
+    await db.request("DELETE", `/api/memories/${tone.id}`);
+    // Only the case holds the value now.
+    await db.request("DELETE", `/api/memories/versions/${paint.versionId}`);
+    assert.equal(db.store.memory.values([paint.versionId]).length, 1);
+    await db.flag(waiting, db.ask(waiting, "And the lid?", "Blue.").answer);
+    await db.flag(kept, db.ask(kept, "Which screws?", "M4.").answer);
+
+    db.reopen(() => inOlderRelease(db.folder, { deletes: [using.id, waiting.id, unmarked.id] }));
+    assert.deepEqual(holds(db, "Zinnober"), []);
+    const { db: raw } = db.store as unknown as { db: DatabaseSync };
+    assert.deepEqual(raw.prepare("SELECT id FROM case_forgotten").all().map(({ id }) => id), ["the last forget"]);
+    db.store.evaluation.prepare();
+    assert.deepEqual((await db.cases()).map(({ chatId, status }) => [chatId, status]), [[kept.id, "candidate"]]);
+  }
+});
+
+test("an answer marked again in an older release gets a case again, also when its case was deleted or dismissed", async (t) => {
+  const db = open(t), chat = db.chat("chat"), answers = ["One?", "Two?"].map((question) => db.ask(chat, question, "No.").answer);
+  for (const answer of answers) await db.flag(chat, answer);
+  db.store.evaluation.prepare();
+  const [first, second] = await db.cases();
+  await db.request("DELETE", `/api/cases/${first.id}`);
+  await db.request("POST", `/api/cases/${second.id}/review`, { version: "1", decision: "dismiss" });
+  db.reopen(() => inOlderRelease(db.folder, { marks: answers }));
+  db.store.evaluation.prepare();
+  assert.deepEqual((await db.cases()).map(({ messageId, status, reports }) => [messageId, status, reports.map(({ note }) => note)]).sort(),
+    answers.map((answer) => [answer, "candidate", ["Again"]]).sort());
+});
+
+test("what an older release marked is taken up whole: a value stays for each case that opens again, and the agent's note goes where something was forgotten", async (t) => {
+  const db = open(t), chats = [db.chat("one"), db.chat("two"), db.chat("three")], tone = await db.byHand("tone", "Karmesin");
+  const answers = [db.ask(chats[0], "Is it Karmesin?", "No.").answer];
+  await db.request("DELETE", `/api/memories/${tone.id}`);
+  const paint = await db.byHand("paint", "Zinnober");
+  for (const chat of chats.slice(1)) answers.push(db.ask(chat, "Which paint?", "Blue.").answer);
+  for (const [index, answer] of answers.entries()) await db.flag(chats[index], answer);
+  db.store.evaluation.prepare();
+  await db.request("DELETE", `/api/memories/versions/${paint.versionId}`);
+  for (const index of [0, 1]) await db.unflag(chats[index], answers[index]);
+  db.reopen(() => inOlderRelease(db.folder, { deletes: [chats[2].id], marks: answers.slice(0, 2), by: "agent", note: "It was Karmesin" }));
+  assert.deepEqual((await db.cases()).map(({ status, reports }) => [status, reports.at(-1)!.note]), [["candidate", null], ["candidate", "It was Karmesin"]]);
+  assert.equal(db.store.memory.values([paint.versionId]).length, 1);
+});
+
 test("a chat deleted by hand takes its cases, notes and marks along, also when an older release deleted it", async (t) => {
   for (const older of [false, true]) {
     const { db, asked } = await housing(t);
-    if (older) db.reopen(() => {
-      const raw = new DatabaseSync(join(db.folder, "relay.sqlite"));
-      raw.exec(`CREATE TABLE wrong_answers (message_id TEXT PRIMARY KEY, data TEXT NOT NULL);
-        DELETE FROM tools WHERE run_id IN (SELECT id FROM runs WHERE conversation_id = '${asked.id}'); DELETE FROM runs WHERE conversation_id = '${asked.id}';
-        DELETE FROM messages WHERE conversation_id = '${asked.id}'; DELETE FROM conversations WHERE id = '${asked.id}'`);
-      raw.close();
-    });
+    if (older) db.reopen(() => inOlderRelease(db.folder, { deletes: [asked.id] }));
     else db.store.deleteConversation(asked.id);
     assert.deepEqual([await db.cases(), db.store.evaluation.marksIn(asked.id)], [[], []]);
+    assert.deepEqual(holds(db, "The prototype is different"), [], "Nor in the bytes of the file");
     assert.deepEqual(["flags", "cases", "case_revisions"].filter((name) => (db.store as unknown as { db: DatabaseSync }).db.prepare(`SELECT 1 FROM ${name}`).get()), []);
   }
 });
@@ -506,6 +571,8 @@ test("what says a forgotten value in a page, in the words of another value or in
   // The agent forgets it, and its reply, stored afterwards, still says it.
   const run = db.store.startRun(asked.id, "Forget the colour", "device", "tab");
   await db.tool("asked", "memory_forget", { id: colour.id }, db.step("asked"));
+  await db.tool("asked", "memory_search", { query: "instead of Zinnober" }, db.step("asked"));
+  db.step("asked");
   db.store.message(asked.id, { id: "done", role: "assistant", text: "I no longer know that it is Zinnober.", createdAt: new Date().toISOString() });
   db.store.steps.completed(run.id, "done");
   await db.tool("asked", "answer_wrong", { note: "It was Zinnober", answer: "20 mm" });
@@ -515,7 +582,7 @@ test("what says a forgotten value in a page, in the words of another value or in
   db.store.evaluation.prepare();
   const all = await db.cases(), kept = all[0].values!.find(({ versionId }) => versionId === housing.versionId) as SavedMemory;
   assert.doesNotMatch(JSON.stringify(all), /zinnober/i);
-  assert.deepEqual([kept.content, kept.words, all[0].page!.text, all[0].missing!.retrieval.includes("page"), all[1].answer], ["18 mm", undefined, null, true, { id: "done", unavailable: "forgotten" }]);
+  assert.deepEqual([kept.content, kept.words, all[0].page!.text, all[0].missing!.retrieval.includes("page"), all[1].missing!.retrieval.includes("search"), all[1].answer], ["18 mm", undefined, null, true, true, { id: "done", unavailable: "forgotten" }]);
   // A past state, for a reader of the project and for one outside it, who is given the page's first line.
   const { position } = all[0].inputs!.data.cutoff!, usable = new Usable((db.store as unknown as { db: DatabaseSync }).db, db.store);
   for (const projectId of [hand, null]) {
@@ -527,6 +594,12 @@ test("what says a forgotten value in a page, in the words of another value or in
   const later = await db.cases();
   assert.doesNotMatch(JSON.stringify(later), /zinnober/i);
   assert.ok(later.every(({ missing }) => missing!.retrieval.includes("page")));
+
+  // The next forget drops the marks of what has gone since: of the page's old version and of the value itself.
+  const marked = () => (db.store as unknown as { db: DatabaseSync }).db.prepare("SELECT id FROM case_forgotten WHERE chat_id IS NULL ORDER BY id").all().map(({ id }) => id);
+  assert.deepEqual(marked(), [housing.versionId, `${hand} page 1`, "the last forget"].sort());
+  await db.request("DELETE", `/api/memories/${housing.id}`);
+  assert.deepEqual(marked(), ["the last forget"]);
 });
 
 test("a case in Trash keeps its mark, and one that needs another chat's message keeps that chat and can be edited without it", async (t) => {

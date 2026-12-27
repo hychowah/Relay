@@ -108,8 +108,8 @@ client and the web page from the same records.
   `ended_memories`. Only `history.ts` reads the values there, to rebuild past
   states for tests. A Forget erases them there too, and a deleted chat those of
   its own that have no new place. An Undo keeps none without a chat. Only a value
-  that a test case uses stays longer (`MemoryHost.inUse`), and every change to
-  the cases in `cases.ts` lets memory erase what none uses any more. An older
+  that a test case uses stays longer (`MemoryHost.inUse`): memory erases it when
+  a change to a case in `cases.ts`, or a deleted chat, leaves it unused. An older
   release inserts into memory's tables by position, so a new column goes into a
   table's JSON or into a table of its own. Only `memory_changes`, `ended_memories` and
   `memory_reads` can grow: every insert into them names its columns.

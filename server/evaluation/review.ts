@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { MemoryError } from "../memory/index.ts";
 import type { CaseParts, CaseRow, Cases, CaseStatus } from "./cases.ts";
-import { readChecks } from "./checks.ts";
+import { fields, readChecks } from "./checks.ts";
 import type { Flags } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
 import { exchange } from "./inputs.ts";
@@ -39,6 +39,12 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, u
     return latest;
   };
 
+  /** Whether a person has verified a check that can be used, without which no case is confirmed. */
+  const isVerified = (id: string): boolean => {
+    const { expected, unusable } = show(id);
+    return expected!.data.checks.some((check) => check.verified && !unusable!.includes(check.id));
+  };
+
   const questionOf = ({ chatId, messageId }: CaseRow) => {
     const { messages, runs } = host.chat(chatId)!, { question } = exchange({ messages, runs }, messageId), said = question && usable.message(question.id, { messages, runs });
     return said && "text" in said ? said.text : null;
@@ -57,13 +63,16 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, u
     return c.json(show(c.req.param("id")));
   });
   app.put("/api/cases/:id/checks", async (c) => {
-    const { version, checks } = await c.req.json(), { id } = open(c.req.param("id"));
+    const { version, checks } = fields(await c.req.json()), { id } = open(c.req.param("id"));
     const { source, checks: before } = seen(id, version).data;
-    host.transaction(() => cases.revise(id, "expected", "user", now(), { source, checks: readChecks(checks, host, before) }));
+    host.transaction(() => {
+      cases.revise(id, "expected", "user", now(), { source, checks: readChecks(checks, host, before) });
+      if (cases.get(id)!.status === "confirmed" && !isVerified(id)) cases.setStatus(id, "candidate");
+    });
     return c.json(show(id));
   });
   app.put("/api/cases/:id/source", async (c) => {
-    const { version, messageId } = await c.req.json(), row = open(c.req.param("id")), before = seen(row.id, version);
+    const { version, messageId } = fields(await c.req.json()), row = open(c.req.param("id")), before = seen(row.id, version);
     const chat = host.chat(typeof messageId === "string" ? host.chatOf(messageId) ?? "" : ""), message = chat?.messages.find(({ id }) => id === messageId);
     const asked = exchange(host.chat(row.chatId)!, row.messageId).question;
     if (message?.role !== "user" || "unavailable" in usable.message(message.id, chat) || !asked || message.createdAt > asked.createdAt)
@@ -74,11 +83,11 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, u
     return c.json(show(row.id));
   });
   app.post("/api/cases/:id/review", async (c) => {
-    const { decision } = await c.req.json(), { id } = open(c.req.param("id"));
+    const { version, decision } = fields(await c.req.json()), { id } = open(c.req.param("id"));
     if (!Object.hasOwn(decisions, decision)) throw new MemoryError("invalid", `Choose one of: ${Object.keys(decisions).join(", ")}.`);
     const { status, set } = decisions[decision];
-    if (set && !cases.latest(id, "expected")!.data.checks.some(({ verified }) => verified))
-      throw new MemoryError("conflict", "Verify at least one check first.");
+    seen(id, version);
+    if (set && !isVerified(id)) throw new MemoryError("conflict", "Verify at least one check that can be used first.");
     host.transaction(() => {
       cases.setStatus(id, status);
       if (set && cases.latest(id, "membership")?.data.set !== set) cases.revise(id, "membership", "user", now(), { set });
@@ -87,8 +96,8 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, u
   });
   // Makes a second case of the same answer, for another problem with it, and gives it these reports.
   app.post("/api/cases/:id/split", async (c) => {
-    const { reports } = await c.req.json(), row = open(c.req.param("id")), own = flags.of(row.id).map(({ id }) => id);
-    if (!Array.isArray(reports) || !reports.every((id) => own.includes(id))) throw new MemoryError("invalid", "Choose reports of this test case.");
+    const { reports } = fields(await c.req.json()), row = open(c.req.param("id")), own = flags.of(row.id).map(({ id }) => id);
+    if (!Array.isArray(reports) || !reports.length || !reports.every((id) => own.includes(id))) throw new MemoryError("invalid", "Choose reports of this test case.");
     return c.json(show(host.transaction(() => {
       const { id } = cases.create(row.chatId, row.messageId, now());
       for (const report of reports) flags.putIn(id, report);

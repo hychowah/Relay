@@ -33,6 +33,11 @@ export interface Expected {
 }
 
 const invalid = (message: string) => new MemoryError("invalid", message);
+/** Something that was sent and should have fields. */
+export function fields(value: unknown): Record<string, any> {
+  if (!value || typeof value !== "object") throw invalid("Something sent here must be an object with fields.");
+  return value;
+}
 const roles = ["flagged", "next use", "control"];
 
 /** The messages that a check rests on. */
@@ -54,8 +59,8 @@ export function readChecks(raw: unknown, host: EvaluationHost, before: Check[]):
     if (typeof id !== "string" || !known.has(id) && !host.chatOf(id)) throw invalid("Message not found.");
     return id;
   };
-  const fact = (value: Record<string, unknown> | null | undefined): Fact => {
-    if (!value) throw invalid("A check needs a value.");
+  const fact = (sent: unknown): Fact => {
+    const value = fields(sent);
     if (value.forgotten === true) return { forgotten: true };
     if (!("versionId" in value)) return {
       projectId: project(value.projectId ?? null), key: text(value.key, "The name", 100), content: text(value.content, "The value"),
