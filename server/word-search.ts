@@ -59,97 +59,69 @@ export function sharedWords(a: string, b: string): number {
 /** Words without any marks, as they are written. */
 const bare = (text: string) => ` ${text.replace(/[^\p{L}\d]+/gu, " ").trim()} `;
 
-/** One spelling of numbers, for a value and a text that may say it: "Ø18 mm" as 18 mm, "1,200" as 1200, ".05" as 0.05, "4 x M4" as 4×M4. Lines stay. */
+/** One spelling of sizes and amounts for a forget: "Ø18 mm" is 18 mm, "1,200" is 1200, ".05" is 0.05, "M4x10" is M4 x 10, "PA12" is PA 12, "28th" is 28. */
 const spelled = (text: string) => text.normalize("NFKC")
-  .replace(/(?<!\p{L})[ØøΦφ⌀∅] ?(?=\.?\d)/gu, " ")
-  .replace(/(?<![\p{L}\d.,])[1-9]\d{0,2}(?:,\d{3})+(?!,?\d)/gu, (number) => number.replaceAll(",", ""))
-  .replace(/(?<![\p{L}\d.])\.(?=\d)/gu, "0.")
-  .replace(/(?<=\d) ?(?:%|percent\b)/giu, " pct ")
-  .replace(/(?<=\d) ?°(?! ?[cf]\b)/giu, " deg ")
-  .replace(/(?<=\d)(?: [x×] |[x×] ?)(?=\d|\p{L}+-?\d)/giu, "×");
-/** A number, or a time, a fraction or a decimal comma as one. */
-const numeral = /\d+(?::\d+)+|\d[,/]\d+(?!\d|[.,/]\d)|\d+(?:\.\d+)*/u.source;
-/** The parts of a spelled text in order, a number apart from its unit: 18mm is 18 and mm, M3 is m3, 7075-T6 is 7075 and t6, 1/2, 2,5 and 10:30 are one. */
-const part = new RegExp(`${numeral}|\\p{Script=Latin}+(?:\\d+(?:\\.\\d+)*)?|[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー]|\\p{L}+`, "gu");
-const parts = (text: string): string[] => plain(text).match(part) ?? [];
-const telling = (text: string) => parts(text).filter((part) => !filler.has(part));
+  .replace(/(?<=\d) ?[x×] ?(?=\p{L}?\d)/giu, " x ")
+  .replace(/(?<=\p{L}{2}|\bv)(?=\d)/giu, " ").replace(/(?<=\d)(?:st|nd|rd|th)\b/gi, "")
+  .replace(/(?<!\p{L})[Øø⌀∅] ?(?=\.?\d)/gu, " ")
+  .replace(/(?<![\p{L}\d.,])\d{1,3}(?:,\d{3})+(?!\d)/gu, (number) => number.replaceAll(",", ""))
+  .replace(/(?<![\p{L}\d])\.(?=\d)/gu, "0.")
+  .replace(/%/g, " percent ")
+  .replace(/(?<=\d)[ -]?(?:(?:°|deg(?:ree)?s?\b)(?: ?[CF]\b)?|[CF]\b)/gi, " degrees ");
+/** The parts of a text in order, a number apart from its unit: 18mm is 18 and mm, M3 is m3, 7075-T6 is 7075 and t6. */
+const parts = (text: string): string[] => plain(text)
+  .match(/\d+(?:[.:]\d+)*|\p{Script=Latin}+\d*|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]|\p{L}+/gu) ?? [];
 const row = (words: string[]) => ` ${words.join(" ")} `;
-
-/**
- * What of a value tells it anywhere, each as its parts: a number with its unit,
- * a part number such as M3, or as a whole AB-1234, 7075-T6 and M4x10, a date,
- * a time or 20x18, and without a unit a fraction, a version such as 2.1.3 and a
- * number from 100 on. A year is none, nor are "2nd" and "3D".
- */
-function quantitiesOf(content: string, amount = false): string[][] {
-  const unit = /^[ -]?(\p{L}{1,3})(?![\p{L}\d])/u, ends = (rest: string) => !/[\p{L}\d]/u.test(rest);
-  // "5 A" and "3 in" are quantities too, but not the 5 of "5 in the box".
-  const unitIn = (rest: string) => { const [all, name] = unit.exec(rest) ?? []; return name && (!filler.has(name.toLowerCase()) || name === "A" || ends(rest.slice(all!.length))) ? name : undefined; };
-  const measured = [...content.matchAll(new RegExp(`(?<![\\p{Script=Latin}\\d.]|\\d:)(?:${numeral})`, "gu"))].flatMap(({ 0: number, index }) => {
-    const name = unitIn(content.slice(index + number.length));
-    return name ? [`${number} ${name}`] : [];
-  });
-  const named = [...content.matchAll(/[\p{Script=Latin}\p{Script=Greek}\d]+(?:(?:[.×-]|(?<=\d)[,:/](?=\d))[\p{Script=Latin}\p{Script=Greek}\d]+)*/gu)].flatMap(({ 0: chunk, index }) => {
-    // The M4 of "4x M4" and the IP67 of "IP67-rated".
-    const core = chunk.replace(/(?:-\p{L}+)*-\p{L}{4,}$/u, "").replace(/^\d+×(?=\p{L})/u, "");
-    if (/\p{L}/u.test(core)) return /\d/.test(core) ? [core] : [];
-    return /\d-\d+-\d|\d[:×]\d/.test(core) || /^(\d{3,}(\.\d+)?|\d+\.\d{3,}|\d+(\.\d+){2,}|\d\/\d+)$/.test(core) && (amount || !/^(19|20)\d\d$/.test(core)) && !unitIn(content.slice(index + chunk.length)) ? [core] : [];
-  });
-  return [...measured, ...named].filter((name) => !/^(\d+ ?(st|nd|rd|th)|[23] ?d)$/i.test(name)).map(parts);
-}
+/** What of a value tells it anywhere: a number with its unit or the word before it, such as 18 mm or NEMA 17, one of three or more characters, and a part number such as M3. */
+const quantitiesOf = (value: string[]): string[][] => value.flatMap((part, index) => {
+  if (!/\d/.test(part)) return [];
+  if (/^\D/.test(part) || part.length > 2) return [[part]];
+  const before = value[index - 1] ?? "", after = value[index + 1] ?? "";
+  const beside = [...(/^\p{L}/u.test(before) && !filler.has(before) ? [before] : []), ...(/^(\p{L}{1,3}|percent|degrees)$/u.test(after) ? [after] : [])];
+  // Either way round: 28 Dec and Dec 28.
+  return beside.flatMap((word) => [[word, part], [part, word]]);
+});
 
 /**
  * Whether a text of any length says what a value says of its name: one of its
- * quantities, such as 18 mm, all of its words in a row, a line that plainly
- * says it or, without a quantity, a line with most of its words that the name
- * lacks. It would rather take one that does not: 118 mm is another quantity,
- * but the 18 mm of another thing counts. A value that is only a number below
- * 100, or only common words such as "on" and not all in capitals, must stand in
- * a line with a word of the name, or with `unnamed` anywhere.
+ * quantities, such as 18 mm, all of its words in a row, or a line that has the
+ * name and one of its numbers, that plainly says it or, without a quantity,
+ * that has most of its words that the name lacks. It takes too much rather than
+ * too little: 118 mm is not 18 mm, but the 18 mm of another thing counts, and so
+ * does 6061-T6 for 7075-T6. A value of only common words, such as "on" and not
+ * all in capitals, must stand in a line with a word of the name.
  */
-export const mentions = (text: string, value: { key: string; content: string }, unnamed = false): boolean => says(spelled(text), spelledValue(value), unnamed);
-
-/** `amount`: a number such as 2000 in it was written as $2000 or 2,000, so it is no year. */
-interface Spelled { key: string; content: string; words?: string; amount: boolean }
-const spelledValue = ({ key, content, words }: { key: string; content: string; words?: string }): Spelled =>
-  ({ key: spelled(key), content: spelled(content), words: words && spelled(words), amount: /[$€£¥] ?\d|\d,\d{3}/.test(content) });
-
-function says(text: string, { key, content, amount }: Spelled, unnamed = false): boolean {
-  const valued = telling(content), quantities = quantitiesOf(content, amount), lines = text.split("\n");
-  if (!valued.length && !quantities.length) return bare(content).trim() !== "" && lines.some((line) => bare(line).includes(bare(content)) &&
+export function mentions(text: string, { key, content }: { key: string; content: string }): boolean {
+  const written = spelled(text), lines = written.split("\n"), meant = spelled(content), value = parts(meant);
+  const telling = value.filter((part) => !filler.has(part)), quantities = quantitiesOf(value);
+  if (!telling.length) return value.length > 0 && lines.some((line) => bare(line).includes(bare(content)) &&
     (/\p{Lu}/u.test(content) && content === content.toUpperCase() || sharedWords(line, key) > 0));
-  const unlisted = (line: string) => line.replace(/^[\s#>*+-]*\d+[.)]\s/, "");
-  if (!unnamed && quantities.every((quantity) => quantity.length === 1) && valued.length === 1 && /^(\d\d?(?:[.,/]\d+)?|[^\p{Script=Latin}\d])$/u.test(valued[0]))
-    return lines.some((line) => parts(unlisted(line)).includes(valued[0]) && sharedWords(line, key) > 0);
-  const said = row(parts(text));
-  if (quantities.some((quantity) => said.includes(row(quantity))) ||
-    (valued.length > 1 || !quantities.length) && row(telling(text)).includes(row(valued))) return true;
-  const named = tellingWords(key), own = tellingWords(content).filter((word) => !named.includes(word));
-  const subject = new Set(telling(`${key} ${content}`).filter((part) => !/^\d/.test(part)));
+  const said = parts(written);
+  if (quantities.some((quantity) => row(said).includes(row(quantity))) ||
+    telling.some((part) => /^\D/.test(part)) && row(said.filter((part) => !filler.has(part))).includes(row(telling))) return true;
+  const named = tellingWords(key), own = tellingWords(meant).filter((word) => !named.includes(word)), numbers = value.filter((part) => /^\d/.test(part));
   return lines.some((line) => {
-    const held = parts(unlisted(line)), numbers = held.filter((part) => /^\d/.test(part));
-    if (!held.some((part) => subject.has(part))) return false;
-    // A line with other numbers than the value's is about something else.
-    if ((!numbers.length || numbers.some((number) => valued.includes(number))) && lineSays(line, key, content)) return true;
-    const words = quantities.length ? [] : tellingWords(line).filter((word) => own.includes(word));
-    return words.length * 2 > own.length && words.some((word) => /\D/.test(word));
+    if (numbers.length && parts(line).some((part) => numbers.includes(part)) && sharedWords(line, key) > 0 || lineSays(line, key, meant)) return true;
+    const held = quantities.length ? [] : tellingWords(line).filter((word) => own.includes(word));
+    return held.length * 2 > own.length && held.some((word) => /\D/.test(word));
   });
 }
 
 /**
  * The same for many texts and several values, and also for the `words` the user
  * said each in, when three or more of them stand there in a row. Words that
- * name nothing of the value, such as "yes, go with that", do not count. Most
- * texts have none of the parts, which this sees first.
+ * name nothing of the value, such as "yes, go with that", do not count.
  */
-export function mentioning(given: Array<{ key: string; content: string; words?: string }>): (text: string) => boolean {
-  const values = given.map(spelledValue), hints = values.map((value) => ({ value, valued: telling(value.content) }));
+export function mentioning(values: Array<{ key: string; content: string; words?: string }>): (text: string) => boolean {
+  const telling = (text: string) => parts(spelled(text)).filter((part) => !filler.has(part));
   const quotes = values.filter(({ key, content, words }) => words && sharedWords(words, `${key} ${content}`) > 0)
     .map(({ words }) => telling(words!)).filter((quote) => quote.length > 2);
-  return (written) => {
-    const text = spelled(written), said = plain(text);
+  // Most texts have none of the parts, which this sees first.
+  const hints = values.map((value) => ({ value, valued: telling(value.content).map((part) => part.match(/\d+/)?.[0] ?? part) }));
+  return (text) => {
+    const said = plain(spelled(text));
     return quotes.some((quote) => quote.every((part) => said.includes(part)) && row(telling(text)).includes(row(quote))) ||
-      hints.some(({ value, valued }) => (!valued.length || valued.some((part) => said.includes(part))) && says(text, value));
+      hints.some(({ value, valued }) => (!valued.length || valued.some((part) => said.includes(part))) && mentions(text, value));
   };
 }
 

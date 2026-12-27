@@ -48,7 +48,7 @@ export function draft(host: EvaluationHost, { botId, inputs, question, answer, r
 
   // Also one that was undone or moved since.
   const wrong = host.memory.values([...given]).filter((value) => value.versionId !== expected.versionId && answer &&
-    mentions(answer.text, value, true) && sharedWords(about(value), about(expected)) > 0);
+    mentions(answer.text, value) && sharedWords(about(value), about(expected)) > 0);
   const ref = ({ versionId }: Value) => ({ versionId }), source = expected.sourceMessageId ?? picked;
   const proposal = (role: Check["role"], asked: Check["question"], expects: Value, forbids: Value[]): Check =>
     ({ id: randomUUID(), role, question: asked, expects: ref(expects), forbids: forbids.map(ref), source: expects.sourceMessageId ?? null, verified: false });

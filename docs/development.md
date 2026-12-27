@@ -285,14 +285,16 @@ note and check that says it, and out of all that a person wrote in a case about
 that value. Messages that say it stay in their chats, but no case shows or uses
 them again. The same holds for a page, for the words of another value, for the
 reply of a run under way, and for one from before the forget that is recovered
-later. It goes by words: any text with the same quantity, such as 18 mm, counts
-as saying it, and so does a line with most words of a value without one. A value
-that is only a number below 100, or only common words, counts just in a line
-that also has a word of its name. In a case about something else it does not see
-the same said in other words. The agent's notes are not kept in a chat that had
-something forgotten in it, since the agent still has that chat before it. What
-is said or saved after the forget counts as said again, also by the agent, or in
-a page or a bot that the user saves with the old words still in it.
+later. It goes by words, and rather takes too much than too little: any text
+with the same quantity, such as 18 mm, counts as saying it, and so does a line
+with the memory's name and one of its numbers, or with most words of a value
+without a quantity. A small number alone, or a value of only common words,
+counts just in a line that also has a word of the name. In a case about
+something else it does not see the same said in other words. The agent's notes
+are not kept in a chat that had something forgotten in it, since the agent still
+has that chat before it. What is said or saved after the forget counts as said
+again, also by the agent, or in a page or a bot that the user saves with the old
+words still in it.
 
 An undone value that a case uses stays when its chat is deleted, and is erased
 once no case uses it. Automatic clean-up, and Clear in **Stored data**, keep
