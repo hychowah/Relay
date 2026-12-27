@@ -10,7 +10,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { serve } from "@hono/node-server";
 import type { ComparisonView } from "../../server/evaluation/index.ts";
-import { build, checkout } from "../fixtures/builds.ts";
+import { build, checkout, running } from "../fixtures/builds.ts";
 import { confirm, holds, housing, type open } from "../fixtures/invented-cases.ts";
 
 type Relay = ReturnType<typeof open>;
@@ -41,12 +41,13 @@ const onceLoaded = (does: string) => (text: string) => text.replace("load: state
 const memory = "server/memory/index.ts";
 
 test("on the frozen state of the housing example the exception was not there yet, while chat search finds the message", async (t) => {
-  const { db, id, hand, late } = await housing(t), later = await db.byHand("housing diameter", "19 mm", { projectId: hand });
+  const { db, id, hand, arm, late, look } = await housing(t), later = await db.byHand("housing diameter", "19 mm", { projectId: hand });
   await confirm(db, id);
   const relay = await served(t, db), { code, shown } = await relay.run("--private", "retrieval", "@.", `+ranking=${build(t, { [ranking]: (text) => `${text}// Another.\n` })}`);
   assert.equal(code, 0, shown);
-  assert.match(shown, /: 2 right, 0 wrong, 2 not there yet, 0 to be judged/);
-  assert.match(shown, /No search of it could have found that/);
+  assert.match(shown, /: 2 right, 0 wrong, 2 not there yet, 0 out of reach, 0 to be judged/);
+  assert.match(shown, /^Not there yet: 2 checks need .* No search of it could have found that\.$/m);
+  assert.ok(!shown.includes("Out of reach"));
   assert.match(shown, /a search of the chats finds the message that decided it/);
   assert.match(shown, /Only the stage "ranking" differs/);
   for (const text of [late.content, later.content, "housing", "prototype"]) assert.ok(!shown.includes(text), "Nothing of the case itself");
@@ -54,6 +55,13 @@ test("on the frozen state of the housing example the exception was not there yet
   assert.equal((await relay.run("--open", view.id)).shown, shown);
   assert.equal((await relay.run("--rescore", view.id)).shown, shown);
   assert.match((await relay.run("--open", "none")).shown, /no such comparison/);
+
+  // Only the question of the first check stays, which is asked in Hand.
+  await confirm(db, id, (await look()).expected.data.checks.slice(0, 1).map((check) => ({ ...check, expects: { projectId: arm, key: "housing diameter", content: "30 mm", appliesTo: "" }, forbids: [] })));
+  const other = await relay.run("--private", "retrieval", "@.", "@.");
+  assert.match(other.shown, /: 0 right, 0 wrong, 0 not there yet, 1 out of reach, 0 to be judged/);
+  assert.match(other.shown, /^Out of reach: 1 check needs a value that memory had then, but only in another project/m);
+  assert.ok(!other.shown.includes("Not there yet") && !other.shown.includes("30 mm"));
 });
 
 test("another ranking, or a search by meaning in place of that stage alone, gives another result, and the comparison names it", async (t) => {
@@ -115,8 +123,6 @@ test("a side that cannot run is named with the reason, before Relay is asked for
 const inCheckout = (text: string) => readdirSync(checkout, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && !/(^|\/)(node_modules|build|dist|\.dart_tool)(\/|$)/.test(join(entry.parentPath, entry.name))).map((entry) => join(entry.parentPath, entry.name)).filter((path) => readFileSync(path).includes(text));
 const tree = () => execFileSync("git", ["status", "--porcelain"], { cwd: checkout, encoding: "utf8" });
-/** The processes that say this in their command line. */
-const running = (text: string) => readdirSync("/proc").filter((pid) => /^\d+$/.test(pid)).filter((pid) => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(text); } catch { return false; } });
 
 test("nothing private is shown or left, whether a side fails, or the command is stopped or killed", async (t) => {
   const { db, id, hand, look } = await housing(t), before = tree(), marker = `planted ${randomUUID()}`;

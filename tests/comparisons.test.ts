@@ -52,6 +52,25 @@ test("a side is given only what there was, and a value that came later is told f
   assert.deepEqual(await db.request("GET", `/api/comparisons/${view.id}`), view);
 });
 
+test("a value that memory had where the question could not see it is told from one that came later, and the side learns nothing of either", async (t) => {
+  const { db, hand, arm, late, look } = await housing(t), { expected } = await look();
+  const bot = await db.request("POST", "/api/bots", { name: "Helper", objective: "Help.", scope: "", appIds: [] });
+  const own = await db.byHand("tone", "Zwetschge", { botId: bot.id });
+  const chat = db.chat("again", hand), { answer } = db.ask(chat, "Which housing diameter?", "Red.");
+  await db.flag(chat, answer);
+  db.store.evaluation.prepare();
+  const later = await db.byHand("housing diameter", "35 mm", { projectId: arm }), fact = { projectId: arm, key: "housing diameter", content: "30 mm", appliesTo: "" };
+  const wanted = [fact, { ...fact, projectId: hand }, { versionId: own.versionId }, { versionId: later.versionId }, { ...fact, content: "36 mm" }, { versionId: late.versionId }];
+  const question = { messageId: db.store.snapshot(chat.id)!.messages[0].id };
+  await confirm(db, (await db.cases())[1].id, wanted.map((expects, index) => ({ ...expected.data.checks[0], id: `${index}`, question, source: null, expects, forbids: [], verified: true })));
+
+  const { attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made, handed = JSON.stringify(await db.request("POST", `/api/attempts/${attempts[0].id}/start`));
+  assert.ok(!["30 mm", "35 mm", "36 mm", "Zwetschge", own.versionId, later.versionId].some((text) => handed.includes(text)));
+  const view = await compare(db, [true, false]), came = ["out of reach", "out of reach", "out of reach", "not ready", "not ready"];
+  assert.deepEqual(judged(view).map((checks) => checks.map(([, result]) => result)), [[...came, "right"], [...came, "wrong"]]);
+  assert.deepEqual(view.sides.map(({ right, wrong, notThere, outOfReach }) => [right, wrong, notThere, outOfReach]), [[1, 0, 2, 3], [0, 1, 2, 3]]);
+});
+
 test("a comparison names the one stage that differs, and with more than one says that it cannot tell", async (t) => {
   const { db } = await confirmed(t);
   const differ = async (...sides: object[]) => {
@@ -324,6 +343,17 @@ test("a start ends what a stop left under way and removes its folder", async (t)
   for (const attempt of all) await db.request("PUT", `/api/attempts/${attempt.id}`, answers(await db.request("POST", `/api/attempts/${attempt.id}/start`)));
   db.reopen();
   assert.equal((await db.request("GET", `/api/comparisons/${whole}`)).status, "done", "Every case was tried");
+});
+
+test("a start keeps the results of a case whose deciding message was gone before the comparison", async (t) => {
+  const { db, id, said, look } = await housing(t), { expected } = await look();
+  await confirm(db, id, expected.data.checks.slice(2).map((check) => ({ ...check, source: null, verified: true })));
+  db.store.deleteConversation(said.id);
+  assert.ok((await look()).expected.data.source, "The case still names it");
+  const view = await compare(db);
+  assert.equal(view.counted, 2);
+  db.reopen();
+  assert.deepEqual(await db.request("GET", `/api/comparisons/${view.id}`), view);
 });
 
 test("a start takes out the results that used what an older release forgot or deleted, which knows nothing of them", async (t) => {

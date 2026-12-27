@@ -87,16 +87,18 @@ const plural = (count: number, one: string, more = `${one}s`) => `${count} ${cou
 /** The comparison as text, with nothing private in it. */
 function report({ id, status, sides, differs, cause, cases, counted, unjudged, outdated, leftOut, removed }: ComparisonView): string {
   const attempts = cases.flatMap((item) => item.sides), count = (wanted: string) => attempts.filter((attempt) => attempt.status === wanted).length;
-  const words = { right: "right", wrong: "wrong", "not ready": "not there yet", "to review": "to be judged", "not tested": "not tested" };
+  const words = { right: "right", wrong: "wrong", "not ready": "not there yet", "out of reach": "out of reach", "to review": "to be judged", "not tested": "not tested" };
   const lines = [`Comparison ${id}${status === "done" ? "" : `, ${status}`}: ${plural(counted, "check")} on ${plural(cases.length, "case")}. No model ran, so it cost $0.`];
-  sides.forEach(({ name, right, wrong, notThere, toReview, better }, index) => {
+  sides.forEach(({ name, right, wrong, notThere, outOfReach, toReview, better }, index) => {
     const ms = attempts.reduce((sum, attempt) => sum + (attempt.side === index && attempt.ms || 0), 0);
-    lines.push(`  ${name}: ${right} right, ${wrong} wrong, ${notThere} not there yet, ${toReview} to be judged; right where another is wrong: ${better}; ${(ms / 1000).toFixed(1)} s`);
+    lines.push(`  ${name}: ${right} right, ${wrong} wrong, ${notThere} not there yet, ${outOfReach} out of reach, ${toReview} to be judged; right where another is wrong: ${better}; ${(ms / 1000).toFixed(1)} s`);
   });
   lines.push(cause ? `Only the stage "${cause}" differs, so what differs in the results comes from it.`
     : differs.length ? `What differs: ${differs.join(", ")}. Nobody can tell from this which part helped.` : "The sides are the same version of memory.");
-  const early = Math.max(0, ...sides.map(({ notThere }) => notThere));
-  if (early) lines.push(`Not there yet: ${plural(early, "check needs", "checks need")} a value that memory did not have when the answer was made. No search of it could have found that.`);
+  // Nobody's search could have found these.
+  const most = (of: "notThere" | "outOfReach") => Math.max(0, ...sides.map((side) => side[of])), [early, beyond] = [most("notThere"), most("outOfReach")];
+  if (early) lines.push(`Not there yet: ${plural(early, "check needs", "checks need")} a value that memory did not have, as the check says it, when the answer was made. No search of it could have found that.`);
+  if (beyond) lines.push(`Out of reach: ${plural(beyond, "check needs", "checks need")} a value that memory had then, but only in another project than the question was in, or for another bot. No search for that question could have found it.`);
   for (const { id, unavailable, chatSearch, sides: tried } of cases) {
     const found = chatSearch === null ? "nobody has named the message that decided it" : `a search of the chats ${chatSearch ? "finds" : "does not find"} the message that decided it`;
     lines.push(unavailable ? `  case ${id}: cannot be used now (${unavailable})`

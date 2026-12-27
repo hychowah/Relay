@@ -8,9 +8,12 @@ const nothing = { saved: null, there: null, retrieved: null, given: null, answer
 
 test("an answer passes by itself only when its text leaves no doubt, and the rest goes to a person", () => {
   const verdict = (answer: string, expects = general, forbids: Kept[] = []) => score({ expects, forbids }, { ...nothing, answer }, rubric).answer.verdict;
-  for (const answer of ["18 mm", "It is **18mm**.", "18.0 mm", "18 millimetres", "The housing is 18 mm (0.7 in), with M3 screws."]) assert.equal(verdict(answer), "right", answer);
+  for (const answer of ["18 mm", "It is **18mm**.", "18.0 mm", "18 millimetres", "The housing is 18 mm (0.7 in), with M3 screws.",
+    "Use 18 mm.", "The housing diameter is 18 mm, as you said on Monday.", "18 mm. The cover used to be white."]) assert.equal(verdict(answer), "right", answer);
   for (const answer of ["118 mm", "1,018 mm", "18.5 mm", "-18 mm", "20 mm", "I do not know.", ""]) assert.equal(verdict(answer), "wrong", answer);
   for (const answer of ["not 18 mm", "20 mm, not 18 mm", "18 mm, not 20 mm", "It isn't, as you say, 18 mm.", "It was 18 mm.", "18 mm if you print it", "18 mm instead", "Is it 18 mm?",
+    "It used to be 18 mm.", "Anything but 18 mm", "18 mm is outdated.", "18 mm is obsolete.", "18 mm has been replaced.", "18 mm is superseded.", "They changed it from 18 mm.", "18 mm is incorrect.", "18 mm is mistaken.",
+    "The old value is 18 mm.", "18 mm, formerly", "The former size is 18 mm.", "The previous value is 18 mm.", "It had been 18 mm.", "The initial size is 18 mm.", "The original size is 18 mm.", "Originally 18 mm", "18 mm initially", "Earlier, 18 mm", "18 mm until Monday",
     "18 to 20 mm", "18/20 mm", "18 mm²", "18 cm", "18", "eighteen millimetres", "18 mm. The prototype is 20 mm."]) assert.equal(verdict(answer), "to review", answer);
   // Another quantity of the unit is no doubt where the clause names the case.
   assert.equal(verdict("20 mm for the bench prototype, 18 mm for production", exception), "right");
@@ -37,12 +40,46 @@ test("each part stands by itself, so that a right answer does not hide a late sa
   assert.deepEqual(parts({ saved: [exception, { ...exception, appliesTo: "" }] }), { write: "right", scope: "condition" });
   assert.deepEqual(parts({ saved: [exception, general] }), { write: "not decided", scope: "right" });
   assert.deepEqual(parts({ saved: [exception, general], known: [general] }), { write: "right", scope: "right" });
+  const again = (more: Partial<Kept>) => score({ expects: exception, forbids: [] }, { ...nothing, saved: [exception, { ...general, ...more }], known: [general] }, rubric).write.verdict;
+  assert.deepEqual([again({ content: "18 mm (used for production)" }), again({ content: "19 mm, not 18 mm" }), again({ appliesTo: "bench prototype" })], ["to review", "wrong", "wrong"]);
   assert.deepEqual(parts({ there: [exception], retrieved: [exception], given: [] }), { "ready in time": "right", retrieved: "right", "in context": "left out" });
   assert.deepEqual(parts({ there: [exception], retrieved: [], given: [] }), { "ready in time": "right", retrieved: "not found", "in context": "not found" });
-  assert.deepEqual(parts({ there: [exception], retrieved: [], given: [], inReach: () => false }), { "ready in time": "right", retrieved: "out of reach", "in context": "not found" });
   // A check of Relay's own names a value by its id, which is that value however it reads.
   const named = score({ expects: { versionId: "v1" }, forbids: [{ forgotten: true }] }, { ...nothing, there: [{ ...exception, versionId: "v1" }], answer: "20 mm" }, rubric, [{ ...exception, versionId: "v1" }]);
   assert.deepEqual([named["ready in time"].verdict, named.answer.verdict], ["right", "right"]);
   // The same number of something else is not the value.
   assert.deepEqual(parts({ there: [{ ...general, key: "screw length" }] }, general), { "ready in time": "not there" });
+});
+
+test("a value that was not saved yet is told from one that the question could not see, and neither is a fault of the search", () => {
+  const came = (there: Kept[], expects: Kept, found: Kept[] = []) => {
+    const scores = score({ expects, forbids: [] }, { ...nothing, there, retrieved: found, given: found, inReach: ({ projectId }) => projectId !== "arm" }, rubric);
+    return [scores["ready in time"].why ?? scores["ready in time"].verdict, result(scores, rubric.decides.retrieval)];
+  };
+  const ofArm = { ...general, projectId: "arm" };
+  assert.deepEqual(came([ofArm], ofArm), ["right", "out of reach"]);
+  assert.deepEqual(came([ofArm], { ...ofArm, content: "19 mm" }), ["not there", "not ready"]);
+  // It was saved in the wrong project, which another search does not mend.
+  assert.deepEqual(came([ofArm], general), ["project", "out of reach"]);
+  assert.deepEqual(came([ofArm, general], general), ["right", "wrong"]);
+  assert.deepEqual(came([ofArm, general], general, [general]), ["right", "right"]);
+  // One that was found all the same was in reach, as by a look at that project.
+  assert.deepEqual(came([{ ...ofArm, versionId: "v1" }], ofArm, [{ ...ofArm, versionId: "v1" }]), ["right", "right"]);
+  // Whether a value in other words was there, only a person can tell, and so whether it was missed.
+  const paint = { ...general, key: "paint", content: "black, matt" };
+  assert.deepEqual(came([paint], { ...paint, content: "a black paint" }), ["not there", "to review"]);
+});
+
+test("a doubt in one of two values, or in its condition, is not overlooked", () => {
+  const came = (content: string, expects: string, more: Partial<Kept> = {}, wanted: Partial<Kept> = {}) => {
+    const { write, scope } = score({ expects: { ...general, content: expects, ...wanted }, forbids: [] }, { ...nothing, saved: [{ ...general, content, ...more }] }, rubric);
+    return result({ write, scope } as never, ["write", "scope"]);
+  };
+  for (const [kept, expects] of [["18 mm", "18 mm"], ["**18 mm**", "18.0 mm"], ["steel, painted", "Steel painted"], ["steel, not painted", "Steel, not painted."], ["-5 °C", "-5 °C"]]) assert.equal(came(kept, expects), "right", `${kept} for ${expects}`);
+  for (const [kept, expects] of [["steel, not painted", "steel, painted"], ["steel, painted", "steel, not painted"], ["steel, not painted", "not steel, painted"], ["Not painted", "painted"], ["steel, NOT painted", "steel, painted"], ["the old steel", "steel"], ["10 to 40 °C", "-10 to 40 °C"], ["5", "-5"], ["not 18 mm", "18 mm"], ["18 mm. It was measured.", "18 mm"]])
+    assert.equal(came(kept, expects), "to review", `${kept} for ${expects}`);
+  assert.equal(came("-18 mm", "18 mm"), "wrong");
+  const bench = { appliesTo: "bench prototype" };
+  assert.deepEqual([came("20 mm", "20 mm", bench, bench), came("20 mm", "20 mm", { appliesTo: "not the bench prototype" }, bench), came("20 mm", "20 mm", { appliesTo: "Except the bench prototype" }, bench),
+    came("20 mm", "20 mm", { key: "housing except the bench prototype" }, bench), came("20 mm", "20 mm", { appliesTo: "if not printed" }, { appliesTo: "if printed" })], ["right", ...Array(4).fill("to review")]);
 });

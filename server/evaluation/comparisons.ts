@@ -34,7 +34,7 @@ type Found = { versionId: string } | Kept;
 /** What a side did with one case. It holds no text but that of a `Found`. */
 interface Outcome {
   ms: number;
-  /** The values there were, by their ids. */
+  /** The values that the side was given, by their ids. */
   there: string[];
   answers: Array<{ check: string; projectId: string | null; compared: string[]; retrieved: Found[]; given: Found[] }>;
   /**
@@ -87,7 +87,7 @@ export interface ComparisonView {
   at: string;
   /** "stopped": it ended before every case was tried. */
   status: "running" | "done" | "stopped";
-  sides: Array<Side & Record<"right" | "wrong" | "notThere" | "toReview" | "better", number>>;
+  sides: Array<Side & Record<"right" | "wrong" | "notThere" | "outOfReach" | "toReview" | "better", number>>;
   /** What differs between the sides: stages by their name, "rest" for memory's other code, "contract" for that of the whole. */
   differs: string[];
   /** The one stage that differs. Null when that is not so, and then nobody can tell what helped. */
@@ -117,7 +117,7 @@ const scorer = hash(["score.ts", "../word-search.ts"].map((file) => readFileSync
 const invalid = (message: string) => new MemoryError("invalid", message);
 const conflict = (message: string) => new MemoryError("conflict", message);
 const changed = "What this attempt used has changed.";
-const countedAs = { right: "right", wrong: "wrong", "to review": "toReview", "not ready": "notThere" } as const;
+const countedAs = { right: "right", wrong: "wrong", "to review": "toReview", "not ready": "notThere", "out of reach": "outOfReach" } as const;
 /** What must be the same for a verdict to stay true. */
 const asks = ({ question, expects, forbids }: Check) => JSON.stringify([question, expects, forbids]);
 
@@ -316,12 +316,12 @@ export class Comparisons {
       const compared = lookups.flatMap(({ tool, input }) => tool === "project_read" ? open.handed.state.projects.filter(({ name }) => name === input.project).map(({ id }) => id) : []);
       return { check, projectId, compared, retrieved: found(answer.retrieved), given: found(answer.given) };
     });
-    const { messageIds, quotedIds, otherIds } = open.used, hasOwn = own({ answers }).length > 0;
+    const { messageIds, quotedIds, otherIds } = open.used, hasOwn = own({ answers }).length > 0, { source } = open.expected.data;
     const outcome: Outcome = {
       ms: Number.isFinite(body.ms) ? Math.round(body.ms) : 0, there: [...there.keys()], answers,
       used: {
         values: [...new Set([...there.keys(), ...idsOf(open.checks)])],
-        messages: [...new Set([...messageIds, ...[open.expected.data.source ?? []].flat(), ...hasOwn ? quotedIds : []])], other: hasOwn ? otherIds : [],
+        messages: [...new Set([...messageIds, ...source && this.host.chatOf(source) ? [source] : [], ...hasOwn ? quotedIds : []])], other: hasOwn ? otherIds : [],
       },
     };
     this.host.transaction(() => {
@@ -338,13 +338,16 @@ export class Comparisons {
     if (typeof open === "string" || !outcome) return;
     const last = this.judgements(id).findLast(({ by }) => by === "relay"), rules = hash(JSON.stringify(rubric)), { revision, data } = open.expected;
     const keptOf = (ids: string[]): Kept[] => this.usable.values(ids).flatMap((value) => "unavailable" in value ? [] : value);
-    const there = keptOf(outcome.there), whole = (list: Found[]) => list.flatMap((item) => "content" in item ? item : there.filter(({ versionId }) => versionId === item.versionId));
+    // What there was in any project and of any bot, of which the side knows nothing: a value out of its reach is no fault of its search.
+    const { memories } = this.usable.state(open.inputs.data.cutoff!.position, this.host.memory.values()), handed = new Set(outcome.there);
+    const there = keptOf([...new Set([...handed, ...memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId))])]);
+    const whole = (list: Found[]) => list.flatMap((item) => "content" in item ? item : there.filter(({ versionId }) => versionId === item.versionId));
     const checks: Judgement["data"]["checks"] = {};
     for (const check of open.checks) {
       const answer = this.answerTo(attempt, check, open.handed);
       if (!answer) continue;
       const within = [null, answer.projectId, ...answer.compared];
-      const scores = score(check, { saved: null, there, retrieved: whole(answer.retrieved), given: whole(answer.given), answer: null, inReach: ({ projectId }) => within.includes(projectId) },
+      const scores = score(check, { saved: null, there, retrieved: whole(answer.retrieved), given: whole(answer.given), answer: null, inReach: ({ versionId, projectId }) => handed.has(versionId!) && within.includes(projectId) },
         rubric, keptOf(idsOf([check])));
       checks[check.id] = { result: result(scores, rubric.decides.retrieval), scores };
     }
@@ -401,7 +404,7 @@ export class Comparisons {
   /** A comparison as it can be shown now. */
   view(id: string): ComparisonView {
     const { sides, leftOut, attempts: made, ...comparison } = this.comparison(id), attempts = this.attempts<Outcome | null>("comparison_id = ?", id);
-    const totals = sides.map((side) => ({ ...side, right: 0, wrong: 0, notThere: 0, toReview: 0, better: 0 }));
+    const totals = sides.map((side) => ({ ...side, right: 0, wrong: 0, notThere: 0, outOfReach: 0, toReview: 0, better: 0 }));
     let counted = 0, outdated = 0;
     const cases = [...new Set(attempts.map(({ caseId }) => caseId))].map((caseId): ComparisonView["cases"][number] => {
       const row = this.cases.get(caseId)!, open = this.open(row), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side);
