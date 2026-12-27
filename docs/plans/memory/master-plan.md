@@ -40,8 +40,9 @@ These stay; implementation details may change.
 | Running a comparison | `tools/memory-eval/` | It drives memory through the same interface as Relay |
 
 Evaluation lives in `server/evaluation/`.
-[The architecture](../../architecture.md#boundaries) holds the rules, and
-[private comparisons](comparisons.md) what slice 6 builds.
+[The architecture](../../architecture.md#boundaries) holds the rules, and the
+[development guide](../../development.md#compare-on-your-own-test-cases) how a
+private comparison runs.
 
 ## Slices
 
@@ -80,9 +81,10 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
 
 ## Next
 
-1. Slice 6: give a loaded state the live order. `stateAt` orders memories by
-   creation time and then by change; the live list goes by rowid, so two made
-   in the same millisecond can swap.
+1. A real search by meaning: `Search.find` answers at once, and a side has no
+   network. It needs a `find` that can wait, up through `memory_search` and the
+   replay, and the index of a past state made inside the side, with a model
+   that lies among its own files.
 2. Slice 7, so that a whole other manager fits:
    - Tools and opening become a stated part of what it provides. Today
      `memoryTools` is a separate export, and the invented manager takes the

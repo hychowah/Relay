@@ -61,9 +61,10 @@ export function versionOf(data: unknown): MemoryVersion {
 }
 
 /** Every value there is or was, but the forgotten. `since` is the change that saved it, the first one for a value from before. */
-const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, NULL AS until_seq, memory_versions.rowid AS place
+const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, NULL AS until_seq, memory_versions.rowid AS place
     FROM memory_versions JOIN memories ON memories.id = memory_id
-  UNION ALL SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, until_seq, place FROM ended_memories)`;
+  UNION ALL SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, until_seq, place FROM ended_memories)`;
+export const nextMade = "(SELECT COALESCE(max(made), 0) + 1 FROM (SELECT made FROM memories UNION ALL SELECT made FROM ended_memories))";
 const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memory_changes))";
 
 /** A value with its memory. `ended`: it was undone or moved, and is kept only privately, for tests. */
@@ -153,9 +154,9 @@ export class History {
     (this.current!.did[kind] as unknown[]).push(...entries);
   }
 
-  /** Makes a memory, which has no value yet. */
+  /** Makes a memory, which has no value yet. Its number tells the order: clocks go back, and any of its values can be erased. */
   addMemory({ id, botId, projectId, key, appliesTo, createdAt }: MemoryPlace) {
-    this.db.prepare("INSERT INTO memories (id, bot_id, project_id, key, applies_to, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    this.db.prepare(`INSERT INTO memories (id, bot_id, project_id, key, applies_to, created_at, made) VALUES (?, ?, ?, ?, ?, ?, ${nextMade})`)
       .run(id, botId, projectId, key, appliesTo, createdAt);
   }
 
@@ -183,8 +184,8 @@ export class History {
 
   /** Takes a value out of memory and keeps it here. `movedTo` is the value that a correction put in its place, or null. */
   end(versionId: string, movedTo?: string | null) {
-    this.db.prepare(`INSERT INTO ended_memories (version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, until_seq, how, moved_to, place)
-      SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, ?, ?, ?, place FROM ${values} WHERE version_id = ?`)
+    this.db.prepare(`INSERT INTO ended_memories (version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, until_seq, how, moved_to, place)
+      SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, made, data, ?, ?, ?, place FROM ${values} WHERE version_id = ?`)
       .run(this.current!.seq, movedTo === undefined ? "undone" : "moved", movedTo ?? null, versionId);
     this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
     if (movedTo === undefined) this.note("undone", versionId);
@@ -262,11 +263,11 @@ export class History {
       .map(({ data, ended, ...memory }) => ({ ...memory as Pick<SavedMemory, "id" | "botId" | "projectId" | "key" | "appliesTo">, ...versionOf(data), ended: ended === 1 }));
   }
 
-  /** Every value these owners had after change `n`, in the order they were saved, with its memory. */
+  /** Every value these owners had after change `n` with its memory: the memories in the order they were made, and the values of each in the order they were saved. */
   valuesAt(n: number, owners: MemoryScope[]) {
     return this.db.prepare(`SELECT memory_id AS id, bot_id AS botId, project_id AS projectId, key, applies_to AS appliesTo, created_at AS createdAt, data
       FROM ${values} WHERE ${since} <= ?1 AND (until_seq IS NULL OR until_seq > ?1)
-        AND COALESCE(project_id, bot_id, '') IN (SELECT value FROM json_each(?2)) ORDER BY created_at, ${since}, place`)
+        AND COALESCE(project_id, bot_id, '') IN (SELECT value FROM json_each(?2)) ORDER BY made, ${since}, place`)
       .all(n, JSON.stringify(owners.map(({ botId, projectId }) => projectId ?? botId ?? "")))
       .map(({ data, ...memory }) => ({ ...memory as unknown as MemoryPlace, version: versionOf(data) }));
   }

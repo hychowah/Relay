@@ -278,7 +278,9 @@ of its own instead. `DELETE` removes a case but not the mark.
 Each part of a case, its `inputs`, `expected` checks and `membership`, has
 versions with numbers of its own. `missing` says what each kind of replay lacks,
 worked out at each read: `retrieval` finds and picks the values again, `manager`
-also saves them again. Neither is built yet. A case shows
+also saves them again. The first is what a [private
+comparison](#compare-on-your-own-test-cases) does; the second is not built yet.
+A case shows
 only why it is `unavailable` while its chat is in Trash, or when its question was
 put in another project and no report of the case is about that.
 
@@ -458,9 +460,57 @@ under way counts at its worst case, so leave room for four conversations.
 After a refusal no new paid run starts: with that provider, or at the limit
 with any.
 
-After a change to the command, also run its tests that start Relays, which
-`npm test` leaves out:
-`node --import tsx --test tests/memory-eval/relays.test.ts`.
+### Compare on your own test cases
+
+Two versions of memory on the [cases](#answers-marked-wrong) that you have
+confirmed: could Relay have found better evidence in what it had? No model
+runs, so it costs nothing.
+
+```sh
+node --import tsx tools/memory-eval.ts --private retrieval [--case <id>] <side> <side> ...
+node --import tsx tools/memory-eval.ts --open <id>
+node --import tsx tools/memory-eval.ts --rescore <id>
+```
+
+Name two to four sides. A side is `[@build][+memory=build][+stage=build]`. A build is a folder or the
+start of the id of a release that Relay kept, and is this checkout when left
+out. So `@. +ranking=../other` tries another
+`server/memory/stages/ranking.ts` with all else the same. Only then can the
+comparison say what helped: when more than one stage differs, or memory's other
+code (`rest`), it says that it cannot tell.
+
+The command asks the Relay on this computer (`PORT`, 3250) for the cases and
+never opens its database. First each side answers an invented question. One
+whose release is not kept, whose packages cannot be installed, or that is older
+than the interface or the stages is named with the reason, and no case is asked
+for. Packages of another lockfile are installed once, under
+`~/.cache/relay/modules`, and stay until you delete them.
+
+For each case a side gets the state that memory had when the answer was made,
+and looks up again what the model did. It runs without a network, in a file
+system that holds only its own files, for which it needs `unshare` and `bwrap`
+(bubblewrap) on Linux. Only verified checks that can still be used count. A
+check whose value memory did not have yet is "not there yet": no search of it
+could have found that. Whether a search of the chats finds the message that
+decided the matter stands beside it. The rest of the cases is counted by why it
+was left out. One kept for a first use runs only by `--case`.
+
+Relay keeps each comparison under its id: what each side found, by ids, or as
+text for a value that Relay does not know, from a memory that makes its own;
+and every judgement of it. After a change to a check, to the scorer or to what counts
+as right (`rubric.ts`), `--rescore` judges the same results again. What the text
+cannot settle waits for a person (`POST /api/attempts/:id/verdicts`).
+
+Nothing private is printed, only ids, counts and times, also when a side
+fails. A side can write only into a folder that Relay names in its data folder
+and removes at the end, or at its next start if the command was killed. A Forget
+ends all attempts under way, and takes the results that used the value or say
+it. A deleted chat takes those that used a message of it. An older release does
+neither, and the next start of this one catches up. A change to what an
+attempt was given, such as Trash or another project for the question, ends it.
+
+After a change to the command, to comparisons or to the interface of
+`server/memory/`, also run the tests that start Relays or sides, which `npm test` leaves out: `node --import tsx --test tests/memory-eval/*.test.ts`.
 
 ## Flutter client
 

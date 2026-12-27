@@ -1,6 +1,7 @@
 // Runs the made-up conversations of tests/fixtures/memory-eval on one or more
 // sides, each a model on a version of Relay, and writes what differs between
-// them. See docs/development.md, "Memory evaluation".
+// them. See docs/development.md, "Memory evaluation". With --private, --open or
+// --rescore, `memory-eval/private.ts` takes over, on the user's own test cases.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,14 +11,18 @@ import { providerConnection } from "../server/runtime.ts";
 import { cases } from "../tests/fixtures/memory-eval/cases.ts";
 import { scripts } from "../tests/fixtures/memory-eval/scripts.ts";
 import { sideModels } from "./memory-eval/models.ts";
+import { runPrivate } from "./memory-eval/private.ts";
 import { type Evidence, type Reply, startRelay } from "./memory-eval/relay.ts";
 import { compare, failures, page, type Result, type Side, total } from "./memory-eval/report.ts";
 import { judge } from "./memory-eval/suite.ts";
 
 function stop(reason: unknown): never {
-  console.error(`${reason instanceof Error ? reason.message : reason}\nUse: node --import tsx tools/memory-eval.ts [--max-usd 1.50] <model>[:times][@checkout] ...`);
+  console.error(`${reason instanceof Error ? reason.message : reason}\nUse: node --import tsx tools/memory-eval.ts [--max-usd 1.50] <model>[:times][@checkout] ...\nOr, on your own test cases: --private retrieval, --open or --rescore.`);
   process.exit(1);
 }
+
+// The user's own test cases are another matter: nothing of them is written here.
+if (process.argv.some((arg) => /^--(private|open|rescore)(=|$)/.test(arg))) process.exit(await runPrivate(process.argv.slice(2)));
 
 type Run = Side["runs"][number];
 

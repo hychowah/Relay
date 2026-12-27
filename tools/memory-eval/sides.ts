@@ -60,7 +60,7 @@ export class Sides {
   private release: (id: string) => Promise<Source | undefined>;
   private folders: string[] = [];
   private children = new Set<ChildProcess>();
-  private closed = false;
+  closed = false;
 
   constructor(release: (id: string) => Promise<Source | undefined>) {
     this.release = release;
@@ -79,7 +79,8 @@ export class Sides {
     for (const { part, build } of parts.toSorted((a, b) => Number(b.part === "memory") - Number(a.part === "memory"))) {
       const from = await this.source(build);
       if (part === "memory") {
-        const isMemory = (path: string) => path.startsWith("server/memory/");
+        // With the word search that it uses, which `rest` counts as part of it.
+        const isMemory = (path: string) => path.startsWith("server/memory/") || path === "server/word-search.ts";
         files = Object.fromEntries([...Object.entries(files).filter(([path]) => !isMemory(path)), ...Object.entries(from).filter(([path]) => isMemory(path))]);
         continue;
       }
@@ -145,7 +146,7 @@ export class Sides {
       throw error instanceof Unavailable ? error : new Unavailable("it does not run on an invented question. It may be older than the interface of memory.");
     });
     if (!memory.rest) throw new Unavailable("it is older than the interface of memory.");
-    if (!answers[0].given.some((value) => "versionId" in value && value.versionId === "green"))
+    if (!answers?.[0]?.given?.some((value) => "versionId" in value && value.versionId === "green"))
       throw new Unavailable("it does not give the one memory there is to an invented question.");
     return { memory, run: async (inputs, work) => (await run(inputs, work)).answers };
   }
@@ -163,7 +164,8 @@ export class Sides {
       ...["/bin", "/lib", "/lib64"].flatMap((path) => existsSync(path) ? ["--symlink", `usr${path}`, path] : []),
       ...["/usr", process.execPath, folder, modules].flatMap((path) => ["--ro-bind", path, path]), "--bind", work, work, "--remount-ro", "/", "--chdir", work,
       process.execPath, join(folder, "replay.ts")],
-    { env: { PATH: process.env.PATH, TMPDIR: work }, stdio: ["ignore", "ignore", "ignore", "ipc"] });
+    // What stands on a day is told by the days of this computer.
+    { env: { PATH: process.env.PATH, TMPDIR: work, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone }, stdio: ["ignore", "ignore", "ignore", "ipc"] });
     this.children.add(child);
     const late = setTimeout(() => child.kill("SIGKILL"), 60_000);
     try {
@@ -171,7 +173,8 @@ export class Sides {
         let ready = false;
         const alone = "this computer cannot cut it off from the network and other files, for which it needs unshare and bwrap (bubblewrap) on Linux.";
         child.on("message", (sent: Sent) => {
-          if ("cutOff" in sent) {
+          if (typeof sent !== "object" || !sent) fail(new Error("The side sent something else."));
+          else if ("cutOff" in sent) {
             if (!sent.cutOff) return fail(new Unavailable(alone));
             ready = true;
             child.send(inputs, () => {});

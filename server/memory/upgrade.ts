@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { MemoryVersion } from "../../shared/types.ts";
+import { nextMade } from "./history.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 
 const memoryColumns = `id TEXT PRIMARY KEY, bot_id TEXT, key TEXT NOT NULL,
@@ -57,6 +58,15 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
       )`);
     if (!db.prepare("PRAGMA table_info(memory_changes)").all().some((column) => column.name === "release_id"))
       db.exec("ALTER TABLE memory_changes ADD COLUMN release_id TEXT");
+    for (const table of ["memories", "ended_memories"]) if (!db.prepare(`PRAGMA table_info(${table})`).all().some((column) => column.name === "made"))
+      db.exec(`ALTER TABLE ${table} ADD COLUMN made INTEGER`);
+    // Those from before 2026-12-28, or of an older release that ran since, in the order in which they were made as far as it is known.
+    for (const { id, made } of db.prepare(`SELECT id, max(made) AS made FROM (SELECT id, created_at, made, rowid AS place FROM memories
+        UNION ALL SELECT memory_id, created_at, made, NULL FROM ended_memories) GROUP BY id HAVING count(*) > count(made) ORDER BY min(created_at), max(place)`).all()) {
+      const number = made ?? db.prepare(`SELECT ${nextMade} AS next`).get()!.next;
+      db.prepare("UPDATE memories SET made = ? WHERE id = ?").run(number, id);
+      db.prepare("UPDATE ended_memories SET made = ? WHERE memory_id = ?").run(number, id);
+    }
     // The baseline: what is here now is known from this change on, and no state before it.
     if (!db.prepare("SELECT 1 FROM memory_changes").get()) db.prepare("INSERT INTO memory_changes (at, data) VALUES (?, '{}')").run(timeNow(host));
   });

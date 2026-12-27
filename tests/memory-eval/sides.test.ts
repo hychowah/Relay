@@ -1,28 +1,17 @@
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
-import { sourceIn } from "../server/releases.ts";
-import { readSide, Sides, Unavailable } from "../tools/memory-eval/sides.ts";
-
-const checkout = fileURLToPath(new URL("..", import.meta.url));
+import { sourceIn } from "../../server/releases.ts";
+import { readSide, Sides, Unavailable } from "../../tools/memory-eval/sides.ts";
+import { build, checkout } from "../fixtures/builds.ts";
 
 function temporary(t: TestContext): string {
   const folder = mkdtempSync(join(tmpdir(), "relay-sides-test-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  return folder;
-}
-
-/** This version of Relay in a folder of its own, with some files changed. Undefined takes one away. */
-function build(t: TestContext, changes: Record<string, ((text: string) => string) | undefined> = {}): string {
-  const folder = temporary(t);
-  for (const name of ["server", "shared", "package.json", "package-lock.json"]) cpSync(join(checkout, name), join(folder, name), { recursive: true });
-  for (const [path, change] of Object.entries(changes)) if (change) writeFileSync(join(folder, path), change(readFileSync(join(folder, path), "utf8")));
-  else rmSync(join(folder, path));
   return folder;
 }
 
@@ -49,6 +38,7 @@ test("a side is a build, a whole memory or one stage from another, or a release 
   assert.ok(own.rest !== whole.rest && own.stages.ranking!.id !== whole.stages.ranking!.id);
   assert.deepEqual((await ready(`+memory=${other}`)).memory, whole);
   assert.deepEqual((await ready("@0123456789abcdef")).memory, whole);
+  assert.notEqual((await ready(`+memory=${build(t, { "server/word-search.ts": (text) => `${text}\n// Another.\n` })}`)).memory.rest, own.rest);
   const one = (await ready(`+ranking=${other}`)).memory;
   assert.deepEqual([one.rest, one.stages], [own.rest, { ...own.stages, ranking: whole.stages.ranking }]);
 });
@@ -110,6 +100,9 @@ test("a side reaches no network, no file but its own, also not by SQLite, and no
   db.close();
   process.env.RELAY_PLANTED = "secret";
   t.after(() => { delete process.env.RELAY_PLANTED; });
+  const { TZ } = process.env;
+  process.env.TZ = "Asia/Tokyo";
+  t.after(() => { if (TZ === undefined) delete process.env.TZ; else process.env.TZ = TZ; });
   // Each tries one thing, and gives whether it worked.
   const probe = (wanted: boolean) => (text: string) => `
     import { readFileSync, writeFileSync } from "node:fs";
@@ -125,6 +118,7 @@ test("a side reaches no network, no file but its own, also not by SQLite, and no
       await works(() => new DatabaseSync(${JSON.stringify(`${reached} by SQLite`)}).exec("CREATE TABLE made (text)")), await works(() => { if (!process.env.RELAY_PLANTED) throw 0; }),
     ];
     if (tried.some((worked) => worked !== ${wanted})) throw new Error("Not as expected.");
+    if (new Date("2026-12-26T17:00:00Z").getDate() !== 27) throw new Error("The days of another place.");
     // Its own folder it can use.
     if (!${wanted}) writeFileSync("own", "");
     ${text}`;

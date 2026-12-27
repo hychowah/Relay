@@ -167,6 +167,9 @@ test("a running Relay prepares by itself, once no reply is under way", async (t)
   const status = () => look.prepare("SELECT status FROM cases").all().map((row) => row.status);
   for (let n = 0; n < 100 && status()[0] !== "candidate"; n++) await delay(100);
   assert.deepEqual(status(), ["candidate"]);
+  // Where a private comparison fetches a version that ran.
+  const { id } = look.prepare("SELECT id FROM releases").get()!;
+  assert.ok("server/memory/index.ts" in await (await workspace.app.request(`/api/releases/${id}/files`)).json());
 });
 
 /** A check in one line. */

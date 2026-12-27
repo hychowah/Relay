@@ -97,7 +97,8 @@ export interface ComparisonView {
     /** Why its results cannot be shown now. */
     unavailable?: Unavailable | LeftOut;
     chatSearch: boolean | null;
-    sides: Array<{ attempt: string; status: AttemptStatus; ms?: number; checks: ComparedCheck[]; judgements: number }>;
+    /** Those that are left, each with the place of its side in `sides` above. */
+    sides: Array<{ side: number; attempt: string; status: AttemptStatus; ms?: number; checks: ComparedCheck[]; judgements: number }>;
   }>;
   /** Checks that every side was tried on. Only they count. */
   counted: number;
@@ -420,7 +421,7 @@ export class Comparisons {
       return {
         id: caseId, ...typeof open === "string" ? { unavailable: blocked(this.host, this.flags, this.cases, row) ?? open } : {},
         chatSearch: found.find((side) => side)?.chatSearch ?? null,
-        sides: own.map(({ id, status, outcome }, side) => ({ attempt: id, status, ...outcome ? { ms: outcome.ms } : {}, checks: found[side]?.checks ?? [], judgements: this.judgements(id).length })),
+        sides: own.map(({ id, side, status, outcome }, index) => ({ side, attempt: id, status, ...outcome ? { ms: outcome.ms } : {}, checks: found[index]?.checks ?? [], judgements: this.judgements(id).length })),
       };
     });
     const differs = differing(sides.map(({ memory }) => memory));

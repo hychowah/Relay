@@ -185,7 +185,7 @@ test("a forget takes the text of a result that says the value in other hands, an
   }
   await db.request("DELETE", `/api/memories/${colour.id}`);
   const view = await db.request("GET", `/api/comparisons/${id}`) as ComparisonView;
-  assert.deepEqual([view.removed, view.cases[0].sides.map(({ attempt }) => attempt), holds(db, "Zinnober")], [1, [attempts[1].id], []]);
+  assert.deepEqual([view.removed, view.cases[0].sides.map(({ side, attempt }) => [side, attempt]), holds(db, "Zinnober")], [1, [[1, attempts[1].id]], []]);
 });
 
 test("a forget reaches what only the page said, and ends what still runs", async (t) => {

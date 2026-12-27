@@ -406,7 +406,11 @@ test("a database from before the history keeps its rows, is closed to others, an
     assert.ok(readFileSync(db.path).includes("QZXMARK"));
     chmodSync(db.path, 0o644);
   });
-  assert.deepEqual(read(), before);
+  // Each memory got a number, in order.
+  const now = read();
+  assert.deepEqual(now[3].map(({ made }) => made), [1, 2]);
+  now[3].forEach((row) => { delete row.made; });
+  assert.deepEqual(now, before);
   assert.ok(!readFileSync(db.path).includes("QZXMARK"));
   assert.deepEqual(db.store["db"].prepare("PRAGMA foreign_key_check").all(), []);
   for (const file of ["", "-wal", "-shm"]) assert.equal(statSync(db.path + file).mode & 0o777, 0o600);
@@ -475,4 +479,53 @@ test("a drive that keeps no access rights does not stop Relay: it warns once, wi
     refused.mock.restore();
     syncBuiltinESMExports();
   }
+});
+
+test("a loaded past state gives a question the same as the live one did, in the same order, whatever the clock did", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T12:00:00Z") });
+  let compared = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    let state = seed;
+    const random = (n: number) => (state = (state * 48271) % 2147483647) % n;
+    const db = open(t), hand = await db.project("Hand"), arm = await db.project("Arm"), readers = [{ botId: null, projectId: hand }];
+    const chats = ["one", "two"].map((name) => db.store.createConversation(name, name, null, null, hand).id);
+    /** What a new question in Hand is given, and what it finds. */
+    const given = (store: Store) => {
+      const chat = store.createConversation("asks", `asks ${store.memory.position()}`, null, null, hand), run = store.startRun(chat.id, "Which paint?", "device", "tab");
+      const { projects, memories } = store.memory.context({ runId: run.id, step: 1 });
+      const found = ["", "paint 1"].map((query) => (store.memory.call({ runId: run.id, step: 1 }, "memory_search", { query }) as SavedMemory[]).map(({ id, content }) => [id, content]));
+      store.finishRun(run.id, "completed");
+      return { projects, memories, found };
+    };
+    const seen: Array<[position: number, given: unknown]> = [];
+    for (let step = 0; step < 40; step++) {
+      // The clock often stands still, and at times goes back.
+      t.mock.timers.setTime(Date.now() + [0, 0, 0, 1, 1, -2][random(6)]);
+      const list = (await db.request("GET", `/api/memories?projectId=${hand}`)) as Array<SavedMemory & { earlier: SavedMemory[] }>, one = list[random(list.length || 1)];
+      const key = `${["paint", "cover", "seal"][random(3)]} ${step}`, content = `${random(3)} coats of ${step}`, chat = chats[random(2)], does = random(12);
+      if (does < 4) await db.byHand(key, content, { projectId: [hand, hand, arm, null][random(4)] });
+      else if (does < 6 && db.store.conversation(chat)) db.ask(chat, content, save("Hand", key, content, content));
+      else if (does < 9 && one?.projectId && db.store.conversation(chat)) {
+        // A newer value of the same.
+        t.mock.timers.setTime(Math.max(Date.now(), Date.parse(one.statedAt)) + 1);
+        db.ask(chat, content, save("Hand", one.key, content, content));
+      }
+      // One that was saved by hand is erased at once, also where a newer value stays.
+      else if (does < 11 && one) await db.request("DELETE", `/api/memories/versions/${[one, ...one.earlier].at(-1)!.versionId}`);
+      else if (one && random(3) === 0) await db.request("DELETE", `/api/memories/${one.id}`);
+      if (step === 30) db.store.deleteConversation(chat);
+      seen.push([db.store.memory.position(), given(db.store)]);
+    }
+    for (const [position, live] of seen) {
+      const past = db.store.memory.stateAt(position, readers);
+      // Something of it is forgotten since.
+      if (past.gaps.length) continue;
+      const other = new Store(":memory:");
+      other.memory.load(past);
+      assert.deepEqual(given(other), live, `seed ${seed}, change ${position}`);
+      other.close();
+      compared++;
+    }
+  }
+  assert.ok(compared > 100, `${compared}`);
 });

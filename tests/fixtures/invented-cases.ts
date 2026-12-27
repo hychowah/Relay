@@ -32,7 +32,7 @@ export function open(t: TestContext, folder = mkdtempSync(join(tmpdir(), "relay-
     return answer.status === 204 ? undefined : answer.json();
   };
   return {
-    folder, send, request,
+    folder, send, request, fetch: async (request: Request): Promise<Response> => workspace.app.fetch(request),
     get store() { return store; },
     /** A stop without any farewell looks the same to the next start: each change is whole in the file by then. */
     reopen(between = () => {}) { store.close(); between(); start(); },
