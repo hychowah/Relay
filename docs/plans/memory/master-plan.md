@@ -71,6 +71,9 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
   stays with them.
 - Should someone switch it on, automatic clean-up keeps a chat that a test
   uses. The user can still delete the chat by hand, which removes the test.
+- Memories stand on their own: forgetting one leaves the sentence that another
+  keeps as its source, also where it names both. Once the chat is deleted, that
+  sentence is the only trace of where the other came from.
 - Database copies made before a deployment stay until the user says otherwise,
   and Forget does not reach them.
 

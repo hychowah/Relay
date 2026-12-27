@@ -216,19 +216,21 @@ Relay and copy that whole folder; restore it to the same path. The folder also
 may contain API keys in `provider-keys/` and passes in `key-gate/`. Keep backups private.
 
 At each start Relay closes the folder and its database to other accounts on the
-computer (modes `0700` and `0600`), so a program that reads them must run as
-the same user. Where the drive or the folder's owner does not allow that, Relay
+computer (modes `0700` and `0600`), so a program that reads them must run as the
+same user. Where the drive or the folder's owner does not allow that, Relay
 warns once and runs with the access rights as they are. Forgetting a memory
 clears it from the database file, which pauses Relay for about a second per 150
 MB. It does not reach your backups, and the original message stays in its chat.
-An undone memory stays privately in the database until you choose **Forget for
-good** or its chat is deleted, by you or by auto-clean. Both clear it from the
-file in the same way. A memory whose chat is already deleted, or that you wrote
-or edited yourself, is cleared as soon as it is undone. While a test case uses
-an undone memory, it stays longer, until no case does. After a deleted chat or
-such an Undo, its words can still stand in an old version of a project's page
-or in a suggestion for one, which only a forget clears. What the agent found or
-read of a deleted chat from another chat also stays, with that other chat.
+If a sentence of yours named two things, the memory of the other still has it,
+also for the agent, until you forget that one too. An undone memory stays
+privately in the database until you choose **Forget for good** or its chat is
+deleted, by you or by auto-clean. Both clear it from the file in the same way. A
+memory whose chat is already deleted, or that you wrote or edited yourself, is
+cleared as soon as it is undone. While a test case uses an undone memory, it
+stays longer, until no case does. After a deleted chat or such an Undo, its
+words can still stand in an old version of a project's page or in a suggestion
+for one, which only a forget clears. What the agent found or read of a deleted
+chat from another chat also stays, with that other chat.
 
 To go back to a release without the memory history (`server/memory/history.ts`),
 restore a copy of the database from before the upgrade, or stop Relay and empty
