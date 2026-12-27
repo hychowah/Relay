@@ -6,14 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'page_surface.dart';
 
-/// A page's web process and its footprint in bytes: Activity Monitor's Memory on
-/// macOS, or Task Manager's private working set on Windows. Pages can share a
-/// process.
-typedef PageMemory = ({int process, int bytes});
-
-/// Relay's own footprint and each page's, read together.
-typedef MemoryReading = ({int app, Map<PageSurface, PageMemory> pages});
-
 /// The pages' memory together, counting a shared process once.
 int memoryOf(Iterable<PageMemory> pages) =>
     {for (final use in pages) use.process: use.bytes}.values

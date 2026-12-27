@@ -19,7 +19,7 @@ import 'tab_search.dart';
 import 'address_switching.dart';
 import 'tab_unloading.dart';
 import 'top_bar_hiding.dart';
-import 'vpn_sites.dart';
+import 'vpn_sites_dialog.dart';
 import 'window_capture.dart';
 import 'workspace.dart';
 import 'workspace_dialogs.dart';

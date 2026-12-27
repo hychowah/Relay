@@ -18,7 +18,7 @@ import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/shared_folders.dart';
 import 'package:relay_flutter/stored_data.dart';
 import 'package:relay_flutter/tab_search.dart';
-import 'package:relay_flutter/vpn_sites.dart';
+import 'package:relay_flutter/vpn_sites_dialog.dart';
 import 'package:relay_flutter/workspace_dialogs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

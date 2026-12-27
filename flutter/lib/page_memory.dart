@@ -7,7 +7,6 @@ import 'package:webview_flutter_platform_interface/webview_flutter_platform_inte
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'page_surface.dart';
-import 'tab_memory.dart';
 import 'windows_web_view.dart';
 
 /// Desktop only. Reads Relay's memory and each page's web process memory in one

@@ -17,6 +17,7 @@ import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/tab_files.dart';
 import 'package:relay_flutter/web_page.dart';
 import 'package:relay_flutter/windows_web_view.dart';
+import 'package:relay_flutter/workspace.dart';
 
 import '../test/support/fixture.dart';
 
@@ -78,7 +79,12 @@ void main() {
         () => folder.delete(recursive: true),
       ),
     );
-    final lists = await TabFiles.open(f.w, folder, 'list');
+    final lists = await TabFiles.open(
+      f.w,
+      () => f.w.sessionTabIds,
+      folder,
+      'list',
+    );
 
     final reads = <String>[];
     Future<PageSurface> open({bool startPage = false}) async {

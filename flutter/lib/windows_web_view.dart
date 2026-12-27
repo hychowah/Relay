@@ -16,10 +16,9 @@ import 'package:webview_flutter_platform_interface/webview_flutter_platform_inte
 import 'package:webview_platform_interface/webview_platform_interface.dart'
     as all;
 
-import 'page_surface.dart' show noWebRtcScript;
+import 'page_surface.dart' show PageMemory, noWebRtcScript;
 import 'relay_keys.dart';
 import 'rule_set.dart' show RequestType;
-import 'tab_memory.dart' show PageMemory;
 
 /// Makes webview_flutter use WebView2 on Windows, keeping its data (website
 /// sign-ins, cookies, cache) in [dataFolder]. By default WebView2 keeps it

@@ -17,7 +17,7 @@ class TabIcons {
   }
 
   static Future<TabIcons> open(Workspace w, Directory folder) async {
-    final files = await TabFiles.open(w, folder, 'png');
+    final files = await TabFiles.open(w, () => w.sessionTabIds, folder, 'png');
     return TabIcons._(w, files, {
       for (final id in [...files.ids]) id: ?await files.read(id),
     });

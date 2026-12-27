@@ -145,6 +145,7 @@ Future<void> main() async {
   tabIcons = await TabIcons.open(workspace, Directory('$support/tab-icons'));
   backForwardLists = await TabFiles.open(
     workspace,
+    () => workspace.sessionTabIds,
     Directory('$support/tab-back-forward'),
     'list',
   );

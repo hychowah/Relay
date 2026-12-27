@@ -1,11 +1,9 @@
 // Android only. The phone's bar below the page slides away while the shown
 // page scrolls down and comes back when it scrolls up, as Chrome's and
 // Edge's toolbars do.
-import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import 'page_surface.dart';
 import 'phone_bar.dart';
@@ -77,19 +75,4 @@ class PhoneBarHiding extends ChangeNotifier {
     _page?.watchScroll(null);
     super.dispose();
   }
-}
-
-/// Android only. Calls [onScroll] with the vertical scroll offset of
-/// [controller]'s page, in logical pixels, each time it changes; null stops.
-/// Android's WebView reports it in physical pixels.
-void scrollOnAndroid(
-  WebViewController controller,
-  ValueChanged<double>? onScroll,
-) {
-  final ratio = PlatformDispatcher.instance.implicitView!.devicePixelRatio;
-  unawaited(
-    controller.setOnScrollPositionChange(
-      onScroll == null ? null : (change) => onScroll(change.y / ratio),
-    ),
-  );
 }

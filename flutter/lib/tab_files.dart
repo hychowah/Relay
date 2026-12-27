@@ -1,23 +1,31 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'workspace.dart';
+import 'package:flutter/foundation.dart';
 
 /// One small file per tab in [folder], on this device only: never in the
-/// saved session, never sent. A file goes when its tab leaves the session
-/// (see [WorkspaceSession.sessionTabIds]), and none is written for a tab that
-/// is not in it. Changes happen in the order they were asked for. Nothing
-/// here throws: when the disk fails, a tab keeps its older file or has none.
-/// Listens for the workspace's whole life, so it needs no dispose.
+/// saved session, never sent. A file goes when its tab leaves the session,
+/// and none is written for a tab that is not in it. Changes happen in the
+/// order they were asked for. Nothing here throws: when the disk fails, a tab
+/// keeps its older file or has none. Listens for the workspace's whole life,
+/// so it needs no dispose.
 class TabFiles {
-  TabFiles._(this._w, this.folder, this._extension, this._ids) {
-    _w.addListener(_changed);
+  TabFiles._(
+    Listenable tabs,
+    this._tabIds,
+    this.folder,
+    this._extension,
+    this._ids,
+  ) {
+    tabs.addListener(_changed);
   }
 
   /// The files named by tab id and [extension] in [folder], made if missing.
+  /// [tabIds] gives the tabs in the session, as `Workspace.sessionTabIds`
+  /// does; it is asked again when [tabs] changes.
   static Future<TabFiles> open(
-    Workspace w,
+    Listenable tabs,
+    Set<String> Function() tabIds,
     Directory folder,
     String extension,
   ) async {
@@ -33,10 +41,10 @@ class TabFiles {
     } catch (_) {
       // An unreadable folder holds no files.
     }
-    return TabFiles._(w, folder, extension, ids);
+    return TabFiles._(tabs, tabIds, folder, extension, ids);
   }
 
-  final Workspace _w;
+  final Set<String> Function() _tabIds;
   final Directory folder;
   final String _extension;
   // The tab ids with a file once [_changes] is done.
@@ -60,7 +68,7 @@ class TabFiles {
     if (bytes == null) {
       if (!_ids.remove(id)) return _changes;
     } else {
-      if (!_w.sessionTabIds.contains(id)) return _changes;
+      if (!_tabIds().contains(id)) return _changes;
       _ids.add(id);
     }
     return _changes = _changes.then((_) async {
@@ -78,7 +86,7 @@ class TabFiles {
 
   void _changed() {
     if (_ids.isEmpty) return;
-    for (final id in _ids.difference(_w.sessionTabIds)) {
+    for (final id in _ids.difference(_tabIds())) {
       keep(id, null);
     }
   }

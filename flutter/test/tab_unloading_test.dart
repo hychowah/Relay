@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/split_layout.dart';
-import 'package:relay_flutter/tab_memory.dart';
 import 'package:relay_flutter/tab_unloading.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';

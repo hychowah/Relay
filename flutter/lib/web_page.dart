@@ -9,6 +9,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:uuid/uuid.dart';
 
 import 'android_file_chooser.dart';
+import 'android_page_scroll.dart';
 import 'android_page_touches.dart';
 import 'android_popups.dart';
 import 'android_vpn.dart';
@@ -30,13 +31,11 @@ import 'page_picture.dart';
 import 'page_script.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
-import 'phone_bar_hiding.dart';
 import 'relay_api.dart';
 import 'routed_web_view.dart';
 import 'site_icon.dart';
 import 'tab_fetch.dart';
 import 'tab_files.dart';
-import 'tab_memory.dart';
 import 'windows_web_view.dart';
 import 'workspace_style.dart';
 

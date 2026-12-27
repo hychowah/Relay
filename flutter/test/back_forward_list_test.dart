@@ -6,6 +6,7 @@ import 'package:relay_flutter/browser_route.dart';
 import 'package:relay_flutter/page_surface.dart';
 import 'package:relay_flutter/tab_files.dart';
 import 'package:relay_flutter/web_page.dart';
+import 'package:relay_flutter/workspace.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 import 'support/file_holds.dart';
@@ -51,7 +52,12 @@ void main() {
       addTearDown(f.w.dispose);
       final folder = Directory.systemTemp.createTempSync('back-forward');
       addTearDown(() => folder.deleteSync(recursive: true));
-      final lists = await TabFiles.open(f.w, folder, 'list');
+      final lists = await TabFiles.open(
+        f.w,
+        () => f.w.sessionTabIds,
+        folder,
+        'list',
+      );
       final platform = TestWebPlatform();
       WebViewPlatform.instance = platform;
 

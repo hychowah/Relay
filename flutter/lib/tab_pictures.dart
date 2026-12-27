@@ -25,7 +25,10 @@ class TabPictures {
   }
 
   static Future<TabPictures> open(Workspace w, Directory folder) async =>
-      TabPictures._(w, await TabFiles.open(w, folder, 'jpg'));
+      TabPictures._(
+        w,
+        await TabFiles.open(w, () => w.sessionTabIds, folder, 'jpg'),
+      );
 
   static const _again = Duration(minutes: 5);
   final Workspace _w;

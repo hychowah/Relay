@@ -95,6 +95,14 @@ typedef MessageContext = ({Json fields, Json? savedSource, bool anchorsView});
 /// had a password field when it was taken (assets/page_password.js).
 typedef PagePicture = ({Uint8List jpeg, bool password});
 
+/// A page's web process and its footprint in bytes: Activity Monitor's Memory on
+/// macOS, or Task Manager's private working set on Windows. Pages can share a
+/// process.
+typedef PageMemory = ({int process, int bytes});
+
+/// Relay's own footprint and each page's, read together.
+typedef MemoryReading = ({int app, Map<PageSurface, PageMemory> pages});
+
 /// The workspace owns tab/context policy; this boundary owns native page lifetime.
 abstract class PageSurface {
   Widget get widget;
