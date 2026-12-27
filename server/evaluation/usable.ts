@@ -18,7 +18,7 @@ export type Said = { id: string; text: string; at: string } | { id: string; unav
 export type SeenValue = (Omit<StoredValue, "sourceConversationId" | "sourceMessageId"> & { source: { chatId: string; messageId: string } | null }) |
   { versionId: string; unavailable: Unavailable };
 
-const pageId = (projectId: string, version: number) => `${projectId} page ${version}`;
+export const pageId = (projectId: string, version: number) => `${projectId} page ${version}`;
 const lastForget = "the last forget";
 
 /**
@@ -97,6 +97,11 @@ export class Usable {
   /** The chats that had something forgotten in them. */
   chats(): string[] {
     return this.db.prepare("SELECT DISTINCT chat_id AS id FROM case_forgotten WHERE chat_id IS NOT NULL").all().map(({ id }) => id as string);
+  }
+
+  /** Whether any of these says something forgotten, also in Trash: messages, searches, pages (`pageId`) and values by their words. */
+  saysForgotten(ids: string[]): boolean {
+    return ids.some((id) => this.forgottenAt(id));
   }
 
   /** Whether the chat had something forgotten in it, which its agent can still have before it. */

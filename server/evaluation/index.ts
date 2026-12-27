@@ -4,6 +4,7 @@ import type { Corrected, StoredValue } from "../memory/index.ts";
 import type { Hono } from "hono";
 import { type CaseRow, Cases } from "./cases.ts";
 import { type Check, type Expected, messagesOf } from "./checks.ts";
+import { Comparisons, type ComparisonView } from "./comparisons.ts";
 import { draft } from "./draft.ts";
 import { Flags, type NewReport, type Report } from "./flags.ts";
 import { forget } from "./forgotten.ts";
@@ -20,7 +21,8 @@ import { type CaseView, valuesIn } from "./view.ts";
 export { exchange };
 export { type Kept, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
-export type { CaseView, Check, EvaluationHost };
+export type { CaseView, Check, ComparisonView, EvaluationHost };
+export type { ReplayInputs } from "./replay.ts";
 
 export interface Evaluation {
   /**
@@ -54,7 +56,7 @@ export interface Evaluation {
   chatDeleted(chatId: string): void;
   /** Hears of a reply of an earlier run that is stored only now. */
   recovered(chatId: string, message: { id: string; createdAt: string }): void;
-  /** The user's review: `/api/cases`. A refusal is thrown. */
+  /** The user's review, and comparisons of versions of memory: `/api/cases`, `/api/comparisons` and `/api/attempts`. A refusal is thrown. */
   routes(): Hono;
 }
 
@@ -64,7 +66,7 @@ export interface Evaluation {
  * it keeps only the marks, as a Relay must that is itself part of a test.
  */
 export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: wanted }: { cases: boolean }): Evaluation {
-  const flags = new Flags(db, host), cases = new Cases(db, () => host.memory.eraseUnneeded()), usable = new Usable(db, host);
+  const flags = new Flags(db, host), cases = new Cases(db, () => host.memory.eraseUnneeded()), usable = new Usable(db, host), comparisons = new Comparisons(db, host, flags, cases, usable);
   const now = () => new Date(host.clock.now()).toISOString();
   const off = () => wanted ? unsafePlace(db) : "This Relay makes no test cases.";
   /** Those that failed since this start, with the time to try them again. */
@@ -122,11 +124,13 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
   function erase(caseIds: string[]) {
     host.transaction(() => {
       caseIds.forEach(remove);
+      comparisons.emptyFolders();
       host.erased();
     });
   }
 
   function chatDeleted(chatId: string) {
+    comparisons.chatDeleted(chatId);
     cases.chatDeleted(chatId);
     flags.chatDeleted(chatId);
     usable.chatDeleted(chatId);
@@ -143,6 +147,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
     }
     // Marks from before there were cases, or from while they were off.
     for (const { chatId, report } of flags.withoutCase()) takeUp(chatId, report);
+    comparisons.start();
     host.memory.eraseUnneeded();
   });
 
@@ -192,7 +197,7 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
         }
       }
     },
-    forgotten: (values) => forget(host, usable, flags, cases, values),
+    forgotten: (values) => forget(host, usable, flags, cases, comparisons, values),
     inUse,
     chatsInUse: () => new Set(using().flatMap(({ id, chatId }) => {
       const expected = cases.latest(id, "expected")?.data;
@@ -209,8 +214,9 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
     }),
     chatDeleted,
     recovered: (chatId, message) => usable.recovered(chatId, message),
-    routes: () => reviewRoutes(host, flags, cases, usable, {
-      off, now, erase, propose: (row, source) => propose(row, cases.latest(row.id, "inputs")!.data, source),
-    }),
+    routes() {
+      const app = reviewRoutes(host, flags, cases, usable, { off, now, erase, propose: (row, source) => propose(row, cases.latest(row.id, "inputs")!.data, source) });
+      return app.route("/", comparisons.routes(off));
+    },
   };
 }

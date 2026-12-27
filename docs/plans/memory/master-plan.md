@@ -83,9 +83,7 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
 1. Slice 6: give a loaded state the live order. `stateAt` orders memories by
    creation time and then by change; the live list goes by rowid, so two made
    in the same millisecond can swap.
-2. Slices 6 and 7: the module that builds a replay says what it lacks (now
-   worked out in `view.ts`), and `view.ts` only shows it.
-3. Slice 7, so that a whole other manager fits:
+2. Slice 7, so that a whole other manager fits:
    - Tools and opening become a stated part of what it provides. Today
      `memoryTools` is a separate export, and the invented manager takes the
      place of the real one, on its tables.

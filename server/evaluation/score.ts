@@ -180,9 +180,9 @@ function answered(answer: string | null, expects: Kept, forbids: Kept[], rubric:
   return wanted.some(({ unit }) => units.includes(unit)) || !/\d/.test(text) && !numberWords.test(text) ? { verdict: "wrong", why: "another value" } : { verdict: "to review", why: "unclear" };
 }
 
-/** How a check came out: right when every part is that decides and was tried, and to review when only a person can tell. */
-export function result(scores: Scores, decides: Part[]): Exclude<Verdict, "not ready"> {
+/** How a check came out: the worst of the parts that decide and were tried. "not ready" is no fault of theirs: the value was not there. */
+export function result(scores: Scores, decides: Part[]): Verdict {
   const verdicts = decides.map((part) => scores[part].verdict).filter((verdict) => verdict !== "not tested");
   if (!verdicts.length) return "not tested";
-  return verdicts.every((verdict) => verdict === "right") ? "right" : verdicts.every((verdict) => verdict === "right" || verdict === "to review") ? "to review" : "wrong";
+  return (["wrong", "not ready", "to review"] as const).find((verdict) => verdicts.includes(verdict)) ?? "right";
 }

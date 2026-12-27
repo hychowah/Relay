@@ -75,6 +75,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   workspace.app.route("/", store.memory.routes());
   addWrongAnswers(workspace.app, store);
   workspace.app.route("/", store.evaluation.routes());
+  workspace.app.route("/", store.releases.routes());
   addVpnSites(workspace.app, dataDir);
   addConversationPins(workspace.app, store);
   const stored = addStoredData(workspace.app, store, [

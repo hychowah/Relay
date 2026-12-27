@@ -29,8 +29,11 @@ doubt. The rest goes to a person, whose verdict stays.
 
 An attempt holds ids. It holds text only of a value that Relay does not know,
 from a memory that makes its own. A Forget removes each attempt that was given
-the value or says it, and a deleted chat each attempt that used a message of
-it. An older release does neither, so the next start catches up.
+the value or says it, and ends all that still run. A deleted chat removes each
+attempt that used a message of it. An attempt with text of its own can say
+anything that it was given, so there each value, page, search and quoted
+message counts as used. An older release does none of this, so the next start
+catches up.
 
 ## Routes
 
@@ -52,7 +55,8 @@ it. An older release does neither, so the next start catches up.
   data folder. Its database is in memory.
 - Nothing that a side prints is shown. The command prints ids, counts, times
   and fixed sentences.
-- Relay empties the folder on a Forget, and removes it at the end and at start.
+- Relay empties the folder on a Forget and when a chat or case is deleted for
+  good, and removes it at the end and at start.
 
 ## Done when
 

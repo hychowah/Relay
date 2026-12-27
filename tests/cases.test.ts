@@ -1,68 +1,16 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { createWorkspace } from "../server/app.ts";
 import type { CaseView, Check } from "../server/evaluation/index.ts";
 import { Usable } from "../server/evaluation/usable.ts";
 import { startWorkspace } from "../server/runtime.ts";
 import { Store } from "../server/store.ts";
-import { addWrongAnswers } from "../server/wrong-answers.ts";
-import type { Project, Run, SavedMemory } from "../shared/types.ts";
-
-/** A Relay with its database in a private folder, where flags become cases. */
-function open(t: TestContext, folder = mkdtempSync(join(tmpdir(), "relay-cases-")), options?: { cases: boolean }) {
-  const path = join(folder, "relay.sqlite");
-  let store: Store, workspace: ReturnType<typeof createWorkspace>;
-  const start = (options?: { cases: boolean }) => {
-    store = new Store(path, options);
-    workspace = createWorkspace(store, () => [], { mode: "fixture", model: "model" });
-    workspace.app.route("/", store.memory.routes());
-    addWrongAnswers(workspace.app, store);
-    workspace.app.route("/", store.evaluation.routes());
-  };
-  start(options);
-  t.after(() => { store.close(); rmSync(folder, { recursive: true, force: true }); });
-  const send = (method: string, route: string, body?: object) =>
-    workspace.app.request(route, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const request = async (method: string, route: string, body?: object) => {
-    const answer = await send(method, route, body);
-    assert.ok(answer.ok, `${method} ${route} answered ${answer.status}`);
-    return answer.status === 204 ? undefined : answer.json();
-  };
-  return {
-    folder, send, request,
-    get store() { return store; },
-    /** A stop without any farewell looks the same to the next start: each change is whole in the file by then. */
-    reopen(between = () => {}) { store.close(); between(); start(); },
-    use(model: string) { store.releases.use({ provider: "deepseek", model, effort: "default", prompt: "" }, store.memory.describe()); return store.releases.current()!; },
-    project: async (name: string) => (await request("POST", "/api/projects", { name }) as Project).id,
-    page: (project: string, version: number, text: string) => request("PUT", `/api/projects/${project}/page`, { version, text }),
-    /** A chat, named by its session too. */
-    chat: (sessionId: string, project: string | null = null) => ({ id: store.createConversation(sessionId, sessionId, null, null, project).id, sessionId }),
-    byHand: (key: string, content: string, owner = {}) => request("POST", "/api/memories", { key, content, ...owner }) as Promise<SavedMemory>,
-    step: (session: string) => workspace.agentContext(session)!.step,
-    tool: (session: string, name: string, input: object, step?: string) => workspace.toolHandler(session, name, input, { step }) as Promise<any>,
-    /** A question and its answer. `saved` is said in it and saved only after it was answered, as the check after a reply does. */
-    ask(chat: { id: string; sessionId: string }, text: string, answer: string, saved?: { project: string; key: string; content: string }): { run: Run; answer: string } {
-      const run = store.startRun(chat.id, text, "device", "tab"), id = `answer to ${run.id}`;
-      workspace.agentContext(chat.sessionId);
-      store.message(chat.id, { id, role: "assistant", text: answer, createdAt: new Date().toISOString() });
-      store.steps.completed(run.id, id);
-      store.finishRun(run.id, "completed");
-      if (saved) store.memory.call({ runId: run.id, step: null }, "memory_save", { scope: "project", ...saved, words: text });
-      return { run, answer: id };
-    },
-    flag: (chat: { id: string }, answer: string, note = "") => request("PUT", `/api/conversations/${chat.id}/messages/${answer}/wrong`, { note }),
-    unflag: (chat: { id: string }, answer: string) => request("DELETE", `/api/conversations/${chat.id}/messages/${answer}/wrong`),
-    /** Every case as its route shows it. */
-    cases: async (): Promise<Array<CaseView & Required<Pick<CaseView, "reports">>>> =>
-      Promise.all((await request("GET", "/api/cases")).cases.map(({ id }: { id: string }) => request("GET", `/api/cases/${id}`))),
-  };
-}
+import type { SavedMemory } from "../shared/types.ts";
+import { holds, housing, open } from "./fixtures/invented-cases.ts";
 
 test("an answer flagged three turns later by the user, then by the agent, is one case with two reports and what the model had then, through a restart", async (t) => {
   const db = open(t), hand = await db.project("Hand"), old = db.use("deepseek-flash");
@@ -221,26 +169,6 @@ test("a running Relay prepares by itself, once no reply is under way", async (t)
   assert.deepEqual(status(), ["candidate"]);
 });
 
-/** The housing example: 18 mm for production, 20 mm for the bench prototype saved too late, and 30 mm in another project. */
-async function housing(t: TestContext) {
-  const db = open(t), hand = await db.project("Hand"), arm = await db.project("Arm");
-  const production = await db.byHand("housing diameter", "18 mm", { projectId: hand });
-  await db.byHand("housing diameter", "30 mm", { projectId: arm });
-  await db.byHand("cover", "3 mm", { projectId: hand });
-  const said = db.chat("bench", hand), asked = db.chat("print", hand), text = "Use 20 mm for the hand bench prototype only.";
-  const decided = db.store.startRun(said.id, text, "device", "tab");
-  db.step("bench");
-  db.store.message(said.id, { id: "noted", role: "assistant", text: "Noted.", createdAt: new Date().toISOString() });
-  db.store.finishRun(decided.id, "completed");
-  await delay(2);
-  const { answer, run } = db.ask(asked, "Which housing diameter does the bench prototype need?", "It needs 18 mm.");
-  const late = db.store.memory.call({ runId: decided.id, step: null }, "memory_save",
-    { scope: "project", project: "Hand", key: "housing diameter", appliesTo: "bench prototype", content: "20 mm", words: text }) as SavedMemory;
-  await db.flag(asked, answer, "The prototype is different");
-  db.store.evaluation.prepare();
-  const [{ id }] = await db.cases();
-  return { db, hand, arm, production, late, said, asked, answer, run, decided, id, look: () => db.request("GET", `/api/cases/${id}`) as Promise<Required<CaseView>> };
-}
 /** A check in one line. */
 const line = (view: Required<CaseView>, { role, question, expects, forbids, source, verified }: Check) => {
   const say = (fact: Check["expects"]) => fact && ("versionId" in fact ? view.values.find((value) => value.versionId === fact.versionId && "content" in value) as SavedMemory : fact as SavedMemory).content;
@@ -370,14 +298,6 @@ test("a question that the user has moved since is only used by a case about the 
   db.store.evaluation.prepare();
   assert.deepEqual((await db.request("GET", "/api/cases")).cases.map((item: CaseView) => [item.unavailable, item.question]), [[undefined, "The housing?"], ["project", undefined]]);
 });
-
-/** Whether a text stands in any table, or in the bytes of the database's files. */
-function holds(db: ReturnType<typeof open>, text: string): string[] {
-  const { db: raw } = db.store as unknown as { db: DatabaseSync };
-  const tables = raw.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map(({ name }) => name as string);
-  return [...tables.filter((name) => JSON.stringify(raw.prepare(`SELECT * FROM "${name}"`).all()).includes(text)),
-    ...["", "-wal"].filter((file) => readFileSync(join(db.folder, `relay.sqlite${file}`)).includes(text)).map((file) => `the file${file}`)];
-}
 
 test("a forget takes its words out of notes, checks and waiting cases, and no case shows a message that says them", async (t) => {
   const db = open(t), hand = await db.project("Hand"), chat = db.chat("chat", hand), other = db.chat("other");

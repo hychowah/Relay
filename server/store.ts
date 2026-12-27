@@ -558,12 +558,12 @@ export class Store implements MemoryHost, EvaluationHost {
   }
 
   /** The messages `reader` may read that best match the words of `query`; the newest first among equals. */
-  searchHistory(reader: Reader, query: string): HistoryMatch[] {
+  searchHistory(reader: Reader, query: string, before: string | null = null): HistoryMatch[] {
     const rows = this.db.prepare(`
       SELECT messages.data, json_extract(messages.data, '$.text') AS text, conversations.id FROM messages
       JOIN conversations ON conversations.id = messages.conversation_id
-      WHERE ${readable} ORDER BY messages.rowid DESC
-    `).iterate(...reads(reader, this.requireConversation(reader.conversationId)));
+      WHERE ${readable} AND (? IS NULL OR messages.rowid < (SELECT rowid FROM messages WHERE id = ?)) ORDER BY messages.rowid DESC
+    `).iterate(...reads(reader, this.requireConversation(reader.conversationId)), before, before);
     return searchWords(query, rows, (row) => row.text as string).slice(0, 30).map(({ item: row, term }) => {
       const message = JSON.parse(row.data as string) as Message;
       // The search reads past line breaks and curly quotes, so the term may not stand in the text as it is.

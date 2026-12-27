@@ -3,6 +3,7 @@ import { mentioning } from "./broad-match.ts";
 import type { Cases } from "./cases.ts";
 import type { Check, Fact } from "./checks.ts";
 import type { Flags } from "./flags.ts";
+import type { Comparisons } from "./comparisons.ts";
 import type { EvaluationHost } from "./host.ts";
 import type { Usable } from "./usable.ts";
 
@@ -10,12 +11,12 @@ const gone = { forgotten: true } as const;
 
 /**
  * The reach of a forget. Its words go out of all text that evaluation holds
- * itself: notes, checks and the copy of a bot's text. What says them elsewhere
+ * itself: notes, checks and the copy of a bot's text, and each result of a comparison that used them goes whole. What says them elsewhere
  * can no longer be used (`usable.ts`). It is found by its words. The same said
  * in other words is seen only in a case that is about the value: all that a
  * person wrote there goes.
  */
-export function forget(host: EvaluationHost, usable: Usable, flags: Flags, cases: Cases, values: StoredValue[]) {
+export function forget(host: EvaluationHost, usable: Usable, flags: Flags, cases: Cases, comparisons: Comparisons, values: StoredValue[]) {
   const ids = new Set(values.map(({ versionId }) => versionId)), says = mentioning(values);
   usable.forget(values, says);
 
@@ -38,6 +39,7 @@ export function forget(host: EvaluationHost, usable: Usable, flags: Flags, cases
     for (const { revision, data } of cases.revisions(id, "inputs")) if (data.bot && "name" in data.bot && says(`${data.bot.name}\n${data.bot.objective}\n${data.bot.scope}`))
       cases.replace(id, "inputs", revision, { ...data, bot: { id: data.bot.id, changed: true } });
   }
+  comparisons.forget(ids, says);
   flags.clearNotes((note, caseId) => about.has(caseId ?? "") || says(note));
   // The agent's note stands in the record of its call too.
   host.rewriteTools(["answer_wrong"], (record) => {

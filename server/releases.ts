@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { Hono } from "hono";
 import { effortFor, type ProviderMode, type ReasoningEffort } from "../shared/provider.ts";
 import type { Run } from "../shared/types.ts";
 import type { ManagerDescription } from "./memory/index.ts";
@@ -119,6 +120,15 @@ export class Releases {
   manifest(id: string | null): Manifest | undefined {
     const row = this.db.prepare("SELECT manifest FROM releases WHERE id = ?").get(id);
     return row && JSON.parse(row.manifest as string);
+  }
+
+  /** The source of a release, by its id or the start of it: `/api/releases/:id/files`. */
+  routes(): Hono {
+    return new Hono().get("/api/releases/:id/files", (c) => {
+      const name = c.req.param("id"), ids = /^[0-9a-f]{8,64}$/.test(name) ? this.db.prepare("SELECT id FROM releases WHERE id LIKE ? || '%'").all(name).map(({ id }) => id as string) : [];
+      const files = ids.length === 1 ? this.files(this.manifest(ids[0])!.build) : undefined;
+      return files ? c.json(files) : c.json({ error: "Relay has not kept the source of this release." }, 404);
+    });
   }
 
   /** The files of a kept build, by their path. */
