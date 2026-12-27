@@ -39,9 +39,8 @@ These stay; implementation details may change.
 | Flags, tests, comparisons, scoring | Evaluation, beside memory | They must outlive every manager they judge |
 | Running a comparison | `tools/memory-eval/` | It drives memory through the same interface as Relay |
 
-Memory lives in `server/memory/`, evaluation will live in
-`server/evaluation/`. [The architecture](../../architecture.md#boundaries)
-holds the rules between them.
+Evaluation will live in `server/evaluation/`.
+[The architecture](../../architecture.md#boundaries) holds the rules.
 
 ## Slices
 
@@ -62,10 +61,8 @@ Slices 2 and 3 go live together, after one database copy.
 
 ## Decided by the user on 2026-12-27
 
-- Every part is built, also what is not needed yet. Details may change, the
-  core ideas not.
-- Relay moves toward a modular monolith, with memory as a clear subsystem
-  behind a small interface.
+- Every part is built, also what is not needed yet.
+- Relay moves toward a modular monolith.
 - Undo keeps the value privately, for tests only, with **Forget for good**
   beside it.
 - Automatic clean-up keeps a chat that a test uses. The user can still delete
@@ -75,8 +72,15 @@ Slices 2 and 3 go live together, after one database copy.
 
 ## Next
 
-1. Merge slice 1 after its review.
-2. Decide whether memory's side of the SQL rule gets its one allowed file,
-   `server/memory/upgrade.ts`.
-3. Build slice 2, and settle in it whether deleting a memory that does not
-   exist answers 404; today it answers 502.
+1. Merge slice 1.
+2. Slice 2. Its history must also record the project that
+   `Store.createConversation` gives a new chat, which memory is not told. The
+   five plain errors in `memory-store.ts` become `MemoryError`, and deleting a
+   memory that does not exist answers 404.
+3. Slices 2 and 3: remove memory's foreign keys to `bots` and `runs`, before
+   slice 6 needs a replay host. `chatDeleted` then removes the chat's read
+   records itself; today the runs are gone when it is called. Then add
+   `REFERENCES` to the rule on memory's SQL.
+4. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
+   from "The latest user message overrides memories" to "before saying noted".
+   Until then, check that passage before changing the shape of `MemoryContext`.

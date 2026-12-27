@@ -13,7 +13,15 @@ export interface Chat {
 /** The project a question is in, who settled it, and what it was before the user corrected it. */
 export type Placed = Pick<Run, "projectId" | "projectBy" | "projectFirst">;
 
-/** What memory needs from Relay. They share a database, but memory reaches Relay's own records only through this. */
+/**
+ * What memory needs from Relay. They share a database, but memory's queries
+ * reach Relay's own records only through this, except one in `upgrade.ts`.
+ *
+ * Memory's tables also have foreign keys to two of the host's, so a host must
+ * have the tables `bots(id)` and `runs(id)`. A run needs its row before
+ * `context` or `project_read`, and a bot before a save for it. Deleting a run
+ * deletes what memory recorded of its steps.
+ */
 export interface MemoryHost {
   /** Undefined when it is deleted or in Trash. */
   chat(id: string): Chat | undefined;

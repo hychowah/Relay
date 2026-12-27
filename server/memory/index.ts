@@ -83,7 +83,13 @@ export interface Memory {
   routes(): Hono;
 }
 
-/** Opens memory in the host's database, whose connection it shares, and makes or upgrades its tables. */
+/**
+ * Opens memory in the host's database, whose connection it shares, and makes
+ * or upgrades its tables. The host's own tables must be there (see
+ * `MemoryHost`), but `Store` calls this in the middle of its constructor,
+ * before its later columns and its SQL function `project_name` exist. So
+ * while it opens, memory may call only `rewriteTools` of the host.
+ */
 export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
   openTables(db);
   const projects = new ProjectStore(db, host), memories = new MemoryStore(db, host, projects);

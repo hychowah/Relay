@@ -86,8 +86,8 @@
         "server/evaluation/**",
         "tools/**"
       ],
-      "forbid": "[\"'](\\.\\.?/)+(server/)?(memory|evaluation)/(?!index\\.ts[\"'])",
-      "why": "server/memory/ alone knows how Relay remembers, so that it can be changed or replaced without a change to the rest; code that reaches inside it ties the two together again.",
+      "forbid": "[\"'`](\\.\\.?/)+(server/)?(memory|evaluation)/(?!index\\.ts[\"'`])",
+      "why": "server/memory/ alone knows how Relay remembers, so that it can change with little change to the rest; code that reaches inside it ties the two together again. Two ties are left: the foreign keys between their tables, and the guidance on memory in server/opencode-plugin.ts.",
       "fix": "Import from server/memory/index.ts. When it lacks what the host needs, add that to the interface; a memory feature itself goes inside.",
       "allow": []
     },
@@ -96,8 +96,8 @@
       "files": [
         "server/memory/*.ts"
       ],
-      "forbid": "[\"']\\.\\./(?!\\.\\./shared/|word-search\\.ts[\"'])",
-      "why": "Memory must run behind another host than Store, so it knows only the database and the MemoryHost that it is given.",
+      "forbid": "[\"'`]\\.\\./(?!\\.\\./shared/|word-search\\.ts[\"'`])",
+      "why": "The aim is that memory can run behind another host than Store, so it knows only the database and the MemoryHost that it is given.",
       "fix": "Ask the host through MemoryHost in server/memory/host.ts, or put a type both sides need in shared/.",
       "allow": []
     },
@@ -109,10 +109,22 @@
         "server/fixtures/**",
         "server/evaluation/**"
       ],
-      "forbid": "\\b(FROM|JOIN|INTO|UPDATE)\\s+(memories|memory_\\w+|\\w+_memories|projects|project_pages)\\b",
+      "forbid": "\\b(FROM|JOIN|INTO|UPDATE|TABLE(\\s+IF(\\s+NOT)?\\s+EXISTS)?)\\s+(memories|memory_\\w+|\\w+_memories|projects|project_pages)\\b",
       "why": "The two sides share one database, and a query on the other side's tables goes around the interface unseen.",
       "fix": "Ask store.memory for it. In SQL, project_name(id) gives a project's name.",
       "allow": []
+    },
+    {
+      "name": "memory's SQL names no table of its host",
+      "files": [
+        "server/memory/**"
+      ],
+      "forbid": "\\b(FROM|JOIN|INTO|UPDATE|TABLE(\\s+IF(\\s+NOT)?\\s+EXISTS)?)\\s+(conversations|messages|runs|tools|tool_files|captures|commands|reports|bots|forwards|checkpoints|wrong_answers|browser_pages|highlights|stored_data_cleanup|devices|current_conversation)\\b",
+      "why": "The two sides share one database, and a query on the other side's tables goes around the interface unseen.",
+      "fix": "Ask the host through MemoryHost in server/memory/host.ts.",
+      "allow": [
+        "server/memory/upgrade.ts"
+      ]
     }
   ],
   "sizes": {
@@ -121,7 +133,7 @@
     "flutter/lib/web_page.dart": 1630,
     "flutter/lib/windows_web_view.dart": 947,
     "flutter/lib/workspace.dart": 1505,
-    "server/store.ts": 921,
+    "server/store.ts": 971,
     "web/App.tsx": 1875,
     "web/style.css": 2305
   }

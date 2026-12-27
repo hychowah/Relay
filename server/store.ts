@@ -330,7 +330,7 @@ export class Store implements MemoryHost {
     return this.conversation(id)!;
   }
 
-  /** Puts the conversation, and so all its messages, in a project or, with null, leaves each question in its own. */
+  /** For memory, as its host: anything else calls `memory.placeChat`, which checks the project. */
   setChatProject(id: string, projectId: string | null) {
     this.db.prepare("UPDATE conversations SET project_id = ? WHERE id = ?").run(projectId, id);
   }
