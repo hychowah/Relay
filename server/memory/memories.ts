@@ -38,7 +38,7 @@ export function addMemories(app: Hono, host: Pick<MemoryHost, "bot" | "clock">, 
     store.forget(c.req.param("id"));
     return c.json({ forgotten: true });
   });
-  // An undone value stays privately, for tests, until this.
+  // An undone value stays privately, for tests, until this or until its chat is deleted.
   app.delete("/api/memories/undone/:id", (c) => {
     store.forgetUndone(c.req.param("id"));
     return c.json({ forgotten: true });

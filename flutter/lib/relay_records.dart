@@ -213,7 +213,8 @@ class ConversationSnapshot {
   final Map<String, String> memoryVersions;
 
   /// The values saved from this conversation that were undone. Relay keeps
-  /// them privately, for tests, until the user forgets them for good.
+  /// them privately, for tests, until the user forgets them for good or
+  /// the conversation is deleted.
   final Set<String> undoneVersions;
 
   /// The project pages suggested here that still wait for the user.

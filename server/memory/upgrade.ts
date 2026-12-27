@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { MemoryVersion } from "../../shared/types.ts";
-import { clearFreeSpace } from "./history.ts";
+import { clearFreeSpace, uncleared } from "./history.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 
 const memoryColumns = `id TEXT PRIMARY KEY, bot_id TEXT, key TEXT NOT NULL,
@@ -40,8 +40,10 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
   releaseBots(db, host);
   db.exec(`DROP INDEX IF EXISTS memory_name;
       CREATE UNIQUE INDEX IF NOT EXISTS memory_place ON memories (COALESCE(project_id, bot_id, ''), key, applies_to)`);
-  // An older release was here, and leaves deleted text in the file's free space.
-  if (noHistory) clearFreeSpace(db);
+  // An older release was here, and leaves deleted text in the file's free space, or Relay stopped before it cleared that.
+  db.exec("CREATE TABLE IF NOT EXISTS memory_clearing (only INTEGER PRIMARY KEY CHECK (only = 1))");
+  if (noHistory) db.exec("INSERT OR IGNORE INTO memory_clearing VALUES (1)");
+  if (uncleared(db)) clearFreeSpace(db);
   // An older release works beside these but does not know them: its changes get
   // no number, and its forgets do not reach them. Emptying both before it runs
   // makes this release begin a new history after it.

@@ -121,15 +121,18 @@ export function createWorkspace(
     // Stored data's clean-up first runs before the agent has started.
     if (runs.stopping || changingProvider || !harness) return;
     const task = (async () => {
+      let deleted = false;
       for (const conversation of store.expiredTrash()) {
         if (runs.stopping) break;
         try {
           await harness.deleteSession(conversation.sessionId);
           store.deleteConversation(conversation.id);
+          deleted = true;
         } catch {
           console.warn("Trash cleanup could not finish; it will retry on the next pass.");
         }
       }
+      if (deleted) store.memory.clearDeleted();
     })();
     trashCleanup = task;
     try { await task; }

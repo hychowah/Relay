@@ -65,6 +65,8 @@ Slices 2 and 3 go live together, after one database copy.
 - Relay moves toward a modular monolith.
 - Undo keeps the value privately, for tests only, with **Forget for good**
   beside it.
+- An undone value goes with its chat, unless a test uses it, and so does one
+  that **Wrong project** took out without a new place.
 - Automatic clean-up keeps a chat that a test uses. The user can still delete
   the chat by hand, which removes the test.
 - Database copies made before a deployment stay until the user says otherwise,
@@ -72,16 +74,16 @@ Slices 2 and 3 go live together, after one database copy.
 
 ## Next
 
-1. Merge slice 2.
-2. Slice 3: delete a privately kept value with its chat, as the user decided,
-   an undone one and one that a correction took away. Today it stays, unlinked.
-3. Slice 3: name the release in `memory_changes`. Remove memory's foreign key
+1. Slice 3, [the decision record](phases/phase-03/working/decision-record.md):
+   name the release in `memory_changes`. Remove memory's foreign key
    to `runs`, before slice 6 needs a replay host. `chatDeleted` then removes
    the chat's read records itself; today it needs them gone with the runs.
    Then add `REFERENCES` to the rule on memory's SQL.
-4. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
+2. Slice 4: give `chatDeleted` the undone values that a test uses, to keep, and
+   erase them once no test does. By then they have no link to their chat.
+3. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
    from "The latest user message overrides memories" to "before saying noted".
    Until then, check that passage before changing the shape of `MemoryContext`.
-5. Slice 6: give a loaded state the live order. `stateAt` orders memories by
+4. Slice 6: give a loaded state the live order. `stateAt` orders memories by
    creation time and then by change; the live list goes by rowid, so two made
    in the same millisecond can swap.

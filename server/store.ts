@@ -396,6 +396,7 @@ export class Store implements MemoryHost {
       .run(title, id);
   }
 
+  /** Call `memory.clearDeleted` after it, or after the last of several. */
   deleteConversation(id: string) {
     this.transaction(() => {
       this.db.prepare(`DELETE FROM tool_files WHERE tool_id IN
@@ -410,9 +411,10 @@ export class Store implements MemoryHost {
       this.memory.chatDeleted(id);
       this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
     });
-    // The write-ahead log still held what was deleted.
-    if (this.db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()!.busy)
-      console.warn("A deleted chat may still be in the database's log, since another program is reading it. The next deletion clears it.");
+    // The write-ahead log still held what was deleted. The chat is gone by now, also when this fails.
+    let cleared = false;
+    try { cleared = !this.db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()!.busy; } catch { /* As when another program is reading it. */ }
+    if (!cleared) console.warn("A deleted chat may still be in the database's log. The next deletion clears it.");
   }
 
   /** Adds one visit, or one address-bar open, to the page's row. Either may arrive first. */

@@ -87,8 +87,14 @@ export interface Memory {
   shownIn(chatId: string): Pick<Snapshot, "memoryIds" | "memoryVersions" | "undoneVersions" | "openSuggestions">;
   /** Undefined for no such project. */
   projectName(id: string): string | undefined;
-  /** Keeps what a chat left behind, without its link. Call it inside the transaction that deletes the chat. */
-  chatDeleted(chatId: string): void;
+  /**
+   * Keeps the memories a chat left, without their link to it, and erases the
+   * values from it that are kept only privately, but those of `kept`. Call it
+   * inside the transaction that deletes the chat, and `clearDeleted` after it.
+   */
+  chatDeleted(chatId: string, kept?: string[]): void;
+  /** Clears the file of what `chatDeleted` erased, if anything. It can hold up Relay for a moment, so call it once, after the last of several chats. */
+  clearDeleted(): void;
   /** The user's own side: `/api/memories` and `/api/projects`. A refusal is thrown. */
   routes(): Hono;
 }
@@ -156,7 +162,8 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
     correct: (runId, projectId) => history.change(() => placing.correct(runId, projectId), { chatId: host.run(runId)!.conversationId }),
     shownIn: (chatId) => ({ ...memories.savesFrom(chatId), openSuggestions: projects.openSuggestions(chatId) }),
     projectName: (id) => projects.nameOf(id),
-    chatDeleted: (chatId) => memories.unlink(chatId),
+    chatDeleted: (chatId, kept = []) => memories.chatDeleted(chatId, kept),
+    clearDeleted: () => history.clearDeleted(),
     routes() {
       const app = new Hono();
       addMemories(app, host, projects, memories);

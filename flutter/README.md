@@ -16,7 +16,7 @@ conversation thinking effort, bots with app scopes, memory editing, lasting
 preferences and decisions the agent remembers without being asked (each shown
 under its reply, with Undo to return to the value before it; Relay keeps what
 you undo privately, for tests, until you press the bin there and then **Forget
-for good**),
+for good**, or its chat is deleted),
 [projects](#projects), a mark for a wrong answer, forwarding,
 Markdown with equations and citations, saved sources with their revisions and highlights,
 activity, checkpoints and app search. Desktop chat width is saved, and chat can

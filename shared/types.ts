@@ -323,7 +323,7 @@ export interface Snapshot {
   memoryIds: string[];
   /** The values saved from this conversation that remain, whoever owns them, and whether each stands or was replaced. One missing here was undone or forgotten. */
   memoryVersions: Record<string, "stands" | "replaced">;
-  /** The values saved from this conversation that were undone, and that Relay keeps privately until the user forgets them for good. */
+  /** The values saved from this conversation that were undone, and that Relay keeps privately until the user forgets them for good or deletes the conversation. */
   undoneVersions: string[];
   wrongAnswers: WrongAnswer[];
   /** Ids of the project pages suggested in this conversation that still wait for the user. */

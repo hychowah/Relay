@@ -96,7 +96,8 @@ client and the web page from the same records.
   it. Only the project a question starts in and the removal of a deleted chat's
   links have no number. An undone value, or one that a correction moved, goes to
   `ended_memories`. Only `history.ts` reads the values there, to rebuild past
-  states for tests, and a Forget erases them there too. An older release inserts into
+  states for tests. A Forget erases them there too, and a deleted chat those of
+  its own that have no new place. An older release inserts into
   memory's tables by position, so a new column goes into a table's JSON or
   into a table of its own.
 - Only `flutter/lib/windows_web_view.dart` imports `webview_all_windows`.

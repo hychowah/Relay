@@ -60,6 +60,9 @@ const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, pro
   UNION ALL SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, until_seq, place FROM ended_memories)`;
 const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memory_changes))";
 
+/** Whether erased text may still be in the file. It is noted with the erasing itself, so that a stop before the file is cleared does not lose it. */
+export const uncleared = (db: DatabaseSync) => db.prepare("SELECT 1 FROM memory_clearing").get() !== undefined;
+
 /**
  * Empties the file of what was deleted from it, with its write-ahead log.
  * `secure_delete` alone is not enough: SQLite leaves copies of moved rows in
@@ -73,14 +76,17 @@ export function clearFreeSpace(db: DatabaseSync) {
   // Also without the VACUUM: most of the deleted text goes with this alone. It fails by its answer while another program reads.
   try { if (db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()!.busy) cleared = false; }
   catch { cleared = false; }
+  try { if (cleared) db.exec("DELETE FROM memory_clearing"); }
+  catch { cleared = false; }
   // What was forgotten is in no table by now, so the forget itself stands.
-  if (!cleared) console.warn("Deleted text may still be in the database file. The next forget clears it.");
+  if (!cleared) console.warn("Deleted text may still be in the database file. The next forget, or the next start of Relay, clears it.");
 }
 
 /**
  * The numbered changes to memory, and the values that Undo and corrections
  * took away. Those are kept privately, to rebuild past states for tests:
- * nothing else reads them, and a forget erases them.
+ * nothing else reads them. A forget erases them, and so does deleting their
+ * chat, unless they have a new place.
  */
 export class History {
   private db: DatabaseSync;
@@ -128,13 +134,20 @@ export class History {
         const did = Object.entries(current.did).filter(([, entries]) => entries.length);
         if (did.length) this.db.prepare("INSERT INTO memory_changes (seq, at, run_id, chat_id, data) VALUES (?, ?, ?, ?, ?)")
           .run(current.seq, timeNow(this.host), by.runId ?? null, by.chatId ?? null, JSON.stringify(Object.fromEntries(did)));
+        if (current.did.forgotten.length) this.db.exec("INSERT OR IGNORE INTO memory_clearing VALUES (1)");
         return done;
       });
     } finally {
       this.current = undefined;
     }
-    if (current.did.forgotten.length) clearFreeSpace(this.db);
+    // In the host's transaction the file cannot be cleared: the host calls `clearDeleted` after it.
+    if (current.did.forgotten.length && !this.db.isTransaction) clearFreeSpace(this.db);
     return result;
+  }
+
+  /** Clears the file of what was erased inside a transaction of the host, if anything was. */
+  clearDeleted() {
+    if (uncleared(this.db)) clearFreeSpace(this.db);
   }
 
   /** Adds to the change under way. */
@@ -186,6 +199,19 @@ export class History {
       .all(chatId).map((row) => row.id as string);
   }
 
+  /**
+   * The values kept only privately that were saved from a chat, with their
+   * copies: undone, or taken out by a correction without a new place. One of
+   * `kept` stays, and so does the one that a correction made from it, since
+   * erasing that takes both.
+   */
+  privateFrom(chatId: string, kept: string[]): Array<{ memoryId: string; version: MemoryVersion }> {
+    const last = this.db.prepare("SELECT version_id AS id FROM ended_memories WHERE moved_to IS NULL AND json_extract(data, '$.sourceConversationId') = ?")
+      .all(chatId).map((row) => this.withCopies([row.id as string])).filter((copies) => !copies.some((copy) => kept.includes(copy)));
+    return this.db.prepare("SELECT memory_id AS memoryId, data FROM ended_memories WHERE version_id IN (SELECT value FROM json_each(?)) ORDER BY rowid")
+      .all(JSON.stringify(last.flat())).map(({ memoryId, data }) => ({ memoryId: memoryId as string, version: versionOf(data) }));
+  }
+
   /** Whether this value was undone and is still here. */
   isUndone(versionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM ended_memories WHERE version_id = ? AND how = 'undone'").get(versionId) !== undefined;
@@ -204,16 +230,19 @@ export class History {
         AND key = ended_memories.key AND applies_to = ended_memories.applies_to)`).all(memoryId).map((row) => row.id as string);
   }
 
+  /** These values with the copies that corrections left of them in other projects. */
+  private withCopies(versionIds: string[]): string[] {
+    return this.db.prepare(`WITH RECURSIVE copies(id) AS (SELECT value FROM json_each(?)
+      UNION SELECT version_id FROM ended_memories JOIN copies ON moved_to = copies.id) SELECT id FROM copies`)
+      .all(JSON.stringify(versionIds)).map((row) => row.id as string);
+  }
+
   /**
-   * Erases values for good, with the copies that corrections left of them in
-   * other projects, and notes which past states lack something from now on.
-   * Gives the owners who had them.
+   * Erases values for good, with their copies, and notes which past states
+   * lack something from now on. Gives the owners who had them.
    */
   erase(versionIds: string[]): MemoryScope[] {
-    const all = this.db.prepare(`WITH RECURSIVE gone(id) AS (SELECT value FROM json_each(?)
-      UNION SELECT version_id FROM ended_memories JOIN gone ON moved_to = gone.id) SELECT id FROM gone`)
-      .all(JSON.stringify(versionIds)).map((row) => row.id);
-    const gone = JSON.stringify(all);
+    const gone = JSON.stringify(this.withCopies(versionIds));
     const lacking = this.db.prepare(`SELECT DISTINCT bot_id AS botId, project_id AS projectId, ${since} AS "from", COALESCE(until_seq, ?) AS "to"
       FROM ${values} WHERE version_id IN (SELECT value FROM json_each(?))`)
       .all(this.current!.seq, gone).map((row) => ({ ...row })) as unknown as Change["forgotten"];

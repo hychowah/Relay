@@ -221,6 +221,10 @@ the same user. Where the drive or the folder's owner does not allow that, Relay
 warns once and runs with the access rights as they are. Forgetting a memory
 clears it from the database file, which pauses Relay for about a second per 150
 MB. It does not reach your backups, and the original message stays in its chat.
+An undone memory stays privately in the database until you choose **Forget for
+good** or its chat is deleted, by you or by auto-clean. A deleted chat clears it
+from the file in the same way, but its words can still stand in an old version
+of a project's page or in a suggestion for one, which only a forget clears.
 
 To go back to a release without the memory history (`server/memory/history.ts`),
 restore a copy of the database from before the upgrade, or stop Relay and empty

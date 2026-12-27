@@ -298,8 +298,27 @@ export class MemoryStore {
       .all(botId, projectId).map((row) => row.key as string);
   }
 
-  /** Keeps the memories a deleted conversation left, without their link to it. */
-  unlink(conversationId: string) {
+  /**
+   * Keeps the memories a deleted conversation left, without their link to it.
+   * A value from it that is kept only privately goes, unless it is one of
+   * `kept`. Nobody asked to forget it, so unlike a forget this leaves pages,
+   * their kept versions and waiting suggestions as they are: its words can
+   * still stand there. In other chats it clears only the records that hold it.
+   */
+  chatDeleted(conversationId: string, kept: string[]) {
+    const gone = this.history.privateFrom(conversationId, kept);
+    if (gone.length) this.history.change(() => {
+      this.history.erase(gone.map(({ version }) => version.versionId));
+      const isGone = (value: Partial<MemoryVersion>) => gone.some(({ version }) => version.content === value.content && version.sourceMessageId === value.sourceMessageId);
+      this.host.rewriteTools(["memory_search", "memory_forget"], (record) => {
+        const { input, output } = record as { input: { id: string }; output: { key: string; takenBack?: string; now?: string } | null };
+        if (Array.isArray(output)) return { ...record, output: output.map((found: Memory & { scope: string }) =>
+          [found, ...found.planned ?? [], ...found.earlier ?? []].some(isGone) ? { id: found.id, scope: found.scope, key: found.key, forgotten: true } : found) };
+        // Another chat can have taken it back, or been told that it stands.
+        return output && gone.some(({ memoryId, version }) => memoryId === input.id && [output.takenBack, output.now].includes(version.content))
+          ? { ...record, output: { key: output.key, forgotten: true } } : record;
+      });
+    });
     this.db.prepare(`UPDATE memory_versions SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
       WHERE json_extract(data, '$.sourceConversationId') = ?`).run(conversationId);
     this.history.unlink(conversationId);

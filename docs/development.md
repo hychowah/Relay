@@ -234,7 +234,8 @@ saved before 2026-12-26 and since replaced, or a memory of the project, or of
 no project, was forgotten since. A copy saved after a forget can still hold the
 value, when the page went on saying it in other words, in a line reformatted
 since, or in one the user chose to keep. An undone value stays privately in
-memory's history, for tests, until the user forgets it for good.
+memory's history, for tests, until the user forgets it for good or its chat is
+deleted.
 
 ### Crash reports on Android
 

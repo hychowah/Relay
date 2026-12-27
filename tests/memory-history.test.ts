@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { type MemoryScope, type MemoryToolName, memoryTools } from "../server/memory/index.ts";
+import { createWorkspace } from "../server/app.ts";
 import { ProviderSettingsStore } from "../server/provider-settings.ts";
 import { Store } from "../server/store.ts";
 import type { Project, SavedMemory } from "../shared/types.ts";
@@ -213,18 +214,130 @@ test("a forgotten value is in no table and not in the file, wherever it was undo
   assert.deepEqual([between - 1, between, between + 1].map((n) => db.store.memory.stateAt(n, [shared]).gaps.length), [1, 0, 1], "Between the two, nothing was there");
 });
 
-test("a deleted chat leaves its values, undone ones too, without a link to it", async (t) => {
-  const db = open(t), hand = await db.project("Hand"), chat = db.store.createConversation("Chat", "session", null, null, hand);
-  const { run, results: [first] } = db.ask(chat.id, "The housing is 18 mm, no, 20 mm", save("Hand", "housing", "18 mm", "18 mm"), save("Hand", "housing", "20 mm", "20 mm"));
-  await db.request("DELETE", `/api/memories/versions/${first.versionId}`);
-  const n = db.store.memory.position() - 1;
+test("a deleted chat leaves its memories without a link to it, and takes the values from it that nobody can see any more", async (t) => {
+  const db = open(t), hand = await db.project("Hand"), arm = await db.project("Arm"), readers = [{ botId: null, projectId: hand }, { botId: null, projectId: arm }];
+  const chat = db.store.createConversation("Chat", "session"), other = db.store.createConversation("Other", "other");
+  const inHand = (key: string, mark: string) => db.ask(chat.id, `In the hand, ${mark}`, ["project_use", { project: "Hand" }], save("Hand", key, mark, mark));
+  const undo = (versionId: string) => db.request("DELETE", `/api/memories/versions/${versionId}`);
+  const values = (n: number) => db.store.memory.stateAt(n, readers).memories.flatMap(({ versions }) => versions.map(({ content }) => content)).sort();
+  const { run, results: [, stays] } = inHand("housing", "QZXlive");
+  const { results: [, undone] } = inHand("housing", "QZXundone");
+  // Another chat found it while it stood, and took it back.
+  const { results: [, , takenBack] } = db.ask(other.id, "In the hand, the housing is not that", ["project_use", { project: "Hand" }], ["memory_search", { query: "housing" }],
+    ["memory_forget", { id: undone.id, wrongSave: true }]);
+  assert.equal((takenBack as { takenBack?: string }).takenBack, "QZXundone");
+  const { run: movedRun } = inHand("cover", "QZXmoved"), { run: nowhereRun } = inHand("screws", "QZXnowhere"), { run: copiedRun } = inHand("motor", "QZXcopied");
+  const all = db.store.memory.position();
+  db.store.memory.correct(movedRun.id, arm);
+  db.store.memory.correct(nowhereRun.id, null);
+  db.store.memory.correct(copiedRun.id, arm);
+  await undo((await db.request("GET", `/api/memories?projectId=${arm}`) as SavedMemory[]).find(({ key }) => key === "motor")!.versionId);
+  assert.deepEqual(values(all), ["QZXcopied", "QZXlive", "QZXmoved", "QZXnowhere"]);
   db.store.trashConversation(chat.id);
+  assert.deepEqual(values(all), ["QZXcopied", "QZXlive", "QZXmoved", "QZXnowhere"], "Trash can still give it back");
+  const before = db.store.memory.position();
   db.store.deleteConversation(chat.id);
-  assert.deepEqual(db.store.memory.stateAt(n, [{ botId: null, projectId: hand }]).memories[0].versions.map(({ content }) => content), ["18 mm", "20 mm"]);
-  for (const id of [chat.id, run.id, run.messageId]) {
-    assert.ok(!db.rows().includes(id));
-    assert.ok(!readFileSync(`${db.path}-wal`).includes(id));
+  db.store.memory.clearDeleted();
+
+  assert.deepEqual(values(all), ["QZXlive", "QZXmoved"], "One with a new place stays, as in its old one");
+  assert.equal(db.store.memory.position(), before + 1, "All of it is one change");
+  assert.deepEqual(db.store.memory.stateAt(all, readers).gaps, [{ why: "forgotten", botId: null, projectId: hand }]);
+  assert.deepEqual(db.store.memory.stateAt(before + 1, readers).gaps, []);
+  for (const gone of ["QZXundone", "QZXnowhere", "QZXcopied", chat.id, run.id, run.messageId]) {
+    assert.ok(!db.rows().includes(gone), gone);
+    for (const file of ["", "-wal", "-shm"]) assert.ok(!readFileSync(db.path + file).includes(gone), `${gone} in relay.sqlite${file}`);
   }
+  assert.equal((await db.request("GET", `/api/memories?projectId=${hand}`) as SavedMemory[])[0].versionId, stays.versionId);
+  const [, [found], taken] = db.store.snapshot(other.id)!.tools.map(({ output }) => output as any);
+  assert.deepEqual([found.forgotten, taken], [true, { key: "housing", forgotten: true }]);
+});
+
+test("a deleted chat leaves other chats' records of what still stands", async (t) => {
+  const db = open(t), chat = db.store.createConversation("Chat", "session"), other = db.store.createConversation("Other", "other");
+  const housing = (mark: string): [MemoryToolName, object] => ["memory_save", { scope: "shared", key: "housing", content: mark, words: mark }];
+  db.ask(other.id, "18 mm", housing("18 mm"));
+  const { results: [undone] } = db.ask(chat.id, "20 mm", housing("20 mm"));
+  await db.request("DELETE", `/api/memories/versions/${undone.versionId}`);
+  db.ask(other.id, "What is the housing?", ["memory_search", { query: "housing" }]);
+  const tools = () => db.store.snapshot(other.id)!.tools, before = tools();
+  db.store.deleteConversation(chat.id);
+  assert.equal((before[1].output as SavedMemory[])[0].content, "18 mm");
+  assert.deepEqual(tools(), before);
+});
+
+test("a deleted chat leaves the values it is told to keep, with the copies of them", async (t) => {
+  const db = open(t), hand = await db.project("Hand"), arm = await db.project("Arm"), readers = [{ botId: null, projectId: hand }];
+  const chat = db.store.createConversation("Chat", "session"), scope = "shared";
+  const { results } = db.ask(chat.id, "One and two", ["memory_save", { scope, key: "one", content: "1", words: "One" }], ["memory_save", { scope, key: "two", content: "2", words: "two" }]);
+  const { run, results: [, moved] } = db.ask(chat.id, "In the hand, three", ["project_use", { project: "Hand" }], save("Hand", "three", "3", "three"));
+  const n = db.store.memory.position();
+  db.store.memory.correct(run.id, arm);
+  const [copy] = await db.request("GET", `/api/memories?projectId=${arm}`) as SavedMemory[];
+  for (const { versionId } of [...results, copy]) await db.request("DELETE", `/api/memories/versions/${versionId}`);
+  db.store.memory.chatDeleted(chat.id, [results[0].versionId, moved.versionId]);
+  assert.deepEqual(db.store.memory.stateAt(n, readers).memories.map(({ versions: [{ content, sourceConversationId }] }) => [content, sourceConversationId]), [["1", undefined], ["3", undefined]]);
+});
+
+test("an undone value that goes with its chat leaves pages, their old versions and suggestions alone, and Forget for good does not", async (t) => {
+  const db = open(t), hand = await db.project("Hand"), readers = [{ botId: null, projectId: hand }];
+  const chats = ["Deleted", "Forgotten"].map((title) => db.store.createConversation(title, title));
+  const undone = [];
+  for (const { id } of chats) {
+    const { results: [saved] } = db.ask(id, "Use mm", ["memory_save", { scope: "shared", key: "units", content: "mm", words: "Use mm" }]);
+    await db.request("DELETE", `/api/memories/versions/${saved.versionId}`);
+    undone.push(saved.versionId);
+  }
+  for (const [version, text] of ["Units: mm", "Units: open"].entries()) await db.request("PUT", `/api/projects/${hand}/page`, { version, text });
+  const old = db.store.memory.position() - 1;
+  db.ask(db.store.createConversation("Other", "other").id, "In the hand, use mm", ["project_use", { project: "Hand" }], ["project_page_suggest", { version: 2, text: "Units: mm" }]);
+  const pages = async () => [db.store.memory.stateAt(old, readers).projects[0].page.text, (await db.request("GET", "/api/projects") as Project[])[0].suggestion?.text];
+  db.store.deleteConversation(chats[0].id);
+  assert.deepEqual(await pages(), ["Units: mm", "Units: mm"]);
+  await db.request("DELETE", `/api/memories/undone/${undone[1]}`);
+  assert.deepEqual(await pages(), [null, undefined]);
+});
+
+test("the file is cleared once after several deleted chats, or at the next start when Relay stopped before it", async (t) => {
+  const db = open(t), workspace = createWorkspace(db.store, () => [], { mode: "fixture", model: "fixture" });
+  workspace.setHarness({ deleteSession: async () => {} } as unknown as Parameters<typeof workspace.setHarness>[0]);
+  const vacuums = t.mock.method(db.store["db"], "exec"), cleared = () => vacuums.mock.calls.filter(({ arguments: [sql] }) => sql === "VACUUM").length;
+  const undoneIn = async (title: string) => {
+    const chat = db.store.createConversation(title, title);
+    const { results: [saved] } = db.ask(chat.id, "Use QZXMARK", ["memory_save", { scope: "shared", key: title, content: "QZXMARK", words: "QZXMARK" }]);
+    await db.request("DELETE", `/api/memories/versions/${saved.versionId}`);
+    db.store.discardConversation(chat.id);
+    return chat;
+  };
+  for (const title of ["one", "two", "three"]) await undoneIn(title);
+  await workspace.purgeTrash();
+  assert.equal(cleared(), 1);
+  assert.ok(!readFileSync(db.path).includes("QZXMARK"));
+  db.store.discardConversation(db.store.createConversation("Nothing undone", "session").id);
+  await workspace.purgeTrash();
+  assert.equal(cleared(), 1, "Only when something was erased");
+
+  db.store.deleteConversation((await undoneIn("four")).id);
+  const waits = () => db.store["db"].prepare("SELECT * FROM memory_clearing").all().length;
+  assert.equal(waits(), 1);
+  db.reopen();
+  assert.equal(waits(), 0);
+  for (const file of ["", "-wal", "-shm"]) assert.ok(!readFileSync(db.path + file).includes("QZXMARK"));
+});
+
+test("a start that cannot clear the file after an older release leaves that to the next one", (t) => {
+  const db = open(t), warn = t.mock.method(console, "warn", () => {});
+  db.store["db"].exec("DELETE FROM memory_changes");
+  const exec = DatabaseSync.prototype.exec;
+  const full = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+    if (sql === "VACUUM") throw new Error("disk full");
+    return exec.call(this, sql);
+  });
+  const waits = () => db.store["db"].prepare("SELECT * FROM memory_clearing").all().length;
+  db.reopen();
+  assert.deepEqual([waits(), warn.mock.callCount()], [1, 1]);
+  full.mock.restore();
+  db.reopen();
+  assert.deepEqual([waits(), warn.mock.callCount()], [0, 1]);
 });
 
 test("a database from before the history keeps its rows, is closed to others, and says that nothing earlier was recorded", async (t) => {
