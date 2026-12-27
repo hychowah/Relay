@@ -87,8 +87,6 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    that lies among its own files. A model that lies elsewhere needs a way out
    of the side: the place for it is the message channel to the command.
 2. Slice 7, so that a whole other manager fits:
-   - First, put what is special to retrieval behind one kind of replay: `open`,
-     `finishAttempt` and `judge` in `comparisons.ts` name it directly.
    - A value of a manager's own comes without its project and condition, so a
      person must judge it: the record of a read does not tell them.
    - Tools and opening become a stated part of what it provides. Today

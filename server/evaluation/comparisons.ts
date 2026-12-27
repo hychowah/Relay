@@ -9,9 +9,11 @@ import { type Check, type Expected, type Fact, fields, type Gone } from "./check
 import type { Flags } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
 import type { CaseInputs } from "./inputs.ts";
-import { type Found, idsOf, type ReplayAnswer, type ReplayInputs, replays } from "./replay.ts";
+import { type Found, idsOf, type ReplayInputs, replays } from "./replay.ts";
+import { retrieval } from "./retrieval.ts";
 import { rubric } from "./rubric.ts";
-import { type Kept, type Known, result, score, type Scores, type Verdict } from "./score.ts";
+import { result, score, type Scores, type Verdict } from "./score.ts";
+import { type Outcome, textsOf, type Trial } from "./trial.ts";
 import type { SeenValue, Unavailable, Usable } from "./usable.ts";
 import { blocked } from "./view.ts";
 
@@ -27,21 +29,6 @@ type LeftOut = "incomplete" | "disputed" | "excluded" | "unavailable" | "unseen"
 
 /** "ended": what it used changed while it ran, so its result was refused. "failed": the side did not manage it. */
 type AttemptStatus = "waiting" | "running" | "done" | "failed" | "ended";
-
-/** What a side did with one case. It holds no text but that of a `Found`. */
-interface Outcome {
-  ms: number;
-  /** The values that the side was given, by their ids. */
-  there: string[];
-  /** `projectId`: where it was asked. `compared`: the other projects that it was to look into, and those that the question was in at a lookup. */
-  answers: Array<ReplayAnswer & { projectId: string | null; compared: string[] }>;
-  /**
-   * What it was given of the user's records, so that what is forgotten or
-   * deleted reaches it. Text of its own can say anything that it was given, so
-   * then the messages that values quote are here too, and all else in `other`.
-   */
-  used: { values: string[]; messages: string[]; other: string[] };
-}
 
 interface Attempt {
   id: string;
@@ -146,6 +133,7 @@ export class Comparisons {
   private flags: Flags;
   private cases: Cases;
   private usable: Usable;
+  private trial: Trial;
 
   constructor(db: DatabaseSync, host: EvaluationHost, flags: Flags, cases: Cases, usable: Usable) {
     this.db = db;
@@ -153,6 +141,7 @@ export class Comparisons {
     this.flags = flags;
     this.cases = cases;
     this.usable = usable;
+    this.trial = retrieval(host, usable);
     db.exec(`CREATE TABLE IF NOT EXISTS case_comparisons (
         id TEXT PRIMARY KEY, at TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, data TEXT NOT NULL
       );
@@ -177,7 +166,7 @@ export class Comparisons {
     const here = (messageId: string) => this.host.chatOf(messageId) !== undefined, reached = this.usable.reachedBefore();
     const gone = this.attempts("outcome IS NOT NULL").filter(({ outcome }) => !outcome.used.messages.every(here) ||
       // What was forgotten is not known here, so any text of a side may say it.
-      reached && (own(outcome).length > 0 || outcome.used.messages.some((id) => reached.has(id)) || this.host.memory.values(outcome.used.values).length < outcome.used.values.length));
+      reached && (textsOf(outcome).length > 0 || outcome.used.messages.some((id) => reached.has(id)) || this.host.memory.values(outcome.used.values).length < outcome.used.values.length));
     this.remove(gone.map(({ id }) => id));
     if (gone.length) this.host.erased();
     this.db.exec("DELETE FROM case_comparisons WHERE id NOT IN (SELECT comparison_id FROM case_attempts)");
@@ -186,7 +175,7 @@ export class Comparisons {
   /** Called with what `usable` says that the forget reached, inside the change that makes it. What still runs can say the value in its result, whatever it was given, so it ends. */
   forget(versionIds: Set<string>, reached: Set<string>, says: (text: string) => boolean) {
     this.remove(this.attempts("outcome IS NOT NULL").filter(({ outcome }) => outcome.used.values.some((id) => versionIds.has(id)) ||
-      [...outcome.used.messages, ...outcome.used.other].some((id) => reached.has(id)) || own(outcome).some(({ key, appliesTo = "", content }) => says(`${key} ${appliesTo} ${content}`))).map(({ id }) => id));
+      [...outcome.used.messages, ...outcome.used.other].some((id) => reached.has(id)) || textsOf(outcome).some(says)).map(({ id }) => id));
     this.db.exec("UPDATE case_attempts SET status = 'ended', handed = NULL WHERE status = 'running'");
   }
 
@@ -218,12 +207,14 @@ export class Comparisons {
     if (blocked(this.host, this.flags, this.cases, row)) return "unavailable";
     const inputs = this.cases.latest(row.id, "inputs")!, expected = this.cases.latest(row.id, "expected")!;
     const replay = replays(this.host, this.usable, row, inputs.data, expected.data);
-    if (replay.lacksRetrieval().length) return "incomplete";
+    // Without its step, nobody knows when it was answered.
+    if (!inputs.data.cutoff) return "incomplete";
     // A requirement that came later says nothing of an answer from before it.
-    const day = new Date(inputs.data.cutoff!.at).toLocaleDateString("sv");
+    const day = new Date(inputs.data.cutoff.at).toLocaleDateString("sv");
     const checks = expected.data.checks.filter(({ id, verified, from }) => verified && !replay.unusable.includes(id) && (!from || from <= day));
-    const { inputs: handed, ...used } = replay.retrieval(checks);
-    if (!handed.questions.length) return "incomplete";
+    const given = this.trial.hand(replay, checks);
+    if (!given?.inputs.questions.length) return "incomplete";
+    const { inputs: handed, ...used } = given;
     return { inputs, expected, handed, used, checks: checks.filter(({ id }) => handed.questions.some(({ check }) => check === id)) };
   }
 
@@ -284,30 +275,12 @@ export class Comparisons {
     }
     const body = fields(sent);
     if (body.failed === true) return this.setStatus(id, "failed");
-    const there = new Map(open.handed.state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => [versionId, true])));
-    const text = (value: unknown, most: number) => {
-      if (typeof value !== "string" || value.length > most) throw invalid("A value found has a name, a case and a content.");
-      return value;
-    };
-    const found = (list: unknown): Found[] => {
-      if (!Array.isArray(list) || list.length > 10_000) throw invalid("Send what was found as a list.");
-      return list.map((item) => {
-        const { versionId, projectId, key, content, appliesTo } = fields(item);
-        return there.has(versionId) ? { versionId } : { key: text(key, 1000), content: text(content, 100_000),
-          ...projectId === undefined ? {} : { projectId: projectId === null ? null : text(projectId, 100) }, ...appliesTo === undefined ? {} : { appliesTo: text(appliesTo, 1000) } };
-      });
-    };
-    const answers = open.handed.questions.map(({ check, projectId, lookups }) => {
-      const answer = Array.isArray(body.answers) && body.answers.map(fields).find((item) => item.check === check);
-      if (!answer) throw invalid("Answer each question.");
-      const compared = lookups.flatMap(({ tool, input, projectId }) => tool === "project_read" ? open.handed.state.projects.filter(({ name }) => name === input.project).map(({ id }) => id) : projectId ?? []);
-      return { check, projectId, compared, retrieved: found(answer.retrieved), given: found(answer.given) };
-    });
-    const { messageIds, quotedIds, otherIds } = open.used, hasOwn = own({ answers }).length > 0, { source } = open.expected.data;
+    const taken = this.trial.take(open.handed, body), there = open.handed.state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId));
+    const { messageIds, quotedIds, otherIds } = open.used, hasOwn = textsOf(taken).length > 0, { source } = open.expected.data;
     const outcome: Outcome = {
-      ms: Number.isFinite(body.ms) ? Math.round(body.ms) : 0, there: [...there.keys()], answers,
+      ms: Number.isFinite(body.ms) ? Math.round(body.ms) : 0, there, ...taken,
       used: {
-        values: [...new Set([...there.keys(), ...idsOf(open.checks)])],
+        values: [...new Set([...there, ...idsOf(open.checks)])],
         messages: [...new Set([...messageIds, ...source && this.host.chatOf(source) ? [source] : [], ...hasOwn ? quotedIds : []])], other: hasOwn ? otherIds : [],
       },
     };
@@ -324,19 +297,14 @@ export class Comparisons {
     const { id, caseId, outcome } = attempt, row = this.cases.get(caseId)!, open = this.open(row);
     if (typeof open === "string" || !outcome) return;
     const last = this.judgements(id).findLast(({ by }) => by === "relay"), rules = hash(JSON.stringify(rubric)), { revision, data } = open.expected;
-    const keptOf = (ids: string[]): Kept[] => this.usable.values(ids).flatMap((value) => "unavailable" in value ? [] : value);
-    // What there was in any project and of any bot, of which the side knows nothing: a value out of its reach is no fault of its search.
-    const { memories } = this.usable.state(open.inputs.data.cutoff!.position, this.host.memory.values()), handed = new Set(outcome.there);
-    const there = keptOf([...new Set([...handed, ...memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId))])]);
-    const whole = (list: Found[]): Known[] => list.flatMap((item) => "content" in item ? item : there.filter(({ versionId }) => versionId === item.versionId));
+    const tried = this.trial.tried(outcome, { inputs: open.inputs.data, expected: data });
     const checks: Judgement["data"]["checks"] = {};
     for (const check of open.checks) {
       const answer = this.answerTo(attempt, check, open.handed);
       if (!answer) continue;
-      const within = [null, answer.projectId, ...answer.compared];
-      const scores = score(check, { saved: null, there, retrieved: whole(answer.retrieved), given: whole(answer.given), answer: null, inReach: ({ versionId, projectId }) => handed.has(versionId!) && within.includes(projectId) },
-        rubric, keptOf(idsOf([check])));
-      checks[check.id] = { result: result(scores, rubric.decides.retrieval), scores };
+      const values = this.usable.values(idsOf([check])).flatMap((value) => "unavailable" in value ? [] : value);
+      const scores = score(check, tried(answer), rubric, values);
+      checks[check.id] = { result: result(scores, rubric.decides[this.trial.decides]), scores };
     }
     const judged = { checks, chatSearch: this.chatSearch(row, data) };
     if (last?.expectedRevision === revision && last.scorer === scorer && last.rubric === rules && JSON.stringify(last.data) === JSON.stringify(judged)) return;
@@ -486,9 +454,6 @@ export class Comparisons {
     return app;
   }
 }
-
-/** The text that an outcome holds itself. */
-const own = ({ answers }: Pick<Outcome, "answers">) => answers.flatMap(({ retrieved, given }) => [...retrieved, ...given]).filter((item) => "content" in item);
 
 function readSide(sent: unknown): Side {
   const { name, memory } = fields(sent), { contract, stages, rest } = fields(memory);
