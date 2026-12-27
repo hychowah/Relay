@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import type { ManagerDescription } from "../server/memory/index.ts";
+import { ranking } from "../server/memory/stages/ranking.ts";
+import type { Memory } from "../shared/types.ts";
 
 test("a changed stage file changes the id of that stage and nothing else that memory says of itself", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "relay-stages-"));
@@ -27,4 +29,11 @@ test("a changed stage file changes the id of that stage and nothing else that me
     assert.notEqual(edited.hash, stage!.id);
     assert.deepEqual(edited.description, { ...description, stages: { ...description.stages, [name]: { ...stage, id: edited.hash } } });
   }
+});
+
+test("what a search found goes by relevance, then the narrowest scope, then the newest", () => {
+  const match = (id: string, relevance: number, place: Partial<Memory>, day: string) =>
+    ({ relevance, memory: { id, botId: null, projectId: null, statedAt: `2026-12-${day}T09:00:00.000Z`, ...place } as Memory });
+  const found = [match("old", 1, {}, "01"), match("new", 1, {}, "09"), match("bot", 1, { botId: "b" }, "02"), match("project", 1, { projectId: "p" }, "01"), match("best", 2, {}, "01")];
+  assert.deepEqual(ranking.order(found).map(({ id }) => id), ["best", "project", "bot", "new", "old"]);
 });

@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { context } from "./stages/context.ts";
 import { extraction } from "./stages/extraction.ts";
 import { routing } from "./stages/routing.ts";
+import { search } from "./stages/search.ts";
 
 /** How to use memory and the projects, in the text that comes before the state of the workspace. */
 export const memoryGuidance = [context.guidance, routing.guidance, extraction.guidance].join(" ");
@@ -21,7 +22,7 @@ export type MemoryToolName = "memory_search" | "memory_save" | "memory_forget" |
 // Schema.Int, not Schema.Number: see agent-tools.ts.
 export const memoryTools: Record<MemoryToolName, { description: string; input: Schema.Codec<unknown, any>; keeps?: Keeps }> = {
   memory_search: {
-    description: "Find shared preferences and the memories of this conversation's bot and this message's project by any of the words given, best match first, with their earlier values, the user's words and the messages they came from. Use it for why or when something was decided or changed, and when memoriesLeftOut is above 0. Empty query lists the newest. Current values override conflicting old conversation details.",
+    description: search.searchTool,
     input: Schema.Struct({ query: Schema.optional(Schema.String) }),
   },
   memory_save: {

@@ -1,5 +1,4 @@
 import type { Bot, Memory, MemoryValue, MemoryVersion, Project, Run } from "../../../shared/types.ts";
-import type { WordMatches } from "../../word-search.ts";
 
 /**
  * The stages of memory: decisions that a trial may want to make in another
@@ -82,17 +81,25 @@ export interface Updates {
   outlives(value: MemoryValue, at: string): boolean;
 }
 
-/** Which memories match a query. */
-export interface Search {
-  /** `memories` is all that the reader sees, in no order that counts. */
-  find(query: string, memories: Memory[]): WordMatches<Memory>;
+/** A memory that a search found. `relevance` is higher for a better match, and compares only what one search found. */
+export interface Match {
+  memory: Memory;
+  relevance: number;
 }
 
-/** The order of what a search found. */
+/** Which memories match a query, and how well. */
+export interface Search {
+  /** The description of the tool memory_search. */
+  searchTool: string;
+  /** `memories` is all that the reader sees. Neither they nor the matches need an order. */
+  find(query: string, memories: Memory[]): Match[];
+}
+
+/** The order of what a search found: how relevance, scope and date combine. */
 export interface Ranking {
   /** How many of them the agent is given. */
   limit: number;
-  order(query: string, found: WordMatches<Memory>): Memory[];
+  order(found: Match[]): Memory[];
 }
 
 /** A value as the agent reads it: what it says and when it holds, without Relay's own records. */

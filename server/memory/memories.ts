@@ -158,9 +158,9 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
     /** One project's own memories, for a run that compares with it. */
     ofProject: (projectId: string) => context.fit(store.visible({ botId: null, projectId }).filter((memory) => memory.projectId)),
 
-    /** The memories that best match the words of `query`, or the newest, with their history and where each value came from. Records what it gave. */
+    /** The memories that best match `query`, or the newest, with their history and where each value came from. Records what it gave. */
     search(run: Run, query: string, reader: Reader) {
-      const found = ranking.order(query, search.find(query, store.visible(scope(run))));
+      const found = ranking.order(search.find(query, store.visible(scope(run))));
       const full = (version: MemoryVersion) => ({
         ...context.value(version), origin: version.origin, words: version.words,
         sourceConversationId: version.sourceConversationId, sourceMessageId: version.sourceMessageId,
