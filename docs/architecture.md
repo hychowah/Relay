@@ -80,10 +80,9 @@ client and the web page from the same records.
   "web and server meet only in shared".
 - `shared/` imports only `shared/`. Checked by "shared imports only shared".
 - The service and the tools reach memory only through `server/memory/index.ts`,
-  so that how Relay remembers can change with little change to the rest. Two
-  ties are left: `conversations` and `messages` refer to memory's `projects`
-  by a foreign key, and the guidance
-  on memory in `server/opencode-plugin.ts`. Checked by "memory and evaluation
+  so that how Relay remembers can change with little change to the rest. One
+  tie is left: `conversations` and `messages` refer to memory's `projects`
+  by a foreign key. Checked by "memory and evaluation
   are reached only through their interface". A test of memory's own rules
   reaches inside through `tests/fixtures/memory-inside.ts`.
 - Memory imports only `shared/` and `server/word-search.ts`, and asks its host

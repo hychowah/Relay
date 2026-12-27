@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { checkLimits, checkPrompt, givenLimit, searchLimit } from "./memories.ts";
 import { pageLimit } from "./projects.ts";
-import { memoryTools } from "./tools.ts";
+import { memoryGuidance, memoryTools } from "./tools.ts";
 
 /** What decides how this memory works, as plain data without any of the user's. A release of Relay is named by it. */
 export interface ManagerDescription {
@@ -17,8 +17,8 @@ export interface ManagerDescription {
     checkTime: number;
     checkSaves: number;
   };
-  /** The hash of each text for the model: those of the agent's tools, and the check's. */
-  prompts: { tools: string; check: string };
+  /** The hash of each text for the model: the guidance of a step, those of the agent's tools, and the check's. */
+  prompts: { guidance: string; tools: string; check: string };
 }
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -27,6 +27,7 @@ export const describe = (): ManagerDescription => ({
   contract: 1,
   limits: { givenCharacters: givenLimit, searchResults: searchLimit, pageCharacters: pageLimit, checkTime: checkLimits.time, checkSaves: checkLimits.saves },
   prompts: {
+    guidance: hash(memoryGuidance),
     tools: hash(JSON.stringify(Object.entries(memoryTools).map(([name, { description }]) => [name, description]))),
     // With every part that it can have.
     check: hash(checkPrompt("today", "message", "answer", { name: "bot", objective: "objective" }, "project", ["other"], [])),

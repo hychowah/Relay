@@ -185,7 +185,7 @@ export function createWorkspace(
     const inScope = appScope(run.conversationId);
     const registered = apps().filter((entry) => inScope(entry.id));
     // Both or neither: a step without what it was given, or the other way round, would say something untrue.
-    const { step, projects, memories } = store.transaction(() => {
+    const { step, guidance, projects, memories } = store.transaction(() => {
       const step = store.steps.begin(run.id, store.memory.position());
       return { step, ...store.memory.context(step) };
     });
@@ -195,6 +195,7 @@ export function createWorkspace(
       : run.appContext;
     return {
       step: stepName(step),
+      guidance,
       conversationId: run.conversationId,
       bot: bot ?? null,
       ...projects,

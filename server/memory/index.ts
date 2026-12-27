@@ -11,7 +11,7 @@ import { ProjectStore } from "./project-store.ts";
 import { addProjects, agentProjects } from "./projects.ts";
 import { type Reader, type ReadPath, Reads } from "./reads.ts";
 import { type MemoryState, memoryStates } from "./state.ts";
-import { type MemoryToolName, memoryTools } from "./tools.ts";
+import { memoryGuidance, type MemoryToolName, memoryTools } from "./tools.ts";
 import { openTables } from "./upgrade.ts";
 
 // How Relay remembers: what the user said and decided, their projects, and what
@@ -28,8 +28,10 @@ export interface At extends Reader {
   runId: string;
 }
 
-/** What one step gives the model, in the two places it has in the workspace text. */
+/** What one step gives the model, in the three places it has in the workspace text. */
 export type MemoryContext = {
+  /** How to read and use the rest: one passage of the text before the state. */
+  guidance: string;
   projects: ReturnType<ReturnType<typeof agentProjects>["given"]>;
   memories: {
     today: string;
@@ -80,7 +82,7 @@ export interface Memory {
   describe(): ManagerDescription;
   /** The project a new question starts in. Changes nothing. */
   begin(chatId: string): Pick<Run, "projectId" | "projectBy">;
-  /** What this step gives the model. Records the read. */
+  /** What this step gives the model, with the guidance to read it. Records the read. */
   context(at: At): MemoryContext;
   /** Runs one of `memoryTools`. When it throws, the message is a reason the agent can act on, and nothing has changed. */
   call(at: At, tool: MemoryToolName, input: unknown): unknown;
@@ -155,6 +157,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
       const run = host.run(at.runId)!, { memories, reading } = agent.given(run), project = placing.given(run);
       reads.add(run, "context", at, reading, run.projectId, project.project?.page.version);
       return {
+        guidance: memoryGuidance,
         projects: project,
         memories: { today: localDay(host.clock.now()), memories, memoriesLeftOut: reading.leftOut.length, forgottenKeys: agent.forgottenKeys(run) },
       };
