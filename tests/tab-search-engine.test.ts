@@ -16,10 +16,13 @@ function engine(mode?: string, retryMs = 50, timeoutMs = 2_000) {
   return { embedder, starts: () => readFileSync(starts, "utf8").split("\n").filter(Boolean).length };
 }
 
+// Kept from before any test mocks the timers, as [until] waits for a real process.
+const realTimeout = setTimeout;
+
 async function until(embedder: TabSearchEngine, state: string) {
   for (let tries = 0; embedder.status().state !== state; tries++) {
     assert.ok(tries < 200, `still ${embedder.status().state}, not ${state}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => realTimeout(resolve, 10));
   }
 }
 
@@ -113,15 +116,22 @@ test("turning off stops the engine and fails its calls with no restart; turning 
   }
 });
 
-test("an engine that cannot load reports why and is tried again later and later", async () => {
+test("an engine that cannot load reports why and is tried again later and later", async (t) => {
+  // The test passes the retry waits itself, so they do not depend on how fast a process starts.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { embedder, starts } = engine("fail", 40);
   try {
     await until(embedder, "failed");
     assert.equal(embedder.status().error, "No CUDA GPU is available to the engine.");
     await assert.rejects(embedder.query("curry"), unavailable(/not running \(No CUDA GPU is available to the engine\)/));
-    // Retries after 40, 80, then 160 ms.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    assert.ok(starts() >= 3 && starts() <= 4, `${starts()} starts`);
+    for (const [retry, delay] of [40, 80, 160].entries()) {
+      t.mock.timers.tick(delay - 1);
+      assert.equal(embedder.status().state, "failed", `started before ${delay} ms`);
+      t.mock.timers.tick(1);
+      assert.equal(embedder.status().state, "starting", `not started after ${delay} ms`);
+      await until(embedder, "failed");
+      assert.equal(starts(), retry + 2);
+    }
   } finally {
     await embedder.close();
   }
