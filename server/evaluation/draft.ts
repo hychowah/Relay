@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Message } from "../../shared/types.ts";
-import { mentions, sharedWords } from "../word-search.ts";
+import { sharedWords } from "../word-search.ts";
 import type { MemoryScope, StoredValue } from "../memory/index.ts";
+import { mentions } from "./broad-match.ts";
 import type { Check, Expected } from "./checks.ts";
 import type { Report } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
@@ -46,7 +47,7 @@ export function draft(host: EvaluationHost, { botId, inputs, question, answer, r
     .sort((a, b) => likeness(b) - likeness(a) || b.statedAt.localeCompare(a.statedAt));
   if (!expected) return nothing;
 
-  // Also one that was undone or moved since.
+  // Also one that was undone or moved since. The match takes too much, which a person sees when they review the proposal.
   const wrong = host.memory.values([...given]).filter((value) => value.versionId !== expected.versionId && answer &&
     mentions(answer.text, value) && sharedWords(about(value), about(expected)) > 0);
   const ref = ({ versionId }: Value) => ({ versionId }), source = expected.sourceMessageId ?? picked;

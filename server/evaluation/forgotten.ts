@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { StoredValue } from "../memory/index.ts";
-import { mentioning } from "../word-search.ts";
+import { mentioning } from "./broad-match.ts";
 import type { Cases } from "./cases.ts";
 import type { Check, Fact } from "./checks.ts";
 import type { Flags } from "./flags.ts";
