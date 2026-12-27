@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { createWorkspace } from "../server/app.ts";
 import { addWrongAnswers } from "../server/wrong-answers.ts";
 import { Store } from "../server/store.ts";
@@ -41,7 +45,7 @@ test("an answer marked wrong keeps what the model was given, changes no memory, 
       [{ name: "Arm", by: "user" }, [{ project: "Arm", version: 0, text: "" }, { project: "Arm", version: 1, text: "Housing: 18 mm" }]], "The page as each step was given it, not as it is now");
     assert.equal(inside(store).memory.list()[0].versionId, limit.versionId);
 
-    assert.equal(store.markWrong(chat.id, "answer", "agent", "Wrong limit.")!.note, "It is 18 mm", "The user's note stays");
+    assert.equal(store.evaluation.flag(chat.id, "answer", "agent", "Wrong limit.")!.note, "It is 18 mm", "The user's note stays");
 
     assert.equal((await request(mark, "DELETE")).status, 204);
     assert.deepEqual(await (await request("/api/wrong-answers")).json(), []);
@@ -84,4 +88,40 @@ test("the agent marks an earlier answer by quoting it, and only one that its wor
     assert.deepEqual(store.snapshot(chat.id)!.tools.at(-2)!.input, { note: "It is 18 mm." }, "Forgetting would not reach the quoted words here");
     assert.equal(store.snapshot(chat.id)!.wrongAnswers.length, 2);
   } finally { await workspace.close().catch(() => {}); store.close(); }
+});
+
+test("marks that an older release made are carried over, also when it runs again in between, and those of a chat it deleted go", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "relay-marks-")), path = join(folder, "relay.sqlite");
+  let store = new Store(path);
+  t.after(() => { store.close(); rmSync(folder, { recursive: true, force: true }); });
+  const chatWith = (...answers: string[]) => {
+    const chat = store.createConversation(answers[0], answers[0]);
+    for (const id of answers) store.message(chat.id, { id, role: "assistant", text: id, createdAt: "2026-12-26T09:00:00.000Z" }, null);
+    return chat.id;
+  };
+  const chat = chatWith("one", "two"), trashed = chatWith("three"), gone = chatWith("four");
+  store.trashConversation(trashed);
+  /** As a release from before this one leaves it: its own table. */
+  const olderRelease = (work: (mark: (messageId: string, by: string, note: string) => void, db: DatabaseSync) => void) => {
+    store.close();
+    const db = new DatabaseSync(path);
+    db.exec("CREATE TABLE IF NOT EXISTS wrong_answers (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE, data TEXT NOT NULL)");
+    work((messageId, by, note) => db.prepare("INSERT INTO wrong_answers VALUES (?, ?)")
+      .run(messageId, JSON.stringify({ messageId, by, note, at: "2026-12-27T09:00:00.000Z" })), db);
+    db.close();
+    store = new Store(path);
+  };
+  const marks = (chatId: string) => store.evaluation.marksIn(chatId).map(({ messageId, by, note }) => [messageId, by, note]);
+  olderRelease((mark) => { mark("two", "agent", "It is 18 mm"); mark("three", "user", ""); mark("four", "user", "No"); });
+  assert.deepEqual([marks(chat), marks(trashed), marks(gone)], [[["two", "agent", "It is 18 mm"]], [["three", "user", ""]], [["four", "user", "No"]]]);
+  assert.equal(store.snapshot(chat)!.wrongAnswers[0].at, "2026-12-27T09:00:00.000Z");
+
+  store.evaluation.unflag(chat, "two");
+  olderRelease((mark, db) => {
+    mark("one", "user", "Marked there");
+    db.exec(`DELETE FROM messages WHERE conversation_id = '${gone}'; DELETE FROM conversations WHERE id = '${gone}'`);
+  });
+  assert.deepEqual([marks(chat), marks(trashed), marks(gone)], [[["one", "user", "Marked there"]], [["three", "user", ""]], []]);
+  store.deleteConversation(chat);
+  assert.deepEqual(marks(chat), []);
 });

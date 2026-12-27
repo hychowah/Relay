@@ -242,6 +242,11 @@ database too, but finds nothing of what this one gave the model, and Marked wron
 shows those answers without it. The next start of a release with the record shows
 it again, with what the older one recorded in between.
 
+A release from before `server/evaluation/` shows only the answers that are
+marked wrong while it runs. The earlier marks stay in the database, but they
+cannot be seen or taken back there. The next start of a release with that folder
+shows both, and removes the marks of chats deleted in between.
+
 ## Manage app servers
 
 The Flutter app can start and stop the servers of your local apps. Choose

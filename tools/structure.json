@@ -135,6 +135,38 @@
       "why": "A foreign key ties the two sides' tables together: memory could not run behind a host without that table, and the host's deletions would reach into memory unseen.",
       "fix": "Keep the host's id as plain text, and remove the rows when the host calls chatDeleted.",
       "allow": []
+    },
+    {
+      "name": "evaluation imports only memory's interface",
+      "files": [
+        "server/evaluation/*.ts"
+      ],
+      "forbid": "[\"'`]\\.\\./(?!\\.\\./shared/|(memory/index|word-search)\\.ts[\"'`])",
+      "why": "The records that judge a memory must outlive it and stay apart from the rest of Relay, so they know only the database, memory's interface and the EvaluationHost that they are given.",
+      "fix": "Ask the host through EvaluationHost in server/evaluation/host.ts, or put a type both sides need in shared/.",
+      "allow": []
+    },
+    {
+      "name": "the host's SQL names no evaluation table",
+      "files": [
+        "server/*.ts",
+        "server/integrations/**",
+        "server/fixtures/**"
+      ],
+      "forbid": "\\b(FROM|JOIN|INTO|UPDATE|TABLE(\\s+IF(\\s+NOT)?\\s+EXISTS)?)\\s+(flags|cases|case_\\w+|wrong_answers)\\b",
+      "why": "The two sides share one database, and a query on the other side's tables goes around the interface unseen.",
+      "fix": "Ask store.evaluation for it.",
+      "allow": []
+    },
+    {
+      "name": "evaluation's SQL names only its own tables",
+      "files": [
+        "server/evaluation/**"
+      ],
+      "forbid": "\\b(FROM|JOIN|INTO|UPDATE|REFERENCES|TABLE(\\s+IF(\\s+NOT)?\\s+EXISTS)?)\\s+(?!(flags|cases|case_\\w+|wrong_answers|json_each|sqlite_\\w+|SET|IF)\\b)\\w",
+      "why": "The two sides share one database, and a query on the other side's tables goes around the interface unseen.",
+      "fix": "Ask the host through EvaluationHost in server/evaluation/host.ts.",
+      "allow": []
     }
   ],
   "sizes": {

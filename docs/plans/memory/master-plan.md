@@ -39,7 +39,7 @@ These stay; implementation details may change.
 | Flags, tests, comparisons, scoring | Evaluation, beside memory | They must outlive every manager they judge |
 | Running a comparison | `tools/memory-eval/` | It drives memory through the same interface as Relay |
 
-Evaluation will live in `server/evaluation/`.
+Evaluation lives in `server/evaluation/`.
 [The architecture](../../architecture.md#boundaries) holds the rules.
 
 ## Slices
@@ -57,7 +57,7 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
 | 7. Manager replay | The original messages again at their original pace, with recorded or, once allowed, real models | One manager misses a deadline that another meets; nothing is sent without permission; the whole acceptance test passes |
 | 8. Screens | **Test cases** in Relay: review, confirmed cases, comparisons | The screen and the command show the same numbers; the user has checked it on the Mac |
 
-Slices 2 and 3 go live together, after one database copy.
+Slice 4 has a [working document](phases/phase-04/working/private-cases.md).
 
 ## Decided by the user on 2026-12-27
 
@@ -67,23 +67,23 @@ Slices 2 and 3 go live together, after one database copy.
   beside it.
 - An undone value goes with its chat, unless a test uses it, and so does one
   that **Wrong project** took out without a new place.
-- Automatic clean-up keeps a chat that a test uses. The user can still delete
-  the chat by hand, which removes the test.
+- All chats are kept, so that every value can be traced to its source. They
+  take little room, and automatic clean-up of chats is off in live Relay: a
+  chat goes only when the user deletes it. What other chats looked up in it
+  stays with them.
+- Should someone switch it on, automatic clean-up keeps a chat that a test
+  uses. The user can still delete the chat by hand, which removes the test.
 - Database copies made before a deployment stay until the user says otherwise,
   and Forget does not reach them.
 
 ## Next
 
-1. Deploy slices 2 and 3 with one database copy.
-2. Open question for the user: should deleting a chat also clear what the agent
-   found or read of it from other chats? The records of `history_search` and
-   `history_read` there keep its text.
-3. Slice 4: give `chatDeleted` the undone values that a test uses, to keep, and
+1. Slice 4: give `chatDeleted` the undone values that a test uses, to keep, and
    erase them once no test does. By then they have no link to their chat. An
    Undo erases a value without a chat at once, so it needs them too.
-4. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
+2. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
    from "The latest user message overrides memories" to "before saying noted".
    Until then, check that passage before changing the shape of `MemoryContext`.
-5. Slice 6: give a loaded state the live order. `stateAt` orders memories by
+3. Slice 6: give a loaded state the live order. `stateAt` orders memories by
    creation time and then by change; the live list goes by rowid, so two made
    in the same millisecond can swap.

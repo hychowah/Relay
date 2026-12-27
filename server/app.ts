@@ -291,7 +291,7 @@ export function createWorkspace(
       const words = String(input.answer ?? "").trim(), meant = words ? quoting(words, answers, (message) => message.text) : answers;
       if (!meant) throw new Error("More than one of your answers has those words. Copy a longer part of the one you mean.");
       if (!meant.length) throw new Error("answer must be copied exactly from your answer that was wrong.");
-      return store.markWrong(run.conversationId, meant.at(-1)!.id, "agent", textField(input.note, "note").slice(0, 1000));
+      return store.evaluation.flag(run.conversationId, meant.at(-1)!.id, "agent", textField(input.note, "note").slice(0, 1000));
     },
     checkpoint_save({ run, input }) {
       return store.saveCheckpoint(run.conversationId, textField(input.content, "content").slice(0, 4000));

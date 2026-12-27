@@ -124,7 +124,7 @@ test("what an older release recorded of its steps is carried over, also when it 
   old.memory.context({ runId: goneRun.id, step: 1 });
   old.message(chat.id, { id: "answer", role: "assistant", text: "20 mm", createdAt: new Date().toISOString() });
   old.finishRun(run.id, "completed");
-  old.markWrong(chat.id, "answer", "user", "");
+  old.evaluation.flag(chat.id, "answer", "user", "");
   old.close();
   /** As a release from before this one leaves it: its own table, and a chat it deleted. */
   const olderRelease = (work: (db: DatabaseSync) => void) => {

@@ -7,7 +7,6 @@ import type {
   Conversation,
   TrashedConversation,
   Message,
-  WrongAnswer,
   Run,
   Snapshot,
   ToolRecord,
@@ -33,6 +32,7 @@ import type {
 } from "../shared/types.ts";
 import { type Chat, type Memory, type MemoryHost, openMemory, type Placed } from "./memory/index.ts";
 import { ErasedText } from "./erased-text.ts";
+import { type Evaluation, type EvaluationHost, openEvaluation } from "./evaluation/index.ts";
 import { ownerOnly } from "./owner-only.ts";
 import { Releases } from "./releases.ts";
 import { RunSteps } from "./run-steps.ts";
@@ -128,10 +128,11 @@ const reads = ({ conversationId, projectId = null }: Reader, { botId }: Conversa
 /** How long a conversation in Trash can be restored; then the purge deletes it for good. */
 const trashWindow = 24 * 60 * 60 * 1000;
 
-export class Store implements MemoryHost {
+export class Store implements MemoryHost, EvaluationHost {
   private db: DatabaseSync;
   private erasedText: ErasedText;
   readonly memory: Memory;
+  readonly evaluation: Evaluation;
   readonly releases: Releases;
   readonly steps: RunSteps;
   readonly clock: MemoryHost["clock"] = {
@@ -156,9 +157,6 @@ export class Store implements MemoryHost {
       );
       CREATE TABLE IF NOT EXISTS captures (
         message_id TEXT PRIMARY KEY REFERENCES messages(id), png BLOB NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS wrong_answers (
-        message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE, data TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id), status TEXT NOT NULL, data TEXT NOT NULL
@@ -229,6 +227,7 @@ export class Store implements MemoryHost {
     if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {
       this.db.exec("ALTER TABLE stored_data_cleanup ADD COLUMN keep INTEGER");
     }
+    this.evaluation = openEvaluation(this.db, this);
   }
 
   close() {
@@ -418,6 +417,7 @@ export class Store implements MemoryHost {
 
   deleteConversation(id: string) {
     this.transaction(() => {
+      this.evaluation.chatDeleted(id);
       this.memory.chatDeleted(id);
       this.erasedText.noteLog();
       this.db.prepare(`DELETE FROM tool_files WHERE tool_id IN
@@ -634,25 +634,6 @@ export class Store implements MemoryHost {
         "INSERT INTO messages (id, conversation_id, data, project_id) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data",
       )
       .run(message.id, conversationId, JSON.stringify(message), project);
-  }
-
-  /**
-   * Marks one of the conversation's answers as wrong, in place of an earlier
-   * mark, though the agent's never replaces the user's. Undefined when the
-   * conversation has no such answer.
-   */
-  markWrong(conversationId: string, messageId: string, by: WrongAnswer["by"], note: string): WrongAnswer | undefined {
-    if (!this.db.prepare("SELECT 1 FROM messages WHERE id = ? AND conversation_id = ? AND json_extract(data, '$.role') = 'assistant'")
-      .get(messageId, conversationId)) return undefined;
-    const mark: WrongAnswer = { messageId, by, note, at: new Date().toISOString() };
-    this.db.prepare(`INSERT INTO wrong_answers VALUES (?, ?) ON CONFLICT(message_id) DO UPDATE SET data = excluded.data
-      WHERE ? = 'user' OR json_extract(wrong_answers.data, '$.by') = 'agent'`).run(messageId, JSON.stringify(mark), by);
-    return JSON.parse(this.db.prepare("SELECT data FROM wrong_answers WHERE message_id = ?").get(messageId)!.data as string);
-  }
-
-  unmarkWrong(conversationId: string, messageId: string) {
-    this.db.prepare(`DELETE FROM wrong_answers WHERE message_id IN
-      (SELECT id FROM messages WHERE id = ? AND conversation_id = ?)`).run(messageId, conversationId);
   }
 
   recoverReplies(conversationId: string, questionId: string, history: Message[]) {
@@ -965,9 +946,13 @@ export class Store implements MemoryHost {
     return this.db.prepare(sql).all(conversationId).map((row) => JSON.parse(row.data as string));
   }
 
+  chatOf(messageId: string) {
+    return this.db.prepare("SELECT conversation_id AS id FROM messages WHERE id = ?").get(messageId)?.id as string | undefined;
+  }
+
   /** Reads each list only when it is asked for, since a model step asks for a chat several times. */
-  chat(id: string): Chat | undefined {
-    const conversation = this.conversation(id), records = <T>(sql: string) => this.records<T>(id, sql);
+  chat(id: string, trashToo = false): Chat | undefined {
+    const conversation = this.conversation(id, trashToo), records = <T>(sql: string) => this.records<T>(id, sql);
     return conversation && {
       ...conversation,
       get messages() { return records<Message>("SELECT data FROM messages WHERE conversation_id = ? ORDER BY rowid"); },
@@ -985,8 +970,7 @@ export class Store implements MemoryHost {
       checkpoint: this.checkpoint(conversationId),
       ...this.memory.shownIn(conversationId),
       messages: chat.messages,
-      wrongAnswers: this.records<WrongAnswer>(conversationId, `SELECT wrong_answers.data FROM wrong_answers
-        JOIN messages ON messages.id = wrong_answers.message_id WHERE messages.conversation_id = ? ORDER BY messages.rowid`),
+      wrongAnswers: this.evaluation.marksIn(conversationId),
       runs: chat.runs.map((run) => ({ ...run, projectName: run.projectId ? this.memory.projectName(run.projectId) ?? null : null })),
       tools: chat.tools,
       commands: this.records<ViewCommand>(conversationId, `SELECT commands.data FROM commands JOIN runs ON commands.run_id = runs.id

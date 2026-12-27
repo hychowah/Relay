@@ -56,11 +56,11 @@ export function addWrongAnswers(app: Hono, store: Store) {
   app.put(route, async (c) => {
     const { note } = await c.req.json() as Record<string, unknown>;
     const mark = store.conversation(c.req.param("id")) &&
-      store.markWrong(c.req.param("id"), c.req.param("messageId"), "user", typeof note === "string" ? note.trim().slice(0, 1000) : "");
+      store.evaluation.flag(c.req.param("id"), c.req.param("messageId"), "user", typeof note === "string" ? note.trim().slice(0, 1000) : "");
     return mark ? c.json(mark) : c.json({ error: "Answer not found." }, 404);
   });
   app.delete(route, (c) => {
-    store.unmarkWrong(c.req.param("id"), c.req.param("messageId"));
+    store.evaluation.unflag(c.req.param("id"), c.req.param("messageId"));
     return c.body(null, 204);
   });
   app.get("/api/wrong-answers", (c) => c.json(store.conversations().flatMap(({ id, title }) => {

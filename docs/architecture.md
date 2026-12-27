@@ -7,8 +7,9 @@ adds, moves or removes an area.
 
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
-| Service | `server/`, except `server/memory/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown; `run-steps.ts`: its model steps, what the provider answered and which text each wrote), the releases of Relay that ran, with their source (`releases.ts`), the clearing of deleted text from the database file (`erased-text.ts`), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/`, Memory's `index.ts` |
+| Service | `server/`, except `server/memory/` and `server/evaluation/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown; `run-steps.ts`: its model steps, what the provider answered and which text each wrote), the releases of Relay that ran, with their source (`releases.ts`), the clearing of deleted text from the database file (`erased-text.ts`), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/`, the `index.ts` of Memory and of Evaluation |
 | Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, the numbered changes to them from which any past state is rebuilt (`history.ts`, `state.ts`), the record of what each step was given (`reads.ts`), projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
+| Evaluation | `server/evaluation/` | What was wrong with Relay's answers: the reports by the user or the agent (`flags.ts`). `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts`, Memory's `index.ts` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -34,6 +35,8 @@ client and the web page from the same records.
   in a commit of its own.
 - A memory feature: inside `server/memory/`. Its interface, `index.ts`, and
   `MemoryHost` grow only when the other side needs something new.
+- What judges answers: inside `server/evaluation/`, never in memory, which it
+  judges. Its interface and `EvaluationHost` grow as memory's do.
 - A change to the app protocol: `shared/types.ts`, `server/integrations/http.ts`,
   `public/app-bridge.js`, the Room example and [the protocol](integration.md)
   together. Relay holds no code for one particular app.
@@ -93,6 +96,11 @@ client and the web page from the same records.
   `messages` and `runs`. Memory's tables have no foreign key
   to the host's: `chatDeleted` removes what they hold of a chat. Checked by
   "memory's tables refer to no table of its host".
+- Evaluation imports only `shared/`, `server/word-search.ts` and memory's
+  interface, and shares the database in the same way: each side's queries name
+  only its own tables, and its tables have no foreign key to others. Checked by
+  "evaluation imports only memory's interface", "the host's SQL names no
+  evaluation table" and "evaluation's SQL names only its own tables".
 - Not checked by a rule: whatever changes a value, a project, its page, or the
   project of a chat or a question does it inside `History.change`, which numbers
   it. Only the project a question starts in and the removal of a deleted chat's
