@@ -41,6 +41,10 @@ function open(t: TestContext) {
       store.finishRun(run.id, "completed");
       return { run, results };
     },
+    /** A shared memory that the agent saves from what the user says in this chat. */
+    said(chatId: string, key: string, content: string, words = content) {
+      return this.ask(chatId, words, ["memory_save", { scope: "shared", key, content, words }]).results[0];
+    },
     changes: () => store["db"].prepare("SELECT * FROM memory_changes ORDER BY seq").all()
       .map(({ run_id, chat_id, data }) => ({ run_id, chat_id, data: JSON.parse(data as string) })),
     /** Every row of every table, as text. */
@@ -53,7 +57,7 @@ const shared: MemoryScope = { botId: null, projectId: null };
 const save = (project: string, key: string, content: string, words: string): [MemoryToolName, object] =>
   ["memory_save", { scope: "project", project, key, content, words }];
 
-test("every past state can be read back, after a save, edit, Undo, page change, rename and correction, and after a restart", async (t) => {
+test("every past state can be read back, after a save, Undo, page change, rename, correction and edit, and after a restart", async (t) => {
   const db = open(t), { memory } = db.store;
   const hand = await db.project("Hand"), arm = await db.project("Arm"), readers = [{ botId: null, projectId: hand }, { botId: null, projectId: arm }];
   /** Each state as it should read: whose value is what, the projects, and the names not to save again. */
@@ -73,10 +77,10 @@ test("every past state can be read back, after a save, edit, Undo, page change, 
     states.push([memory.position(), what, { ...now }]);
     assert.deepEqual(look(memory.position()), now, what);
   };
-  const acme = await db.byHand("supplier", "Acme");
+  const chat = db.store.createConversation("Chat", "session"), acme = db.said(chat.id, "supplier", "Acme");
   after("save", { values: ["shared supplier Acme"] });
-  const bolt = await db.request("POST", `/api/memories/${acme.id}`, { content: "Bolt" }) as SavedMemory;
-  after("edit", { values: ["shared supplier Acme Bolt"] });
+  const bolt = db.said(chat.id, "supplier", "Bolt");
+  after("newer value", { values: ["shared supplier Acme Bolt"] });
   await db.request("PUT", `/api/projects/${hand}/page`, { version: 0, text: "Goal: a hand" });
   after("page", { projects: ["Hand 1: Goal: a hand", "Arm 0: "] });
   await db.request("DELETE", `/api/memories/versions/${bolt.versionId}`);
@@ -86,7 +90,6 @@ test("every past state can be read back, after a save, edit, Undo, page change, 
   await db.request("PUT", `/api/projects/${hand}/page`, { version: 1, text: "Goal: a small hand" });
   await db.request("POST", `/api/projects/${hand}`, { name: "Robot hand" });
   after("second page and rename", { projects: ["Robot hand 2: Goal: a small hand", "Arm 0: "] });
-  const chat = db.store.createConversation("Chat", "session");
   const { run, results: [, first] } = db.ask(chat.id, "The hand housing is 18 mm, or rather 20 mm", ["project_use", { project: "Robot hand" }],
     save("Robot hand", "housing", "18 mm", "18 mm"), save("Robot hand", "housing", "20 mm", "20 mm"));
   after("the agent's saves", { values: ["hand housing 18 mm 20 mm"] });
@@ -99,6 +102,9 @@ test("every past state can be read back, after a save, edit, Undo, page change, 
   assert.deepEqual(change.data.moved, [first.versionId, memory.stateAt(before, readers).memories[0].versions[1].versionId].map((from, index) => ({ from, to: moved[index] })));
   await db.request("DELETE", `/api/memories/versions/${moved[1]}`);
   after("Undo where it was moved to", { values: ["arm housing 18 mm"] });
+  const [{ id: moving }] = await db.request("GET", `/api/memories?projectId=${arm}`) as SavedMemory[];
+  await db.request("POST", `/api/memories/${moving}`, { content: "21 mm" });
+  after("edit", { values: ["arm housing 18 mm 21 mm"] });
 
   for (const [n, what, expected] of states) assert.deepEqual(look(n), expected, `${what}, later`);
   db.reopen();
@@ -136,7 +142,7 @@ test("a state loads into an empty memory and reads the same there, with what is 
   const known = await db.byHand("housing", "18 mm", { projectId: hand });
   for (const [id, version, text] of [[hand, 0, "Goal: a hand"], [arm, 0, "# Arm\nGoal: an arm\nWall: 3 mm"]] as const)
     await db.request("PUT", `/api/projects/${id}/page`, { version, text });
-  await db.request("DELETE", `/api/memories/versions/${(await db.byHand("supplier", "Acme")).versionId}`);
+  await db.request("DELETE", `/api/memories/versions/${db.said(db.store.createConversation("Chat", "session").id, "supplier", "Acme").versionId}`);
   const full = db.store.memory.position();
   await db.request("DELETE", `/api/memories/${known.id}`);
   await db.request("PUT", `/api/projects/${hand}/page`, { version: 1, text: "Goal: a small hand" });
@@ -206,7 +212,7 @@ test("a forgotten value is in no table and not in the file, wherever it was undo
   assert.deepEqual([(await db.request("GET", "/api/memories") as SavedMemory[]).at(-1)!.content, db.store.snapshot(chat.id)!.undoneVersions], ["Plain", []]);
   assert.deepEqual(db.store.snapshot(chat.id)!.tools.at(-2)!.output, { id: old.id, versionId: wrong.versionId, sourceMessageId: wrong.sourceMessageId, key: "tone", content: "tone", forgotten: true });
 
-  const undone = await db.byHand("screws", marker);
+  const undone = db.said(chat.id, "screws", marker, "Not like that");
   await db.request("DELETE", `/api/memories/versions/${undone.versionId}`);
   const between = db.store.memory.position();
   await db.request("DELETE", `/api/memories/${(await db.byHand("screws", "M4")).id}`);
@@ -277,6 +283,33 @@ test("a deleted chat leaves the values it is told to keep, with the copies of th
   assert.deepEqual(db.store.memory.stateAt(n, readers).memories.map(({ versions: [{ content, sourceConversationId }] }) => [content, sourceConversationId]), [["1", undefined], ["3", undefined]]);
 });
 
+test("a value that is undone when its chat is gone, or that the user wrote, goes for good", async (t) => {
+  const db = open(t), hand = await db.project("Hand"), arm = await db.project("Arm");
+  const chat = db.store.createConversation("Chat", "session"), other = db.store.createConversation("Other", "other");
+  const inArm = ["project_use", { project: "Arm" }] as [MemoryToolName, object], find = ["memory_search", { query: "housing" }] as [MemoryToolName, object];
+  db.ask(other.id, "In the arm, 18 mm", inArm, save("Arm", "housing", "18 mm", "18 mm"), find);
+  // It leaves a copy in the hand.
+  const { run } = db.ask(chat.id, "In the hand, QZXgone", ["project_use", { project: "Hand" }], save("Hand", "housing", "QZXgone", "QZXgone"));
+  db.store.memory.correct(run.id, arm);
+  const n = db.store.memory.position();
+  db.ask(other.id, "What is the housing of the arm?", inArm, find);
+  db.store.deleteConversation(chat.id);
+  assert.ok(db.rows().includes("QZXgone"), "It stands");
+
+  const [{ id }] = await db.request("GET", `/api/memories?projectId=${arm}`) as SavedMemory[];
+  const { results } = db.ask(other.id, "In the arm, the housing is not that", inArm, find, ["memory_forget", { id, wrongSave: true }]);
+  assert.deepEqual(results[2], { forgotten: true, key: "housing", now: "18 mm" });
+  const byHand = await db.byHand("tone", "QZXhand");
+  await db.request("DELETE", `/api/memories/versions/${byHand.versionId}`);
+  for (const gone of ["QZXgone", "QZXhand"]) {
+    assert.ok(!db.rows().includes(gone), gone);
+    for (const file of ["", "-wal", "-shm"]) assert.ok(!readFileSync(db.path + file).includes(gone), `${gone} in relay.sqlite${file}`);
+  }
+  const found = db.store.snapshot(other.id)!.tools.filter(({ name }) => name === "memory_search").map(({ output }) => (output as Array<{ content?: string }>)[0].content);
+  assert.deepEqual(found, ["18 mm", undefined, undefined], "Only the records that hold it lose it");
+  assert.deepEqual(db.store.memory.stateAt(n - 1, [{ botId: null, projectId: hand }]).gaps, [{ why: "forgotten", botId: null, projectId: hand }]);
+});
+
 test("an undone value that goes with its chat leaves pages, their old versions and suggestions alone, and Forget for good does not", async (t) => {
   const db = open(t), hand = await db.project("Hand"), readers = [{ botId: null, projectId: hand }];
   const chats = ["Deleted", "Forgotten"].map((title) => db.store.createConversation(title, title));
@@ -345,7 +378,8 @@ test("a database from before the history keeps its rows, is closed to others, an
   const db = open(t), hand = await db.project("Hand");
   const { id: botId } = db.store.saveBot({ name: "Reader", objective: "Read", scope: "", appIds: [] });
   await db.byHand("tone", "Plain", { botId });
-  const first = await db.byHand("housing", "18 mm", { projectId: hand });
+  const chat = db.store.createConversation("Chat", "session", null, null, hand);
+  const { results: [first] } = db.ask(chat.id, "The housing is 18 mm", save("Hand", "housing", "18 mm", "18 mm"));
   await db.request("POST", `/api/memories/${first.id}`, { content: "20 mm" });
   await db.request("PUT", `/api/projects/${hand}/page`, { version: 0, text: "Goal: a hand" });
   const tables = ["projects", "project_pages", "bots", "memories", "memory_versions", "forgotten_memories"];
@@ -381,7 +415,7 @@ test("a database from before the history keeps its rows, is closed to others, an
 });
 
 test("after the way back to an older release, nothing that was deleted is left in the file", async (t) => {
-  const db = open(t), undone = await db.byHand("tone", "QZXMARK undone");
+  const db = open(t), undone = db.said(db.store.createConversation("Chat", "session").id, "tone", "QZXMARK undone", "Like that");
   await db.request("DELETE", `/api/memories/versions/${undone.versionId}`);
   db.reopen(() => {
     // The steps of docs/running.md, and then what an older release forgets. No memory is left.

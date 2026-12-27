@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -36,12 +36,15 @@ export interface Manifest extends AgentSettings {
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const ownFolder = fileURLToPath(new URL("..", import.meta.url));
 
-/** The files that Relay's service runs, by their path. Hidden files and links are left out. */
-function sourceIn(root: string): Record<string, string> {
-  const within = (folder: string) => readdirSync(join(root, folder), { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile()).map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep));
-  const paths = [...within("server"), ...within("shared"), ["package.json"], ["package-lock.json"]]
-    .filter((parts) => !parts.some((part) => part.startsWith("."))).map((parts) => parts.join("/")).sort();
+/** The files that Relay's service runs, by their path. Hidden files, links and the folder of the user's data, which holds keys, are left out. */
+function sourceIn(root: string, dataFolder: string): Record<string, string> {
+  // Not with `recursive`, which goes into linked folders.
+  const within = (folder: string): string[] => join(root, folder) === dataFolder ? []
+    : readdirSync(join(root, folder), { withFileTypes: true }).filter(({ name }) => !name.startsWith(".")).flatMap((entry) => {
+      const path = `${folder}/${entry.name}`;
+      return entry.isDirectory() ? within(path) : entry.isFile() ? [path] : [];
+    });
+  const paths = [...within("server"), ...within("shared"), "package.json", "package-lock.json"].sort();
   return Object.fromEntries(paths.map((path) => [path, readFileSync(join(root, path), "utf8")]));
 }
 
@@ -75,7 +78,7 @@ export class Releases {
   }
 
   private read() {
-    const files = sourceIn(this.root), text = JSON.stringify(files);
+    const files = sourceIn(this.root, dirname(this.db.location() ?? "")), text = JSON.stringify(files);
     return { text, build: hash(text), commit: commitIn(this.root), lockfile: hash(files["package-lock.json"]) };
   }
 

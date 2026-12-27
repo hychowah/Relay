@@ -75,11 +75,15 @@ Slices 2 and 3 go live together, after one database copy.
 ## Next
 
 1. Deploy slices 2 and 3 with one database copy.
-2. Slice 4: give `chatDeleted` the undone values that a test uses, to keep, and
-   erase them once no test does. By then they have no link to their chat.
-3. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
+2. Open question for the user: should deleting a chat also clear what the agent
+   found or read of it from other chats? The records of `history_search` and
+   `history_read` there keep its text.
+3. Slice 4: give `chatDeleted` the undone values that a test uses, to keep, and
+   erase them once no test does. By then they have no link to their chat. An
+   Undo erases a value without a chat at once, so it needs them too.
+4. Slice 5: move the guidance on memory in `opencode-plugin.ts` inside memory,
    from "The latest user message overrides memories" to "before saying noted".
    Until then, check that passage before changing the shape of `MemoryContext`.
-4. Slice 6: give a loaded state the live order. `stateAt` orders memories by
+5. Slice 6: give a loaded state the live order. `stateAt` orders memories by
    creation time and then by change; the live list goes by rowid, so two made
    in the same millisecond can swap.

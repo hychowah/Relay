@@ -42,6 +42,12 @@ const nothing = (): Change => ({
 /** A memory without its values. */
 export type MemoryPlace = MemoryScope & { id: string; key: string; appliesTo: string; createdAt: string };
 
+/** A value that Undo or a correction took out of a memory. */
+export interface EndedValue {
+  memoryId: string;
+  version: MemoryVersion;
+}
+
 /** Who made a change: the run, or with none the user; and the chat it was made in. */
 export interface Maker {
   runId?: string;
@@ -76,7 +82,7 @@ export interface MemorySave {
  * The numbered changes to memory, and the values that Undo and corrections
  * took away. Those are kept privately, to rebuild past states for tests:
  * nothing else reads them. A forget erases them, and so does deleting their
- * chat, unless they have a new place.
+ * chat, unless they have a new place. An Undo keeps none without a chat.
  */
 export class History {
   private db: DatabaseSync;
@@ -186,11 +192,16 @@ export class History {
    * `kept` stays, and so does the one that a correction made from it, since
    * erasing that takes both.
    */
-  privateFrom(chatId: string, kept: string[]): Array<{ memoryId: string; version: MemoryVersion }> {
+  privateFrom(chatId: string, kept: string[]): EndedValue[] {
     const last = this.db.prepare("SELECT version_id AS id FROM ended_memories WHERE moved_to IS NULL AND json_extract(data, '$.sourceConversationId') = ?")
       .all(chatId).map((row) => this.withCopies([row.id as string])).filter((copies) => !copies.some((copy) => kept.includes(copy)));
+    return this.ended(last.flat());
+  }
+
+  /** These ended values, each with the memory it was in. */
+  ended(versionIds: string[]): EndedValue[] {
     return this.db.prepare("SELECT memory_id AS memoryId, data FROM ended_memories WHERE version_id IN (SELECT value FROM json_each(?)) ORDER BY rowid")
-      .all(JSON.stringify(last.flat())).map(({ memoryId, data }) => ({ memoryId: memoryId as string, version: versionOf(data) }));
+      .all(JSON.stringify(versionIds)).map(({ memoryId, data }) => ({ memoryId: memoryId as string, version: versionOf(data) }));
   }
 
   /** Whether this value was undone and is still here. */

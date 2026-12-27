@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { MemoryError } from "./error.ts";
-import { type History, versionOf } from "./history.ts";
+import { type EndedValue, type History, versionOf } from "./history.ts";
 import type { Memory, MemoryValue, MemoryVersion, SavedMemory, Snapshot } from "../../shared/types.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 import type { ProjectStore } from "./project-store.ts";
@@ -160,23 +160,26 @@ export class MemoryStore {
 
   /**
    * Takes back one value, so the value before it stands again. It stays
-   * privately in the history. Taking back the only one also keeps its name
+   * privately in the history while its chat is there, from which the user can
+   * forget it, and else goes for good; false then. Taking back the only one also keeps its name
    * from being saved again, unless the user says it at `at` or later, and
    * clears the records of past runs. A wrong save says nothing against the
    * user's own page, but the agent's waiting suggestion may hold it.
    */
-  undo(versionId: string, at = timeNow(this.host)) {
-    const id = this.db.prepare("SELECT memory_id FROM memory_versions WHERE id = ?").get(versionId)?.memory_id as string | undefined;
-    if (!id) throw new MemoryError("missing", "Memory not found.");
-    const memory = this.place(id)!;
+  undo(versionId: string, at = timeNow(this.host)): boolean {
+    const found = this.db.prepare("SELECT memory_id, data FROM memory_versions WHERE id = ?").get(versionId);
+    if (!found) throw new MemoryError("missing", "Memory not found.");
+    const id = found.memory_id as string, memory = this.place(id)!, kept = versionOf(found.data).sourceConversationId !== undefined;
     this.history.change(() => {
       this.history.end(versionId);
+      if (!kept) this.eraseEnded(this.history.ended([versionId]));
       if (this.versions(id).length) return;
       this.history.forgetName(memory, memory.key, at);
       this.projects.forget(memory.projectId, memory.key, [], []);
       this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
       this.clearMemory({ ...memory, id }, []);
     });
+    return kept;
   }
 
   /** Whose a memory is, and its name. */
@@ -301,27 +304,35 @@ export class MemoryStore {
   /**
    * Keeps the memories a deleted conversation left, without their link to it.
    * A value from it that is kept only privately goes, unless it is one of
-   * `kept`. Nobody asked to forget it, so unlike a forget this leaves pages,
-   * their kept versions and waiting suggestions as they are: its words can
-   * still stand there. In other chats it clears only the records that hold it.
+   * `kept`.
    */
   chatDeleted(conversationId: string, kept: string[]) {
     const gone = this.history.privateFrom(conversationId, kept);
-    if (gone.length) this.history.change(() => {
-      this.history.erase(gone.map(({ version }) => version.versionId));
-      const isGone = (value: Partial<MemoryVersion>) => gone.some(({ version }) => version.content === value.content && version.sourceMessageId === value.sourceMessageId);
-      this.host.rewriteTools(["memory_search", "memory_forget"], (record) => {
-        const { input, output } = record as { input: { id: string }; output: { key: string; takenBack?: string; now?: string } | null };
-        if (Array.isArray(output)) return { ...record, output: output.map((found: Memory & { scope: string }) =>
-          [found, ...found.planned ?? [], ...found.earlier ?? []].some(isGone) ? { id: found.id, scope: found.scope, key: found.key, forgotten: true } : found) };
-        // Another chat can have taken it back, or been told that it stands.
-        return output && gone.some(({ memoryId, version }) => memoryId === input.id && [output.takenBack, output.now].includes(version.content))
-          ? { ...record, output: { key: output.key, forgotten: true } } : record;
-      });
-    });
+    if (gone.length) this.history.change(() => this.eraseEnded(gone));
     this.db.prepare(`UPDATE memory_versions SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
       WHERE json_extract(data, '$.sourceConversationId') = ?`).run(conversationId);
     this.history.unlink(conversationId);
+  }
+
+  /**
+   * Erases values that are kept only privately, and clears the records of past
+   * runs that hold them. Nobody asked to forget them, so unlike a forget this
+   * leaves pages, their kept versions and waiting suggestions as they are:
+   * their words can still stand there.
+   */
+  private eraseEnded(gone: EndedValue[]) {
+    this.history.erase(gone.map(({ version }) => version.versionId));
+    // A value has no source once its chat is deleted, but the record of a search from before that still names it.
+    const isGone = (id: string, value: Partial<MemoryVersion>) => gone.some(({ memoryId, version }) => memoryId === id && version.content === value.content &&
+      version.words === value.words && (version.sourceMessageId ?? value.sourceMessageId) === value.sourceMessageId);
+    this.host.rewriteTools(["memory_search", "memory_forget"], (record) => {
+      const { input, output } = record as { input: { id: string }; output: { key: string; takenBack?: string; now?: string } | null };
+      if (Array.isArray(output)) return { ...record, output: output.map((found: Memory & { scope: string }) =>
+        [found, ...found.planned ?? [], ...found.earlier ?? []].some((value) => isGone(found.id, value)) ? { id: found.id, scope: found.scope, key: found.key, forgotten: true } : found) };
+      // Another chat can have taken it back, or been told that it stands.
+      return output && gone.some(({ memoryId, version }) => memoryId === input.id && [output.takenBack, output.now].includes(version.content))
+        ? { ...record, output: { key: output.key, forgotten: true } } : record;
+    });
   }
 
   /** These values as they stand in memory, by their ids. One undone, moved or forgotten since has only its id. */

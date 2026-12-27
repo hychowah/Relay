@@ -99,9 +99,9 @@ client and the web page from the same records.
   links have no number. An undone value, or one that a correction moved, goes to
   `ended_memories`. Only `history.ts` reads the values there, to rebuild past
   states for tests. A Forget erases them there too, and a deleted chat those of
-  its own that have no new place. An older release inserts into
-  memory's tables by position, so a new column goes into a table's JSON or
-  into a table of its own. Only `memory_changes`, `ended_memories` and
+  its own that have no new place. An Undo keeps none without a chat. An older
+  release inserts into memory's tables by position, so a new column goes into a
+  table's JSON or into a table of its own. Only `memory_changes`, `ended_memories` and
   `memory_reads` can grow: every insert into them names its columns.
 - Not checked by a rule: each step begins and records what memory gave it in one
   transaction (`agentContext` in `app.ts`). OpenCode asks for that again before

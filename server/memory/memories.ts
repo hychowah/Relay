@@ -280,10 +280,10 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
         .filter((version) => version.origin !== "hand edit" && version.statedAt < asked)
         .toSorted((a, b) => b.savedAt.localeCompare(a.savedAt))[0];
       if (!last) throw new MemoryError("conflict", "The user wrote this memory themselves, or said it in or after this message.");
-      store.undo(last.versionId, asked);
-      const before = now();
-      // Its only value went, so the memory is forgotten, and this call's own record must not keep the value.
-      return before === undefined ? { forgotten: true, key: memory.key } : { takenBack: last.content, key: memory.key, now: before };
+      const kept = store.undo(last.versionId, asked), before = now();
+      // Where the value went for good, or was the only one, this call's own record must not keep it.
+      if (before === undefined) return { forgotten: true, key: memory.key };
+      return { ...(kept ? { takenBack: last.content } : { forgotten: true }), key: memory.key, now: before };
     },
 
     /**

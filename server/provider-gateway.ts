@@ -16,7 +16,7 @@ async function* namingModel(parts: AsyncIterable<Uint8Array>, named: (model: str
     yield part;
     if (start === undefined) continue;
     start += decoder.decode(part, { stream: true });
-    const event = start.match(/^data:(.*)\n/m)?.[1];
+    const event = start.match(/^data:(.*)\r?\n/m)?.[1];
     if (event === undefined && start.length < 1_000_000) continue;
     start = undefined;
     try {

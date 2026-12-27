@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -17,7 +17,7 @@ const agent: AgentSettings = { provider: "openai", model: "gpt-6.2-sol", effort:
 
 /** A folder of a small invented Relay, outside any repository. */
 function folder(t: TestContext, files: Record<string, string>) {
-  const root = mkdtempSync(join(tmpdir(), "relay-release-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "relay-release-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, path, ".."), { recursive: true });
@@ -28,8 +28,11 @@ function folder(t: TestContext, files: Record<string, string>) {
 
 test("the kept build is the source that runs, is kept once, and holds no hidden file or anything outside it", (t) => {
   const files = { "package.json": "{}", "package-lock.json": "{\"lock\":1}", "server/a.ts": "one", "server/memory/b.ts": "two", "shared/c.ts": "three" };
-  const root = folder(t, { ...files, "server/.env": "QZXKEY", ".env": "QZXKEY", "runtime/provider-keys/openai": "QZXKEY", "tests/d.ts": "four" });
-  const db = new DatabaseSync(":memory:"), releases = new Releases(db, root);
+  const root = folder(t, { ...files, "server/.env": "QZXKEY", ".env": "QZXKEY", "runtime/provider-keys/openai": "QZXKEY", "tests/d.ts": "four",
+    "server/data/provider-keys/openai": "QZXKEY" });
+  symlinkSync(join(root, "runtime"), join(root, "shared/runtime"));
+  symlinkSync(join(root, "runtime/provider-keys/openai"), join(root, "server/key.ts"));
+  const db = new DatabaseSync(join(root, "server/data/relay.sqlite")), releases = new Releases(db, root);
   const count = (table: string) => db.prepare(`SELECT * FROM ${table}`).all().length;
   releases.use(agent, memory);
   const first = releases.current()!, manifest = releases.manifest(first)!;

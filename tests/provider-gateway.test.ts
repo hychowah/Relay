@@ -136,10 +136,12 @@ test("gateway keeps the step's name to itself and gives what the provider answer
     assert.equal(await send(undefined,stream),long);
     assert.equal(await send("broken/1",stream),long,"A record that fails does not touch the answer");
     await send("run/2",()=>[429,"application/json",'{"error":{"message":"slow down"}}']);
+    await send("run/4",()=>[200,"text/event-stream",'data: {"model":"other-lines"}\r\n\r\n']);
     keyGate.setNordVPN(false);
     assert.match(await send("run/3",stream),/NordVPN is not connected/);
-    assert.deepEqual(answered,[["run/1",{status:200}],["run/1",{status:200,model:"gpt-real"}],["run/2",{status:429}]]);
-    assert.ok(warn.mock.callCount()>0 && upstream.length===4 && sent.includes("content-length"));
+    assert.deepEqual(answered,[["run/1",{status:200}],["run/1",{status:200,model:"gpt-real"}],["run/2",{status:429}],
+      ["run/4",{status:200}],["run/4",{status:200,model:"other-lines"}]]);
+    assert.ok(warn.mock.callCount()>0 && upstream.length===5 && sent.includes("content-length"));
     assert.ok(!sent.includes("x-relay-step") && !upstream.some(headers=>"x-relay-step" in headers));
   } finally {await gateway.close();await keyGate.close();}
 });

@@ -235,7 +235,8 @@ no project, was forgotten since. A copy saved after a forget can still hold the
 value, when the page went on saying it in other words, in a line reformatted
 since, or in one the user chose to keep. An undone value stays privately in
 memory's history, for tests, until the user forgets it for good or its chat is
-deleted.
+deleted. One without a chat, also one written or edited by hand, is erased by
+the Undo.
 
 This list joins steps in a row that were given the same. The records behind it
 say more, for code only so far. `store.memory.record(runId)` has a row for each
