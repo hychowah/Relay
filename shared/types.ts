@@ -254,8 +254,8 @@ export interface MemoryCheck {
   /**
    * "saved": at least one value. "nothing": the model proposed none, or only
    * what stands already. "refused": it proposed some and none was saved.
-   * "failed": no answer that can be read, or Relay stopped. "skipped": in
-   * its reply the agent had saved all it tried to, or called memory_forget.
+   * "failed": no answer that can be read, or Relay stopped. "skipped": the
+   * agent had already called memory_save, not just misquoted, or memory_forget.
    */
   outcome: "saved" | "nothing" | "refused" | "failed" | "timed out" | "skipped";
   /** Relay's own reason for each save it refused. */
