@@ -825,8 +825,8 @@ export class Store implements MemoryHost, EvaluationHost {
   }
 
   *texts() {
-    for (const { id, chatId, text } of this.db.prepare("SELECT id, conversation_id AS chatId, json_extract(data, '$.text') AS text FROM messages").iterate())
-      yield { id: id as string, chatId: chatId as string, text: text as string };
+    for (const { id, chatId, text, role, at } of this.db.prepare("SELECT id, conversation_id AS chatId, json_extract(data, '$.text') AS text, json_extract(data, '$.role') AS role, json_extract(data, '$.createdAt') AS at FROM messages ORDER BY rowid").iterate())
+      yield { id: id as string, chatId: chatId as string, text: text as string, role: role as Message["role"], at: at as string };
     for (const { id, chatId, text } of this.db.prepare(`SELECT tools.id, conversation_id AS chatId, json_extract(tools.data, '$.input.query') AS text FROM tools
       JOIN runs ON runs.id = run_id WHERE json_extract(tools.data, '$.name') = 'memory_search'`).iterate()) yield { id: id as string, chatId: chatId as string, text: String(text ?? "") };
     for (const { id, name, objective, scope } of this.bots()) yield { id, chatId: null, text: `${name}\n${objective}\n${scope}` };

@@ -21,6 +21,9 @@ moves to `docs/development.md`, `docs/architecture.md` and `flutter/README.md`.
 
 | Route | Gives |
 | --- | --- |
+| `GET /api/cases` | For each case also who reported it, how and when, and whether it is confirmed but held back |
+| `GET /api/cases/:id` | Also the text of each message that its checks name, and the words of each search |
+| `GET /api/cases/:id/messages?q=` | Messages of the user to choose the deciding one from: at most 20, and only those that can be set |
 | `GET /api/comparisons` | Every comparison with its totals, the newest first |
 | `GET /api/attempts/:id/found` | For each check whose result holds: what was asked, expected and forbidden, and what that side found and was given |
 

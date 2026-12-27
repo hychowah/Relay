@@ -11,7 +11,7 @@ import { forget } from "./forgotten.ts";
 import type { EvaluationHost } from "./host.ts";
 import { type CaseInputs, exchange, inputsOf } from "./inputs.ts";
 import { unsafePlace } from "./private-folder.ts";
-import { reviewRoutes } from "./review.ts";
+import { type ListedCase, reviewRoutes } from "./review.ts";
 import { Usable } from "./usable.ts";
 import { type CaseView, valuesIn } from "./view.ts";
 
@@ -22,7 +22,7 @@ export { exchange };
 export { type Kept, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
 export { inCheckout } from "./private-folder.ts";
-export type { CaseView, Check, ComparisonView, EvaluationHost, FoundForCheck };
+export type { CaseView, Check, ComparisonView, EvaluationHost, FoundForCheck, ListedCase };
 export type { Found, ReplayAnswer, ReplayInputs, ReplayQuestion } from "./replay.ts";
 
 export interface Evaluation {

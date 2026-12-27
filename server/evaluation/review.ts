@@ -1,12 +1,26 @@
 import { Hono } from "hono";
-import { MemoryError } from "../memory/index.ts";
+import { type Chat, MemoryError } from "../memory/index.ts";
+import { searchWords } from "../word-search.ts";
 import type { CaseParts, CaseRow, Cases, CaseStatus } from "./cases.ts";
 import { fields, readChecks } from "./checks.ts";
-import type { Flags } from "./flags.ts";
+import type { Flags, Report } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
 import { exchange } from "./inputs.ts";
-import type { Usable } from "./usable.ts";
-import { blocked, type CaseView, view } from "./view.ts";
+import type { Said, Usable } from "./usable.ts";
+import { blocked, type CaseView, type Placed, view } from "./view.ts";
+
+/** A case in the list of them. Of one that cannot be used now there is no text. */
+export interface ListedCase extends CaseRow {
+  /** Who or what reported it, and when, also what was taken back. */
+  reports: Array<Pick<Report, "by" | "kind" | "at" | "withdrawnAt">>;
+  /** Confirmed, but kept for a first use. */
+  heldBack: boolean;
+  unavailable?: CaseView["unavailable"];
+  question?: string | null;
+}
+
+/** How many messages are offered at a time. */
+const offered = 20;
 
 /** What a person can decide. "keep": confirmed, but kept out of the regression set until it is first used. */
 const decisions: Record<string, { status: CaseStatus; set?: CaseParts["membership"]["set"] }> = {
@@ -45,6 +59,22 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, u
     return expected!.data.checks.some((check) => check.verified && !unusable!.includes(check.id));
   };
 
+  /** The question of a case. */
+  const askedIn = ({ chatId, messageId }: CaseRow) => {
+    const { messages, runs } = host.chat(chatId)!;
+    return exchange({ messages, runs }, messageId).question;
+  };
+
+  /** Reads a message that can be named as the one that decided a case with this question: the user's own, and from before the answer. Undefined for any other. */
+  const deciding = (question: ReturnType<typeof askedIn>) => {
+    return (id: string, chat: Pick<Chat, "messages" | "runs"> | undefined): Extract<Said, { text: string }> | undefined => {
+      const message = chat?.messages.find((message) => message.id === id);
+      if (message?.role !== "user" || !question || message.createdAt > question.createdAt) return undefined;
+      const said = usable.message(id, chat);
+      return "text" in said ? said : undefined;
+    };
+  };
+
   const questionOf = ({ chatId, messageId }: CaseRow) => {
     const { messages, runs } = host.chat(chatId)!, { question } = exchange({ messages, runs }, messageId), said = question && usable.message(question.id, { messages, runs });
     return said && "text" in said ? said.text : null;
@@ -53,14 +83,39 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, u
   app.get("/api/cases", (c) => c.json({
     /** Why Relay makes no test cases here, or null when it does. */
     off: off(),
-    cases: cases.all().map((row) => {
-      const unavailable = blocked(host, flags, cases, row);
-      return { ...row, reports: flags.of(row.id).length, ...unavailable ? { unavailable } : { question: questionOf(row) } };
+    cases: cases.all().map((row): ListedCase => {
+      const unavailable = blocked(host, flags, cases, row), reports = flags.of(row.id).map(({ by, kind, at, withdrawnAt }) => ({ by, kind, at, withdrawnAt }));
+      const heldBack = row.status === "confirmed" && cases.latest(row.id, "membership")?.data.set === "unseen";
+      return { ...row, reports, heldBack, ...unavailable ? { unavailable } : { question: questionOf(row) } };
     }),
   }));
   app.get("/api/cases/:id", (c) => {
     if (!cases.get(c.req.param("id"))) throw new MemoryError("missing", "Test case not found.");
     return c.json(show(c.req.param("id")));
+  });
+  // The user's messages to choose the deciding one from, of the same bot: those that best fit the words `q`, or without words the newest.
+  app.get("/api/cases/:id/messages", (c) => {
+    const row = open(c.req.param("id")), words = c.req.query("q")?.trim(), question = askedIn(row), { botId } = host.chat(row.chatId)!;
+    const chats = new Map<string, Chat | undefined>(), texts: Array<{ id: string; chatId: string; text: string }> = [];
+    // Only what can be offered is ranked, since how rare a word is among the rest counts too.
+    for (const { id, chatId, text, role, at } of host.texts()) {
+      if (!at) break; // After the last message.
+      if (role !== "user" || !question || at > question.createdAt) continue;
+      if (!chats.has(chatId!)) chats.set(chatId!, host.chat(chatId!));
+      if (chats.get(chatId!)?.botId === botId) texts.push({ id, chatId: chatId!, text });
+    }
+    texts.reverse();
+    const read = deciding(question), opened = new Map<string, Pick<Chat, "messages" | "runs">>(), found: Placed[] = [];
+    for (const { id, chatId } of words ? searchWords(words, texts, ({ text }) => text).map(({ item }) => item) : texts) {
+      if (!opened.has(chatId)) {
+        const { messages, runs } = chats.get(chatId)!;
+        opened.set(chatId, { messages, runs });
+      }
+      const said = read(id, opened.get(chatId));
+      if (said) found.push({ ...said, chatId });
+      if (found.length === offered) break;
+    }
+    return c.json(found);
   });
   app.put("/api/cases/:id/checks", async (c) => {
     const { version, checks } = fields(await c.req.json()), { id } = open(c.req.param("id"));
@@ -73,9 +128,7 @@ export function reviewRoutes(host: EvaluationHost, flags: Flags, cases: Cases, u
   });
   app.put("/api/cases/:id/source", async (c) => {
     const { version, messageId } = fields(await c.req.json()), row = open(c.req.param("id")), before = seen(row.id, version);
-    const chat = host.chat(typeof messageId === "string" ? host.chatOf(messageId) ?? "" : ""), message = chat?.messages.find(({ id }) => id === messageId);
-    const asked = exchange(host.chat(row.chatId)!, row.messageId).question;
-    if (message?.role !== "user" || "unavailable" in usable.message(message.id, chat) || !asked || message.createdAt > asked.createdAt)
+    if (typeof messageId !== "string" || !deciding(askedIn(row))(messageId, host.chat(host.chatOf(messageId) ?? "")))
       throw new MemoryError("invalid", "Choose a message of yours from before the answer.");
     // What a person wrote or verified stays.
     const checks = before.by === "user" ? before.data.checks : propose(row, messageId).checks;

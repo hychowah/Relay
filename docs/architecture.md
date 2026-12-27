@@ -138,8 +138,9 @@ client and the web page from the same records.
   text of its own. New text there must be in the reach of `forgotten.ts`. All
   else that a person is shown or a model is given of a case is read through
   `usable.ts`, never straight from the host: it withholds what says something
-  forgotten. Only `draft.ts` reads the host, to choose what to propose: its
-  checks hold ids, and a question made of a memory's name.
+  forgotten. Two places read text from the host to choose: `draft.ts` what to
+  propose, whose checks hold ids and a question made of a memory's name, and
+  `review.ts` which messages to offer, whose text then comes from `usable.ts`.
 - Not checked by a rule: each step begins and records what memory gave it in one
   transaction (`agentContext` in `app.ts`). OpenCode asks for that again before
   every request, also for a retry and after a compaction. The plugin names the

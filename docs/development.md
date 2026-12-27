@@ -253,8 +253,9 @@ for the first half of an answer that broke off. `store.releases` has the
 manifest and the source files of each release that ran.
 
 Each mark, and each corrected project, also becomes a private test case, one for
-an answer. No screen shows them so far, only routes: `GET /api/cases` lists them
-and `GET /api/cases/:id` gives one. A case
+an answer. No screen shows them so far, only routes: `GET /api/cases` lists them,
+with who reported each, how and when, and whether a confirmed one is kept for a
+first use, and `GET /api/cases/:id` gives one. A case
 has its reports, which stand apart from its `inputs`: what the step that wrote
 the answer had, by ids, so that nothing saved, edited or released later gets in.
 Without a record of the step, `step` and `cutoff` are null. The report and the
@@ -268,14 +269,17 @@ model: it looks for a value that the user had said before the question and that
 the model was not given. It proposes that value as right, the one given in its
 place as wrong, the same question in a fresh chat, and what must stay as it is
 beside it. When it finds none, a person names the message that decided the
-matter (`PUT /api/cases/:id/source`). A proposal is no verdict. Only a person
-verifies checks (`PUT …/checks`) and confirms, keeps for later, defers,
-dismisses or withdraws the case (`POST …/review`). Each of these names the
-`version` it saw. A case can be confirmed once a verified check can be used, and
-an edit that leaves none makes it a candidate again. `POST …/split` makes a
-second case of the same answer, for another problem with it, and gives it some of
-the reports, never all. In a case with one report, a second problem gets a check
-of its own instead. `DELETE` removes a case but not the mark.
+matter (`PUT /api/cases/:id/source`): one of the user's own from before the
+answer. `GET …/messages?q=` offers such messages from chats with the same bot,
+at most 20: those that fit the words best or, without words, the newest. A
+proposal is no verdict. Only a person verifies checks (`PUT …/checks`) and
+confirms, keeps for later, defers, dismisses or withdraws the case
+(`POST …/review`). Each of these names the `version` it saw. A case can be
+confirmed once a verified check can be used, and an edit that leaves none makes it a
+candidate again. `POST …/split` makes a second case of the same answer, for
+another problem with it, and gives it some of the reports, never all. In a case
+with one report, a second problem gets a check of its own instead. `DELETE`
+removes a case but not the mark.
 
 Each part of a case, its `inputs`, `expected` checks and `membership`, has
 versions with numbers of its own. `missing` says what each kind of replay lacks,

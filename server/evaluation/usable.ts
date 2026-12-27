@@ -14,6 +14,9 @@ export type Unavailable = "trash" | "project" | "gone" | "forgotten";
 /** A message of a chat, or why it cannot be read. */
 export type Said = { id: string; text: string; at: string } | { id: string; unavailable: Unavailable };
 
+/** The words of a search of memory, or why they cannot be read. */
+export type Searched = { id: string; query: string } | { id: string; unavailable: Unavailable };
+
 /** A value with its source: the chat and message where the user said it, in `words`. Null for a hand edit, and once that chat is deleted. */
 export type SeenValue = (Omit<StoredValue, "sourceConversationId" | "sourceMessageId"> & { source: { chatId: string; messageId: string } | null }) |
   { versionId: string; unavailable: Unavailable };
@@ -30,8 +33,9 @@ const seen = " seen";
  * page, values whose words say more than they hold, and runs under way, whose
  * reply and searches can say what the model was given before. So whatever a
  * person is shown or a model is given of a case is read here and not from the
- * host. Only `draft.ts` reads there, to choose what to propose: its checks hold
- * ids, and a question made of a memory's name.
+ * host. Two places read text there to choose: `draft.ts` what to propose, whose
+ * checks hold ids and a question made of a memory's name, and `review.ts` which
+ * messages to offer, whose text then comes from here.
  */
 export class Usable {
   private db: DatabaseSync;
@@ -54,7 +58,7 @@ export class Usable {
   }
 
   /** What the model searched memory for, by one of these calls of its chat. */
-  search(id: string, tools: ToolRecord[]): { id: string; query: string } | { id: string; unavailable: Unavailable } {
+  search(id: string, tools: ToolRecord[]): Searched {
     const call = tools.find((tool) => tool.id === id);
     if (!call) return { id, unavailable: "gone" };
     return this.forgottenAt(id) || this.forgottenAt(call.runId) ? { id, unavailable: "forgotten" } : { id, query: String((call.input as { query?: unknown }).query ?? "") };

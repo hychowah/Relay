@@ -12,8 +12,8 @@ export interface EvaluationHost extends Pick<MemoryHost, "transaction" | "clock"
   searchHistory(reader: { conversationId: string; projectId: string | null }, query: string, before?: string): Array<{ message: Pick<Message, "id"> }>;
   /** The chat a message is in, also one in Trash. Undefined when it is deleted. */
   chatOf(messageId: string): string | undefined;
-  /** Every message, memory search and bot, with its chat if it has one and what a user or a model wrote there. */
-  texts(): Iterable<{ id: string; chatId: string | null; text: string }>;
+  /** Every message, the oldest first, then every memory search and bot, each with its chat if it has one and what a user or a model wrote there. Only a message has `role` and `at`. */
+  texts(): Iterable<{ id: string; chatId: string | null; text: string; role?: Message["role"]; at?: string }>;
   /** The runs under way, whose replies are still to be stored. */
   openRuns(): Array<{ id: string; chatId: string }>;
   run(id: string): Run | undefined;

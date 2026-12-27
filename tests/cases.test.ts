@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import type { CaseView, Check } from "../server/evaluation/index.ts";
+import type { CaseView, Check, ListedCase } from "../server/evaluation/index.ts";
 import { Usable } from "../server/evaluation/usable.ts";
 import { startWorkspace } from "../server/runtime.ts";
 import { Store } from "../server/store.ts";
@@ -233,7 +233,12 @@ test("a person edits and verifies checks, each time as a new version, and only t
 
   assert.equal(await review("keep"), 200);
   assert.deepEqual([(await look()).status, (await look()).membership.data], ["confirmed", { set: "unseen" }]);
+  const listed = async () => (await db.request("GET", "/api/cases")).cases.map(({ status, heldBack, reports }: ListedCase) => [status, heldBack, reports.map(({ by, kind }) => [by, kind])]);
+  assert.deepEqual(await listed(), [["confirmed", true, [["user", "wrong"]]]]);
+  await review("defer");
+  assert.deepEqual((await listed())[0].slice(0, 2), ["deferred", false], "Only a confirmed one is held back");
   assert.equal(await review("confirm"), 200);
+  assert.equal((await listed())[0][1], false);
   assert.deepEqual((await look()).membership.data, { set: "regression" });
   assert.equal((await db.send("POST", `${route}/review`, { version: "1", decision: "dismiss" })).status, 409, "Nor a decision on what they did not see");
   assert.equal(await put({ version: "3", checks: [{ ...checks[0], verified: false }] }), 200);
@@ -272,7 +277,7 @@ test("a case shows nothing and takes no change while its chat is in Trash, and n
   const review = async (decision: string) => (await db.send("POST", `${route}/review`, { version: (await look()).version, decision })).status;
   db.store.trashConversation(asked.id);
   const { cases: [listed] } = await db.request("GET", "/api/cases"), row = { id, chatId: asked.id, messageId: before.messageId, part: 1, status: "candidate", createdAt: before.createdAt };
-  assert.deepEqual([await look(), listed], [{ ...row, unavailable: "trash" }, { ...row, reports: 1, unavailable: "trash" }]);
+  assert.deepEqual([await look(), listed], [{ ...row, unavailable: "trash" }, { ...row, reports: before.reports.map(({ by, kind, at, withdrawnAt }) => ({ by, kind, at, withdrawnAt })), heldBack: false, unavailable: "trash" }]);
   assert.equal(await review("dismiss"), 409);
   db.store.restoreConversation(asked.id);
   assert.deepEqual(await look(), before, "Restored, it is what it was");
@@ -286,6 +291,57 @@ test("a case shows nothing and takes no change while its chat is in Trash, and n
   const after = await look();
   assert.deepEqual([after.unusable.length, after.values.find(({ versionId }) => versionId === late.versionId)], [4, { versionId: late.versionId, unavailable: "gone" }]);
   assert.deepEqual([await review("defer"), (await look()).status, await review("withdraw"), (await look()).status], [200, "deferred", 200, "withdrawn"]);
+});
+
+test("a case has the text of each message that its checks name, or why it cannot be read", async (t) => {
+  const { db, id, said, asked, decided, look } = await housing(t), before = await look();
+  const own = db.store.snapshot(asked.id)!.messages[0], other = db.ask(db.chat("elsewhere"), "Which cover?", "3 mm").run.messageId!, source = decided.messageId!;
+  await db.request("PUT", `/api/cases/${id}/checks`, { version: before.version, checks: [...before.expected.data.checks, { ...before.expected.data.checks[0], id: "other", question: { messageId: other }, source: null }] });
+  const read = async () => new Map((await look()).messages.map((message) => [message.id, "text" in message ? message.text : message.unavailable]));
+  const texts = new Map([[source, "Use 20 mm for the hand bench prototype only."], [own.id, own.text], [other, "Which cover?"]]);
+  assert.deepEqual(await read(), texts);
+  assert.deepEqual((await look()).messages.find((message) => message.id === source)!.chatId, said.id);
+  db.store.trashConversation(said.id);
+  assert.deepEqual(await read(), new Map([...texts, [source, "trash"]]));
+  db.store.deleteConversation(said.id);
+  assert.deepEqual(await read(), new Map([...texts, [source, "gone"]]));
+});
+
+test("the messages offered as the deciding one are those that can be set, of the same bot, the best fit first", async (t) => {
+  const { db, id, hand, asked, decided, look } = await housing(t), route = `/api/cases/${id}`, bot = await db.request("POST", "/api/bots", { name: "Helper", objective: "Help.", scope: "", appIds: [] });
+  const offered = async (words = "") => (await db.request("GET", `${route}/messages?q=${encodeURIComponent(words)}`) as Array<{ id: string; text: string; chatId: string }>);
+  // Said before the answer, in the order of the list. The question of the case is one too: it can decide the matter itself.
+  const early = (chat: { id: string }, text: string) => { const id = `said ${text}`; db.store.message(chat.id, { id, role: "user", text, createdAt: "2026-01-01T00:00:00.000Z" }); return id; };
+  const chats = { free: db.chat("free"), trashed: db.chat("trashed", hand), deleted: db.chat("deleted", hand), bot: { id: db.store.createConversation("bot", "bot", bot.id).id } };
+  const paint = await db.byHand("paint", "Zinnober");
+  const [free, forgotten, trashed, , ofBot] = [early(chats.free, "The bench housing is a prototype"), early(chats.free, "Bench housing in Zinnober"), early(chats.trashed, "Bench housing one"),
+    early(chats.deleted, "Bench housing two"), early(chats.bot, "Bench housing three")];
+  const late = db.ask(chats.free, "The bench housing again", "Bench housing noted.").run.messageId!;
+  assert.ok((await offered()).some((message) => message.id === forgotten));
+  await db.request("DELETE", `/api/memories/${paint.id}`);
+  db.store.trashConversation(chats.trashed.id);
+  db.store.deleteConversation(chats.deleted.id);
+
+  const all = (await offered()).map((message) => message.id), found = await offered("bench housing");
+  assert.deepEqual(found.map((message) => message.id), [free, db.store.snapshot(asked.id)!.messages[0].id, decided.messageId], "The words as written, then both of them, then one");
+  assert.doesNotMatch(JSON.stringify([await offered(), found]), /zinnober|again|noted|one|two|three/i);
+  assert.equal(found.find((message) => message.id === free)!.chatId, chats.free.id);
+  assert.equal((await offered("20 mm"))[0].text, "Use 20 mm for the hand bench prototype only.");
+  assert.deepEqual(await offered("nowhere"), []);
+  const everything = [...db.store.texts()].map((text) => text.id);
+  assert.ok([free, forgotten, trashed, ofBot, late].every((id) => everything.includes(id)));
+  for (const messageId of everything) {
+    const { status } = await db.send("PUT", `${route}/source`, { version: (await look()).version, messageId });
+    assert.equal(status, all.includes(messageId) || messageId === ofBot ? 200 : 400, messageId);
+  }
+  for (let n = 0; n < 25; n++) early(chats.free, `More ${n}`);
+  assert.deepEqual((await offered()).map(({ text }) => text), Array.from({ length: 20 }, (_, n) => `More ${24 - n}`), "The newest first");
+  assert.deepEqual((await offered("more")).slice(0, 2).map(({ text }) => text), ["More 24", "More 23"], "Also among equals");
+  for (const text of ["Alpha note", "Beta note", "Beta again"]) early(chats.free, text);
+  for (let n = 0; n < 9; n++) early(chats.bot, `Alpha ${n}`);
+  assert.equal((await offered("alpha beta"))[0].text, "Alpha note", "What is not offered does not count in how rare a word is");
+  db.store.trashConversation(asked.id);
+  assert.equal((await db.send("GET", `${route}/messages`)).status, 409);
 });
 
 test("a question that the user has moved since is only used by a case about the move", async (t) => {
@@ -472,6 +528,8 @@ test("after a forget no case holds a bot's text that says it, and a search or a 
   db.store.evaluation.prepare();
   const [{ id, inputs }] = await db.cases();
   assert.ok("objective" in inputs!.data.bot!, "A copy, since Relay keeps no old version of it");
+  const [{ searches: [search] }] = await db.cases() as Array<Required<CaseView>>;
+  assert.ok("query" in search && search.query === "primer under Zinnober");
   await db.request("PUT", `/api/cases/${id}/source`, { version: "1", messageId: told.run.messageId });
   const waiting = db.ask(chat, "And the lid?", "White too.");
   await db.flag(chat, waiting.answer);
@@ -481,6 +539,7 @@ test("after a forget no case holds a bot's text that says it, and a search or a 
   const [prepared, later] = await db.cases();
   assert.deepEqual([prepared.inputs!.data.bot, later.inputs!.data.bot], [{ id: bot.id, changed: true }, { id: bot.id, changed: true }]);
   assert.deepEqual(prepared.missing, { retrieval: ["search", "values"], manager: ["bot", "messages"] }, "The manager starts before it was saved");
+  assert.deepEqual(prepared.searches, [{ id: search.id, unavailable: "forgotten" }], "It says that the words were lost");
   assert.deepEqual(holds(db, "Zinnober"), ["messages", "tools", "bots", "the file"], "Where the user can see and change it");
 });
 
