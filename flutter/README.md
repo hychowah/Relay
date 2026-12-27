@@ -14,7 +14,9 @@ To build, test or publish the app, see the [development guide](../docs/developme
 Chat supports history, search and Trash, provider/model selection,
 conversation thinking effort, bots with app scopes, memory editing, lasting
 preferences and decisions the agent remembers without being asked (each shown
-under its reply, with Undo to return to the value before it),
+under its reply, with Undo to return to the value before it; Relay keeps what
+you undo privately, for tests, until you press the bin there and then **Forget
+for good**),
 [projects](#projects), a mark for a wrong answer, forwarding,
 Markdown with equations and citations, saved sources with their revisions and highlights,
 activity, checkpoints and app search. Desktop chat width is saved, and chat can
@@ -92,7 +94,7 @@ is separate from a bot: chats with different bots can share one.
   reply shows with **Review**: accept it, edit it first, or dismiss it. Until
   you accept it, other chats do not answer from it. When the page changes in the
   meantime, the suggestion goes.
-- **Forget** removes a memory with its earlier values, and any waiting
+- **Forget** removes a memory with its earlier and undone values, and any waiting
   suggestion or older copy of a page that may hold them. The page stays as you
   wrote it, and the agent keeps reading it. Where a line plainly says the same,
   Relay marks the project in **Projects** and offers **Take out** or **Keep**.

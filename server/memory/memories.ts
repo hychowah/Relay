@@ -3,6 +3,7 @@ import type { Memory, MemoryCheck, MemoryVersion, Message, Run, SavedMemory } fr
 import { plain, searchWords } from "../word-search.ts";
 import { MemoryError } from "./error.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
+import type { History } from "./history.ts";
 import { localDay, type MemoryScope, type MemoryStore, memoryScopes, scopeOf, tidy } from "./memory-store.ts";
 import { type ProjectStore, undecided } from "./project-store.ts";
 import { memoryReading } from "./tools.ts";
@@ -35,6 +36,11 @@ export function addMemories(app: Hono, host: Pick<MemoryHost, "bot" | "clock">, 
   });
   app.delete("/api/memories/:id", (c) => {
     store.forget(c.req.param("id"));
+    return c.json({ forgotten: true });
+  });
+  // An undone value stays privately, for tests, until this.
+  app.delete("/api/memories/undone/:id", (c) => {
+    store.forgetUndone(c.req.param("id"));
     return c.json({ forgotten: true });
   });
   app.delete("/api/memories/versions/:id", (c) => {
@@ -123,7 +129,7 @@ const givenLimit = 24_000;
  * each save as a completed memory_save tool record on the run, the same shape
  * as the agent's own, so the chat shows both alike.
  */
-export function agentMemories(host: MemoryHost, projects: ProjectStore, store: MemoryStore) {
+export function agentMemories(host: MemoryHost, projects: ProjectStore, store: MemoryStore, history: History) {
   const scope = (run: Run): MemoryScope =>
     ({ botId: host.chat(run.conversationId)!.botId, projectId: run.projectId ?? null });
 
@@ -299,15 +305,13 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
         // While it was checked, the next answer may have put the question in a project and saved its decision there.
         const now = host.run(run.id)!, settled = now.projectId !== run.projectId || now.projectBy !== run.projectBy;
         for (const input of proposed) {
-          let memory: SavedMemory;
           try {
             if (settled && input.scope === "project") throw new MemoryError("conflict", "The message was put in another project during the check.");
-            memory = save(run, { ...message, createdAt: run.startedAt }, input);
+            history.change(() => host.addTool(run.id, "memory_save", input, save(run, { ...message, createdAt: run.startedAt }, input)),
+              { runId: run.id, chatId: run.conversationId });
           } catch (error) {
             refused.push((error as Error).message);
-            continue;
           }
-          host.addTool(run.id, "memory_save", input, memory);
         }
         return proposed.length > refused.length ? "saved" : refused.length ? "refused" : "nothing";
       };

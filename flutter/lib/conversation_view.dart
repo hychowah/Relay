@@ -340,7 +340,9 @@ class ConversationMessages extends StatelessWidget {
                 tools: tools,
                 memoryIds: snapshot.memoryIds,
                 versions: snapshot.memoryVersions,
+                undone: snapshot.undoneVersions,
                 onUndo: workspace.undoMemory,
+                onForget: (id) => workspace.undoMemory(id, forGood: true),
               ),
               PageSuggestions(workspace, tools, onSelected),
               if (sources.isNotEmpty) ...[

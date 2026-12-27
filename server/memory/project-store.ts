@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { Project, Run } from "../../shared/types.ts";
 import { lineSays } from "../word-search.ts";
+import type { History } from "./history.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
+
+/** What a page says first, to know its project by. */
+export const firstLine = (page: string) => page.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#"))?.slice(0, 200) ?? "";
 
 /** Whether nobody has settled which project the question is for. */
 export const undecided = (run: Pick<Run, "projectId" | "projectBy">) => run.projectBy !== "user" && (!run.projectId || run.projectBy === "carried");
@@ -17,11 +21,13 @@ export const undecided = (run: Pick<Run, "projectId" | "projectBy">) => run.proj
 export class ProjectStore {
   private db: DatabaseSync;
   private host: MemoryHost;
+  private history: History;
   private names: StatementSync;
 
-  constructor(db: DatabaseSync, host: MemoryHost) {
+  constructor(db: DatabaseSync, host: MemoryHost, history: History) {
     this.db = db;
     this.host = host;
+    this.history = history;
     this.names = db.prepare("SELECT name FROM projects WHERE id = ?");
   }
 
@@ -43,12 +49,19 @@ export class ProjectStore {
 
   create(name: string): Project {
     const id = randomUUID();
-    this.db.prepare("INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)").run(id, name, timeNow(this.host));
+    this.history.change(() => {
+      this.db.prepare("INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)").run(id, name, timeNow(this.host));
+      this.history.note("projects", id);
+    });
     return this.get(id)!;
   }
 
   rename(id: string, name: string): Project | undefined {
-    this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run(name, id);
+    const from = this.nameOf(id);
+    if (from !== undefined && from !== name) this.history.change(() => {
+      this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run(name, id);
+      this.history.note("renamed", { projectId: id, from });
+    });
     return this.get(id);
   }
 
@@ -77,7 +90,11 @@ export class ProjectStore {
     const run = this.host.run(runId)!;
     const projectFirst = run.projectFirst ?? (by === "user" ? { id: run.projectId ?? null, by: run.projectBy, at: timeNow(this.host) } : undefined);
     const replyStays = by === "agent" && run.status !== "running" && Boolean(run.projectId);
-    this.host.setQuestionProject(runId, { projectId, projectBy: by, projectFirst }, !replyStays);
+    this.history.change(() => {
+      this.host.setQuestionProject(runId, { projectId, projectBy: by, projectFirst }, !replyStays);
+      const from = run.projectId ?? null;
+      if (from !== projectId) this.history.note("questions", { runId, from, to: projectId });
+    });
   }
 
   /** Something was saved in the question's project, so that is the agent's choice from now on, even where it was only carried there. */
@@ -88,12 +105,15 @@ export class ProjectStore {
   /** Puts `text` in place of page `version`. Undefined when that is no longer the page. */
   savePage(id: string, version: number, text: string): Project | undefined {
     const forgotten = this.get(id)?.suggestion?.takesOut ?? [];
-    const saved = this.db.prepare(`UPDATE projects SET page = ?, page_version = page_version + 1, suggestion = NULL
-      WHERE id = ? AND page_version = ?`).run(text, id, version).changes;
-    if (!saved) return undefined;
-    // A copy of a page that still says what was forgotten would outlive the user's taking it out.
-    if (!this.takeOut(id, forgotten)) this.db.prepare("INSERT INTO project_pages VALUES (?, ?, ?)").run(id, version + 1, text);
-    return this.get(id);
+    return this.history.change(() => {
+      const saved = this.db.prepare(`UPDATE projects SET page = ?, page_version = page_version + 1, suggestion = NULL
+        WHERE id = ? AND page_version = ?`).run(text, id, version).changes;
+      if (!saved) return undefined;
+      this.history.note("pages", { projectId: id, version: version + 1 });
+      // A copy of a page that still says what was forgotten would outlive the user's taking it out.
+      if (!this.takeOut(id, forgotten)) this.db.prepare("INSERT INTO project_pages VALUES (?, ?, ?)").run(id, version + 1, text);
+      return this.get(id);
+    });
   }
 
   /** Suggests the page without those of `lines` it has. False when it has none. */
@@ -155,15 +175,19 @@ export class ProjectStore {
     if (suggestion.conversationId !== null) this.takeOut(id, suggestion.takesOut ?? []);
   }
 
+  /** Drops the kept versions of a project's page or, with null, of every page: they may hold a forgotten value in any words. */
+  dropCopies(id: string | null) {
+    this.db.prepare("DELETE FROM project_pages WHERE ? IS NULL OR project_id = ?").run(id, id);
+  }
+
   /**
-   * Follows a forgotten memory's `values` into one project or, for a memory of
-   * no project, into every one. The agent's waiting suggestion and the kept
-   * versions of the page may hold them in any words, so those go. The page
-   * itself is the user's: where lines of it plainly say a value, and none that
-   * still `stands`, Relay suggests it without them.
+   * Follows the `values` of a memory that is gone into one project or, for a
+   * memory of no project, into every one. The agent's waiting suggestion may
+   * hold them in any words, so it goes. The page itself is the user's: where
+   * lines of it plainly say a value, and none that still `stands`, Relay
+   * suggests it without them.
    */
   forget(id: string | null, key: string, values: string[], stands: string[]) {
-    this.db.prepare("DELETE FROM project_pages WHERE ? IS NULL OR project_id = ?").run(id, id);
     for (const { id: projectId, page, suggestion } of this.read("WHERE ? IS NULL OR id = ?", id, id)) {
       const says = (line: string) => (value: string) => lineSays(line, key, value);
       const lines = page.text.split("\n").filter((line) => suggestion?.takesOut?.includes(line) ||

@@ -1,0 +1,253 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { MemoryVersion } from "../../shared/types.ts";
+import { type MemoryHost, timeNow } from "./host.ts";
+import type { MemoryScope } from "./memory-store.ts";
+
+/** What is no longer known of a past state. */
+export type Gap =
+  /** All of it: it is from before Relay kept a history. */
+  | { why: "not recorded" }
+  /** Values of this owner were forgotten since; neither id: shared ones. */
+  | { why: "forgotten"; botId: string | null; projectId: string | null }
+  /** Relay has no copy of this version of the project's page. */
+  | { why: "page"; projectId: string; version: number };
+
+/** What a change did, in order. It holds ids, numbers and names, never a value. */
+export interface Change {
+  /** The ids of values, as in `undone` and `moved`. */
+  saved: string[];
+  undone: string[];
+  /** Values that a correction took to another project; `to` is null when they do not stand there. */
+  moved: Array<{ from: string; to: string | null }>;
+  /** An owner's states from change `from` up to, not including, `to` once held a value forgotten since. */
+  forgotten: Array<MemoryScope & { from: number; to: number }>;
+  /** Names not to save again. `was` is since when that held before, null for an unknown time; without it, it did not. */
+  names: Array<MemoryScope & { key: string; was?: string | null }>;
+  /** Projects made. */
+  projects: string[];
+  renamed: Array<{ projectId: string; from: string }>;
+  pages: Array<{ projectId: string; version: number }>;
+  /** Questions put in another project. */
+  questions: Array<{ runId: string; from: string | null; to: string | null }>;
+  /** The chat put in another project. */
+  chats: Array<{ from: string | null; to: string | null }>;
+  /** What was already missing from a state that was loaded. */
+  gaps: Gap[];
+}
+
+const nothing = (): Change => ({
+  saved: [], undone: [], moved: [], forgotten: [], names: [], projects: [], renamed: [], pages: [], questions: [], chats: [], gaps: [],
+});
+
+/** A memory without its values. */
+export type MemoryPlace = MemoryScope & { id: string; key: string; appliesTo: string; createdAt: string };
+
+/** Who made a change: the run, or with none the user; and the chat it was made in. */
+export interface Maker {
+  runId?: string;
+  chatId?: string;
+}
+
+/** A value from its row, without `seq`, the number of the change that saved it. */
+export function versionOf(data: unknown): MemoryVersion {
+  const { seq: _, ...version } = JSON.parse(data as string) as MemoryVersion & { seq?: number };
+  return version;
+}
+
+/** Every value there is or was, but the forgotten. `since` is the change that saved it, the first one for a value from before. */
+const values = `(SELECT memory_versions.id AS version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, NULL AS until_seq, memory_versions.rowid AS place
+    FROM memory_versions JOIN memories ON memories.id = memory_id
+  UNION ALL SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, until_seq, place FROM ended_memories)`;
+const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FROM memory_changes))";
+
+/**
+ * Empties the file of what was deleted from it, with its write-ahead log.
+ * `secure_delete` alone is not enough: SQLite leaves copies of moved rows in
+ * the free part of a page. Outside a transaction only. It holds up Relay for
+ * about a second per 150 MB.
+ */
+export function clearFreeSpace(db: DatabaseSync) {
+  try {
+    db.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
+  } catch {
+    // What was forgotten is in no table by now, so the forget itself stands.
+    console.warn("Deleted text may still be in the database file. The next forget clears it.");
+  }
+}
+
+/**
+ * The numbered changes to memory, and the values that Undo and corrections
+ * took away. Those are kept privately, to rebuild past states for tests:
+ * nothing else reads them, and a forget erases them.
+ */
+export class History {
+  private db: DatabaseSync;
+  private host: Pick<MemoryHost, "transaction" | "clock">;
+  /** The change under way. */
+  private current?: { seq: number; did: Change };
+
+  constructor(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock">) {
+    this.db = db;
+    this.host = host;
+  }
+
+  /** The number of the last change. */
+  position(): number {
+    return this.db.prepare("SELECT max(seq) AS seq FROM memory_changes").get()!.seq as number;
+  }
+
+  /** The baseline: no state before it is known. */
+  first(): number {
+    return this.db.prepare("SELECT min(seq) AS seq FROM memory_changes").get()!.seq as number;
+  }
+
+  /**
+   * Runs `work` as one change, whole or not at all, and gives it a number if
+   * it notes anything. Within another change it is a part of that one, whose
+   * `by` counts.
+   */
+  change<T>(work: () => T, by: Maker = {}): T {
+    const outer = this.current;
+    if (outer) {
+      const did = structuredClone(outer.did);
+      try { return this.host.transaction(work); }
+      catch (error) {
+        outer.did = did;
+        throw error;
+      }
+    }
+    // Numbers are never used twice, so one that a run or a test names stays the same change.
+    const last = this.db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'memory_changes'").get()!.seq as number;
+    const current = this.current = { seq: last + 1, did: nothing() };
+    let result: T;
+    try {
+      result = this.host.transaction(() => {
+        const done = work();
+        const did = Object.entries(current.did).filter(([, entries]) => entries.length);
+        if (did.length) this.db.prepare("INSERT INTO memory_changes (seq, at, run_id, chat_id, data) VALUES (?, ?, ?, ?, ?)")
+          .run(current.seq, timeNow(this.host), by.runId ?? null, by.chatId ?? null, JSON.stringify(Object.fromEntries(did)));
+        return done;
+      });
+    } finally {
+      this.current = undefined;
+    }
+    if (current.did.forgotten.length) clearFreeSpace(this.db);
+    return result;
+  }
+
+  /** Adds to the change under way. */
+  note<K extends keyof Change>(kind: K, ...entries: Change[K]) {
+    (this.current!.did[kind] as unknown[]).push(...entries);
+  }
+
+  /** Makes a memory, which has no value yet. */
+  addMemory({ id, botId, projectId, key, appliesTo, createdAt }: MemoryPlace) {
+    this.db.prepare("INSERT INTO memories (id, bot_id, project_id, key, applies_to, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(id, botId, projectId, key, appliesTo, createdAt);
+  }
+
+  /** The names of this owner not to save again, unless the user says them again after `at`. */
+  names({ botId, projectId }: MemoryScope): Array<{ key: string; at: string | null }> {
+    return this.db.prepare("SELECT key, forgotten_at AS at FROM forgotten_memories WHERE scope = ? ORDER BY key")
+      .all(projectId ?? botId ?? "").map((row) => ({ key: row.key as string, at: row.at as string | null }));
+  }
+
+  /** From `at` on, only what the user says again brings this name back. A later time that is there already stays. */
+  forgetName(owner: MemoryScope, key: string, at: string | null) {
+    const before = this.names(owner).find((name) => name.key === key);
+    this.note("names", { botId: owner.botId, projectId: owner.projectId, key, ...(before ? { was: before.at } : {}) });
+    this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
+      ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = max(COALESCE(forgotten_at, ''), excluded.forgotten_at)`)
+      .run(owner.projectId ?? owner.botId ?? "", key, at);
+  }
+
+  /** Stores a value that the change under way saves. */
+  save(memoryId: string, version: MemoryVersion) {
+    this.db.prepare("INSERT INTO memory_versions VALUES (?, ?, ?)")
+      .run(version.versionId, memoryId, JSON.stringify({ ...version, seq: this.current!.seq }));
+    this.note("saved", version.versionId);
+  }
+
+  /** Takes a value out of memory and keeps it here. `movedTo` is the value that a correction put in its place, or null. */
+  end(versionId: string, movedTo?: string | null) {
+    this.db.prepare(`INSERT INTO ended_memories (version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, until_seq, how, moved_to, place)
+      SELECT version_id, memory_id, bot_id, project_id, key, applies_to, created_at, data, ?, ?, ?, place FROM ${values} WHERE version_id = ?`)
+      .run(this.current!.seq, movedTo === undefined ? "undone" : "moved", movedTo ?? null, versionId);
+    this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
+    if (movedTo === undefined) this.note("undone", versionId);
+    else this.note("moved", { from: versionId, to: movedTo });
+  }
+
+  /** The undone values that were saved from a chat. */
+  undoneFrom(chatId: string): string[] {
+    return this.db.prepare("SELECT version_id AS id FROM ended_memories WHERE how = 'undone' AND json_extract(data, '$.sourceConversationId') = ? ORDER BY rowid")
+      .all(chatId).map((row) => row.id as string);
+  }
+
+  /** Whether this value was undone and is still here. */
+  isUndone(versionId: string): boolean {
+    return this.db.prepare("SELECT 1 FROM ended_memories WHERE version_id = ? AND how = 'undone'").get(versionId) !== undefined;
+  }
+
+  /** The memory that an ended value was in. */
+  endedPlace(versionId: string) {
+    return this.db.prepare("SELECT memory_id AS id, bot_id AS botId, project_id AS projectId, key FROM ended_memories WHERE version_id = ?")
+      .get(versionId) as unknown as Pick<MemoryPlace, "id" | "botId" | "projectId" | "key">;
+  }
+
+  /** The values taken out of a memory, also of an earlier one of the same owner, name and case: it got a new id when it was saved again. */
+  endedOf(memoryId: string): string[] {
+    return this.db.prepare(`SELECT version_id AS id FROM ended_memories WHERE memory_id = ?1 OR EXISTS (
+      SELECT 1 FROM memories WHERE id = ?1 AND bot_id IS ended_memories.bot_id AND project_id IS ended_memories.project_id
+        AND key = ended_memories.key AND applies_to = ended_memories.applies_to)`).all(memoryId).map((row) => row.id as string);
+  }
+
+  /**
+   * Erases values for good, with the copies that corrections left of them in
+   * other projects, and notes which past states lack something from now on.
+   * Gives the owners who had them.
+   */
+  erase(versionIds: string[]): MemoryScope[] {
+    const all = this.db.prepare(`WITH RECURSIVE gone(id) AS (SELECT value FROM json_each(?)
+      UNION SELECT version_id FROM ended_memories JOIN gone ON moved_to = gone.id) SELECT id FROM gone`)
+      .all(JSON.stringify(versionIds)).map((row) => row.id);
+    const gone = JSON.stringify(all);
+    const lacking = this.db.prepare(`SELECT DISTINCT bot_id AS botId, project_id AS projectId, ${since} AS "from", COALESCE(until_seq, ?) AS "to"
+      FROM ${values} WHERE version_id IN (SELECT value FROM json_each(?))`)
+      .all(this.current!.seq, gone).map((row) => ({ ...row })) as unknown as Change["forgotten"];
+    this.db.prepare("DELETE FROM memory_versions WHERE id IN (SELECT value FROM json_each(?))").run(gone);
+    this.db.prepare("DELETE FROM ended_memories WHERE version_id IN (SELECT value FROM json_each(?))").run(gone);
+    this.note("forgotten", ...lacking);
+    return lacking.map(({ botId, projectId }) => ({ botId, projectId }));
+  }
+
+  /** Every value these owners had after change `n`, in the order they were saved, with its memory. */
+  valuesAt(n: number, owners: MemoryScope[]) {
+    return this.db.prepare(`SELECT memory_id AS id, bot_id AS botId, project_id AS projectId, key, applies_to AS appliesTo, created_at AS createdAt, data
+      FROM ${values} WHERE ${since} <= ?1 AND (until_seq IS NULL OR until_seq > ?1)
+        AND COALESCE(project_id, bot_id, '') IN (SELECT value FROM json_each(?2)) ORDER BY created_at, ${since}, place`)
+      .all(n, JSON.stringify(owners.map(({ botId, projectId }) => projectId ?? botId ?? "")))
+      .map(({ data, ...memory }) => ({ ...memory as unknown as MemoryPlace, version: versionOf(data) }));
+  }
+
+  /** All that was done after change `n`. */
+  after(n: number): Change {
+    const all = nothing();
+    for (const row of this.db.prepare("SELECT data FROM memory_changes WHERE seq > ? ORDER BY seq").all(n))
+      for (const [kind, entries] of Object.entries(JSON.parse(row.data as string)))
+        (all[kind as keyof Change] as unknown[]).push(...entries as unknown[]);
+    return all;
+  }
+
+  /** What was missing from the states loaded up to change `n`. */
+  loadedGaps(n: number): Gap[] {
+    return this.db.prepare("SELECT value FROM memory_changes, json_each(data, '$.gaps') WHERE seq <= ?").all(n).map((row) => JSON.parse(row.value as string));
+  }
+
+  /** Keeps what a deleted chat left behind, without its links to it. */
+  unlink(chatId: string) {
+    this.db.prepare(`UPDATE ended_memories SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
+      WHERE json_extract(data, '$.sourceConversationId') = ?`).run(chatId);
+    this.db.prepare("UPDATE memory_changes SET run_id = NULL, chat_id = NULL, data = json_remove(data, '$.questions', '$.chats') WHERE chat_id = ?").run(chatId);
+  }
+}

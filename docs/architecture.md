@@ -8,7 +8,7 @@ adds, moves or removes an area.
 | Area | Paths | Owns | Uses |
 |---|---|---|---|
 | Service | `server/`, except `server/memory/` | Records, routes, agent runs (`runs.ts`: each run from the question to its end, Stop and shutdown), app protocol, Browser and Files apps, the Browser's ad blocking rules and web search, tab search by meaning, connections to the model providers and Parallel (`provider-connection.ts`, `key-gate.ts`), the NordVPN check of web search and the Browser (`nordvpn.ts`), the VPN sites list (`vpn-sites.ts`) | `shared/`, Memory's `index.ts` |
-| Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
+| Memory | `server/memory/` | How Relay remembers: memories and their earlier and planned values, the numbered changes to them from which any past state is rebuilt (`history.ts`, `state.ts`), projects with their pages and suggestions, which project a question starts in, the agent's memory and project tools, what each step is given, the check after a reply, `/api/memories` and `/api/projects`. `index.ts` is its interface; `host.ts` is what it asks of its host, which is `Store` | `shared/`, `server/word-search.ts` |
 | Embedder | `embedder/` | The tab search's embedding engine in Python, a child process of `server/tab-search-engine.ts` that runs the model on the GPU | its pinned packages |
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
@@ -89,8 +89,16 @@ client and the web page from the same records.
   "the host's SQL names no memory table" and "memory's SQL names no table of
   its host", which allows `server/memory/upgrade.ts`: it reads `messages` once,
   for databases from before 2026-12-25. Not checked by a rule: the foreign
-  keys. Memory's tables refer to `bots` and `runs`, and `conversations` and
+  keys. Memory's `run_memories` refers to `runs`, and `conversations` and
   `messages` refer to `projects`.
+- Not checked by a rule: whatever changes a value, a project, its page, or the
+  project of a chat or a question does it inside `History.change`, which numbers
+  it. Only the project a question starts in and the removal of a deleted chat's
+  links have no number. An undone value, or one that a correction moved, goes to
+  `ended_memories`. Only `history.ts` reads the values there, to rebuild past
+  states for tests, and a Forget erases them there too. An older release inserts into
+  memory's tables by position, so a new column goes into a table's JSON or
+  into a table of its own.
 - Only `flutter/lib/windows_web_view.dart` imports `webview_all_windows`.
   Checked by "Windows web view stays in its adapter", which allows that file.
 - Not checked by a rule: the text the tab search shares reaches only

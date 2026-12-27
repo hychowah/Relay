@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
@@ -135,8 +135,11 @@ export class Store implements MemoryHost {
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
+    // Before the first write, which makes the other two files with the first one's mode.
+    if (path !== ":memory:") for (const file of [path, `${path}-wal`, `${path}-shm`]) if (existsSync(file)) chmodSync(file, 0o600);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA secure_delete = ON;
       PRAGMA foreign_keys = ON;
       CREATE TABLE IF NOT EXISTS conversations (
         id TEXT PRIMARY KEY, session_id TEXT NOT NULL, title TEXT NOT NULL, created_at TEXT NOT NULL
@@ -342,10 +345,13 @@ export class Store implements MemoryHost {
     projectId: string | null = null,
   ): Conversation {
     const id = randomUUID();
-    this.db
-      .prepare(`INSERT INTO conversations (id, session_id, title, created_at, bot_id, reasoning_effort, project_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, sessionId, title, new Date().toISOString(), botId, reasoningEffort, projectId);
+    this.transaction(() => {
+      this.db
+        .prepare(`INSERT INTO conversations (id, session_id, title, created_at, bot_id, reasoning_effort)
+          VALUES (?, ?, ?, ?, ?, ?)`)
+        .run(id, sessionId, title, new Date().toISOString(), botId, reasoningEffort);
+      if (projectId) this.memory.placeChat(id, projectId);
+    });
     return this.conversation(id)!;
   }
 
@@ -403,6 +409,8 @@ export class Store implements MemoryHost {
       this.memory.chatDeleted(id);
       this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
     });
+    // The write-ahead log still held what was deleted.
+    this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   }
 
   /** Adds one visit, or one address-bar open, to the page's row. Either may arrive first. */

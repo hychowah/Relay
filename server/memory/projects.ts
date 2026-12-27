@@ -4,7 +4,7 @@ import { namesOne, plain, quoting } from "../word-search.ts";
 import { MemoryError } from "./error.ts";
 import type { MemoryHost } from "./host.ts";
 import { type MemoryStore, tidy } from "./memory-store.ts";
-import { type ProjectStore, undecided } from "./project-store.ts";
+import { firstLine, type ProjectStore, undecided } from "./project-store.ts";
 
 /** The most a page holds: about one screen, and it is given to the model at every step. */
 const pageLimit = 4000;
@@ -67,8 +67,6 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
   const saidIn = (run: Run, project: { id: string; name: string }) => namesOne(
     host.chat(run.conversationId)!.messages.find((message) => message.id === run.messageId)!.text, project.name,
     store.list().filter(({ id }) => id !== project.id).map(({ name }) => name));
-  /** What a page says first, for the agent to know the project by. */
-  const about = (page: string) => page.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#"))?.slice(0, 200) ?? "";
 
   /**
    * Moves an ended question, with what it saved in its project, to the one
@@ -120,7 +118,7 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
         message: messages.find((message) => message.id === item.messageId)?.text.slice(0, 200), project: item.projectId ? store.nameOf(item.projectId) : null }));
       return {
         project: own ? { name: own.name, chosenBy: chosen ? "user" : "relay", page: own.page } : null,
-        otherProjects: all.filter((project) => project !== own).map(({ name, page }) => chosen ? { name } : { name, about: about(page.text) }),
+        otherProjects: all.filter((project) => project !== own).map(({ name, page }) => chosen ? { name } : { name, about: firstLine(page.text) }),
         ...(moved.length ? { movedByUser: moved } : {}),
       };
     },

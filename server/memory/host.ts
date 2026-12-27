@@ -17,10 +17,12 @@ export type Placed = Pick<Run, "projectId" | "projectBy" | "projectFirst">;
  * What memory needs from Relay. They share a database, but memory's queries
  * reach Relay's own records only through this, except one in `upgrade.ts`.
  *
- * Memory's tables also have foreign keys to two of the host's, so a host must
- * have the tables `bots(id)` and `runs(id)`. A run needs its row before
- * `context` or `project_read`, and a bot before a save for it. Deleting a run
- * deletes what memory recorded of its steps.
+ * One of memory's tables also has a foreign key to the host's `runs(id)`. A run
+ * needs its row before `context` or `project_read`, and deleting a run deletes
+ * what memory recorded of its steps.
+ *
+ * A forget is gone from the file's bytes only when the host opens the database
+ * with `secure_delete` on.
  */
 export interface MemoryHost {
   /** Undefined when it is deleted or in Trash. */

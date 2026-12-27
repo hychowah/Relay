@@ -16,7 +16,7 @@ void main() {
   testWidgets('Undo takes back the value that stands, then the one before', (
     tester,
   ) async {
-    final undone = <String>[];
+    final undone = <String>[], forgotten = <String>[];
     // Two replies: the second corrected the first's memory.
     final first = [
       save('a', {'id': 'm1', 'versionId': 'v1', 'content': 'Use 4 spaces.'}),
@@ -26,24 +26,29 @@ void main() {
     final second = [
       save('d', {'id': 'm1', 'versionId': 'v2', 'content': 'Use 2 spaces.'}),
     ];
-    Future<void> show(Set<String> ids, Map<String, String> versions) =>
-        tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: Column(
-                children: [
-                  for (final tools in [first, second])
-                    MemorySaves(
-                      tools: tools,
-                      memoryIds: ids,
-                      versions: versions,
-                      onUndo: (id) async => undone.add(id),
-                    ),
-                ],
-              ),
-            ),
+    Future<void> show(
+      Set<String> ids,
+      Map<String, String> versions, [
+      Set<String> takenBack = const {},
+    ]) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              for (final tools in [first, second])
+                MemorySaves(
+                  tools: tools,
+                  memoryIds: ids,
+                  versions: versions,
+                  undone: takenBack,
+                  onUndo: (id) async => undone.add(id),
+                  onForget: (id) async => forgotten.add(id),
+                ),
+            ],
           ),
-        );
+        ),
+      ),
+    );
 
     await show({'m1'}, {'v1': 'replaced', 'v2': 'stands'});
     expect(find.text('Remembered: Use 4 spaces.'), findsOneWidget);
@@ -59,13 +64,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(undone, ['v2']);
 
-    await show({'m1'}, {'v1': 'stands'});
+    await show({'m1'}, {'v1': 'stands'}, {'v2'});
     expect(find.text('Undone: Use 2 spaces.'), findsOneWidget);
     expect(find.text('Undo'), findsOneWidget, reason: 'On the first again');
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(forgotten, isEmpty, reason: 'So does Forget for good');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Forget for good'));
+    await tester.pumpAndSettle();
+    expect(undone, ['v2']);
+    expect(forgotten, ['v2']);
+
+    await show({}, {}, {'v1'});
+    expect(
+      find.text('Undone: Use 4 spaces.'),
+      findsOneWidget,
+      reason: 'Relay still keeps it, though the memory is gone',
+    );
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
 
     await show({}, {});
     expect(find.text('Forgotten: Use 4 spaces.'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
   });
 
   testWidgets('a line says when its value holds; an old save has no Undo', (
@@ -85,10 +107,18 @@ void main() {
                 'projectName': 'Arm',
               }),
               save('b', {'id': 'm2', 'content': 'Use tables.'}),
+              save('c', {
+                'id': 'm1',
+                'versionId': 'v0',
+                'content': 'size',
+                'forgotten': true,
+              }),
             ],
             memoryIds: const {'m1', 'm2'},
             versions: const {'v1': 'replaced'},
+            undone: const {},
             onUndo: (_) async {},
+            onForget: (_) async {},
           ),
         ),
       ),
@@ -100,6 +130,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Remembered: Use tables.'), findsOneWidget);
+    expect(
+      find.text('Forgotten: size'),
+      findsOneWidget,
+      reason: 'Though the memory has another value',
+    );
     expect(find.text('Undo'), findsNothing);
   });
 }

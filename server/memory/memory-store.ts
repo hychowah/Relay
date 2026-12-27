@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { MemoryError } from "./error.ts";
+import { type History, versionOf } from "./history.ts";
 import type { Memory, MemoryValue, MemoryVersion, SavedMemory, Snapshot } from "../../shared/types.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 import type { ProjectStore } from "./project-store.ts";
@@ -62,13 +64,15 @@ const owner = "COALESCE(memories.project_id, memories.bot_id, '')";
 /** The memories, their values and what each run was given of them. */
 export class MemoryStore {
   private db: DatabaseSync;
-  private host: Pick<MemoryHost, "rewriteTools" | "transaction" | "clock">;
-  private projects: Pick<ProjectStore, "forget">;
+  private host: Pick<MemoryHost, "rewriteTools" | "clock">;
+  private projects: Pick<ProjectStore, "forget" | "dropCopies">;
+  private history: History;
 
-  constructor(db: DatabaseSync, host: Pick<MemoryHost, "rewriteTools" | "transaction" | "clock">, projects: Pick<ProjectStore, "forget">) {
+  constructor(db: DatabaseSync, host: Pick<MemoryHost, "rewriteTools" | "clock">, projects: Pick<ProjectStore, "forget" | "dropCopies">, history: History) {
     this.db = db;
     this.host = host;
     this.projects = projects;
+    this.history = history;
   }
 
   /** Clears the records of past runs of every memory that is gone: before 2026-12-26 a forget left them as they were. */
@@ -77,13 +81,9 @@ export class MemoryStore {
     this.clearRecords(({ id }) => id !== undefined && !exists.get(id));
   }
 
-  private insert(memoryId: string, version: MemoryVersion) {
-    this.db.prepare("INSERT INTO memory_versions VALUES (?, ?, ?)").run(version.versionId, memoryId, JSON.stringify(version));
-  }
-
   private versions(memoryId: string): MemoryVersion[] {
     return this.db.prepare("SELECT data FROM memory_versions WHERE memory_id = ? ORDER BY rowid")
-      .all(memoryId).map((row) => JSON.parse(row.data as string));
+      .all(memoryId).map((row) => versionOf(row.data));
   }
 
   private read(where: string, value: string): Memory[] {
@@ -118,7 +118,7 @@ export class MemoryStore {
   }
 
   /** What tells a conversation how each save made in it stands now, though the conversation has moved to another project. */
-  savesFrom(conversationId: string): Pick<Snapshot, "memoryIds" | "memoryVersions"> {
+  savesFrom(conversationId: string): Pick<Snapshot, "memoryIds" | "memoryVersions" | "undoneVersions"> {
     const saved = this.read(`id IN (SELECT memory_id FROM memory_versions
       WHERE json_extract(data, '$.sourceConversationId') = ?)`, conversationId);
     return {
@@ -128,6 +128,7 @@ export class MemoryStore {
         ...memory.earlier.map((version) => [version, "replaced"] as const),
       ]).filter(([version]) => version.sourceConversationId === conversationId)
         .map(([version, state]) => [version.versionId, state])),
+      undoneVersions: this.history.undoneFrom(conversationId),
     };
   }
 
@@ -139,31 +140,49 @@ export class MemoryStore {
   save(name: Partial<MemoryScope> & { key: string; appliesTo?: string }, value: MemoryValue): SavedMemory {
     const { botId = null, projectId = null } = name, ownerId = projectId ?? botId ?? "";
     const key = tidy(name.key), appliesTo = tidy(name.appliesTo ?? "");
-    if (!key || !value.content.trim()) throw new Error("Memory key and content are required");
+    if (!key || !value.content.trim()) throw new MemoryError("invalid", "Memory key and content are required");
     const forgotten = this.db.prepare("SELECT forgotten_at AS at FROM forgotten_memories WHERE scope = ? AND key = ?")
       .get(ownerId, key);
     if (forgotten && !outlives(value, (forgotten.at as string | null) ?? ""))
-      throw new Error("The user forgot this memory. Save it only if they state it again.");
-    return this.host.transaction(() => {
+      throw new MemoryError("conflict", "The user forgot this memory. Save it only if they state it again.");
+    return this.history.change(() => {
       const existing = this.db.prepare(`SELECT id FROM memories WHERE ${owner} = ? AND key = ? AND applies_to = ?`)
         .get(ownerId, key, appliesTo)?.id as string | undefined;
       const id = existing ?? randomUUID(), savedAt = timeNow(this.host);
       const version: MemoryVersion = { ...value, versionId: randomUUID(), savedAt };
       const { now, planned } = standing([...this.versions(id), version], localDay(this.host.clock.now()));
-      if (now !== version && !planned.includes(version)) throw new Error("The user has already said something newer or plainer about this.");
-      if (!existing) this.db.prepare("INSERT INTO memories (id, bot_id, project_id, key, applies_to, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .run(id, botId, projectId, key, appliesTo, savedAt);
-      this.insert(id, version);
+      if (now !== version && !planned.includes(version)) throw new MemoryError("conflict", "The user has already said something newer or plainer about this.");
+      if (!existing) this.history.addMemory({ id, botId, projectId, key, appliesTo, createdAt: savedAt });
+      this.history.save(id, version);
       return { id, botId, projectId, key, appliesTo, ...version };
     });
   }
 
-  /** Takes back one value, so the value before it stands again. Taking back the only one forgets the memory, as of `at`. */
-  undo(versionId: string, at?: string) {
-    const memoryId = this.db.prepare("SELECT memory_id FROM memory_versions WHERE id = ?").get(versionId)?.memory_id as string | undefined;
-    if (!memoryId) throw new Error("Memory not found");
-    if (this.versions(memoryId).length === 1) this.remove(memoryId, [], at, false);
-    else this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
+  /**
+   * Takes back one value, so the value before it stands again. It stays
+   * privately in the history. Taking back the only one also keeps its name
+   * from being saved again, unless the user says it at `at` or later, and
+   * clears the records of past runs. A wrong save says nothing against the
+   * user's own page, but the agent's waiting suggestion may hold it.
+   */
+  undo(versionId: string, at = timeNow(this.host)) {
+    const id = this.db.prepare("SELECT memory_id FROM memory_versions WHERE id = ?").get(versionId)?.memory_id as string | undefined;
+    if (!id) throw new MemoryError("missing", "Memory not found.");
+    const memory = this.place(id)!;
+    this.history.change(() => {
+      this.history.end(versionId);
+      if (this.versions(id).length) return;
+      this.history.forgetName(memory, memory.key, at);
+      this.projects.forget(memory.projectId, memory.key, [], []);
+      this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
+      this.clearMemory({ ...memory, id }, []);
+    });
+  }
+
+  /** Whose a memory is, and its name. */
+  private place(id: string) {
+    return this.db.prepare("SELECT bot_id AS botId, project_id AS projectId, key FROM memories WHERE id = ?")
+      .get(id) as unknown as MemoryScope & { key: string } | undefined;
   }
 
   /**
@@ -171,7 +190,8 @@ export class MemoryStore {
    * question, `messageId`, out of project `from` to project `to`, as said when it was said, or takes it back when
    * `to` is null. The values before it stand again in `from`, where nothing
    * counts as forgotten. In `to` it is not saved when the user has said
-   * something newer there. False when there was nothing to take.
+   * something newer there. False when there was nothing to take. Call it
+   * within a change.
    */
   move({ messageId, versionIds }: { messageId?: string; versionIds: string[] }, from: string, to: { id: string; name: string } | null): boolean {
     const saved = this.db.prepare(`SELECT memories.id, key, applies_to AS appliesTo, memory_versions.data FROM memory_versions
@@ -179,15 +199,19 @@ export class MemoryStore {
         SELECT value FROM json_each(?))) ORDER BY memory_versions.rowid`)
       .all(from, messageId ?? null, JSON.stringify(versionIds));
     for (const { id, key, appliesTo, data } of saved) {
-      const { versionId, savedAt: _, ...value } = JSON.parse(data as string) as MemoryVersion;
-      let now: object = { takenBack: true, sourceMessageId: value.sourceMessageId };
+      const { versionId, savedAt: _, ...value } = versionOf(data);
+      let moved: SavedMemory | undefined;
       try {
-        if (to) now = { ...this.save({ projectId: to.id, key: key as string, appliesTo: appliesTo as string }, value), projectName: to.name };
-      } catch { /* It does not stand there. */ }
+        if (to) moved = this.save({ projectId: to.id, key: key as string, appliesTo: appliesTo as string }, value);
+      } catch (error) {
+        if (!(error instanceof MemoryError)) throw error;
+        // It does not stand there.
+      }
       // The chat's line for the save says where it is now.
+      const now = moved ? { ...moved, projectName: to!.name } : { takenBack: true, sourceMessageId: value.sourceMessageId };
       this.host.rewriteTools(["memory_save"], (record) =>
         (record.output as Partial<SavedMemory> | null)?.versionId === versionId ? { ...record, output: now } : record);
-      this.db.prepare("DELETE FROM memory_versions WHERE id = ?").run(versionId);
+      this.history.end(versionId, moved?.versionId ?? null);
       const gone = this.db.prepare("DELETE FROM memories WHERE id = ? AND NOT EXISTS (SELECT 1 FROM memory_versions WHERE memory_id = memories.id)").run(id).changes > 0;
       // Forgetting it in `to` later would not reach the records of it here, such as a search that found it.
       this.clearRecords((entry) => entry.id === id && (gone || entry.versionId === undefined));
@@ -198,36 +222,54 @@ export class MemoryStore {
   /**
    * Forgets a memory with every value it had, or, when the user asked at
    * `asked` and the agent does it later, every value but those they said since.
+   * Only what the user says then or later brings its key back. The pages of
+   * the projects where the memory was seen may hold the values too. One that
+   * has only undone or moved values left loses those.
    */
   forget(id: string, asked?: string) {
-    this.remove(id, asked === undefined ? [] : this.versions(id).filter((version) => outlives(version, asked)), asked);
+    const memory = this.place(id), ended = this.history.endedOf(id);
+    if (!memory) return this.forgetEnded(ended);
+    const versions = this.versions(id), kept = asked === undefined ? [] : versions.filter((version) => outlives(version, asked));
+    const gone = versions.filter((version) => !kept.includes(version));
+    this.history.change(() => {
+      this.history.forgetName(memory, memory.key, asked ?? timeNow(this.host));
+      this.erase([...gone.map((version) => version.versionId), ...ended], memory);
+      this.projects.forget(memory.projectId, memory.key, gone.map((version) => version.content), kept.map((version) => version.content));
+      if (!kept.length) this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
+      this.clearMemory({ ...memory, id }, kept.map((version) => version.versionId));
+    });
   }
 
-  /**
-   * Removes a memory's values but `kept`, from the records of past runs too.
-   * Only what the user says at `at` or later brings its key back. The pages of
-   * the projects where the memory was seen may hold the values too. A save that
-   * is undone was wrong, which says nothing against the user's own page, so
-   * `fromPage` is false for it.
-   */
-  private remove(id: string, kept: MemoryVersion[], at = timeNow(this.host), fromPage = true) {
-    const row = this.db.prepare("SELECT bot_id AS botId, project_id AS projectId, key FROM memories WHERE id = ?")
-      .get(id) as unknown as MemoryScope & { key: string } | undefined;
-    if (!row) throw new Error("Memory not found");
-    const keptIds = kept.map((version) => version.versionId);
-    this.host.transaction(() => {
-      this.db.prepare(`INSERT INTO forgotten_memories VALUES (?, ?, ?)
-        ON CONFLICT(scope, key) DO UPDATE SET forgotten_at = max(COALESCE(forgotten_at, ''), excluded.forgotten_at)`)
-        .run(row.projectId ?? row.botId ?? "", row.key, at);
-      const gone = fromPage ? this.versions(id).filter((version) => !keptIds.includes(version.versionId)) : [];
-      this.projects.forget(row.projectId, row.key, gone.map((version) => version.content), kept.map((version) => version.content));
-      if (kept.length) this.db.prepare("DELETE FROM memory_versions WHERE memory_id = ? AND id NOT IN (SELECT value FROM json_each(?))")
-        .run(id, JSON.stringify(keptIds));
-      else this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
-      this.clearRecords((entry) => entry.id === undefined
-        ? tidy(entry.key ?? "") === row.key && entry.scope === scopeOf(row)
-        : entry.id === id && !keptIds.includes(entry.versionId ?? ""));
+  /** Forgets one undone value for good. */
+  forgetUndone(versionId: string) {
+    this.forgetEnded(this.history.isUndone(versionId) ? [versionId] : []);
+  }
+
+  /** Forgets ended values of one memory. Its other values, and whether its name may be saved again, stay as they are. */
+  private forgetEnded(versionIds: string[]) {
+    const memory = versionIds.length ? this.history.endedPlace(versionIds[0]) : undefined;
+    if (!memory) throw new MemoryError("missing", "Memory not found.");
+    this.history.change(() => {
+      this.erase(versionIds, memory);
+      this.projects.forget(memory.projectId, memory.key, [], []);
+      this.clearMemory(memory, [...this.versions(memory.id).map((version) => version.versionId), ...this.history.endedOf(memory.id)]);
     });
+  }
+
+  /** Erases values of a memory with their moved copies. Where they were seen, the kept versions of the page and, in a project they were moved from, the waiting suggestion may hold them too. */
+  private erase(versionIds: string[], { projectId, key }: MemoryScope & { key: string }) {
+    this.projects.dropCopies(projectId);
+    for (const from of new Set(this.history.erase(versionIds).map((owner) => owner.projectId))) if (from !== projectId) {
+      this.projects.dropCopies(from);
+      this.projects.forget(from, key, [], []);
+    }
+  }
+
+  /** Takes a memory's values but `keptIds` out of the records of past runs. */
+  private clearMemory(memory: MemoryScope & { id: string; key: string }, keptIds: string[]) {
+    this.clearRecords((entry) => entry.id === undefined
+      ? tidy(entry.key ?? "") === memory.key && entry.scope === scopeOf(memory)
+      : entry.id === memory.id && !keptIds.includes(entry.versionId ?? ""));
   }
 
   /**
@@ -260,6 +302,7 @@ export class MemoryStore {
   unlink(conversationId: string) {
     this.db.prepare(`UPDATE memory_versions SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
       WHERE json_extract(data, '$.sourceConversationId') = ?`).run(conversationId);
+    this.history.unlink(conversationId);
   }
 
   /** What a run's steps gave the model, in order, and when; `at` is null for a run from before that was recorded. A value since undone or forgotten has only its id. */
@@ -271,7 +314,7 @@ export class MemoryStore {
       WHERE run_id = ? ORDER BY rowid`).all(runId).map(({ versions, pageVersion, projectId, times, ...row }) => ({
       ...row as { model: string; characters: number; leftOut: number; steps: number }, at: times === null ? null : JSON.parse(times as string) as string[], pageVersion: pageVersion as number | null, projectId: projectId as string | null, memories: (JSON.parse(versions as string) as string[]).map((versionId) => {
         const found = value.get(versionId);
-        return found ? { key: found.key as string, ...JSON.parse(found.data as string) as MemoryVersion } : { versionId, removed: true as const };
+        return found ? { key: found.key as string, ...versionOf(found.data) } : { versionId, removed: true as const };
       }),
     }));
   }

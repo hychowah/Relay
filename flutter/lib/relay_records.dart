@@ -187,6 +187,9 @@ class ConversationSnapshot {
       memoryIds = ((json['memoryIds'] as List?) ?? []).cast<String>().toSet(),
       memoryVersions = ((json['memoryVersions'] as Json?) ?? {})
           .cast<String, String>(),
+      undoneVersions = ((json['undoneVersions'] as List?) ?? [])
+          .cast<String>()
+          .toSet(),
       openSuggestions = ((json['openSuggestions'] as List?) ?? [])
           .cast<String>()
           .toSet(),
@@ -208,6 +211,10 @@ class ConversationSnapshot {
   /// The values saved from this conversation that remain: `stands` or
   /// `replaced`. One missing here was undone or forgotten.
   final Map<String, String> memoryVersions;
+
+  /// The values saved from this conversation that were undone. Relay keeps
+  /// them privately, for tests, until the user forgets them for good.
+  final Set<String> undoneVersions;
 
   /// The project pages suggested here that still wait for the user.
   final Set<String> openSuggestions;

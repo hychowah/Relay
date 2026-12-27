@@ -213,6 +213,8 @@ class RelayApi {
       _request('/api/memories/$id', null, 'DELETE');
   Future<void> undoMemory(String versionId) =>
       _request('/api/memories/versions/$versionId', null, 'DELETE');
+  Future<void> forgetUndone(String versionId) =>
+      _request('/api/memories/undone/$versionId', null, 'DELETE');
 
   Future<void> markWrong(String conversation, String message, String note) =>
       _request('/api/conversations/$conversation/messages/$message/wrong', {

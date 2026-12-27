@@ -298,3 +298,14 @@ test("a request to forget reaches only what was said before it, and clears that 
   assert.doesNotMatch(await records(), /(Short|One-line|Long|Medium|Loud) answers/);
   assert.match(await records(), /Only tables/);
 });
+
+test("what is not there answers 404, and a refused save says why", async (t) => {
+  const { request } = setup(t, async () => "");
+  const status = async (path: string) => (await request(path, "DELETE")).status;
+  const { id, versionId } = await (await request("/api/memories", "POST", { key: "tone", content: "Plain." })).json() as SavedMemory;
+  assert.deepEqual([await status("/api/memories/none"), await status("/api/memories/versions/none"), await status(`/api/memories/undone/${versionId}`)],
+    [404, 404, 404], "One that stands is not undone");
+  assert.equal(await status(`/api/memories/versions/${versionId}`), 200);
+  assert.deepEqual([await status(`/api/memories/versions/${versionId}`), await status(`/api/memories/${id}`), await status(`/api/memories/${id}`)],
+    [404, 200, 404], "With only an undone value left, it can still be forgotten");
+});

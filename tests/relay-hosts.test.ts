@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -28,6 +28,7 @@ function status(port: number, host: string, path: string) {
 // The real service, as started on the host.
 test("the service answers the Flutter app's routes, and only requests that name its own address", async (t) => {
   const dataDir = mkdtempSync(join(tmpdir(), "relay-hosts-"));
+  chmodSync(dataDir, 0o755);
   const port = await freePort();
   // Explicit environment: no .env, so no provider keys reach the child.
   const child = spawn(process.execPath, ["server/index.ts"], {
@@ -53,6 +54,7 @@ test("the service answers the Flutter app's routes, and only requests that name 
     await new Promise((done) => setTimeout(done, 200));
   }
 
+  assert.equal(statSync(dataDir).mode & 0o777, 0o700, "Its data folder is closed to others");
   for (const host of [`localhost:${port}`, "relay.test:10001"])
     assert.equal(await status(port, host, "/api/config"), 200, host);
   // One service for both clients: the Flutter app's host page and routes

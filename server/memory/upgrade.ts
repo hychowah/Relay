@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { MemoryVersion } from "../../shared/types.ts";
-import type { MemoryHost } from "./host.ts";
+import { clearFreeSpace } from "./history.ts";
+import { type MemoryHost, timeNow } from "./host.ts";
+
+const memoryColumns = `id TEXT PRIMARY KEY, bot_id TEXT, key TEXT NOT NULL,
+        applies_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', project_id TEXT REFERENCES projects(id)`;
 
 /** Makes memory's tables where they are missing, and brings those of an older database up to date. */
-export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction">) {
+export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock">) {
+  const has = (table: string) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(table) !== undefined;
+  const beforeHistory = has("memories") && !has("memory_changes");
   // Before the memories that name a project.
   db.exec(`CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -15,8 +21,7 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
     )`);
   db.exec(`
       CREATE TABLE IF NOT EXISTS memories (
-        id TEXT PRIMARY KEY, bot_id TEXT REFERENCES bots(id), key TEXT NOT NULL,
-        applies_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', project_id TEXT REFERENCES projects(id)
+        ${memoryColumns}
       );
       CREATE TABLE IF NOT EXISTS memory_versions (
         id TEXT PRIMARY KEY, memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE, data TEXT NOT NULL
@@ -32,8 +37,41 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
       CREATE INDEX IF NOT EXISTS run_memories_run ON run_memories(run_id);
     `);
   migrate(db, host);
+  releaseBots(db, host);
   db.exec(`DROP INDEX IF EXISTS memory_name;
       CREATE UNIQUE INDEX IF NOT EXISTS memory_place ON memories (COALESCE(project_id, bot_id, ''), key, applies_to)`);
+  // Until 2026-12-27 deleted text stayed in the file's free space.
+  if (beforeHistory) clearFreeSpace(db);
+  // An older release works beside these but does not know them: its changes get
+  // no number, and its forgets do not reach them. Emptying both before it runs
+  // makes this release begin a new history after it.
+  host.transaction(() => {
+    db.exec(`CREATE TABLE IF NOT EXISTS memory_changes (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run_id TEXT, chat_id TEXT, data TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS ended_memories (
+        version_id TEXT PRIMARY KEY, memory_id TEXT NOT NULL, bot_id TEXT, project_id TEXT, key TEXT NOT NULL, applies_to TEXT NOT NULL,
+        created_at TEXT NOT NULL, data TEXT NOT NULL, until_seq INTEGER NOT NULL, how TEXT NOT NULL, moved_to TEXT, place INTEGER NOT NULL
+      )`);
+    // The baseline: what is here now is known from this change on, and no state before it.
+    if (!db.prepare("SELECT 1 FROM memory_changes").get()) db.prepare("INSERT INTO memory_changes (at, data) VALUES (?, '{}')").run(timeNow(host));
+  });
+}
+
+/** Until 2026-12-27 a memory's bot was a foreign key to the host's table. SQLite can only make the table anew without it. */
+function releaseBots(db: DatabaseSync, host: Pick<MemoryHost, "transaction">) {
+  if (!db.prepare("PRAGMA foreign_key_list(memories)").all().some((key) => key.table === "bots")) return;
+  // Or else dropping the old table would delete every value with it.
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
+    host.transaction(() => db.exec(`CREATE TABLE memories_without_key (${memoryColumns});
+      INSERT INTO memories_without_key (rowid, id, bot_id, key, applies_to, created_at, project_id)
+        SELECT rowid, id, bot_id, key, applies_to, created_at, project_id FROM memories;
+      DROP TABLE memories;
+      ALTER TABLE memories_without_key RENAME TO memories`));
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
 }
 
 /** Before 2026-12-25 a memory held one value, in its own row, and a forgotten key had no date, which stays unknown. */

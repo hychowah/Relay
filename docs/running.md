@@ -215,6 +215,18 @@ Records are stored in `RELAY_DATA_DIR` (default `runtime/`). To back up, stop
 Relay and copy that whole folder; restore it to the same path. The folder also
 may contain API keys in `provider-keys/` and passes in `key-gate/`. Keep backups private.
 
+At each start Relay closes the folder and its database to other accounts on
+the computer (modes `0700` and `0600`), so a program that reads them must run
+as the same user. Forgetting a memory clears it from the database file, which
+pauses Relay for about a second per 150 MB. It does not reach your backups, and
+the original message stays in its chat.
+
+To go back to a release without the memory history (`server/memory/history.ts`),
+restore a copy of the database from before the upgrade, or stop Relay and empty
+the tables `memory_changes` and `ended_memories` first. That release does not
+know them, so what the user forgets there would stay in them. Emptying them
+deletes the private copies of undone memories, and the history starts anew.
+
 ## Manage app servers
 
 The Flutter app can start and stop the servers of your local apps. Choose
