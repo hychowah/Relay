@@ -181,7 +181,7 @@ class ComparedCase extends StatelessWidget {
 
   Widget _unfolded(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall!;
-    final counted = seen.counted(item), tries = Compared.tries(item);
+    final counted = Compared.counted(item), tries = Compared.tries(item);
     final ids = {
       for (final tried in tries)
         for (final check in Compared.checks(tried)) check['id'] as String,
@@ -192,7 +192,7 @@ class ComparedCase extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        if (!seen.isWhole(item))
+        if (done.length < seen.times)
           Text(
             'This test case does not count, because not every version has tried it to the end.',
             style: small,
@@ -201,7 +201,11 @@ class ComparedCase extends StatelessWidget {
           const LinearProgressIndicator()
         else
           for (final id in ids)
-            _check(context, id, counts: counted.contains(id)),
+            _check(
+              context,
+              id,
+              counts: item['counted'] == null || counted.contains(id),
+            ),
         for (final (side, _) in seen.sides.indexed) _times(context, side),
         if (done.isNotEmpty)
           Text(switch (item['chatSearch']) {

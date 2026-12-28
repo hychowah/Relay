@@ -237,19 +237,16 @@ void main() {
 
   testWidgets('while a comparison runs it can be scored again, and a test case '
       'that is not finished says nothing of its results', (tester) async {
-    final view =
-        openedComparison({
-            'Done': [
-              ['right'],
-              ['wrong'],
-            ],
-            'Half': [
-              ['to review'],
-              ['running'],
-            ],
-          }, status: 'running')
-          ..['counted'] = 1
-          ..['unjudged'] = 0;
+    final view = openedComparison({
+      'Done': [
+        ['right'],
+        ['wrong'],
+      ],
+      'Half': [
+        ['to review'],
+        ['running'],
+      ],
+    }, status: 'running')..['unjudged'] = 0;
     final relay = await open(tester, view);
     expect(find.text('Running'), findsOneWidget);
     expect(find.text('Not finished yet: 1 of 2 tries done.'), findsOneWidget);
@@ -272,6 +269,8 @@ void main() {
       ..['checks'] = [
         {'id': 'check 0', 'role': 'flagged', 'result': 'right', 'by': 'relay'},
       ];
+    view['cases'][1]['counted'] = ['check 0'];
+    view['counted'] = 2;
     relay.found[half['attempt'] as String] = [];
     view
       ..['status'] = 'done'
@@ -279,6 +278,43 @@ void main() {
       ..['unjudged'] = 1;
     await readAgain(tester);
     expect(find.text('Please judge: 1 of 1'), findsOneWidget);
+  });
+
+  testWidgets('a result that does not count is not there to be judged', (
+    tester,
+  ) async {
+    final view = openedComparison({
+      'Which paint?': [
+        ['to review'],
+        ['wrong'],
+      ],
+    });
+    view['cases'][0]['counted'] = <String>[];
+    await open(tester, view);
+    await tester.tap(find.text('Which paint?'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('This question does not count here'),
+      findsOneWidget,
+    );
+    expect(button('It is right'), findsNothing);
+  });
+
+  testWidgets('a comparison of an older Relay, which does not name the checks '
+      'that count, opens with its results', (tester) async {
+    final view = openedComparison({
+      'Which paint?': [
+        ['to review'],
+        ['wrong'],
+      ],
+    });
+    (view['cases'][0] as Json).remove('counted');
+    await open(tester, view);
+    await tester.tap(find.text('Which paint?'));
+    await tester.pumpAndSettle();
+    expect(find.text('The question of check 0'), findsOneWidget);
+    expect(find.textContaining('does not count'), findsNothing);
+    expect(button('It is right'), findsOneWidget);
   });
 
   testWidgets('a test case that cannot be used, what a forget took and a '

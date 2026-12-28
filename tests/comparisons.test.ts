@@ -101,6 +101,7 @@ test("a corrected check or another rubric scores the same results again, and eve
   await db.request("PUT", `/api/cases/${id}/checks`, { version, checks });
   const stale = await db.request("GET", `/api/comparisons/${first.id}`) as ComparisonView;
   assert.deepEqual([stale.outdated, stale.counted], [1, 3], "A result does not count for a check that it was not scored against");
+  assert.deepEqual(stale.cases[0].counted, checks.slice(1).map(({ id }) => id), "The checks that count are named, as many as the number says");
   const corrected = await again();
   assert.deepEqual([corrected.outdated, judged(corrected).map(([flagged]) => flagged), count()], [0, [["flagged", "right"], ["flagged", "right"]], 4]);
 

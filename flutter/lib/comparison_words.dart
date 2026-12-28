@@ -33,20 +33,11 @@ class Compared {
       {for (final side in sides) side['model'] == 'recorded'}.length > 1;
 
   /// How many tries a test case has when none is gone.
-  late final _tries = sides.fold(
-    0,
-    (sum, side) => sum + (side['times'] as int),
-  );
+  late final times = sides.fold(0, (sum, side) => sum + (side['times'] as int));
 
   static List<Json> tries(Json item) => (item['sides'] as List).cast<Json>();
   static List<Json> checks(Json tried) =>
       (tried['checks'] as List).cast<Json>();
-
-  /// Whether every version tried it to the end. Only then does it count.
-  bool isWhole(Json item) =>
-      item['unavailable'] == null &&
-      tries(item).length == _tries &&
-      tries(item).every((tried) => tried['status'] == 'done');
 
   /// Whether some version still tries it, or will.
   bool isUnderWay(Json item) =>
@@ -55,17 +46,10 @@ class Compared {
         item,
       ).any((tried) => const {'waiting', 'running'}.contains(tried['status']));
 
-  /// The checks that count, by their ids.
-  Set<String> counted(Json item) => {
-    if (isWhole(item))
-      for (final check in checks(tries(item).first))
-        if (tries(item).every(
-          (tried) => checks(tried).any(
-            (one) => one['id'] == check['id'] && one['result'] != 'not tested',
-          ),
-        ))
-          check['id'] as String,
-  };
+  /// The checks of a test case that count, by their ids. None where Relay is
+  /// older and does not name them.
+  static List<String> counted(Json item) =>
+      ((item['counted'] ?? const []) as List).cast<String>();
 
   /// What waits for a person's word: the results that Relay counts as such.
   /// Those of one question stand together, by the ids of their tries, which are

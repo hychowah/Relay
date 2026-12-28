@@ -410,6 +410,16 @@ Json openedComparison(
       <String, dynamic>{
         'id': id,
         'chatSearch': true,
+        'counted': [
+          for (final check in tries.first.indexed)
+            if (tries.every(
+              (results) =>
+                  !states.contains(results.first) &&
+                  results.length > check.$1 &&
+                  results[check.$1] != 'not tested',
+            ))
+              'check ${check.$1}',
+        ],
         'sides': [
           for (final (index, results) in tries.indexed)
             <String, dynamic>{
@@ -460,7 +470,10 @@ Json openedComparison(
     'cause': 'ranking',
     'chance': false,
     'cases': cases,
-    'counted': tried.values.fold(0, (sum, tries) => sum + tries.first.length),
+    'counted': cases.fold(
+      0,
+      (sum, item) => sum + (item['counted'] as List).length,
+    ),
     'unjudged': count(0, 'to review') + count(1, 'to review'),
     'outdated': 0,
     'leftOut': <String, dynamic>{},

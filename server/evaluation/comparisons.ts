@@ -97,10 +97,12 @@ export interface ComparisonView {
     /** Why its results cannot be shown now. */
     unavailable?: Unavailable | LeftOut;
     chatSearch: boolean | null;
+    /** The checks that count, by their ids. */
+    counted: string[];
     /** Those that are left, each with the place of its side in `sides` above, which is there once for each time that it tried. `ms`: how long the command took. `usd`: what a real model has cost for it. */
     sides: Array<{ side: number; attempt: string; status: AttemptStatus; ms?: number; usd?: number; checks: ComparedCheck[]; timing?: Timing; judgements: number }>;
   }>;
-  /** Checks that every side was tried on. Only they count. */
+  /** Checks that every side was tried on, in all cases. Only they count. */
   counted: number;
   /** Results that nobody can tell without a person, who has not said yet. */
   unjudged: number;
@@ -413,9 +415,9 @@ export class Comparisons {
     const { sides, leftOut, lacks, attempts: made, paid, ...comparison } = this.comparison(id), attempts = this.attempts<Outcome | null>("comparison_id = ?", id);
     const totals = sides.map((side) => ({ ...side, times: side.times ?? 1, right: 0, wrong: 0, notThere: 0, outOfReach: 0, toReview: 0, better: 0 }));
     const mixed = new Set(sides.map(({ model }) => model === original)).size > 1;
-    let counted = 0, outdated = 0;
+    let outdated = 0;
     const cases = [...new Set(attempts.map(({ caseId }) => caseId))].map((caseId): ComparisonView["cases"][number] => {
-      const row = this.cases.get(caseId)!, way = wayOf(comparison.kind, sides), key = `${JSON.stringify(way)} ${caseId}`, open = opened.get(key) ?? this.open(row, way), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side);
+      const row = this.cases.get(caseId)!, way = wayOf(comparison.kind, sides), key = `${JSON.stringify(way)} ${caseId}`, open = opened.get(key) ?? this.open(row, way), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side), counted: string[] = [];
       opened.set(key, open);
       const found = own.map((attempt) => "why" in open ? undefined : this.judged(attempt, open));
       if (found.length === totals.reduce((sum, { times }) => sum + times, 0) && found.every((tried) => tried !== undefined)) {
@@ -423,7 +425,7 @@ export class Comparisons {
         for (const { id } of found[0].checks) {
           const results = found.map((tried) => tried.checks.find((check) => check.id === id)?.result);
           if (results.some((verdict) => !verdict || verdict === "not tested")) continue;
-          counted++;
+          counted.push(id);
           results.forEach((verdict, index) => { totals[own[index].side][countedAs[verdict as Exclude<Verdict, "not tested">]]++; });
           if (mixed && new Set(found.map((tried) => tried.checks.find((check) => check.id === id)!.scores.answer.verdict === "not tested")).size > 1) continue;
           const of = totals.map((_, side) => results.filter((_, index) => own[index].side === side)), share = (side: Array<Verdict | undefined>) => side.filter((verdict) => verdict === "right").length / side.length;
@@ -432,14 +434,14 @@ export class Comparisons {
       }
       return {
         id: caseId, ..."why" in open ? { unavailable: blocked(this.host, this.flags, this.cases, row) ?? open.why } : {},
-        chatSearch: found.find((tried) => tried)?.chatSearch ?? null,
+        chatSearch: found.find((tried) => tried)?.chatSearch ?? null, counted,
         sides: own.map(({ id, side, status, outcome }, index) => ({ side, attempt: id, status, ...outcome ? { ms: outcome.ms } : {}, ...sides[side].provider ? { usd: paid?.costs[id] ?? 0 } : {}, checks: found[index]?.checks ?? [], ...found[index]?.timing ? { timing: found[index].timing } : {}, judgements: this.judgements(id).length })),
       };
     });
     const differs = [...differing(sides.map(({ memory }) => memory)), ...new Set(sides.map(({ model }) => model)).size > 1 ? ["model"] : []], chance = totals.some(({ provider, times }) => provider && times === 1);
     return {
       id, ...comparison, sides: totals, differs, chance, cause: !chance && differs.length === 1 && (differs[0] === "model" ? !mixed : sides.some(({ memory }) => Object.hasOwn(memory.stages, differs[0]))) ? differs[0] : null, cases,
-      counted, unjudged: totals.reduce((sum, { toReview }) => sum + toReview, 0), outdated, leftOut, lacks, removed: made - attempts.length,
+      counted: cases.reduce((sum, { counted }) => sum + counted.length, 0), unjudged: totals.reduce((sum, { toReview }) => sum + toReview, 0), outdated, leftOut, lacks, removed: made - attempts.length,
       ...paid ? { permission: permissionOf(paid, { models: [...new Set(sides.flatMap(({ model, provider }) => provider ? model! : []))], cases: cases.length, over: comparison.status !== "running" }) } : {},
     };
   }
