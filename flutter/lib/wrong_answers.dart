@@ -107,7 +107,7 @@ class _WrongAnswerDialogState extends State<_WrongAnswerDialog> {
       spacing: 16,
       children: [
         const Text(
-          'Relay keeps this answer for review, with what the agent was given. No memory changes. To correct one, say so in the chat.',
+          'Relay keeps this answer privately, with what the agent was given. To review it as a test case, on a computer: workspace menu, Test cases. No memory changes. To correct one, say so in the chat.',
         ),
         TextField(
           controller: note,

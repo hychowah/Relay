@@ -286,10 +286,9 @@ Each part of a case, its `inputs`, `expected` checks and `membership`, has
 versions with numbers of its own. `missing` says what each kind of replay lacks,
 worked out at each read: `retrieval` finds and picks the values again, `manager`
 also saves them again. Each is what a [private
-comparison](#compare-on-your-own-test-cases) of that name tries, the second with
-scripted models or the original calls only so far. A case shows
-only why it is `unavailable` while its chat is in Trash, or when its question was
-put in another project and no report of the case is about that.
+comparison](#compare-on-your-own-test-cases) of that name tries. A case shows
+only why it is `unavailable` while its chat is in Trash, or when its question
+was put in another project and no report of the case is about that.
 
 A forget reaches the cases (`forgotten.ts`). It takes the value out of every
 note and check that says it, and out of all that a person wrote in a case about

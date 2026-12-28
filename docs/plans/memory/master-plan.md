@@ -86,12 +86,11 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    replay, and the index of a past state made inside the side, with a model
    that lies among its own files. A model that lies elsewhere needs a way out
    of the side: the place for it is the message channel to the command.
-2. Slice 8: the screens, by [their working
-   design](phases/phase-08/working/screens.md). They come before the first
-   paid comparison, whose permission is given there.
-3. A first `manager` comparison with a real provider needs a spending limit
-   from the user. See first whether a model that thinks at length finishes
-   within the limit for one answer.
+2. Slice 8: the user checks the screens on the Mac. Then its [working
+   design](phases/phase-08/working/screens.md) goes.
+3. After that, a first `manager` comparison with a real provider. The user
+   allows it on its screen, with a spending limit. See first whether a model
+   that thinks at length finishes within the limit for one answer.
 4. One database shape: rebuild the four tables of older databases without the
    key to `projects` (`conversations`, `messages`, `memories`,
    `project_pages`), with a database copy first, before another manager goes

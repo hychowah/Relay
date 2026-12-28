@@ -11,18 +11,17 @@ To build, test or publish the app, see the [development guide](../docs/developme
 
 ## Chat
 
-Chat supports history, search and Trash, provider/model selection,
-conversation thinking effort, bots with app scopes, memory editing, lasting
-preferences and decisions the agent remembers without being asked (each shown
-under its reply, with Undo to return to the value before it; Relay keeps what
-you undo privately, for tests, until you press the bin there and then **Forget
-for good**, or its chat is deleted),
-[projects](#projects), a mark for a wrong answer, forwarding,
-Markdown with equations and citations, saved sources with their revisions and highlights,
-activity, checkpoints and app search. Desktop chat width is saved, and chat can
-fill the window on its own (chat-only mode); phones use an overlay, and
-while it is closed a slim progress line with Stop shows only while the agent
-works.
+Chat supports history, search and Trash, provider/model selection, conversation
+thinking effort, bots with app scopes, memory editing, lasting preferences and
+decisions the agent remembers without being asked (each shown under its reply,
+with Undo to return to the value before it; Relay keeps what you undo privately,
+for tests, until you press the bin there and then **Forget for good**, or its
+chat is deleted), [projects](#projects), a mark for a wrong answer, which makes
+a private [test case](#test-cases) of it, forwarding, Markdown with equations
+and citations, saved sources with their revisions and highlights, activity,
+checkpoints and app search. Desktop chat width is saved, and chat can fill the
+window on its own (chat-only mode); phones use an overlay, and while it is
+closed a slim progress line with Stop shows only while the agent works.
 
 Devices share one server. The conversation last opened on any device opens on
 each device when it starts or comes back to the front, unless that device chose
@@ -103,6 +102,35 @@ is separate from a bot: chats with different bots can share one.
 
 Only you create projects. They cannot be deleted yet, and the web page does not
 show them.
+
+## Test cases
+
+**Workspace menu → Test cases**, on a computer only, shows whether another
+version of Relay's memory would have got an answer right where this one was
+wrong.
+
+- **To review:** each answer that you or the agent marked as wrong becomes a
+  test case, and so does one whose project you corrected. Where it can, Relay
+  proposes the right answer from what you had said before. Otherwise you pick
+  the message that decided it. You then confirm, change or dismiss the test
+  case.
+- **Confirmed** test cases are the ones that comparisons use. You can hold one
+  back, or delete it.
+- **Comparisons** of two to four versions show what differs between them, which
+  got it right, and how long each took. Where Relay cannot tell whether a result
+  is right, you judge it before you see which version gave it.
+
+A comparison is started with a command, which the screen gives you to copy, on
+the computer that runs Relay. One with a real model first shows what private
+text would go to which company. Nothing is sent until you allow that comparison,
+with a limit in dollars.
+
+Relay makes test cases only when its data folder is private: outside every Git
+checkout, which the default folder is not, and closed to other accounts. The
+screen says so when it makes none.
+
+A test case goes with its chat, and shows no text while that is in Trash. Relay
+also takes what you forget out of test cases, though it can miss other wording.
 
 ## Tabs
 
@@ -640,15 +668,15 @@ files open as plain text.
 
 ## Stored data
 
-**Workspace menu → Stored data** lists what the Relay server keeps as you
-work, for every device that uses it: browsing history and highlights now, and
-any kind the server adds later. Each kind shows how many items it holds and
+**Workspace menu → Stored data** lists what the Relay server keeps as you work,
+for every device that uses it: browsing history, highlights and test cases now,
+and any kind the server adds later. Each kind shows how many items it holds and
 their size, and has a clear button. **Auto-clean** forgets a kind's items once
-they are older than the number of days you set; turned off, they are kept
-until you clear them. Browsing history starts at 90 days and highlights start
-with auto-clean off. A period is saved with **Save**; when it would delete
-items now, the button first says how many and a second click agrees. The
-server cleans at start, every hour and when a period is saved.
+they are older than the number of days you set; turned off, they are kept until
+you clear them. Browsing history starts at 90 days, and the others start with
+auto-clean off. A period is saved with **Save**; when it would delete items now,
+the button first says how many and a second click agrees. The server cleans at
+start, every hour and when a period is saved.
 
 ## Updates
 
