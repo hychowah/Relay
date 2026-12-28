@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/rule_set.dart';
+import 'package:relay_flutter/pages/rule_set.dart';
 
 // Rules in the service's RuleSet format (server/filter-lists.ts).
 RuleSet rules({

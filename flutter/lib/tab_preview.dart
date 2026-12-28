@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'tab_memory.dart';
 import 'tab_pictures.dart';
 import 'workspace.dart';

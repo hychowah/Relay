@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'pages/pages.dart';
 import 'relay_records.dart';
-import 'site_icon.dart';
 
 /// Each registered app's own icon, shrunk as a site icon is
 /// ([SiteIcon.shrink]), for the places that list an app or its tabs; an app

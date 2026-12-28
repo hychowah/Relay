@@ -1,5 +1,5 @@
 // Check on Windows and the Mac that a Browser tab's back-forward list
-// survives its page (lib/back_forward_list.dart), with real web views. A
+// survives its page (lib/pages/back_forward_list.dart), with real web views. A
 // loopback server stands in for a website. Run it on the Mac with
 // `npm run test:mac -- back_forward_test.dart`, and on Windows from a copy of
 // flutter/ on the Windows drive with `flutter test
@@ -12,11 +12,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/browser_route.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/tab_files.dart';
-import 'package:relay_flutter/web_page.dart';
-import 'package:relay_flutter/windows_web_view.dart';
+import 'package:relay_flutter/pages/web_page.dart';
+import 'package:relay_flutter/pages/windows_web_view.dart';
 import 'package:relay_flutter/workspace.dart';
 
 import '../test/support/fixture.dart';

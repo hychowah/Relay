@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/browser_transcript.dart';
+import 'package:relay_flutter/pages/browser_transcript.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 

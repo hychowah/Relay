@@ -12,7 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/windows_web_view.dart';
+import 'package:relay_flutter/pages/windows_web_view.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 // Red, green and blue bands, each taller than the window, without a

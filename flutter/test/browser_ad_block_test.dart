@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/browser_ad_block.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/browser_ad_block.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

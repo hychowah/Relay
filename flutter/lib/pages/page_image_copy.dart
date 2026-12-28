@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'browser_route.dart';
 import 'model_png.dart';
-import 'relay_records.dart';
+import '../relay_records.dart';
 import 'tab_fetch.dart';
 
 /// Runs in the page the script that [script] makes from a reply id, and

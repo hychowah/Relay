@@ -70,7 +70,7 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 - **VPN sites.** The backend keeps the list in the data folder
   (`server/vpn-sites.ts`, `vpn-sites.json`) and puts each site in its one
   form when it is added; devices keep their last copy
-  (`flutter/lib/vpn_sites.dart`). The list only adds to the `vpn` input of
+  (`flutter/lib/pages/vpn_sites.dart`). The list only adds to the `vpn` input of
   `BrowserRoute.of` for typed addresses and new tabs, so shared-file and
   local addresses keep their routes. Loads a normal page starts itself pass
   its `VpnSiteGate` first: in the navigation check on the Mac and Android,
@@ -96,7 +96,7 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 - **Windows browser and proxy.** WebView2 sets a proxy only per browser
   process, so VPN tabs share a second WebView2 browser with its own data
   folder, started with `--proxy-server` and `--proxy-bypass-list=<-loopback>`
-  (`windowsProxiedPage` in `flutter/lib/windows_web_view.dart`; Relay's copy
+  (`windowsProxiedPage` in `flutter/lib/pages/windows_web_view.dart`; Relay's copy
   of `webview_all_windows` adds the second browser). Windows looks up no
   names for VPN tabs, and their site icon is fetched through the proxy.
 - **Windows WebRTC.** WebView2 ignores `--force-webrtc-ip-handling-policy`:
@@ -105,7 +105,7 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 - **Android proxy and profile.** Android's WebView has one proxy setting
   for the whole app and none per profile or web view. From the first VPN
   tab until the app quits, every web view's loads go to a tab proxy inside
-  the app (`flutter/lib/android_vpn.dart`, in an isolate of its own), which
+  the app (`flutter/lib/pages/android_vpn.dart`, in an isolate of its own), which
   answers 407 until a load carries a proxy login. Each page answers the
   login with its kind: `vpn` from a VPN tab, `direct` from any other page.
   VPN tabs share a WebView profile of their own (`VpnTabs.kt`), so a login

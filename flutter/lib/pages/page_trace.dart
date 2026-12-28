@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import 'relay_api.dart';
+import '../relay_api.dart';
 
 /// A Browser page's own notes of the mouse and scrolling
 /// (assets/page_trace.js); WebKit gets the mouse from macOS directly, so

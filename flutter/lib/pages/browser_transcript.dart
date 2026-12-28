@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'relay_api.dart';
+import '../relay_api.dart';
 
 // Desktop Browser only: the agent's browser.transcript operation and the chat
 // panel's transcript pane. YouTube is the only supported site; this file holds

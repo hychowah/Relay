@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/browser_route.dart';
-import 'package:relay_flutter/page_image_copy.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
+import 'package:relay_flutter/pages/page_image_copy.dart';
 import 'package:relay_flutter/relay_records.dart';
 
 /// A PNG of [width] × [height] random pixels, which hardly compresses.

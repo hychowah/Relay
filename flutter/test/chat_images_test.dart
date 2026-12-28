@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/browser_downloads.dart';
+import 'package:relay_flutter/pages/browser_downloads.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/relay_api.dart';
 

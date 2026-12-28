@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
 import 'package:relay_flutter/relay_records.dart';
 import 'package:relay_flutter/tab_picks.dart';
 import 'package:relay_flutter/tab_search.dart';

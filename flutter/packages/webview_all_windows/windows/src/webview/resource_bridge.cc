@@ -45,7 +45,7 @@ const EncodableValue* Get(const EncodableMap& map, const char* key) {
   return entry == map.end() ? nullptr : &entry->second;
 }
 // Relay: whether a reply is Relay's own refusal of a request, which marks
-// its headers with x-relay-refused (flutter/lib/windows_web_view.dart).
+// its headers with x-relay-refused (flutter/lib/pages/windows_web_view.dart).
 bool RelayRefused(const EncodableMap* metadata) {
   const auto* value = metadata ? Get(*metadata, "headers") : nullptr;
   const auto* headers = value ? std::get_if<EncodableMap>(value) : nullptr;

@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/android_page_touches.dart';
-import 'package:relay_flutter/browser_route.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/android_page_touches.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
-import 'package:relay_flutter/web_page.dart';
+import 'package:relay_flutter/pages/web_page.dart';
 import 'package:webview_flutter/webview_flutter.dart' show WebViewController;
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';

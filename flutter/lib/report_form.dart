@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 

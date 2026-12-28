@@ -3,8 +3,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'browser_route.dart';
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'tab_icon.dart';
 import 'toolbar_search_input.dart';
 import 'workspace.dart';

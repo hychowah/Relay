@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/page_keyboard.dart';
+import 'package:relay_flutter/pages/page_keyboard.dart';
 
 void main() {
   test('the Mac window gets the letters by character and the tab numbers by '

@@ -17,7 +17,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'page_surface.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
 import 'rule_set.dart';
 import 'windows_web_view.dart';
 

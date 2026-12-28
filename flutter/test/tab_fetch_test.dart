@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/tab_fetch.dart';
+import 'package:relay_flutter/pages/tab_fetch.dart';
 
 // A 1-pixel PNG.
 final _png = base64Decode(

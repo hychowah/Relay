@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 
 class FakePage extends PageSurface with BrowserSurface {

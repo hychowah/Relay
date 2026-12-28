@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-import 'relay_api.dart';
+import '../relay_api.dart';
 
 /// How a Browser tab's pages reach websites. A page keeps its route for its
 /// whole life: a tab changes route only by getting a new page (`Workspace`).

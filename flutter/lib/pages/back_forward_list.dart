@@ -8,7 +8,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'browser_route.dart';
 import 'page_picture.dart';
-import 'tab_files.dart';
+import '../tab_files.dart';
 import 'windows_web_view.dart';
 
 const _browserChannel = MethodChannel('app.relay/browser');

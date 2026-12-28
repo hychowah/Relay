@@ -5,7 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'page_script.dart';
 import 'page_surface.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
 
 /// Notes for a bug report when each load of a Browser page starts and
 /// how it ends, and every [_every] in between how far it has come

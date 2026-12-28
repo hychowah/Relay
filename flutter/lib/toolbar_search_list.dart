@@ -1,7 +1,7 @@
 // The toolbar search's list, hung from its field.
 import 'package:material_ui/material_ui.dart';
 
-import 'browser_route.dart';
+import 'pages/pages.dart';
 import 'split_layout.dart';
 import 'tab_icon.dart';
 import 'workspace.dart';

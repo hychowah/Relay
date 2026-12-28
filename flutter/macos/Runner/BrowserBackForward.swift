@@ -2,7 +2,7 @@ import FlutterMacOS
 import WebKit
 
 /// Desktop only (macOS). A Browser tab's back-forward list as bytes for its
-/// file, and a new web view given it back; flutter/lib/back_forward_list.dart
+/// file, and a new web view given it back; flutter/lib/pages/back_forward_list.dart
 /// asks. The bytes are WebKit's own state, which it ignores when it cannot
 /// read them.
 ///

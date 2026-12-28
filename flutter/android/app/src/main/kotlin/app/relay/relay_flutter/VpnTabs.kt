@@ -12,7 +12,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
 
-// VPN Browser tabs' web view settings; flutter/lib/android_vpn.dart routes them.
+// VPN Browser tabs' web view settings; flutter/lib/pages/android_vpn.dart routes them.
 // Both calls reply with an error when the phone's WebView lacks the feature.
 class VpnTabs(private val engine: FlutterEngine) {
     // The script VPN pages run, kept for their popups.

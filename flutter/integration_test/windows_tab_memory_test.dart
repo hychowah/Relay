@@ -1,5 +1,5 @@
 // Windows check of in-app tab memory readings against real WebView2s through
-// lib/web_page.dart and lib/windows_web_view.dart. Covers empty reads, distinct
+// lib/pages/web_page.dart and lib/pages/windows_web_view.dart. Covers empty reads, distinct
 // normal tabs (light vs 200 MB heavy), a VPN tab in a second WebView2
 // environment (other_environments_) in the same readMemory call, disposed tab
 // omission, and per-reading latency. Run it on Windows from a copy of flutter/
@@ -12,10 +12,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/browser_route.dart';
-import 'package:relay_flutter/page_surface.dart';
-import 'package:relay_flutter/web_page.dart';
-import 'package:relay_flutter/windows_web_view.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
+import 'package:relay_flutter/pages/web_page.dart';
+import 'package:relay_flutter/pages/windows_web_view.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {

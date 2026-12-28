@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'workspace_style.dart';
+import '../workspace_style.dart';
 
 /// The colours a highlight can have, in the menu's order. Kept in step with
 /// page_highlights.js, BrowserPDF.swift and the server's highlightColors.

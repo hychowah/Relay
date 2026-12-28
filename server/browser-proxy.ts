@@ -5,7 +5,7 @@ import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage,
 import type { serve } from "@hono/node-server";
 import { requireNordVPN } from "./nordvpn.ts";
 
-// The Browser's rule (privateAddress in flutter/lib/browser_address.dart). BlockList
+// The Browser's rule (privateAddress in flutter/lib/pages/browser_route.dart). BlockList
 // judges an IPv4-mapped IPv6 address by the IPv4 ranges.
 const privateRanges = new BlockList();
 for (const [network, prefix] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["127.0.0.0", 8], ["169.254.0.0", 16],
@@ -64,7 +64,7 @@ function login(headers: IncomingHttpHeaders) {
 // connection; new ones get 503 until a check passes.
 //
 // A request whose Proxy-Authorization user is `local` comes from a local
-// Browser tab (flutter/lib/routed_web_view.dart). It may reach only
+// Browser tab (flutter/lib/pages/routed_web_view.dart). It may reach only
 // relay.localhost, any port, which is this computer's localhost, without the
 // NordVPN check, and a VPN drop does not close it. A request for
 // relay.localhost without a login gets 407 to ask for it. Any other request,

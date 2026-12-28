@@ -1,5 +1,5 @@
 // Windows check of Browser VPN tabs against real WebView2s through
-// lib/windows_web_view.dart. A loopback fixture stands in for the Relay
+// lib/pages/windows_web_view.dart. A loopback fixture stands in for the Relay
 // backend's proxy and records what reaches it; a second fixture records any
 // request that went direct. Run it on Windows from a copy of flutter/ on the
 // Windows drive with `flutter test integration_test/windows_vpn_test.dart -d
@@ -13,10 +13,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/browser_route.dart';
-import 'package:relay_flutter/page_surface.dart';
-import 'package:relay_flutter/web_page.dart';
-import 'package:relay_flutter/windows_web_view.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
+import 'package:relay_flutter/pages/web_page.dart';
+import 'package:relay_flutter/pages/windows_web_view.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 // A 1-pixel PNG.

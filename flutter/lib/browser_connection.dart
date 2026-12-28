@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'browser_transcript.dart';
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'relay_api.dart';
 
 const _requests = {'read', 'transcript', 'form', 'fill', 'copyImage'};

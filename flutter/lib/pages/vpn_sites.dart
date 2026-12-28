@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'browser_route.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
 import 'rule_set.dart';
 
 /// The sites whose pages open in VPN tabs, with their subdomains: one list

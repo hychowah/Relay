@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/browser_route.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/tab_files.dart';
-import 'package:relay_flutter/web_page.dart';
+import 'package:relay_flutter/pages/web_page.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 

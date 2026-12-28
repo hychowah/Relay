@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'split_layout.dart';
 import 'tab_memory.dart';
 import 'workspace.dart';

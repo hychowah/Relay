@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/browser_connection.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 
 class FakeBrowser with BrowserSurface {

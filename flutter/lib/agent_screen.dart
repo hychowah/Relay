@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 
-import 'model_png.dart';
+import 'pages/pages.dart';
 import 'workspace.dart';
 
 extension AgentScreen on Workspace {

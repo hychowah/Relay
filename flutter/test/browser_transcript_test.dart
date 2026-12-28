@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/browser_transcript.dart';
+import 'package:relay_flutter/pages/browser_transcript.dart';
 
 void main() {
   test('caption lines become timed paragraphs read in byte-bounded pages', () {

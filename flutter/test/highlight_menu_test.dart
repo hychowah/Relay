@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/highlight_menu.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/highlight_menu.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/window_capture.dart';
 

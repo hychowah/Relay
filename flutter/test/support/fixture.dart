@@ -5,9 +5,9 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
 import 'package:relay_flutter/relay_api.dart';
-import 'package:relay_flutter/vpn_sites.dart';
+import 'package:relay_flutter/pages/vpn_sites.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

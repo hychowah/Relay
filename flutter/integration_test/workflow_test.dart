@@ -5,7 +5,7 @@ import 'package:relay_flutter/agent_screen.dart';
 import 'package:relay_flutter/browser_connection.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/relay_api.dart';
-import 'package:relay_flutter/web_page.dart';
+import 'package:relay_flutter/pages/web_page.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:uuid/uuid.dart';
 

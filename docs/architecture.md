@@ -14,7 +14,8 @@ adds, moves or removes an area.
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
 | App bridge | `public/` | `app-bridge.js`, which apps load, and the Flutter host page | nothing |
-| Flutter client | `flutter/lib/` | The main client: tabs, chat, page surfaces, settings | its own files |
+| Flutter client | `flutter/lib/`, except `flutter/lib/pages/` | The main client: tabs, chat, settings | its own files, the `pages.dart` of the Web page engine |
+| Web page engine | `flutter/lib/pages/` | A tab's web page on each platform: how it is made, loaded, routed (VPN tabs too) and read, with its ad blocking, downloads, pictures, site icon and back-forward list. `pages.dart` is its interface | the client's `relay_api.dart`, `relay_records.dart`, `relay_keys.dart`, `workspace_style.dart` and `tab_files.dart` |
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), a tab's kept back-forward list, the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
@@ -48,6 +49,10 @@ client and the web page from the same records.
   `main.dart` with one call. Its state gets its own class there (like
   `tab_memory.dart`), not fields in `workspace.dart`. Service calls go in
   `relay_api.dart`.
+- A feature of the web page itself: its own file inside `flutter/lib/pages/`.
+  `pages.dart`, its interface, grows only when the rest of the client needs
+  something new. What only uses pages, such as `browser_connection.dart`,
+  stays outside.
 - A script run inside web pages: `flutter/assets/page_<feature>.js`, checked
   in Chromium by `tests/page-<feature>.test.ts`.
 - Desktop-only code (the Android build leaves it off): a whole feature in its
@@ -67,7 +72,7 @@ client and the web page from the same records.
   `android_file_chooser.dart`. Native code: one Kotlin file per feature
   beside `MainActivity.kt`, which answers the `app.relay/browser` channel
   as the Mac window does.
-- Windows-only code: `flutter/lib/windows_web_view.dart`, behind the
+- Windows-only code: `flutter/lib/pages/windows_web_view.dart`, behind the
   `webview_flutter` interface. Native window code: one C++ file per feature
   in `flutter/windows/runner/`, answering on the `app.relay/browser` channel
   as the Mac window does.
@@ -142,7 +147,13 @@ client and the web page from the same records.
   the computer.
 - Not checked by a rule: a release's manifest names each of its fields and takes
   none from the environment, because it is kept with the chats.
-- Only `flutter/lib/windows_web_view.dart` imports `webview_all_windows`.
+- The rest of the client reaches the web page engine only through
+  `flutter/lib/pages/pages.dart`. Checked by "the page engine is reached only
+  through its interface". Tests may import the files inside.
+- The web page engine imports only the client's files that the Areas table
+  names, never the workspace, which passes in what a page needs. Checked by
+  "the page engine imports nothing of the workspace".
+- Only `flutter/lib/pages/windows_web_view.dart` imports `webview_all_windows`.
   Checked by "Windows web view stays in its adapter", which allows that file.
 - Not checked by a rule: the text the tab search shares reaches only
   `server/tab-search.ts` and the engine it starts (`embedder/`), never the
@@ -158,7 +169,7 @@ client and the web page from the same records.
   Tab icons (`flutter/lib/tab_icons.dart`) likewise stay in the app's support
   folder on each device, and go when their tab closes, but unlike pictures an
   icon is kept for a VPN tab and for a page with a password field.
-  Back-forward lists (`flutter/lib/back_forward_list.dart`) are kept the same
+  Back-forward lists (`flutter/lib/pages/back_forward_list.dart`) are kept the same
   way, a VPN tab's too, but on macOS and Android, whose lists can hold what a
   form sent, none is kept of a web view once it has loaded a page with a
   password field (one added later is not seen), shown a form's own result,
@@ -194,7 +205,7 @@ client and the web page from the same records.
   The PNG goes to OpenCode and can persist in its session. Relay records
   the app and image type without a transferable file.
 - Not checked by a rule: the agent copies an image (`browser.copyImage`,
-  `flutter/lib/page_image_copy.dart`) only from the Browser tab shown on
+  `flutter/lib/pages/page_image_copy.dart`) only from the Browser tab shown on
   screen, on the Mac or Windows, and never from a page with a password field
   or when that cannot be checked. The bytes come from the page itself, or for
   another site's image from the tab's cookieless fetch on its route, refused
@@ -286,8 +297,8 @@ of two things follows, and size alone decides neither:
 |---|---|---|---|
 | `flutter/lib/bug_reports.dart` | 811 | 2026-12-22 | Stays whole. The orchestrator approved it when the Save report dialog's outline fix took it from 797 to 811, half of that the formatter's re-indent. Of the last five changes, three added 6 to 9 lines and two built the dialog and its form hand-off; none repeats a decision. Revisit if a change has to edit both dialogs for one decision |
 | `flutter/lib/main.dart` | 802 | 2026-12-22 | Stays whole. The user recorded it when an app's Ask button took it from 787 to 802: one stream created, passed to the shell, heard and cancelled. Of the changes since 2026-12-12, most edit one region or add one owner and its listener; the two that brought in the phone bar and its hiding (`a0e1cc1`, `71985d3`) edited the shell in 15 and 10 places. Sending Ask through the workspace's change count would only move the lines to `workspace.dart`, also at its limit. Revisit when another change has to edit the shell in many places for one decision |
-| `flutter/lib/web_page.dart` | 1,630 | 2026-12-22 | Stays whole. The user raised it to 1,630 for an app's Ask button: one parameter, one branch in `_HostedPage` and one callback in `_AppPage`; the changes since 2026-12-12 each added one capability and none repeats a decision. The changes after `907364c` each added one capability, most in `_load`, and none repeats a decision; the user raised it to 1,530 for the image copy, and to 1,567 after app activity in bug recordings (`_HostedPage` and `_AppPage`, one change) and four edits of one to four lines. Platform code leaves by feature, every platform inside (`routed_web_view.dart`, `page_picture.dart`, `page_memory.dart`); what stays has Mac and Windows side by side in one member (`_fetch`, `playing`), so a `mac_browser.dart` would split those features. Revisit if a Mac-only fix edits several Mac parts. Highlights (own state, desktop only): move to `page_highlights.dart` when they next change, choosing there once between PDF viewer and page (`_draw`, `_highlight`, `_changeShown`). `_HostedPage` is a real boundary, as `hosted_page.dart`, without a cost yet |
-| `flutter/lib/windows_web_view.dart` | 947 | 2026-12-24 | Stays whole. The user recorded it when rebuilding a tab's back-forward list took it from 789 to 947. The look found one cost, "the app hears nothing during a rebuild" written in five event handlers, and the change removed it: the rebuild has a delegate of its own. The rebuild needs the private controller, its request delegate and its events, and only this file may import the WebView2 package. Revisit if another feature needs a mode of its own across the page-event handlers |
+| `flutter/lib/pages/web_page.dart` | 1,630 | 2026-12-22 | Stays whole. The user raised it to 1,630 for an app's Ask button: one parameter, one branch in `_HostedPage` and one callback in `_AppPage`; the changes since 2026-12-12 each added one capability and none repeats a decision. The changes after `907364c` each added one capability, most in `_load`, and none repeats a decision; the user raised it to 1,530 for the image copy, and to 1,567 after app activity in bug recordings (`_HostedPage` and `_AppPage`, one change) and four edits of one to four lines. Platform code leaves by feature, every platform inside (`routed_web_view.dart`, `page_picture.dart`, `page_memory.dart`); what stays has Mac and Windows side by side in one member (`_fetch`, `playing`), so a `mac_browser.dart` would split those features. Revisit if a Mac-only fix edits several Mac parts. Highlights (own state, desktop only): move to `page_highlights.dart` when they next change, choosing there once between PDF viewer and page (`_draw`, `_highlight`, `_changeShown`). `_HostedPage` is a real boundary, as `hosted_page.dart`, without a cost yet |
+| `flutter/lib/pages/windows_web_view.dart` | 946 | 2026-12-24 | Stays whole. The user recorded it when rebuilding a tab's back-forward list took it from 789 to 947. The look found one cost, "the app hears nothing during a rebuild" written in five event handlers, and the change removed it: the rebuild has a delegate of its own. The rebuild needs the private controller, its request delegate and its events, and only this file may import the WebView2 package. Revisit if another feature needs a mode of its own across the page-event handlers |
 | `flutter/lib/workspace.dart` | 1,505 | 2026-12-22 | Stays whole. Recent view command changes touched `_present`, and app icons touched the tab, `loadConfig`, `refreshApps` and `_loadPage`. On 2026-12-22 the user raised the recorded size to 1,505 for the app timeout fix. The fix belongs in one place, the wait for page readiness in `WorkspaceTab._attachPage`. Two of the five places that replace a page now share `WorkspaceTab._replaceApp`. The three reload paths still differ on purpose. Revisit if one change needs to edit several of them. Moving conversation state out first needs an interface for `_present` and `send`. Saving and restoring tabs stays in `workspace_session.dart`, a `part` |
 | `server/store.ts` | 971 | 2026-12-27 | Stays whole. The orchestrator raised it from 921 when `Store` became memory's host. The look found the `MemoryHost` methods: each is short, none repeats a decision, most stand beside the table they use (`lastProject` and `setQuestionProject` stand with the conversations but use runs and messages), and `snapshot()` reuses `chat()`. Before that, its ten changes each added one table or column with its own methods, in two to four places beside that table's code, and none repeated a decision; the conversation limits and pins did the same. The orchestrator, to whom the user left the decision, had raised it to 929 on 2026-12-08; it was lowered to 921 on 2026-12-26, after the memories left. The memories left for what is now `memory/memory-store.ts` on 2026-12-25: how keys compare and who may replace a value were written both here and in `memories.ts`. Browser history with highlights is the one group with tables of its own that a `store-browser.ts` would hide: move it when a change to those tables has to read the rest of the file to be made |
 | `web/App.tsx`, `web/style.css` | 1,875, 2,305 | | Maintained fallback, not split |

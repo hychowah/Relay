@@ -5,8 +5,8 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'browser_ad_block.dart';
 import 'chat_dock.dart';
+import 'pages/pages.dart';
 import 'relay_keys.dart';
 import 'tab_overflow.dart';
 import 'tab_pictures.dart';

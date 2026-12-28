@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'browser_route.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
 import 'vpn_sites.dart';
 
 /// Whether this device opens VPN tabs ([BrowserRoute.vpn]): the Mac, Windows

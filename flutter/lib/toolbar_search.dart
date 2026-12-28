@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'address_switching.dart';
-import 'browser_route.dart';
+import 'pages/pages.dart';
 import 'previous_tab.dart';
 import 'relay_records.dart';
 import 'split_layout.dart';

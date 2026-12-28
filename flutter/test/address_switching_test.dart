@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/address_switching.dart';
-import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/phone_bar_hiding.dart';
 import 'package:relay_flutter/tab_search.dart';

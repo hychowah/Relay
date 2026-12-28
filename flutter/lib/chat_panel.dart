@@ -5,11 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'area_capture.dart';
-import 'browser_downloads.dart';
-import 'browser_transcript.dart';
 import 'chat_dock.dart';
 import 'conversation_history.dart';
 import 'conversation_view.dart';
+import 'pages/pages.dart';
 import 'projects.dart';
 import 'provider_settings.dart';
 import 'transcript_pane.dart';

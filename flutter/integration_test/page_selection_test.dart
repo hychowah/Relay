@@ -20,11 +20,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/page_press.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
-import 'package:relay_flutter/web_page.dart';
+import 'package:relay_flutter/pages/web_page.dart';
 import 'package:relay_flutter/window_capture.dart';
-import 'package:relay_flutter/windows_web_view.dart';
+import 'package:relay_flutter/pages/windows_web_view.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 

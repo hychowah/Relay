@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 
 // The touches each page's web view receives, one note per sequence (first
 // finger down to lift or cancel), for bug reports;
-// flutter/lib/android_page_touches.dart asks and hears. The listener only
+// flutter/lib/pages/android_page_touches.dart asks and hears. The listener only
 // watches, so the page gets every event as before. `unfinished` counts the
 // sequences on this web view since it opened that got a new first touch
 // before their lift or cancel.

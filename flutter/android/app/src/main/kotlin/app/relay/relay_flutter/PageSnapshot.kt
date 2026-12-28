@@ -11,7 +11,7 @@ import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
 import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 
-// Pictures of pages for reports; flutter/lib/android_page_snapshot.dart
+// Pictures of pages for reports; flutter/lib/pages/android_page_snapshot.dart
 // asks. Flutter's own picture of the window leaves native web views out.
 class PageSnapshot(private val engine: FlutterEngine) {
     // Replies with a PNG of the part of the web view [view] shown on screen.

@@ -3,7 +3,7 @@
 // and [PageRules], for the page a tab itself loads on both platforms.
 import 'dart:convert';
 
-import 'relay_records.dart';
+import '../relay_records.dart';
 
 /// What a request loads, as the rules name it. WebView2 tells only some
 /// kinds apart; a request of unknown kind matches only rules without types.

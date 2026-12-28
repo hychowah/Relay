@@ -10,7 +10,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 
 // A Browser tab's back-forward list as bytes for its file, and a new web view
-// given it back; flutter/lib/back_forward_list.dart asks. WebView's own saved
+// given it back; flutter/lib/pages/back_forward_list.dart asks. WebView's own saved
 // state is one byte array, which it refuses when its version cannot read it.
 //
 // The state also holds what a form sent, a password too, and a new web view

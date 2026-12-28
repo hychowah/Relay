@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'tab_files.dart';
 import 'workspace.dart';
 

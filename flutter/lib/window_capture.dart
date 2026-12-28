@@ -5,7 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'region_capture.dart';
 
 /// The longest side of a window picture, in pixels. Text stays readable and a

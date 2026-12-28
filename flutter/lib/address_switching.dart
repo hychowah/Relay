@@ -4,7 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'browser_route.dart';
+import 'pages/pages.dart';
 import 'workspace.dart';
 
 /// Device-local opt-in. While on, an address the user opens,

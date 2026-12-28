@@ -10,7 +10,7 @@ the Windows fallback until the user decides otherwise.
   `webview_all_windows` 1.5.2 (exact pin) renders WebView2 into a Flutter
   texture, so Relay's dialogs and overlays draw over pages, and it cancels
   every main-frame navigation until Dart allows it.
-  `lib/windows_web_view.dart` maps the `webview_flutter` calls Relay makes
+  `lib/pages/windows_web_view.dart` maps the `webview_flutter` calls Relay makes
   onto it, so `web_page.dart` and the Mac path are unchanged. The package's
   native code was scanned for network endpoints (only the NuGet download of
   the WebView2 SDK at build time), not fully reviewed. Rejected:

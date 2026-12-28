@@ -7,7 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'page_surface.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
 
 const _browserChannel = MethodChannel('app.relay/browser');
 const _touchChannel = MethodChannel('app.relay/page-touches');

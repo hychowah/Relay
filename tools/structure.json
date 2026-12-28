@@ -71,11 +71,31 @@
         "flutter/lib/**"
       ],
       "forbid": "package:webview_all_windows/",
-      "why": "Windows is a desktop-only test build: flutter/lib/windows_web_view.dart puts WebView2 behind the webview_flutter interface so the rest of the client, and later Android, stay free of Windows code.",
-      "fix": "Add the Windows call to flutter/lib/windows_web_view.dart behind the webview_flutter interface the rest of the client already uses.",
+      "why": "Windows is a desktop-only test build: flutter/lib/pages/windows_web_view.dart puts WebView2 behind the webview_flutter interface so the rest of the client, and later Android, stay free of Windows code.",
+      "fix": "Add the Windows call to flutter/lib/pages/windows_web_view.dart behind the webview_flutter interface the rest of the client already uses.",
       "allow": [
-        "flutter/lib/windows_web_view.dart"
+        "flutter/lib/pages/windows_web_view.dart"
       ]
+    },
+    {
+      "name": "the page engine is reached only through its interface",
+      "files": [
+        "flutter/lib/**"
+      ],
+      "forbid": "[\"'](\\./|(\\.\\./)+|package:relay_flutter/)?pages/(?!pages\\.dart[\"'])",
+      "why": "flutter/lib/pages/ alone knows how a tab's web page is made, loaded, routed and read on each platform, so that it can change with little change to the tabs and chat around it.",
+      "fix": "Import pages/pages.dart. When it lacks what the client needs, add that name to it; a feature of the page itself goes inside.",
+      "allow": []
+    },
+    {
+      "name": "the page engine imports nothing of the workspace",
+      "files": [
+        "flutter/lib/pages/*.dart"
+      ],
+      "forbid": "[\"'](package:relay_flutter/|\\.\\./(?!(relay_api|relay_records|relay_keys|workspace_style|tab_files)\\.dart[\"']))",
+      "why": "The workspace decides which tabs are open and what they show, and a page only shows one of them. A page that knows the workspace ties the two together again.",
+      "fix": "Have the workspace pass in what the page needs, as a value or a callback in PageSpec or PageFactory.",
+      "allow": []
     },
     {
       "name": "memory and evaluation are reached only through their interface",
@@ -182,8 +202,8 @@
   "sizes": {
     "flutter/lib/bug_reports.dart": 811,
     "flutter/lib/main.dart": 802,
-    "flutter/lib/web_page.dart": 1630,
-    "flutter/lib/windows_web_view.dart": 947,
+    "flutter/lib/pages/web_page.dart": 1630,
+    "flutter/lib/pages/windows_web_view.dart": 946,
     "flutter/lib/workspace.dart": 1505,
     "server/store.ts": 971,
     "web/App.tsx": 1875,

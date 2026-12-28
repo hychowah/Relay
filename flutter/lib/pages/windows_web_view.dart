@@ -17,7 +17,7 @@ import 'package:webview_platform_interface/webview_platform_interface.dart'
     as all;
 
 import 'page_surface.dart' show PageMemory, noWebRtcScript;
-import 'relay_keys.dart';
+import '../relay_keys.dart';
 import 'rule_set.dart' show RequestType;
 
 /// Makes webview_flutter use WebView2 on Windows, keeping its data (website

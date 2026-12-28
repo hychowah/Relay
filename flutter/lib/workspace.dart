@@ -5,12 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import 'app_icons.dart';
-import 'browser_route.dart';
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'relay_api.dart';
 import 'split_layout.dart';
 import 'unloaded_page.dart';
-import 'vpn_sites.dart';
 
 export 'unloaded_page.dart';
 

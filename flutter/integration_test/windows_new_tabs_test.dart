@@ -1,5 +1,5 @@
 // Windows check of links a person opens in a new tab, against a real WebView2
-// through lib/windows_web_view.dart. Run it on Windows from a copy of
+// through lib/pages/windows_web_view.dart. Run it on Windows from a copy of
 // flutter/ on the Windows drive with
 // `flutter test integration_test/windows_new_tabs_test.dart -d windows`.
 // It uses only a loopback fixture server and a temporary WebView2 data folder.
@@ -10,7 +10,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/windows_web_view.dart';
+import 'package:relay_flutter/pages/windows_web_view.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/browser_route.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:relay_flutter/split_layout.dart';

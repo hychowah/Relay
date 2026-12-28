@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'split_layout.dart';
 import 'tab_icon.dart';
 import 'tab_key_feedback.dart';

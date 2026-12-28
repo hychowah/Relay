@@ -4,10 +4,9 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
-import 'browser_downloads.dart';
 import 'chat_images.dart';
-import 'links.dart';
 import 'memory_saves.dart';
+import 'pages/pages.dart';
 import 'projects.dart';
 import 'relay_api.dart';
 import 'reply_math.dart';

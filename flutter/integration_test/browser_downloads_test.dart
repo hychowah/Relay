@@ -11,10 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:relay_flutter/browser_downloads.dart';
-import 'package:relay_flutter/page_surface.dart';
-import 'package:relay_flutter/routed_web_view.dart';
-import 'package:relay_flutter/web_page.dart';
+import 'package:relay_flutter/pages/browser_downloads.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
+import 'package:relay_flutter/pages/routed_web_view.dart';
+import 'package:relay_flutter/pages/web_page.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 const installedBundleId = 'app.relay.flutterExperiment';

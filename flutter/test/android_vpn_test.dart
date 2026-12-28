@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/android_vpn.dart';
+import 'package:relay_flutter/pages/android_vpn.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 // The tab proxy, through its port, against a stand-in backend proxy and site

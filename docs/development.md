@@ -882,7 +882,7 @@ ms`.
   browser of their own started with the proxy (`windowsProxiedPage`), and a
   document-start script removes WebRTC in every frame. Android's WebView has
   one proxy for the whole app, so from the first VPN tab on, every web view's
-  loads go to a small proxy inside the app (`flutter/lib/android_vpn.dart`)
+  loads go to a small proxy inside the app (`flutter/lib/pages/android_vpn.dart`)
   that asks for a proxy login: VPN tabs, which share a WebView profile of
   their own, answer `vpn` and are passed on to the backend's proxy; other
   pages answer `direct` and leave from the phone. The same script removes
@@ -958,7 +958,7 @@ ms`.
   JSON. The service serves three bodies of one version: `rules` (Windows'
   request and hiding rules), `webkit` (the Mac's) and `pages`, the page
   rules both desktop platforms match in Dart (`PageRules` in
-  `flutter/lib/rule_set.dart`): the Mac before each main-frame load
+  `flutter/lib/pages/rule_set.dart`): the Mac before each main-frame load
   through the navigation delegate, Windows through the request delegate,
   which answers a refused page load "204 No Content" so the page before
   stays. A tab a page opened is judged by its opener's address and by
@@ -973,7 +973,7 @@ ms`.
   not fetched again. Both platforms keep the
   page rules (and Windows its request rules) in `ad-block-<body>.json` in
   the app's support folder for the next start. On Windows
-  `flutter/lib/rule_set.dart` decides each request through the WebView2
+  `flutter/lib/pages/rule_set.dart` decides each request through the WebView2
   package's request delegate, and `flutter/assets/page_ad_hiding.js` hides
   elements (`tests/page-ad-hiding.test.ts` checks it in Chromium). The
   sites turned off are kept per device in the app's settings.
@@ -1080,7 +1080,7 @@ native verification and deferred platform work.
 
 ## Windows test build
 
-Desktop only. On Windows, `flutter/lib/windows_web_view.dart` puts WebView2
+Desktop only. On Windows, `flutter/lib/pages/windows_web_view.dart` puts WebView2
 (through `webview_all_windows`) behind the same `webview_flutter` interface, so
 the rest of the client is unchanged. The [Windows record](plans/flutter/windows.md)
 lists the Mac-only features that are off there.

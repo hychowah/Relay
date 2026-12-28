@@ -1,6 +1,6 @@
 // Lists the icons a Browser tab's page declares, best first, and posts
 // `icons:{"page":location.href,"icons":[...]}` on RelayBrowser now and
-// whenever the list changes (flutter/lib/site_icon.dart reads it). Relay runs
+// whenever the list changes (flutter/lib/pages/site_icon.dart reads it). Relay runs
 // this in each loaded document; the watcher is installed once per document.
 //
 // Order: `rel~=icon` links by closeness to 32 px, then `apple-touch-icon`,

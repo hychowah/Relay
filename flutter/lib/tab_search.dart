@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'browser_route.dart';
+import 'pages/pages.dart';
 import 'relay_api.dart';
 import 'split_layout.dart';
 import 'tab_picks.dart';

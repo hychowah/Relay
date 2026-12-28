@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/browser_downloads.dart';
+import 'package:relay_flutter/pages/browser_downloads.dart';
 
 void main() {
   late Directory folder;

@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-import 'relay_keys.dart';
+import '../relay_keys.dart';
 
 const _channel = MethodChannel('app.relay/browser');
 

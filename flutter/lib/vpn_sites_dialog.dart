@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'vpn_sites.dart';
+import 'pages/pages.dart';
 import 'workspace_dialogs.dart';
 import 'workspace_style.dart';
 

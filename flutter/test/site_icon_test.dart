@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/site_icon.dart';
+import 'package:relay_flutter/pages/site_icon.dart';
 
 // A 1-pixel PNG.
 final _png = base64Decode(

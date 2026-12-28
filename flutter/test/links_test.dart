@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:relay_flutter/links.dart';
+import 'package:relay_flutter/pages/links.dart';
 import 'package:relay_flutter/relay_api.dart';
 
 void main() {

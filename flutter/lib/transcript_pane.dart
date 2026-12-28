@@ -5,8 +5,7 @@ import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/rendering.dart' show ScrollDirection, SelectedContent;
 import 'package:material_ui/material_ui.dart';
 
-import 'browser_transcript.dart';
-import 'page_surface.dart';
+import 'pages/pages.dart';
 import 'relay_api.dart';
 
 /// Desktop chat panel only: opens and closes the video transcript pane.

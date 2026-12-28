@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/agent_cues.dart';
-import 'package:relay_flutter/page_surface.dart';
+import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 
 import 'support/fake_page.dart';

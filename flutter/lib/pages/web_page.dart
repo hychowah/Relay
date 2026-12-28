@@ -31,13 +31,13 @@ import 'page_picture.dart';
 import 'page_script.dart';
 import 'page_surface.dart';
 import 'page_trace.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
 import 'routed_web_view.dart';
 import 'site_icon.dart';
 import 'tab_fetch.dart';
-import 'tab_files.dart';
+import '../tab_files.dart';
 import 'windows_web_view.dart';
-import 'workspace_style.dart';
+import '../workspace_style.dart';
 
 // WebView2 (Windows) shows Relay's own HTML at a data: address where other
 // web views use about:blank; websites cannot open data: in the main frame.

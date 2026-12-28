@@ -1,7 +1,7 @@
 import FlutterMacOS
 import WebKit
 
-/// Desktop only. A fetch Relay makes for a Browser tab (flutter/lib/tab_fetch.dart),
+/// Desktop only. A fetch Relay makes for a Browser tab (flutter/lib/pages/tab_fetch.dart),
 /// such as its site icon or a copied image, over the tab's own route, so a VPN
 /// tab's fetch comes through its tunnel. It sends no cookies, and follows a
 /// redirect only when `redirects` says so. The answer is the bytes, or nil for
