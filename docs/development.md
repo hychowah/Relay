@@ -600,7 +600,12 @@ which only a person can judge; what each try cost; and every judgement of it. Af
 as right (`rubric.ts`), `--rescore` judges the same results again. What the text
 cannot settle waits for a person (`POST /api/attempts/:id/verdicts`), who sees
 in `GET /api/attempts/:id/found` what was asked, what was expected and what that
-side found. `GET /api/comparisons` lists them all with their totals.
+side found. `GET /api/comparisons` lists them all with their totals. **Test
+cases → Comparisons** opens each (`flutter/lib/comparison_*.dart`) with the
+numbers that `--open` prints and the questions of its test cases, and has
+**Score again** and the judging. While results wait to be judged, it shows them one
+by one and does not say which version each is from. Where `recorded` stands
+beside a model, the reply shows only on request, since only the model has one.
 
 Nothing private is printed, only ids, counts and times, also when a side
 fails. What a side writes never reaches the disk and goes when it ends, also

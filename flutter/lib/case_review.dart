@@ -15,24 +15,6 @@ import 'relay_api.dart';
 import 'test_case_parts.dart';
 import 'workspace_style.dart';
 
-/// What a replay of a test case lacks, in words.
-String whatItLacks(String word) =>
-    const {
-      'question': 'your question says something you have forgotten',
-      'search': 'Relay no longer has the words of a search it made',
-      'changed': 'what Relay could look up changed before it answered',
-      'messages': 'a message in between says something you have forgotten',
-      'step': 'Relay did not record what this answer was given',
-      'values': 'some values from that time are gone',
-      'page': 'the project page from that time is gone',
-      'source': 'nobody has said which message decided it',
-      'bot': 'the bot’s text has changed since',
-      'tools':
-          'a reply used an app or a screenshot, and that cannot be repeated',
-      'calls': 'not all that the model did then was recorded',
-    }[word] ??
-    'something from that time is missing';
-
 class CaseReview extends StatefulWidget {
   const CaseReview({
     super.key,
@@ -449,6 +431,8 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
           Expanded(
             child: LayoutBuilder(
               builder: (context, size) => SingleChildScrollView(
+                // So that Page Down works wherever the keyboard is.
+                primary: true,
                 padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

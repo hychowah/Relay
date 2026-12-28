@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'case_review.dart';
+import 'comparison_view.dart';
 import 'relay_api.dart';
 import 'test_case_parts.dart';
 import 'version_names.dart';
@@ -21,7 +22,7 @@ enum _Part {
 }
 
 /// The window with its three parts. It reads them again every few seconds or,
-/// while a test case is open, only that one, so that a Forget or Trash
+/// while a test case or a comparison is open, only that one, so that a Forget or Trash
 /// elsewhere takes the text away here.
 class TestCasesDialog extends StatefulWidget {
   const TestCasesDialog({super.key, required this.api, required this.onChat});
@@ -41,15 +42,15 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
   String? off;
   bool showTakenOut = false, readAll = false;
 
-  /// The test case that is open, and the row that was opened last, where the
-  /// keyboard goes on after the way back.
-  String? openCase, last;
+  /// The test case or the comparison that is open, and the row that was opened
+  /// last, where the keyboard goes on after the way back.
+  String? openCase, openComparison, last;
 
   /// What was done to the test case that was open before.
   String? done;
 
   @override
-  bool get covered => openCase != null;
+  bool get covered => openCase != null || openComparison != null;
 
   @override
   Future<VoidCallback> load() async {
@@ -68,6 +69,15 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
   void showCase(String? id) {
     setState(() {
       openCase = id;
+      last = id ?? last;
+      done = null;
+    });
+    unawaited(read());
+  }
+
+  void showComparison(String? id) {
+    setState(() {
+      openComparison = id;
       last = id ?? last;
       done = null;
     });
@@ -113,7 +123,14 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
           onDone: goOn,
           onChat: widget.onChat,
         ),
-        null => _list(context),
+        null => switch (openComparison) {
+          final id? => ComparisonView(
+            api: widget.api,
+            id: id,
+            onBack: () => showComparison(null),
+          ),
+          null => _list(context),
+        },
       },
     ),
   );
@@ -154,6 +171,8 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
           Expanded(
             // Not a lazy list: Tab reaches only what is built.
             child: SingleChildScrollView(
+              // So that Page Down works wherever the keyboard is.
+              primary: true,
               key: ValueKey(part),
               padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
               child: Column(
@@ -216,23 +235,19 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
   }
 
   /// Whether the row that was opened last is there to have the keyboard.
-  bool get _showsLast =>
-      [
-        for (final item in cases ?? const <Json>[])
-          if (item['id'] == last) item['status'],
-      ].any(
-        (status) => switch (part) {
-          _Part.review =>
-            waiting.contains(status) ||
-                showTakenOut && takenOut.contains(status),
-          _Part.confirmed => status == 'confirmed',
-          _Part.comparisons => false,
-        },
-      );
+  bool get _showsLast => switch (part) {
+    _Part.comparisons => (comparisons ?? const <Json>[]).any(_wasLast),
+    _Part.confirmed =>
+      cases != null && having(const {'confirmed'}).any(_wasLast),
+    _Part.review =>
+      cases != null &&
+          having({...waiting, if (showTakenOut) ...takenOut}).any(_wasLast),
+  };
+  bool _wasLast(Json item) => item['id'] == last;
 
   Widget row(Json item) => _CaseRow(
     item,
-    autofocus: item['id'] == last,
+    autofocus: _wasLast(item),
     onTap: () => showCase(item['id'] as String),
   );
 
@@ -284,7 +299,12 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
         'No comparisons',
         'A comparison tries two versions of memory on your confirmed tests. You start it with a command, and its result appears here.',
       ),
-    ...comparisons!.map(_ComparisonRow.new),
+    for (final item in comparisons!)
+      _ComparisonRow(
+        item,
+        autofocus: _wasLast(item),
+        onTap: () => showComparison(item['id'] as String),
+      ),
     if (off == null) const _StartComparison(),
   ];
 }
@@ -347,16 +367,23 @@ class _CaseRow extends StatelessWidget {
 }
 
 class _ComparisonRow extends StatelessWidget {
-  const _ComparisonRow(this.item);
+  const _ComparisonRow(
+    this.item, {
+    required this.onTap,
+    required this.autofocus,
+  });
   final Json item;
+  final VoidCallback onTap;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final sides = (item['sides'] as List).cast<Json>();
     final counted = item['counted'] as int, unjudged = item['unjudged'] as int;
-    final waits = item['permission']?['state'] == 'waiting';
     return _Row(
+      onTap: onTap,
+      autofocus: autofocus,
       icon: item['kind'] == 'manager' ? Icons.replay : Icons.search,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,22 +397,15 @@ class _ComparisonRow extends StatelessWidget {
         shortTime(item['at'] as String),
         item['kind'] == 'manager' ? 'Tests saving' : 'Tests finding',
         plural(item['cases'] as int, 'test case'),
-        if (counted > 0)
+        // With one still to judge they could tell which version it is from.
+        if (counted > 0 && unjudged == 0)
           for (final (index, side) in sides.indexed)
-            '${versionLetter(index)}: ${side['right']} of ${counted * (side['times'] as int)} checks right',
+            side['times'] == 1
+                ? '${versionLetter(index)}: ${side['right']} of $counted checks right'
+                : '${versionLetter(index)}: right ${side['right']} of ${counted * (side['times'] as int)} times',
       ].join(' · '),
       chips: [
-        if (waits)
-          StateChip(
-            Icons.lock_outline,
-            'Waits for your permission',
-            color: colors.late,
-            fill: colors.lateFill,
-          )
-        else if (item['status'] == 'running')
-          const StateChip(Icons.hourglass_empty, 'Running')
-        else if (item['status'] == 'stopped')
-          const StateChip(Icons.stop_circle_outlined, 'Stopped'),
+        ?comparisonChip(item, colors),
         if (unjudged > 0)
           StateChip(
             Icons.help_outline,
@@ -406,15 +426,15 @@ class _Row extends StatelessWidget {
     required this.title,
     required this.detail,
     required this.chips,
-    this.onTap,
-    this.autofocus = false,
+    required this.onTap,
+    required this.autofocus,
   });
   final IconData icon;
   final Color? color;
   final Widget title;
   final String detail;
   final List<Widget> chips;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
   final bool autofocus;
 
   @override
@@ -453,7 +473,7 @@ class _Row extends StatelessWidget {
               spacing: 4,
               children: chips,
             ),
-          if (onTap != null) const Icon(Icons.chevron_right),
+          const Icon(Icons.chevron_right),
         ],
       ),
     ),

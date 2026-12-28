@@ -12,13 +12,6 @@ import 'package:relay_flutter/version_names.dart';
 import 'support/fixture.dart';
 import 'support/invented_cases.dart';
 
-Json side(String name, {int right = 0, int times = 1, String? model}) => {
-  'name': name,
-  'right': right,
-  'times': times,
-  'model': ?model,
-};
-
 Json comparison(
   List<Json> sides, {
   String kind = 'retrieval',
@@ -204,11 +197,11 @@ void main() {
           side('recorded:2@.', right: 9, times: 2, model: 'recorded'),
           side('recorded:2@../old', right: 14, times: 2, model: 'recorded'),
         ], kind: 'manager'),
-        comparison(
-          [side('@.', right: 5), side('@7fae21c09b', right: 4)],
-          status: 'stopped',
-          unjudged: 2,
-        ),
+        comparison([
+          side('@.', right: 5),
+          side('@7fae21c09b', right: 4),
+        ], status: 'stopped'),
+        comparison([side('@.', right: 2), side('@b', right: 7)], unjudged: 2),
       ];
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -221,7 +214,7 @@ void main() {
       },
     );
     await relay.open(tester, size: const Size(1280, 1400));
-    await tester.tap(find.text('Comparisons  3'));
+    await tester.tap(find.text('Comparisons  4'));
     await tester.pumpAndSettle();
     expect(find.text('Waits for your permission'), findsOneWidget);
     expect(find.text('Running'), findsNothing);
@@ -229,8 +222,13 @@ void main() {
     expect(find.text('2 to judge'), findsOneWidget);
     expect(find.text('The same, with another schedule'), findsOneWidget);
     expect(find.text('deepseek-flash:3@.+schedule=../quick'), findsOneWidget);
+    expect(find.textContaining('B: right 14 of 14 times'), findsOneWidget);
     expect(find.textContaining('A: 5 of 7 checks right'), findsOneWidget);
-    expect(find.textContaining('B: 14 of 14 checks right'), findsOneWidget);
+    expect(
+      find.textContaining('A: 2 of 7'),
+      findsNothing,
+      reason: 'it could tell which version the one to judge is from',
+    );
 
     await tester.tap(find.text('Copy').first);
     await tester.pump();

@@ -19,12 +19,16 @@ class InventedCases {
 
   /// Holds back the answers to changes until it is completed.
   Completer<void>? hold;
-  int casesRead = 0, comparisonsRead = 0;
+  int casesRead = 0, comparisonsRead = 0, comparisonReads = 0;
   List<Json> cases = [], comparisons = [];
 
   /// Each test case that can be opened, by its id, and the messages to choose.
   final opened = <String, Json>{};
   List<Json> messages = [];
+
+  /// Each comparison that can be opened, by its id, and what its tries found.
+  final compared = <String, Json>{};
+  final found = <String, List<Json>>{};
 
   /// What was sent, such as `PUT /api/cases/one/checks`, with its fields.
   final sent = <(String, Json?)>[];
@@ -66,6 +70,17 @@ class InventedCases {
         return reply(comparisons);
       }
       final [_, _, kind, id, ...rest] = path.split('/');
+      if (kind == 'comparisons') {
+        comparisonReads++;
+        return compared[id] == null
+            ? reply({'error': 'Comparison not found.'}, 404)
+            : reply(compared[id]);
+      }
+      if (kind == 'attempts') {
+        return found[id] == null
+            ? reply({'error': 'Attempt not found.'}, 404)
+            : reply(found[id]);
+      }
       if (kind != 'cases') throw StateError(path);
       if (rest.isNotEmpty) {
         final words = request.url.queryParameters['q']!;
@@ -82,7 +97,9 @@ class InventedCases {
 
   /// What a change makes of a test case, as Relay does it.
   (int, Object?) change(String method, String path, Json? body) {
-    final [_, _, _, id, ...rest] = path.split('/');
+    final [_, _, kind, id, ...rest] = path.split('/');
+    if (kind == 'attempts') return judged(id, body!);
+    if (kind == 'comparisons') return (200, compared[id]);
     final data = opened[id];
     if (data == null) return (404, {'error': 'Test case not found.'});
     if (method == 'DELETE') {
@@ -117,6 +134,34 @@ class InventedCases {
         }
     }
     return (200, data);
+  }
+
+  /// Takes a person's verdict on one result.
+  (int, Object?) judged(String attempt, Json verdict) {
+    for (final view in compared.values) {
+      for (final item in view['cases'] as List) {
+        for (final tried in item['sides'] as List) {
+          if (tried['attempt'] != attempt) continue;
+          for (final check in tried['checks'] as List) {
+            if (check['id'] != verdict['check']) continue;
+            const total = {
+              'right': 'right',
+              'wrong': 'wrong',
+              'to review': 'toReview',
+            };
+            final side = view['sides'][tried['side']];
+            side[total[check['result']]]--;
+            side[total[verdict['result']]]++;
+            if (check['result'] == 'to review') view['unjudged']--;
+            check
+              ..['result'] = verdict['result']
+              ..['by'] = 'user';
+          }
+          return (200, view);
+        }
+      }
+    }
+    return (404, {'error': 'Attempt not found.'});
   }
 
   /// Changes the checks as another window or device does.
@@ -293,6 +338,102 @@ Json value(String id, String content, String savedAt, {String only = ''}) => {
   'content': content,
   'savedAt': savedAt,
   'source': null,
+};
+
+/// One version in a comparison.
+Json side(String name, {int right = 0, int times = 1, String? model}) => {
+  'name': name,
+  'right': right,
+  'times': times,
+  'model': ?model,
+};
+
+/// A comparison as it opens, of what each side did on each test case: one word
+/// for each check, or how the try ended.
+Json openedComparison(
+  Map<String, List<List<String>>> tried, {
+  String kind = 'retrieval',
+  List<Json>? sides,
+  String status = 'done',
+}) {
+  sides ??= [side('@.'), side('@.+ranking=../quick')];
+  const states = {'waiting', 'running', 'failed', 'ended', 'unheard of'};
+  final cases = [
+    for (final MapEntry(key: id, value: tries) in tried.entries)
+      <String, dynamic>{
+        'id': id,
+        'chatSearch': true,
+        'sides': [
+          for (final (index, results) in tries.indexed)
+            <String, dynamic>{
+              'side': index * sides.length ~/ tries.length,
+              'attempt': '${id.replaceAll(RegExp(r'\W'), '-')}$index',
+              'status': states.contains(results.first) ? results.first : 'done',
+              'judgements': 1,
+              'checks': [
+                for (final (check, result) in results.indexed)
+                  if (!states.contains(result))
+                    <String, dynamic>{
+                      'id': 'check $check',
+                      'role': check == 0 ? 'flagged' : 'control',
+                      'result': result,
+                      'by': 'relay',
+                      'scores': <String, dynamic>{},
+                    },
+              ],
+            },
+        ],
+      },
+  ];
+  int count(int side, String result) => [
+    for (final item in cases)
+      for (final tried in item['sides'] as List)
+        if (tried['side'] == side)
+          for (final check in tried['checks'] as List)
+            if (check['result'] == result) check,
+  ].length;
+  return {
+    'id': 'compared',
+    'at': '2026-12-27T10:00:00.000Z',
+    'kind': kind,
+    'status': status,
+    'sides': [
+      for (final (index, side) in sides.indexed)
+        <String, dynamic>{
+          ...side,
+          'right': count(index, 'right'),
+          'wrong': count(index, 'wrong'),
+          'notThere': count(index, 'not ready'),
+          'outOfReach': count(index, 'out of reach'),
+          'toReview': count(index, 'to review'),
+          'better': 0,
+        },
+    ],
+    'differs': ['ranking'],
+    'cause': 'ranking',
+    'chance': false,
+    'cases': cases,
+    'counted': tried.values.fold(0, (sum, tries) => sum + tries.first.length),
+    'unjudged': count(0, 'to review') + count(1, 'to review'),
+    'outdated': 0,
+    'leftOut': <String, dynamic>{},
+    'lacks': <String, dynamic>{},
+    'removed': 0,
+  };
+}
+
+/// What a try found for one check, which expects 20 mm and not 18 mm.
+Json foundFor(String check, String gave) => {
+  'id': check,
+  'question': {'text': 'The question of $check', 'projectId': 'hand'},
+  'expects': value('new', '20 mm', '2026-12-27T10:00:08.000Z'),
+  'forbids': [value('old', '18 mm', '2026-12-01T09:00:00.000Z')],
+  'retrieved': [
+    {'key': 'housing', 'content': gave, 'projectId': 'hand'},
+  ],
+  'given': [
+    {'key': 'housing', 'content': gave, 'projectId': 'hand'},
+  ],
 };
 
 /// A press of Tab until [there] has the focus, as without a mouse.

@@ -242,6 +242,30 @@ class RelayApi {
   Future<List<Json>> comparisons() async =>
       (await _request<List>('/api/comparisons', null, null, true)).cast<Json>();
 
+  /// One comparison with the results of each test case.
+  Future<Json> comparison(String id) =>
+      _request('/api/comparisons/$id', null, null, true);
+
+  /// What one try of a version found, for each check that has a result.
+  Future<List<Json>> foundIn(String attempt) async => (await _request<List>(
+    '/api/attempts/$attempt/found',
+    null,
+    null,
+    true,
+  )).cast<Json>();
+
+  /// Says that one result is "right" or "wrong". Gives the comparison then.
+  Future<Json> judge(String attempt, String check, String result) => _request(
+    '/api/attempts/$attempt/verdicts',
+    {'check': check, 'result': result},
+    'POST',
+    true,
+  );
+
+  /// Scores the results of a comparison with the checks as they are now.
+  Future<Json> scoreAgain(String id) =>
+      _request('/api/comparisons/$id/score', null, 'POST', true);
+
   /// A test case as a person reviews it.
   Future<Json> testCase(String id) =>
       _request('/api/cases/$id', null, null, true);

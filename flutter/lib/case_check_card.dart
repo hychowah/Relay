@@ -29,33 +29,10 @@ class CheckCard extends StatelessWidget {
     final theme = Theme.of(context), colors = theme.colorScheme;
     final small = theme.textTheme.bodySmall!;
     final asked = seen.question(check);
-    Widget line(IconData icon, Color? color, String label, String text) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 7,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 16, color: color),
-        ),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: label),
-                TextSpan(
-                  text: text,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
     Iterable<Widget> answer(Json fact, {required bool right}) sync* {
       final value = seen.fact(fact);
       if (value['unavailable'] != null) {
-        yield line(
+        yield IconLine(
           Icons.bookmark_remove_outlined,
           null,
           right
@@ -66,13 +43,13 @@ class CheckCard extends StatelessWidget {
         return;
       }
       yield right
-          ? line(
+          ? IconLine(
               Icons.check_circle,
               colors.right,
               'Right: ',
               value['content'] as String,
             )
-          : line(
+          : IconLine(
               Icons.cancel,
               colors.error,
               'Wrong: ',
@@ -80,7 +57,7 @@ class CheckCard extends StatelessWidget {
             );
       yield Padding(
         padding: const EdgeInsets.only(left: 23),
-        child: Text(placeOf(seen, value), style: small),
+        child: Text(placeOf(value, seen.projects), style: small),
       );
     }
 
@@ -105,10 +82,7 @@ class CheckCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    checkRoles[check['role']] ?? '${check['role']}',
-                    style: small,
-                  ),
+                  Text(roleName(check['role']), style: small),
                   Text(
                     asked['unavailable'] == null
                         ? asked['text'] as String
@@ -117,19 +91,7 @@ class CheckCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (asked.containsKey('projectId'))
-                    Row(
-                      spacing: 4,
-                      children: [
-                        const Icon(Icons.inventory_2_outlined, size: 13),
-                        Flexible(
-                          child: Text(
-                            seen.project(asked['projectId']),
-                            style: small,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ProjectLine(seen.project(asked['projectId'])),
                 ],
               ),
             ),
@@ -148,7 +110,7 @@ class CheckCard extends StatelessWidget {
         if (check['expects'] case final Json fact)
           ...answer(fact, right: true)
         else
-          line(
+          IconLine(
             Icons.bookmark_remove_outlined,
             null,
             'Right: ',

@@ -190,7 +190,8 @@ String shortTime(String iso, {bool day = false}) {
 String clock(DateTime time) =>
     time.toLocal().toIso8601String().substring(11, 19);
 
-String plural(int count, String one) => '$count $one${count == 1 ? '' : 's'}';
+String plural(int count, String one, [String? more]) =>
+    '$count ${count == 1 ? one : more ?? '${one}s'}';
 
 /// Who or what made a report, by its icon and in words.
 ({IconData icon, String words}) reportedBy(Json report) {
@@ -214,6 +215,24 @@ String whyUnavailable(Object? reason) => switch (reason) {
   _ => 'Something it needs is no longer there.',
 };
 
+/// What a replay of a test case lacks, in words.
+String whatItLacks(String word) =>
+    const {
+      'question': 'your question says something you have forgotten',
+      'search': 'Relay no longer has the words of a search it made',
+      'changed': 'what Relay could look up changed before it answered',
+      'messages': 'a message in between says something you have forgotten',
+      'step': 'Relay did not record what this answer was given',
+      'values': 'some values from that time are gone',
+      'page': 'the project page from that time is gone',
+      'source': 'nobody has said which message decided it',
+      'bot': 'the bot’s text has changed since',
+      'tools':
+          'a reply used an app or a screenshot, and that cannot be repeated',
+      'calls': 'not all that the model did then was recorded',
+    }[word] ??
+    'something from that time is missing';
+
 /// The state of a test case.
 StateChip caseChip(String status, ColorScheme colors) => switch (status) {
   'candidate' => StateChip(
@@ -231,8 +250,24 @@ StateChip caseChip(String status, ColorScheme colors) => switch (status) {
   ),
   'dismissed' => const StateChip(Icons.block, 'Dismissed'),
   'withdrawn' => const StateChip(Icons.undo, 'Withdrawn'),
-  _ => StateChip(Icons.help_outline, status),
+  _ => const StateChip(Icons.help_outline, 'In another state'),
 };
+
+/// The state of a comparison, unless it is done.
+StateChip? comparisonChip(Json data, ColorScheme colors) =>
+    data['permission']?['state'] == 'waiting'
+    ? StateChip(
+        Icons.lock_outline,
+        'Waits for your permission',
+        color: colors.late,
+        fill: colors.lateFill,
+      )
+    : switch (data['status']) {
+        'done' => null,
+        'running' => const StateChip(Icons.hourglass_empty, 'Running'),
+        'stopped' => const StateChip(Icons.stop_circle_outlined, 'Stopped'),
+        _ => const StateChip(Icons.help_outline, 'In another state'),
+      };
 
 /// What was just done, above the next screen.
 class DoneLine extends StatelessWidget {
@@ -461,5 +496,59 @@ class CaseCard extends StatelessWidget {
       spacing: 4,
       children: children,
     ),
+  );
+}
+
+/// An icon, a [label] and what it is about in bold.
+class IconLine extends StatelessWidget {
+  const IconLine(this.icon, this.color, this.label, this.text, {super.key});
+  final IconData icon;
+  final Color? color;
+  final String label, text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 7,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Icon(icon, size: 16, color: color),
+      ),
+      Expanded(
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: label),
+              TextSpan(
+                text: text,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The project of a question.
+class ProjectLine extends StatelessWidget {
+  const ProjectLine(this.name, {super.key});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 4,
+    children: [
+      const Icon(Icons.inventory_2_outlined, size: 13),
+      Flexible(
+        child: Text(
+          name,
+          style: Theme.of(context).textTheme.bodySmall,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    ],
   );
 }

@@ -15,6 +15,9 @@ const checkRoles = {
   'control': 'Must stay right',
 };
 
+/// What kind of question it is.
+String roleName(Object? role) => checkRoles[role] ?? 'Another kind of question';
+
 typedef _Wrong = ({Json? fact, String was, TextEditingController text});
 
 /// What the user makes of one question. It was begun on one [version] of the
@@ -306,6 +309,8 @@ class _CheckFormState extends State<CheckForm> {
           ),
         Expanded(
           child: SingleChildScrollView(
+            // So that Page Down works wherever the keyboard is.
+            primary: true,
             padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -316,7 +321,7 @@ class _CheckFormState extends State<CheckForm> {
                     initialValue: draft.role,
                     items: [
                       for (final MapEntry(:key, :value) in {
-                        draft.role: draft.role,
+                        draft.role: roleName(draft.role),
                         ...checkRoles,
                       }.entries)
                         DropdownMenuItem(value: key, child: Text(value)),

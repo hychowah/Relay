@@ -13,6 +13,10 @@ String whyNoText(Object? reason) => switch (reason) {
   _ => 'Gone.',
 };
 
+/// The name of a project, by the names that are known.
+String projectName(Map<String, String> projects, Object? id) =>
+    id == null ? 'no project' : projects[id] ?? 'another project';
+
 /// A test case as Relay gives it, with the [projects]' names by their ids.
 class SeenCase {
   SeenCase(this.data, this.projects);
@@ -26,8 +30,7 @@ class SeenCase {
   String? get source => expected?['source'];
   List<Json> get reports => (data['reports'] as List).cast<Json>();
 
-  String project(Object? id) =>
-      id == null ? 'no project' : projects[id] ?? 'another project';
+  String project(Object? id) => projectName(projects, id);
 
   Json? _named(String list, String key, Object? id) =>
       ((data[list] ?? const []) as List)
@@ -202,11 +205,12 @@ Notice? whatWentWrong(SeenCase seen) {
 }
 
 /// Where a value holds, such as "housing, only for bench prototype, in Hand".
-String placeOf(SeenCase seen, Json value) => [
+String placeOf(Json value, Map<String, String> projects) => [
   value['key'],
   if (value['appliesTo'] case final String only when only.isNotEmpty)
     'only for $only',
-  if (value['projectId'] != null) 'in ${seen.project(value['projectId'])}',
+  if (value['projectId'] != null)
+    'in ${projectName(projects, value['projectId'])}',
   if (value['botId'] != null) 'for one bot',
 ].join(', ');
 
@@ -252,7 +256,7 @@ class _CaseStoryState extends State<CaseStory> {
     return [
       if (given.isEmpty) 'No value from memory',
       for (final value in all ? shown : shown.take(6))
-        '${placeOf(seen, value)}: ${value['content']}',
+        '${placeOf(value, seen.projects)}: ${value['content']}',
       if (!all && shown.length > 6) 'and ${shown.length - 6} more',
       if (given.length > shown.length)
         '${plural(given.length - shown.length, 'value')} that Relay has no more',
@@ -263,7 +267,7 @@ class _CaseStoryState extends State<CaseStory> {
         for (final id in found)
           if (seen.fact({'versionId': id}) case final value)
             value['unavailable'] == null
-                ? 'Found, but left out: ${placeOf(seen, value)}: ${value['content']}'
+                ? 'Found, but left out: ${placeOf(value, seen.projects)}: ${value['content']}'
                 : 'Found, but left out: a value that Relay has no more',
         for (final search in searches)
           'It searched memory for ${search['unavailable'] == null ? '“${search['query']}”' : 'words that cannot be shown'}',
@@ -343,7 +347,7 @@ class _CaseStoryState extends State<CaseStory> {
         late == null
             ? 'Relay saved the right value'
             : 'Saved ${howLong(late)} too late',
-        ['${placeOf(seen, right)}: ${right['content']}'],
+        ['${placeOf(right, seen.projects)}: ${right['content']}'],
         at: right['savedAt'],
         late: late != null,
       );
