@@ -135,4 +135,7 @@ test("versions that differ in what they tell the model to save cannot be compare
   assert.deepEqual(relay.asked, []);
   // One that a model answers can differ there.
   assert.equal((await relay.run("--private", "manager", "recorded", `script-guided+extraction=${leaves(t)}`)).code, 0);
+  // Only that one's answers are judged, so the two do not tell what the model did.
+  const { differs, cause } = await relay.comparison((await relay.run("--private", "manager", "recorded", "script-guided")).shown);
+  assert.deepEqual([differs, cause], [["model"], null]);
 });

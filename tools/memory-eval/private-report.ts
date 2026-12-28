@@ -67,7 +67,7 @@ export function report({ id, status, kind, sides, differs, cause, chance, permis
     : differs.length ? `What differs: ${differs.join(", ")}. Nobody can tell from this which part helped.` : "The sides are the same version of memory.");
   const most = (of: "notThere" | "outOfReach") => Math.max(0, ...sides.map((side) => side[of])), [early, beyond] = [most("notThere"), most("outOfReach")];
   if (again) {
-    if (sides.some(({ model }) => model === "recorded")) lines.push("The model's original calls were played back, so this does not show what a model would do with other instructions or other memories before it.");
+    if (sides.some(({ model }) => model === "recorded")) lines.push("The model's original calls were played back, so this does not show what a model would do with other instructions or other memories before it. Its answers are not judged, as those of another model beside it are.");
     if (early) lines.push("Not there yet: that version had not saved the value, or not yet, when the question was asked. This counts also where the answer was right.");
     if (beyond) lines.push("Out of reach: that version had the value, but only in another project than the question was in, or for another bot.");
   } else {

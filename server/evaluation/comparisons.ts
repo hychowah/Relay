@@ -99,7 +99,7 @@ export interface ComparisonView {
   sides: Array<Side & Record<"right" | "wrong" | "notThere" | "outOfReach" | "toReview" | "better", number>>;
   /** What differs between the sides: stages by their name, "rest" for memory's other code, "contract" for that of the whole, "model" for the model that answered. */
   differs: string[];
-  /** The one of them that differs, if it is a stage or the model. Null when that is not so, and then nobody can tell what helped, or when `chance` is true. */
+  /** The one of them that differs, if it is a stage or the model. Null when that is not so, and then nobody can tell what helped, when `chance` is true, or when the original calls stand beside a model, whose answers alone are judged. */
   cause: string | null;
   /** A real model tried each case only once on some side, so that what differs in the results can be chance. */
   chance: boolean;
@@ -453,7 +453,7 @@ export class Comparisons {
     });
     const differs = [...differing(sides.map(({ memory }) => memory)), ...new Set(sides.map(({ model }) => model)).size > 1 ? ["model"] : []], chance = totals.some(({ provider, times }) => provider && times === 1);
     return {
-      id, ...comparison, sides: totals, differs, chance, cause: !chance && differs.length === 1 && (differs[0] === "model" || sides.some(({ memory }) => Object.hasOwn(memory.stages, differs[0]))) ? differs[0] : null, cases,
+      id, ...comparison, sides: totals, differs, chance, cause: !chance && differs.length === 1 && (differs[0] === "model" ? sides.every(({ model }) => model !== "recorded") : sides.some(({ memory }) => Object.hasOwn(memory.stages, differs[0]))) ? differs[0] : null, cases,
       counted, unjudged: totals.reduce((sum, { toReview }) => sum + toReview, 0), outdated, leftOut, lacks, removed: made - attempts.length,
       ...paid ? { permission: permissionOf(paid, { models: [...new Set(sides.flatMap(({ model, provider }) => provider ? model! : []))], cases: cases.length, over: comparison.status !== "running" }) } : {},
     };

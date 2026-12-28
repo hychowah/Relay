@@ -525,7 +525,8 @@ hours pass at once. The model is one of three kinds:
   updates or another starting project would have changed, at no cost. It cannot
   show what a model would do with other instructions, so sides that differ in
   the stage `extraction` are refused before a case is asked for. A side is not
-  given the recording, only each call as it comes.
+  given the recording, only each call as it comes. Its answers are not judged,
+  so beside a model that answers no cause is named.
 - A script of the made-up suite (`tests/fixtures/memory-eval/scripts.ts`)
   says how long it takes, and knows only the conversations of that suite.
 - A real model, by its name in `server/provider-budget.ts`. The side's own agent
@@ -536,9 +537,10 @@ how many cases, and what of each, and then waits until you allow that one
 comparison with a limit: in Relay (`POST /api/comparisons/:id/allow` with
 `provider`, `cases` and `maxUsd`), or by `--max-usd` when you start it. Relay
 sends the requests itself, over the connection that chats use, so the command
-and the sides have no key. Before each it holds back the most that the request
-can cost. The permission ends when the next request does not fit, when Relay
-cannot reach the provider, when something is forgotten, when Relay starts again
+and the sides have no key. An answer is cut at 1,500 tokens, where chats allow
+8,192. Before each request it holds back the most that this can cost. The
+permission ends when the next request does not fit, when Relay cannot reach the
+provider, when something is forgotten, when Relay starts again
 and with the comparison; what then still runs has no result. Nor has a try in
 which the provider failed once, since the time until another answer would count
 as the side's own. All models of one
