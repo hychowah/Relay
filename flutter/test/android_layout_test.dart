@@ -485,6 +485,14 @@ void main() {
     await tester.tap(find.byTooltip('Tools'));
     await tester.pumpAndSettle();
     expect(tool('Back').onPressed, isNull);
+    roomPage.canGoBack = true;
+    roomPage.changed(false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(roomPage.actions, ['back']);
+    await tester.tap(find.byTooltip('Tools'));
+    await tester.pumpAndSettle();
     // An app tab gets a new page that reopens its view.
     await tester.tap(find.text('Reload'));
     await tester.pumpAndSettle();
@@ -574,8 +582,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the back gesture closes the search, then chat, then goes back '
-      'in the page, then leaves the app', (tester) async {
+  /// What Android is told when back leaves Relay, once each time.
+  List<String> leaving(WidgetTester tester) {
     final left = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -590,11 +598,14 @@ void main() {
         null,
       ),
     );
-    final f = Fixture();
-    await f.w.start();
-    final browser = await f.w.openApp(f.w.apps[0]);
-    final page = browser.page! as FakePage;
-    page.canGoBack = true;
+    return left;
+  }
+
+  /// Relay on a phone, with chat open, and its back gesture.
+  Future<Future<void> Function()> shownWithBack(
+    WidgetTester tester,
+    Fixture f,
+  ) async {
     phone(tester);
     await tester.pumpWidget(
       RelayApp(
@@ -604,13 +615,23 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final panel = find.byKey(const ValueKey('conversation-panel'));
-    expect(panel, findsOneWidget);
-
-    Future<void> back() async {
+    return () async {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-    }
+    };
+  }
+
+  testWidgets('the back gesture closes the search, then chat, then goes back '
+      'in the page, then leaves the app', (tester) async {
+    final left = leaving(tester);
+    final f = Fixture();
+    await f.w.start();
+    final browser = await f.w.openApp(f.w.apps[0]);
+    final page = browser.page! as FakePage;
+    page.canGoBack = true;
+    final back = await shownWithBack(tester, f);
+    final panel = find.byKey(const ValueKey('conversation-panel'));
+    expect(panel, findsOneWidget);
 
     await back();
     expect(panel, findsNothing);
@@ -630,6 +651,48 @@ void main() {
     await back();
     expect(page.actions, ['back']);
     expect(left, ['SystemNavigator.pop']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the back gesture goes back in the shown app after search and '
+      'chat, and leaves Relay from an app that has nothing to go back to or '
+      'was just reloaded', (tester) async {
+    final left = leaving(tester);
+    final f = Fixture();
+    await f.w.start();
+    final other = await f.w.openApp(f.w.apps[2]);
+    final room = await f.w.openApp(f.w.apps[1]);
+    final page = room.page! as FakePage;
+    page.canGoBack = true;
+    final back = await shownWithBack(tester, f);
+    expect(find.byKey(const ValueKey('conversation-panel')), findsOneWidget);
+    await back();
+    expect(find.byKey(const ValueKey('conversation-panel')), findsNothing);
+    await tester.tap(find.byTooltip(toolbarSearchHint));
+    await tester.pumpAndSettle();
+    await back();
+    expect(toolbarField, findsNothing);
+    expect(page.actions, isEmpty);
+    await back();
+    expect(page.actions, ['back']);
+    expect(left, isEmpty);
+
+    f.w.select(other);
+    await tester.pumpAndSettle();
+    await back();
+    expect(left, hasLength(1));
+    f.w.select(room);
+    await tester.pumpAndSettle();
+    await back();
+    expect(page.actions, ['back', 'back']);
+    expect(left, hasLength(1));
+
+    await f.w.reload();
+    await tester.pumpAndSettle();
+    expect(room.page, isNot(same(page)));
+    await back();
+    expect((room.page! as FakePage).actions, isEmpty);
+    expect(left, hasLength(2));
     await tester.pumpWidget(const SizedBox());
   });
 

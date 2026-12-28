@@ -65,8 +65,9 @@ lists, reload and Tools. Here is who chose what, and why.
 - **Back goes back** (the user's choice, 2026-12-05, after the back gesture
   left the app from any page; the search added at the user's request,
   2026-12-22). Back closes the open search, then an open chat sheet, then
-  goes back in the shown Browser page; with nothing to go back to, Android
-  leaves the app as before.
+  goes back in the shown Browser page or
+  [connected app](../app-back/master-plan.md); with nothing to go back to,
+  Android leaves Relay.
 
 ### Pages
 
@@ -217,7 +218,7 @@ checked them.
    before typing, the shown tab next to the field (tested with simulated
    pages only).
 6. The back gesture closes the search, then chat, goes back in a page, then
-   leaves the app. Unverified: with the keyboard up, Android may use the
+   leaves Relay. Unverified: with the keyboard up, Android may use the
    first swipe to hide it.
 7. Full screen keeps the status bar hidden after the app returns to the
    front and lets the page reach the top of the screen with no empty band.

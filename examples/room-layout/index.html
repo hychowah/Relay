@@ -46,8 +46,11 @@
   let zone = 'all', selection, bridge;
   const furniture = [...document.querySelectorAll('.furniture')];
   const context = () => ({viewId: 'room', state: {zone}, ...(selection ? {selection} : {})});
+  // Relay's Back shows the whole room again; from there it leaves the app.
+  const tellBack = () => bridge?.setBack?.(zone === 'all' ? null : () => { selection = undefined; render('all'); });
   function render(next, targets = []) {
     zone = next;
+    tellBack();
     for (const button of document.querySelectorAll('button[data-zone]')) button.setAttribute('aria-pressed', String(button.dataset.zone === zone));
     for (const item of furniture) {
       item.classList.toggle('dimmed', zone !== 'all' && item.dataset.zone !== zone);
@@ -98,6 +101,7 @@
           } finally { signal.removeEventListener('abort', cancel); }
         },
       });
+      tellBack();
     };
     document.head.append(script);
   }

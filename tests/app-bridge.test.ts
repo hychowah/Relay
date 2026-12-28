@@ -48,6 +48,45 @@ test("an app's Ask button sends the current context with its selection, and noth
   assert.equal(app.sent.length, count);
 });
 
+test("an app says only when going back starts or stops being possible, and Relay's Back runs its latest step", async () => {
+  const app = await setup();
+  const answers = () => app.sent.filter((message) => message.type === "relay.canGoBack").map((message) => message.canGoBack);
+  const steps: string[] = [];
+  app.bridge.setBack(null);
+  assert.deepEqual(answers(), []);
+  app.bridge.setBack(() => steps.push("first"));
+  app.bridge.setBack(() => steps.push("second"));
+  assert.deepEqual(answers(), [true]);
+  assert.deepEqual([app.sent.at(-1)!.version, app.sent.at(-1)!.token, app.sent.at(-1)!.context], [2, "secret", undefined]);
+  await app.message({ type: "relay.goBack" }, { origin: "https://other.test" });
+  assert.deepEqual(steps, []);
+  await app.message({ type: "relay.goBack" });
+  assert.deepEqual(steps, ["second"]);
+  app.bridge.setBack(null);
+  assert.deepEqual(answers(), [true, false]);
+  const count = app.sent.length;
+  await app.message({ type: "relay.goBack" });
+  assert.deepEqual([steps, app.sent.length], [["second"], count]);
+});
+
+test("saying whether back is possible leaves a presentation alone; going back ends it with the screen gone back to", async () => {
+  const render = deferred<Context>();
+  let signal!: AbortSignal;
+  let visible = { viewId: "home" };
+  const app = await setup(async (_intent, options) => { visible = { viewId: "room" }; signal = options.signal; return render.promise; }, () => visible);
+  const pending = app.request();
+  app.bridge.setBack(() => { visible = { viewId: "home" }; app.bridge.setBack(null); });
+  assert.equal(signal.aborted, false);
+  await app.message({ type: "relay.goBack" });
+  assert.equal(signal.aborted, true);
+  assert.deepEqual(app.sent.slice(-3).map((message) => message.type), ["relay.canGoBack", "relay.presented", "relay.context"]);
+  assert.equal(app.sent.at(-2)!.status, "stale");
+  assert.deepEqual([app.sent.at(-1)!.context.viewId, app.sent.at(-1)!.context.generation], ["home", 1]);
+  render.resolve({ viewId: "room" });
+  await pending;
+  assert.equal(app.sent.some((message) => message.status === "applied"), false);
+});
+
 test("bridge authenticates messages and rejects stale generations before calling the app", async () => {
   let calls = 0;
   const app = await setup(async (intent) => { calls++; return intent; });

@@ -23,46 +23,22 @@ The user's choices, all on 2026-12-28:
 - Back closes an app's open panel or dialog first, before it changes the
   screen.
 
-This is a plan. The user has approved no build, deploy, release or change to
-an app. It was made by reading the code; nothing was tried on a phone.
+Each deploy, release and change to an app needs the user's word. Nothing was
+tried on a phone.
 
-The order of today stays: back closes the toolbar search, then the phone's
-chat, then goes back in the page, then leaves Relay. It fails for apps today
-because `BackSwipe` (`flutter/lib/back_swipe.dart`) asks only a Browser page
-whether it can go back, so on an app's tab Android leaves Relay.
+Back closes the toolbar search, then the phone's chat, then goes back in the
+page, then leaves Relay. An app that has not called `setBack` leaves Relay at
+once.
 
 Relay holds the generic part, once. What a step back is stays in each app.
 
 ## Contract
 
-Protocol version 2 stays. Both messages use its usual `version` and `token`
-and its window and origin checks. Neither carries a context, a generation or
-an id, and there is no reply.
-
-- `relay.canGoBack`, app to Relay, with `canGoBack` (boolean): sent when the
-  answer changes. After each `relay.ready` the answer is no until the app
-  says otherwise.
-- `relay.goBack`, Relay to app, with no fields: sent when the user goes back
-  while the last answer was yes.
-
-An app that uses the helper (`public/app-bridge.js`) calls
-`bridge.setBack?.(goBackOneScreen)`, or `bridge.setBack?.(null)` at its first
-screen. The comment on `setBack` is part of the work:
-
-> Says how to go one step back from what is shown now, or null when there is
-> nothing to go back to, so that Relay's Back leaves the app. Call it whenever
-> that changes, also from `present`: it does not touch the context. The
-> function may stay on the same screen, as to ask about unsaved text. An open
-> panel or dialog is a step: close it first, and never act on the screen under
-> it. Every step must lead towards null, or Back can never leave.
-
-The helper keeps the latest function and sends `relay.canGoBack` only when yes
-or no changes. On `relay.goBack` it runs the function, then does what a press
-does: ends a pending presentation, removes the explanation and sends the
-current context. A step may finish later, as Anki's does: the app then
-publishes its new context itself, as it does now, and a call that comes
-meanwhile may do nothing. Relay takes and saves contexts in the order sent, so
-the later one stays. Without a function the helper ignores the message.
+The [protocol](../../integration.md) describes it: `bridge.setBack`,
+`relay.canGoBack` and `relay.goBack`, with no reply, in version 2. A step may
+finish later, as Anki's does: the app then publishes its new context itself,
+and a call that comes meanwhile may do nothing. Relay takes and saves contexts
+in the order sent, so the later one stays.
 
 ### Cases
 
@@ -106,41 +82,12 @@ for any page today; support in the React fallback, which is maintained only
 
 ## Slices
 
-1. **Relay: every page can go back.** `PageSurface`
-   (`flutter/lib/pages/page_surface.dart`) gets `canGoBack`, moved up from
-   `BrowserSurface`, and one `goBack()`. `browserAction` stays on
-   `BrowserSurface` with its Browser-only actions, and a Browser page's
-   `goBack()` is its `browserAction('back')`. `Workspace.browserAction`, which
-   records the action and counts it as the user's, sends `back` to
-   `page.goBack()` and every other action to `page.browser`. No change in
-   behavior: the four reads of `canGoBack` (the two Back buttons,
-   `back_swipe.dart` and `toolbar_search.dart`) now ask the page, still only
-   for a Browser page. Slice 2 opens the first three to apps;
-   `toolbar_search.dart` asks whether a Browser tab is still blank and stays
-   so. `workspace.dart` is at its size limit and grows by a line or two: the
-   worker reports the count and what its look found, and the orchestrator
-   decides the raise.
-   *Exit:* `tools/test-flutter` prints "All tests passed!"; `flutter analyze`
-   and the structure check pass.
-2. **Relay: the contract.** `setBack` and `relay.goBack` in
-   `public/app-bridge.js`; the new type in the pass-on list of
-   `public/flutter-host.html`; the answer, its reset on `relay.ready` and the
-   sending in `_HostedPage` (`web_page.dart`, about 15 lines, within its
-   limit); `BackSwipe` and the Back buttons in `desktop_bar.dart` and
-   `phone_tools_sheet.dart` ask any page; the Room example goes back to the
-   whole room. Standing documents: `docs/integration.md`, the
-   `back_swipe.dart` row of `docs/architecture.md`, `flutter/README.md`, and
-   "Back goes back" with Next item 6 in
-   [the Android plan](../flutter/android.md).
-   *Exit:* `tests/app-bridge.test.ts` shows sending only on a change, no
-   effect on a pending presentation, and `relay.goBack` ending one;
-   `tests/flutter-host.test.ts` passes both messages through the real host
-   page with Room in it, from a zone back to the whole room, where the answer
-   is no; `web_page_test.dart` shows the reset on ready and that the answer is
-   no manual change; `android_layout_test.dart` shows search, chat, app,
-   leave, and the right answer after a tab switch and a reload; there and in
-   `desktop_bar_test.dart`, each Back button is on for an app that can go back
-   and off for one that cannot.
+1. **Relay: every page can go back.** Built 2026-12-28: `canGoBack` and
+   `goBack()` on `PageSurface`.
+2. **Relay: the contract.** Built 2026-12-28: `setBack` in
+   `public/app-bridge.js`, both messages through `public/flutter-host.html` and
+   `_HostedPage`, the back gesture and both Back buttons for any page, and the
+   Room example, which goes back to the whole room.
 3. **Minutes and Research Web, then the phone check.** They cover both kinds:
    screens in memory and screens in browser history. Needs a merge, a backend
    deploy, both apps' deploys and one APK, each on the user's word. Deploy the
@@ -203,7 +150,8 @@ repository, under its own rules.
   after a full reload, no again at the first page.
 
   In the adapter's `reader.js` the website's answer is no at each load of the
-  frame, and is kept while the reader is shown over it. A record goes back to
+  frame, and is kept while the reader is shown over it. The same answer may
+  come twice: WebKit also reports a load after a step back inside one document. A record goes back to
   the list, and a website opened from a record goes back to that record; at
   the first page of a tab opened by hand, back leaves. An adapter that is
   retired, because a website serves the protocol itself, needs none of this.
@@ -237,10 +185,11 @@ Needs an APK, on the user's word. Note the Android version.
 
 ## Next
 
-- The user's approval of slice 1.
-- The Analysis website: its orchestrator reports that the user approved its
-  part there on 2026-12-28, closing its dialog and phone menu first included,
-  and that a worker is building it. Open until it is live on the website.
+- Slice 3, on the user's word: the backend deploy, the changes and deploys of
+  Minutes and Research Web, then the APK for the phone check.
+- The Analysis website: its orchestrator reports its part live on 2026-12-28,
+  tried with a simulated parent page in desktop Chromium and WebKit. It wants
+  to hear when the adapter's part is ready, to check both together.
 - The Backtest website: its orchestrator reports that the messages fit, after
   a trial in desktop Chromium, and asks the user before it builds. The website
   must also accept the adapter at its forwarded port, which other devices use.

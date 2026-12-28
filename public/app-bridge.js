@@ -37,6 +37,7 @@
       let pending;
       let disposed = false;
       let recording = false;
+      let goBack = null;
       let note, removeNote = () => {};
       function explain(text, target, related) {
         if (!target?.isConnected || !target.getBoundingClientRect) throw new Error('The explanation target is unavailable.');
@@ -153,6 +154,12 @@
           recording = data.recording === true;
           return;
         }
+        if (data.type === 'relay.goBack') {
+          if (!goBack) return;
+          goBack();
+          manualInteraction();
+          return;
+        }
         if (data.type === 'relay.cancel') {
           if (pending?.id === data.commandId) manualInteraction();
           return;
@@ -226,6 +233,16 @@
           if (disposed) return;
           manualInteraction();
           send('relay.ask', { context });
+        },
+        // Says how to go one step back from what is shown now, or null when there is nothing to go
+        // back to, so that Relay's Back leaves the app. Call it whenever that changes, also from
+        // present: it does not touch the context. The function may stay on the same screen, as to ask
+        // about unsaved text. An open panel or dialog is a step: close it first, and never act on the
+        // screen under it. Every step must lead towards null, or Back can never leave.
+        setBack(step) {
+          const could = goBack !== null;
+          goBack = step ?? null;
+          if ((goBack !== null) !== could) send('relay.canGoBack', { canGoBack: !could });
         },
         dispose() {
           if (disposed) return;

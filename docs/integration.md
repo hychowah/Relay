@@ -205,6 +205,25 @@ the message box. Nothing is sent; the user writes the question, which carries
 the app's current context as any question does, so return the words as
 `selection` from `getContext`. An older Relay has no `ask`.
 
+Relay's Back, which is its two Back buttons and Android's back gesture, can go
+back inside an app. Call `bridge.setBack?.(step)` whenever what is shown
+changes, also from `present`: `step` is a function that goes one step back from
+there, or null when there is nothing to go back to. With null, Relay's Back
+buttons are off for that app, and the gesture, with no search or chat open,
+leaves Relay. An app that never calls `setBack` stays so. Three rules for a
+step:
+
+- An open panel or dialog is a step of its own. Close it first, and never act
+  on the screen under it.
+- It may stay on the same screen, as to ask about unsaved text.
+- Every step must lead towards null, or Back can never leave the app.
+
+The helper runs the latest step, then treats it as a press: a pending
+presentation ends as stale, the explanation goes, and the current context is
+sent. A step that finishes later publishes its new context itself with
+`updateContext`. Relay waits for no answer. An older Relay has no `setBack`.
+The Room example goes back from a zone to the whole room.
+
 For a Flutter agent screen request the helper answers `relay.checkScreen`
 with `relay.screenChecked`, echoing the request's `id` and setting `allowed`
 only when the view is settled and the frame check finds no password field.
@@ -256,6 +275,8 @@ The shared helper checks parent window, origin and token. All messages carry
 | `relay.screenChecked` | App → Relay | `id`, `allowed` (boolean) |
 | `relay.recording` | Relay → app | `recording` (boolean, see Bug recordings) |
 | `relay.ask` | App → Relay | Current `context` (see Ask) |
+| `relay.canGoBack` | App → Relay | `canGoBack` (boolean), sent when it changes; no after each `relay.ready` |
+| `relay.goBack` | Relay → app | None; sent only while `canGoBack` is yes |
 | `relay.activity` | App → Relay | `name`, `phase`, optional `target` and `code` |
 | `relay.theme` | Relay → app | `theme` (see Theme) |
 

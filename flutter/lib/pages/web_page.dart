@@ -1474,6 +1474,10 @@ abstract class _HostedPage extends _WebPage {
           return;
         }
         if (data['type'] == 'relay.ask') return _asked();
+        if (data['type'] == 'relay.canGoBack') {
+          canGoBack = data['canGoBack'] == true;
+          return changed(false);
+        }
         final result = [
           'relay.presented',
           'relay.navigation',
@@ -1485,6 +1489,7 @@ abstract class _HostedPage extends _WebPage {
         }
         final manual = _updateContext(data);
         if (data['type'] == 'relay.ready') {
+          canGoBack = false;
           if (!_ready.isCompleted) _ready.complete();
           _readied();
         }
@@ -1496,6 +1501,14 @@ abstract class _HostedPage extends _WebPage {
     );
     await controller.loadRequest(spec.hostUri);
   }
+
+  /// The app's last answer; its newly loaded page starts at no.
+  @override
+  bool canGoBack = false;
+  @override
+  Future<void> goBack() => controller.runJavaScript(
+    'window.relayPresent(${jsonEncode({'type': 'relay.goBack'})})',
+  );
 
   bool _acceptsVersion(Json data);
   bool _updateContext(Json data);

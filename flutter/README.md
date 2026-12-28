@@ -59,8 +59,9 @@ its text, such as the page's address. **Tools** holds the page's own Record,
 Report, Back, Forward, VPN and Reload at the foot, with the workspace menu
 above them as tiles that all sit in the lower half of the screen; Appearance
 and Tabs open their settings inside the sheet. Android's back gesture closes the tab search
-or chat when one is open, then goes back to the Browser page before; with no
-page before it, it leaves Relay as usual.
+or chat when one is open, then goes back to the Browser page before, or one
+step back inside a connected app that supports it; with nothing to go back to,
+it leaves Relay as usual.
 
 ## Projects
 

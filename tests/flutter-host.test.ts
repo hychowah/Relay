@@ -92,3 +92,26 @@ test("the hosted Room bridge checks inside its own frame before allowing a scree
   })`);
   assert.equal((await check("embedded") as { allowed: boolean }).allowed, false);
 });
+
+test("Back in the hosted Room shows the whole room again, where there is nothing left to go back to", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const host = "https://relay.test";
+  const app = "https://room.test";
+  await page.route(`${host}/flutter-host.html`, route => route.fulfill({ path: "public/flutter-host.html" }));
+  await page.route(`${host}/app-bridge.js`, route => route.fulfill({ path: "public/app-bridge.js" }));
+  await page.route(`${app}/_relay/view?**`, route => route.fulfill({ path: "examples/room-layout/index.html" }));
+  await page.addInitScript("window.sent = []; window.RelayHost = {postMessage: raw => window.sent.push(JSON.parse(raw))}");
+  const view = { url: `${app}/_relay/view?token=t&parentOrigin=${host}`, origin: app, protocolVersion: 2 };
+  await page.goto(`${host}/flutter-host.html#${encodeURIComponent(JSON.stringify(view))}`);
+  await page.waitForFunction("sent.some(message => message.type === 'relay.ready')", undefined, { timeout: 3000 });
+  const answers = "sent.filter(message => message.type === 'relay.canGoBack')";
+  assert.deepEqual(await page.evaluate(answers), []);
+  await page.frameLocator("iframe").getByRole("button", { name: "Work", exact: true }).click();
+  await page.waitForFunction(`${answers}.length === 1`, undefined, { timeout: 3000 });
+  assert.deepEqual(await page.evaluate(answers), [{ type: "relay.canGoBack", version: 2, token: "t", canGoBack: true }]);
+  await page.evaluate("relayPresent({type: 'relay.goBack'})");
+  await page.waitForFunction("sent.at(-1).type === 'relay.context' && sent.at(-1).context.state.zone === 'all'", undefined, { timeout: 3000 });
+  assert.deepEqual(await page.evaluate(`${answers}.map(message => message.canGoBack)`), [true, false]);
+});

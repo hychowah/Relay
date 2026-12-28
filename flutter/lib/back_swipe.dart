@@ -7,8 +7,8 @@ import 'workspace_style.dart';
 
 /// Android's back gesture (the only platform that sends one to the shell):
 /// it first closes the open toolbar search, then a phone's chat sheet, then
-/// goes back in the shown Browser page, and with nothing to go back to leaves
-/// the app as Android does.
+/// goes back in the shown page, a website or a connected app, and with nothing
+/// to go back to leaves Relay as Android does.
 class BackSwipe extends StatelessWidget {
   const BackSwipe(
     this.workspace,
@@ -31,8 +31,7 @@ class BackSwipe extends StatelessWidget {
     final chat =
         MediaQuery.sizeOf(context).width < wideWorkspace &&
         (layout.open || layout.only);
-    final shown = workspace.active?.page;
-    final page = shown?.browser != null && shown!.canGoBack;
+    final page = workspace.active?.page?.canGoBack == true;
     return PopScope(
       canPop: !searching && !chat && !page,
       onPopInvokedWithResult: (popped, _) {

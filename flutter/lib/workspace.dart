@@ -1088,16 +1088,17 @@ class Workspace extends ChangeNotifier {
     return attached;
   }
 
-  /// An unloaded tab loads its address again instead.
+  /// An unloaded tab loads its address again instead, but an app that is
+  /// still reopening its saved view goes back, which ends the reopening.
   Future<void> browserAction(String action) async {
     recorder.action('browser $action');
     _manual();
     final tab = active;
     try {
-      if (tab?.unloaded != null) {
-        await _reload(tab!);
-      } else if (action == 'back') {
+      if (action == 'back' && (tab?.unloaded == null || !tab!.isBrowser)) {
         await tab?.page?.goBack();
+      } else if (tab?.unloaded != null) {
+        await _reload(tab!);
       } else {
         await tab?.page?.browser?.browserAction(action);
       }
