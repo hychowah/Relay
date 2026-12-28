@@ -1,54 +1,63 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { type At, MemoryError, type MemoryHost, type MemoryManager, type RunRecord } from "../../server/memory/index.ts";
+import { Schema } from "effect";
+import type { At, ManagerModule, MemoryHost, MemoryManager, RunRecord } from "../../server/memory/index.ts";
 import type { MemoryCheck, SavedMemory } from "../../shared/types.ts";
 
-/**
- * A memory manager made up for tests, with only what `MemoryManager` asks for.
- * It works in its own way: one list for everybody, where the last value of a
- * name stands, given whole at each step. Of a project it knows only the name.
- */
-export function openInventedMemory(db: DatabaseSync, host: MemoryHost): MemoryManager {
-  const values: SavedMemory[] = [];
-  const reads: Array<RunRecord["reads"][number] & { runId: string }> = [], saves: Array<RunRecord["saves"][number] & { runId: string }> = [];
+// A memory made up for tests, with only what `ManagerModule` asks for. It takes
+// only types from Relay's own, so that a copy of this file can stand in that
+// one's place. It works in its own way, on tables of its own: one list for
+// everybody, where the last value of a name stands, given whole at each step.
+// Of a project it knows only the name.
+
+class Refused extends Error { kind = "invalid"; }
+
+export const memoryTools: ManagerModule["memoryTools"] = {
+  memory_save: { description: "Keep what the user said.", input: Schema.Struct({ key: Schema.String, content: Schema.String, words: Schema.String }) },
+  memory_search: { description: "Find what the user said.", input: Schema.Struct({ query: Schema.String }) },
+};
+
+export function openMemory(db: DatabaseSync, host: MemoryHost): MemoryManager {
+  db.exec(`CREATE TABLE IF NOT EXISTS notes (seq INTEGER PRIMARY KEY, run_id TEXT, release_id TEXT, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS note_projects (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS note_reads (run_id TEXT NOT NULL, data TEXT NOT NULL)`);
   const now = () => new Date(host.clock.now()).toISOString();
+  const position = () => db.prepare("SELECT COALESCE(max(seq), 0) AS last FROM notes").get()!.last as number;
+  const add = (runId: string | null, value: SavedMemory) => db.prepare("INSERT INTO notes (run_id, release_id, data) VALUES (?, ?, ?)").run(runId, host.release(), JSON.stringify(value));
   const questionOf = (runId: string) => {
     const { conversationId, messageId } = host.run(runId)!;
     return { conversationId, ...host.chat(conversationId)!.messages.find(({ id }) => id === messageId)! };
   };
 
   function read({ runId, step, toolId }: At, path: "context" | "memory_search", query = "") {
+    const values = db.prepare("SELECT data FROM notes ORDER BY seq").all().map(({ data }) => JSON.parse(data as string) as SavedMemory);
     const found = [...new Map(values.map((value) => [value.key, value])).values()].filter(({ content }) => content.includes(query));
-    const given = found.map(({ id, key, content, statedAt }) => ({ id, scope: "shared" as const, key, content, stated: statedAt.slice(0, 10) }));
-    reads.push({ runId, step, path, toolId: toolId ?? null, position: values.length, at: now(), releaseId: host.release(), projectId: null, model: null,
-      returned: found.map(({ versionId }) => versionId), memories: found, leftOut: [], characters: JSON.stringify(given).length, page: null });
+    const given = found.map(({ id, key, content, statedAt }) => ({ id, key, content, stated: statedAt.slice(0, 10) }));
+    const record: RunRecord["reads"][number] = { step, path, toolId: toolId ?? null, position: position(), at: now(), releaseId: host.release(), projectId: null, model: null,
+      returned: found.map(({ versionId }) => versionId), memories: found, leftOut: [], characters: JSON.stringify(given).length, page: null };
+    db.prepare("INSERT INTO note_reads VALUES (?, ?)").run(runId, JSON.stringify(record));
     return given;
   }
 
   function save(runId: string, input: unknown) {
     const { key, content, words } = input as Record<string, string>, { conversationId, id, text, createdAt } = questionOf(runId);
-    if (!text.includes(words)) throw new MemoryError("invalid", "The user did not say that.");
+    if (!text.includes(words)) throw new Refused("The user did not say that.");
     const value: SavedMemory = { id: key, versionId: randomUUID(), botId: null, projectId: null, key, appliesTo: "", content, words, origin: "stated",
       statedAt: createdAt, savedAt: now(), sourceConversationId: conversationId, sourceMessageId: id };
-    values.push(value);
-    saves.push({ runId, value, position: values.length, at: value.savedAt, releaseId: host.release(), ended: null });
+    add(runId, value);
     return value;
   }
 
   return {
-    describe: () => ({ contract: 1, stages: {}, rest: "", limits: {}, prompts: {} }),
-    position: () => values.length,
-    projectName: (id) => db.prepare("SELECT name FROM projects WHERE id = ?").get(id)?.name as string | undefined,
+    describe: () => ({ contract: 1, stages: {}, rest: "invented", limits: {}, prompts: {} }),
+    position,
+    projectName: (id) => db.prepare("SELECT name FROM note_projects WHERE id = ?").get(id)?.name as string | undefined,
     begin: (chatId) => ({ projectId: host.chat(chatId)!.projectId }),
-    context: (at) => ({
-      guidance: "These are the user's own words.",
-      projects: { project: null, otherProjects: [] },
-      memories: { today: now().slice(0, 10), memories: read(at, "context"), memoriesLeftOut: 0, forgottenKeys: [] },
-    }),
+    context: (at) => ({ guidance: "These are the user's own words.", projects: {}, memories: { notes: read(at, "context") } }),
     call(at, tool, input) {
       if (tool === "memory_save") return save(at.runId, input);
       if (tool === "memory_search") return read(at, tool, (input as { query: string }).query);
-      throw new MemoryError("invalid", "This memory cannot do that.");
+      throw new Refused("This memory cannot do that.");
     },
     async afterReply(runId, complete, signal) {
       const startedAt = now();
@@ -60,14 +69,18 @@ export function openInventedMemory(db: DatabaseSync, host: MemoryHost): MemoryMa
       } catch { /* It failed, as the run then says. */ }
       host.addCheck(runId, { startedAt, endedAt: now(), outcome });
     },
-    record(runId) {
-      const own = <T extends { runId: string }>(rows: T[]) => rows.filter((row) => row.runId === runId).map(({ runId: _, ...row }) => row);
-      return { reads: own(reads), saves: own(saves), missing: [] };
-    },
+    record: (runId) => ({
+      reads: db.prepare("SELECT data FROM note_reads WHERE run_id = ? ORDER BY rowid").all(runId).map(({ data }) => JSON.parse(data as string)),
+      saves: db.prepare("SELECT seq, release_id AS releaseId, data FROM notes WHERE run_id = ? ORDER BY seq").all(runId).map(({ seq, releaseId, data }) => {
+        const value = JSON.parse(data as string) as SavedMemory;
+        return { value, position: seq as number, at: value.savedAt, releaseId: releaseId as string | null, ended: null };
+      }),
+      missing: [],
+    }),
     load({ memories, projects }) {
-      if (values.length) throw new MemoryError("conflict", "Only an empty memory can take a state.");
-      for (const { id, name, createdAt } of projects) db.prepare("INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)").run(id, name, createdAt);
-      for (const { versions, createdAt: _, ...memory } of memories) for (const version of versions) values.push({ ...memory, ...version });
+      if (position()) throw new Refused("Only an empty memory can take a state.");
+      for (const { id, name } of projects) db.prepare("INSERT INTO note_projects VALUES (?, ?)").run(id, name);
+      for (const { versions, createdAt: _, ...memory } of memories) for (const version of versions) add(null, { ...memory, ...version });
     },
   };
 }

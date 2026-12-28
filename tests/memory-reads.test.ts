@@ -97,7 +97,7 @@ test("a save names the release of its run after the model is switched, and a che
   assert.equal(store.releases.manifest(first)!.model, "deepseek-flash");
 });
 
-test("a deleted chat takes its readings along in the same transaction, and memory refers to no table of Relay", async (t) => {
+test("a deleted chat takes its readings along in the same transaction, and neither refers to a table of the other", async (t) => {
   const { store, step, byHand } = setup(t), db = store["db"];
   await byHand("housing limit", "18 mm");
   const [chat, other] = ["session", "other"].map((session) => store.createConversation(session, session));
@@ -110,9 +110,9 @@ test("a deleted chat takes its readings along in the same transaction, and memor
   store.deleteConversation(chat.id);
   assert.deepEqual([count(run.id), count(stays.id)], [[0, 0], [1, 1]]);
 
-  const own = /^(memor|ended_memories|forgotten_memories|project)/;
+  const own = (table: unknown) => /^(memor|ended_memories|forgotten_memories|project)/.test(table as string);
   for (const { name } of db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all())
-    if (own.test(name as string)) for (const key of db.prepare(`PRAGMA foreign_key_list(${name})`).all()) assert.match(key.table as string, own);
+    for (const key of db.prepare(`PRAGMA foreign_key_list(${name})`).all()) assert.equal(own(key.table), own(name), `${name} refers to ${key.table}`);
 });
 
 test("what an older release recorded of its steps is carried over, also when it runs again in between, and Marked wrong shows the same", async (t) => {

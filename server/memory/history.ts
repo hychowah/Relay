@@ -70,10 +70,12 @@ export const since = "COALESCE(json_extract(data, '$.seq'), (SELECT min(seq) FRO
 /** A value with its memory. `ended`: it was undone or moved, and is kept only privately, for tests. */
 export type StoredValue = SavedMemory & { ended: boolean };
 
+/** A value as the record of a run gives it, with its project and the case it is for. Only the id of one that is no longer in memory. */
+export type RecordedValue = (MemoryVersion & Pick<SavedMemory, "projectId" | "key" | "appliesTo">) | { versionId: string; removed: true };
+
 /** A value that a run saved. */
 export interface MemorySave {
-  /** Only the id of one that is no longer in memory. */
-  value: (MemoryVersion & { key: string }) | { versionId: string; removed: true };
+  value: RecordedValue;
   /** The change that made it usable. */
   position: number;
   at: string;

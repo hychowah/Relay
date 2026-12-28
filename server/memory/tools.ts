@@ -17,10 +17,17 @@ export interface Keeps {
   output?: (output: object) => unknown;
 }
 
+/** A tool for the agent: its text, what it takes, and what the record of a call keeps. */
+export interface MemoryTool {
+  description: string;
+  input: Schema.Codec<unknown, any>;
+  keeps?: Keeps;
+}
+
 export type MemoryToolName = "memory_search" | "memory_save" | "memory_forget" | "project_use" | "project_read" | "project_page_suggest";
 
 // Schema.Int, not Schema.Number: see agent-tools.ts.
-export const memoryTools: Record<MemoryToolName, { description: string; input: Schema.Codec<unknown, any>; keeps?: Keeps }> = {
+export const memoryTools: Record<MemoryToolName, MemoryTool> = {
   memory_search: {
     description: search.searchTool,
     input: Schema.Struct({ query: Schema.optional(Schema.String) }),

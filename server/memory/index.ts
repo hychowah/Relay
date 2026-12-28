@@ -1,9 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
-import type { MemoryVersion, Run, Snapshot } from "../../shared/types.ts";
+import type { Run, Snapshot } from "../../shared/types.ts";
 import { describe, type ManagerDescription } from "./describe.ts";
 import { MemoryError } from "./error.ts";
-import { History, type MemorySave, type StoredValue } from "./history.ts";
+import { History, type MemorySave, type RecordedValue, type StoredValue } from "./history.ts";
 import type { MemoryHost } from "./host.ts";
 import { addMemories, agentMemories } from "./memories.ts";
 import { MemoryStore } from "./memory-store.ts";
@@ -12,7 +12,7 @@ import { addProjects, agentProjects } from "./projects.ts";
 import { type Reader, type ReadPath, Reads } from "./reads.ts";
 import { type GivenMemory, type GivenProjects, localDay, type MemoryScope } from "./stages/contracts.ts";
 import { type MemoryState, memoryStates } from "./state.ts";
-import { memoryGuidance, type MemoryToolName, memoryTools } from "./tools.ts";
+import { memoryGuidance, type MemoryTool, type MemoryToolName, memoryTools } from "./tools.ts";
 import { openTables } from "./upgrade.ts";
 
 // How Relay remembers: what the user said and decided, their projects, and what
@@ -29,19 +29,17 @@ export interface At extends Reader {
   runId: string;
 }
 
-/** What one step gives the model, in the three places it has in the workspace text. */
-export type MemoryContext = {
+/**
+ * What one step gives the model, in the three places it has in the workspace
+ * text. `projects` and `memories` are fields of the state there, whose names
+ * and shape are the memory's own: its guidance explains them.
+ */
+export interface MemoryContext {
   /** How to read and use the rest: one passage of the text before the state. */
   guidance: string;
-  projects: GivenProjects;
-  memories: {
-    today: string;
-    memories: GivenMemory[];
-    /** How many did not fit. */
-    memoriesLeftOut: number;
-    forgottenKeys: string[];
-  };
-};
+  projects: object;
+  memories: object;
+}
 
 /** One time that a model was given something of memory. */
 export interface MemoryRead {
@@ -62,7 +60,7 @@ export interface MemoryRead {
   /** The ids of all that was found, in order; null when only the number of those left out is known. */
   returned: string[] | null;
   /** What it was given, in order. A value no longer in memory has only its id. */
-  memories: Array<(MemoryVersion & { key: string }) | { versionId: string; removed: true }>;
+  memories: RecordedValue[];
   /** The memories that did not fit, each by the id of the value that stands, or only how many. */
   leftOut: string[] | number;
   characters: number;
@@ -79,7 +77,20 @@ export interface RunRecord {
 }
 
 /**
- * What a memory on trial must provide: all that an answer needs, the record of
+ * All that a memory must provide to be tried in a replay, as the exports of the
+ * `index.ts` that stands in this one's place. Its tools, tables and stages are
+ * its own. A replay of what an answer looked up calls `memory_search` and
+ * `project_read`: one without these is judged on what its context gives.
+ */
+export interface ManagerModule {
+  /** The agent's tools, by name. */
+  memoryTools: Record<string, MemoryTool>;
+  /** Opens it in a database that may be empty, whose connection it shares with the host. */
+  openMemory(db: DatabaseSync, host: MemoryHost): MemoryManager;
+}
+
+/**
+ * What an opened memory on trial does: all that an answer needs, the record of
  * it, and a state to begin with. How it remembers is its own. It uses only the
  * database and the host it is given: every time comes from the host's clock,
  * and it reaches a model only by `complete` and by what its tools and its
@@ -92,16 +103,15 @@ export interface MemoryManager {
   begin(chatId: string): Pick<Run, "projectId" | "projectBy">;
   /** What this step gives the model, with the guidance to read it. Records the read. */
   context(at: At): MemoryContext;
-  /** Runs one of `memoryTools`. When it throws, the message is a reason the agent can act on, and nothing has changed. */
-  call(at: At, tool: MemoryToolName, input: unknown): unknown;
+  /** Runs one of its `memoryTools`. When it throws, the message is a reason the agent can act on, and nothing has changed. */
+  call(at: At, tool: string, input: unknown): unknown;
   /** Checks an answered question once for something to keep. Never throws; records how it ended. `again`: after a correction. */
   afterReply(runId: string, complete: (prompt: string, signal: AbortSignal) => Promise<string>, signal: AbortSignal, again?: boolean): Promise<void>;
-  /** All it gave and saved in a run, with when each value became usable. */
+  /** All it gave and saved in a run, with when each value became usable. Only what is said here counts as given or saved. */
   record(runId: string): RunRecord;
   /**
    * Fills an empty memory with a state, as one change. "conflict" when it is
-   * not empty. Its projects become rows of the table `projects`, whose id
-   * Relay's chats refer to by a foreign key.
+   * not empty. Values, memories and projects keep their ids.
    */
   load(state: MemoryState): void;
   /** The number of the last change to what memory holds. Each change is whole: a tool call, or a correction with all it moves, is one. */
@@ -111,10 +121,26 @@ export interface MemoryManager {
 }
 
 /**
- * What Relay needs besides, to live with it: the user's own side, corrections
- * and deletions, and the past states and values that tests are made of.
+ * What Relay needs besides, to live with it. Relay calls none of this to answer
+ * a question, so a memory on trial does without: it is for the user's own side
+ * (`routes`, `shownIn`, `placeChat`, `correct`), for deletions (`chatDeleted`,
+ * `eraseUnneeded`), and for the past states and values that tests are made of.
+ * One that goes live must also export `MemoryError`, and open the tables that
+ * are there, whose `projects` older databases tie to Relay's chats by a foreign
+ * key.
  */
 export interface Memory extends MemoryManager {
+  context(at: At): MemoryContext & {
+    projects: GivenProjects;
+    memories: {
+      today: string;
+      memories: GivenMemory[];
+      /** How many did not fit. */
+      memoriesLeftOut: number;
+      forgottenKeys: string[];
+    };
+  };
+  call(at: At, tool: MemoryToolName, input: unknown): unknown;
   /** Every project's page, as it stands and in the versions that Relay keeps. */
   pages(): Array<{ projectId: string; version: number; text: string }>;
   /** These values, or all, with their memories, also those that Undo or a correction took out, for tests only. One forgotten is left out. */

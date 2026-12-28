@@ -5,7 +5,7 @@ import { since, values } from "./history.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 
 const memoryColumns = `id TEXT PRIMARY KEY, bot_id TEXT, key TEXT NOT NULL,
-        applies_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', project_id TEXT REFERENCES projects(id)`;
+        applies_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', project_id TEXT`;
 
 /** Makes memory's tables where they are missing, and brings those of an older database up to date. */
 export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction" | "clock" | "erased">) {
@@ -17,7 +17,7 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
       page TEXT NOT NULL DEFAULT '', page_version INTEGER NOT NULL DEFAULT 0, suggestion TEXT
     );
     CREATE TABLE IF NOT EXISTS project_pages (
-      project_id TEXT NOT NULL REFERENCES projects(id), version INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (project_id, version)
+      project_id TEXT NOT NULL, version INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (project_id, version)
     )`);
   db.exec(`
       CREATE TABLE IF NOT EXISTS memories (
@@ -139,7 +139,7 @@ function migrate(db: DatabaseSync, host: Pick<MemoryHost, "transaction">) {
   const has = (table: string, column: string) =>
     db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column);
   if (!has("forgotten_memories", "forgotten_at")) db.exec("ALTER TABLE forgotten_memories ADD COLUMN forgotten_at TEXT");
-  if (!has("memories", "project_id")) db.exec("ALTER TABLE memories ADD COLUMN project_id TEXT REFERENCES projects(id)");
+  if (!has("memories", "project_id")) db.exec("ALTER TABLE memories ADD COLUMN project_id TEXT");
   if (!has("memories", "data")) return;
   host.transaction(() => {
     db.exec(`

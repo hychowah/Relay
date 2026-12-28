@@ -5,11 +5,12 @@ import { type AgentHarness, createWorkspace } from "../server/app.ts";
 import type { Inspection } from "../server/harness.ts";
 import { Store } from "../server/store.ts";
 import type { Conversation, Run } from "../shared/types.ts";
-import { openInventedMemory } from "./fixtures/invented-memory.ts";
+import type { ManagerModule } from "../server/memory/index.ts";
+import * as invented from "./fixtures/invented-memory.ts";
 
-test("a manager with only what MemoryManager asks for answers a question through Relay's own calls", { timeout: 20_000 }, async (t) => {
-  const store = new Store(":memory:"), memory = openInventedMemory(store["db"], store);
-  // Relay finds no other memory here, so a call beyond MemoryManager throws and fails this test.
+test("a manager with only what ManagerModule asks for, and tables of its own, answers a question through Relay's own calls", { timeout: 20_000 }, async (t) => {
+  const store = new Store(":memory:"), { openMemory }: ManagerModule = invented, memory = openMemory(store["db"], store);
+  // Relay finds no other memory here, so a call beyond MemoryManager throws and fails this test. Its projects are not in the table of the real one.
   Object.assign(store, { memory });
   const at = "2026-12-01T09:00:00.000Z";
   memory.load({ projects: [{ id: "hand", name: "Hand", createdAt: at, page: { version: 0, text: "" } }], forgotten: [], gaps: [], memories: [{ id: "cover", botId: null, projectId: null, key: "cover", appliesTo: "", createdAt: at,
@@ -24,10 +25,10 @@ test("a manager with only what MemoryManager asks for answers a question through
     async interrupt() {},
     async inspect(id) { return sessions.get(id)!; },
     async prompt(id, text) {
-      const { step, memories } = workspace.agentContext(id)!;
+      const { step, notes } = workspace.agentContext(id) as unknown as { step: string; notes: Array<{ content: string }> };
       const tool = (name: string, input: object) => workspace.toolHandler(id, name, input, { step }) as Promise<any>;
       if (text.endsWith("?")) assert.deepEqual(await tool("answer_wrong", { note: "It said too little." }), { messageId: "reply-0", by: "agent" });
-      const reply = text.endsWith("?") ? [...memories, ...await tool("memory_search", { query: "housing" })].map(({ content }) => content).join(" ")
+      const reply = text.endsWith("?") ? [...notes, ...await tool("memory_search", { query: "housing" })].map(({ content }) => content).join(" ")
         : `Saved ${(await tool("memory_save", { key: "housing", content: text, words: text })).key}.`;
       sessions.get(id)!.messages.push({ id: `reply-${sessions.get(id)!.messages.length}`, role: "assistant", text: reply, createdAt: new Date().toISOString() });
     },

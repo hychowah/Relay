@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { MemoryError } from "./error.ts";
-import { type EndedValue, type History, versionOf } from "./history.ts";
+import { type EndedValue, type History, type RecordedValue, versionOf } from "./history.ts";
 import type { Memory, MemoryValue, MemoryVersion, SavedMemory, Snapshot } from "../../shared/types.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 import type { ProjectStore } from "./project-store.ts";
@@ -291,12 +291,12 @@ export class MemoryStore {
   }
 
   /** These values as they stand in memory, by their ids. One undone, moved or forgotten since has only its id. */
-  valuesOf(versionIds: string[]): Array<(MemoryVersion & { key: string }) | { versionId: string; removed: true }> {
-    const value = this.db.prepare(`SELECT memories.key, memory_versions.data FROM memory_versions
+  valuesOf(versionIds: string[]): RecordedValue[] {
+    const value = this.db.prepare(`SELECT memories.project_id AS projectId, memories.key, memories.applies_to AS appliesTo, memory_versions.data FROM memory_versions
       JOIN memories ON memories.id = memory_versions.memory_id WHERE memory_versions.id = ?`);
     return versionIds.map((versionId) => {
-      const found = value.get(versionId);
-      return found ? { key: found.key as string, ...versionOf(found.data) } : { versionId, removed: true };
+      const { data, ...place } = value.get(versionId) ?? {};
+      return data ? { ...place as Pick<SavedMemory, "projectId" | "key" | "appliesTo">, ...versionOf(data) } : { versionId, removed: true };
     });
   }
 }

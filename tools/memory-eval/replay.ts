@@ -7,7 +7,7 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Found, ReplayAnswer, ReplayInputs, ReplayQuestion } from "../../server/evaluation/index.ts";
-import type { ManagerDescription, MemoryHost, MemoryRead, openMemory } from "../../server/memory/index.ts";
+import type { ManagerDescription, ManagerModule, MemoryHost, MemoryRead } from "../../server/memory/index.ts";
 import type { Message, Run } from "../../shared/types.ts";
 
 /** What it sends: first whether it is cut off from any network, and then the result, or that there is none. Not why, since that could hold private text. */
@@ -15,7 +15,7 @@ export type Sent = { cutOff: boolean } | { failed: true } | { memory: ManagerDes
 
 /** Opens the side's memory on an empty database, loads the state and repeats what each question looked up. */
 async function replay({ at, botId, state, questions }: ReplayInputs): Promise<Sent> {
-  const { openMemory: open } = await import(join(import.meta.dirname, "server/memory/index.ts")) as { openMemory: typeof openMemory };
+  const { openMemory } = await import(join(import.meta.dirname, "server/memory/index.ts")) as ManagerModule;
   // Nothing of it reaches the disk.
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY");
@@ -47,7 +47,7 @@ async function replay({ at, botId, state, questions }: ReplayInputs): Promise<Se
     clock: { now: () => Date.parse(at), after: () => new Promise(() => {}) },
     release: () => null,
   };
-  const memory = open(db, host);
+  const memory = openMemory(db, host);
   memory.load(state);
   const known = new Set(state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId)));
 
@@ -65,9 +65,11 @@ async function replay({ at, botId, state, questions }: ReplayInputs): Promise<Se
     const given = (read: MemoryRead) => read.memories.map(({ versionId }) => versionId);
     const found = (of: (read: MemoryRead) => string[]): Found[] => [...new Map(reads.flatMap((read) => of(read).flatMap((versionId): Array<[string, Found]> => {
       if (known.has(versionId)) return [[versionId, { versionId }]];
-      // One that only this memory knows says what it is once it was given. Whose it is and for which case, the record does not tell.
+      // One that only this memory knows says what it is once it was given. A version from before 2026-12-28 does not tell its project and the case it is for.
       const value = read.memories.find((item) => item.versionId === versionId);
-      return value && "content" in value ? [[versionId, { key: value.key, content: value.content }]] : [];
+      if (!value || !("content" in value)) return [];
+      const { key, content, projectId, appliesTo } = value;
+      return [[versionId, { key, content, projectId, appliesTo }]];
     }))).values()];
     return { check, retrieved: found((read) => read.returned ?? given(read)), given: found(given) };
   }

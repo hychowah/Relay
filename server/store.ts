@@ -219,10 +219,10 @@ export class Store implements MemoryHost, EvaluationHost {
       this.db.exec("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0");
     }
     if (!columns.some((column) => column.name === "project_id")) {
-      this.db.exec("ALTER TABLE conversations ADD COLUMN project_id TEXT REFERENCES projects(id)");
+      this.db.exec("ALTER TABLE conversations ADD COLUMN project_id TEXT");
     }
     if (!this.db.prepare("PRAGMA table_info(messages)").all().some((column) => column.name === "project_id")) {
-      this.db.exec(`ALTER TABLE messages ADD COLUMN project_id TEXT REFERENCES projects(id);
+      this.db.exec(`ALTER TABLE messages ADD COLUMN project_id TEXT;
         UPDATE messages SET project_id = (SELECT project_id FROM conversations WHERE conversations.id = conversation_id)`);
     }
     if (!this.db.prepare("PRAGMA table_info(stored_data_cleanup)").all().some((column) => column.name === "keep")) {

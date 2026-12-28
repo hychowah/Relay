@@ -38,8 +38,9 @@ client and the web page from the same records.
   `MemoryHost` grow only when the other side needs something new. How it
   decides, such as which value stands or what fits, goes into a stage, whose
   contract in `stages/contracts.ts` gets a new number when its shape changes.
-  An answer uses only `MemoryManager`; `tests/memory-manager.test.ts` runs one
-  with an invented memory that has nothing else.
+  An answer uses only what `ManagerModule` names, which is all that another
+  memory must provide to be tried in a replay; `tests/fixtures/invented-memory.ts` is one
+  that has nothing else.
 - What judges answers: inside `server/evaluation/`, never in memory, which it
   judges. Its interface and `EvaluationHost` grow as memory's do.
 - A change to the app protocol: `shared/types.ts`, `server/integrations/http.ts`,
@@ -90,8 +91,8 @@ client and the web page from the same records.
 - `shared/` imports only `shared/`. Checked by "shared imports only shared".
 - The service and the tools reach memory only through `server/memory/index.ts`,
   so that how Relay remembers can change with little change to the rest. One
-  tie is left: `conversations` and `messages` refer to memory's `projects`
-  by a foreign key. Checked by "memory and evaluation
+  tie is left, in databases from before 2026-12-28: there `conversations` and
+  `messages` refer to memory's `projects` by a foreign key. Checked by "memory and evaluation
   are reached only through their interface". A test of memory's own rules
   reaches inside through `tests/fixtures/memory-inside.ts`.
 - Memory imports only `shared/` and `server/word-search.ts`, and asks its host

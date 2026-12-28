@@ -182,7 +182,7 @@ test("what a side writes is in memory and goes with it, and each run begins with
   assert.ok(!readdirSync(process.env.TMPDIR!, { recursive: true }).some((name) => /planted|seen/.test(String(name))));
 });
 
-test("a side looks up again in the project that the question was in then, and says of a value of its own only what is known", async (t) => {
+test("a side looks up again in the project that the question was in then, and says of a value of its own what its memory tells", async (t) => {
   const value = (id: string, projectId: string) => ({ id, botId: null, projectId, key: "housing", appliesTo: "", createdAt: at, versions: [{ versionId: `value ${id}`, content: "18 mm", origin: "stated" as const, statedAt: at, savedAt: at }] });
   const { state, questions: [question] } = inputs, arm = { ...state.projects[0], id: "arm", name: "Arm" };
   const both = { ...inputs, state: { ...state, projects: [...state.projects, arm], memories: [value("of Hand", "hand"), value("of Arm", "arm")] } };
@@ -191,5 +191,17 @@ test("a side looks up again in the project that the question was in then, and sa
   const found = async (projectId: string | null) => (await run(search(projectId)))[0].retrieved;
   assert.deepEqual([await found(null), await found("arm")], [[{ versionId: "value of Hand" }], [{ versionId: "value of Hand" }, { versionId: "value of Arm" }]]);
   const own = build(t, { "server/memory/state.ts": (text) => text.replace("history.save(memory.id, version)", "history.save(memory.id, memory.projectId === \"lamp\" ? version : { ...version, versionId: \"own \" + version.versionId })") });
-  assert.deepEqual((await (await ready(`@${own}`)).run(search(null)))[0].given, [{ key: "housing", content: "18 mm" }]);
+  const given = async () => (await (await ready(`@${own}`)).run(search(null)))[0].given, store = join(own, "server/memory/memory-store.ts");
+  assert.deepEqual(await given(), [{ key: "housing", content: "18 mm", projectId: "hand", appliesTo: "" }]);
+  // One from before memory told that.
+  writeFileSync(store, readFileSync(store, "utf8").replace("SELECT memories.project_id AS projectId, memories.key, memories.applies_to AS appliesTo,", "SELECT memories.key,"));
+  assert.deepEqual(await given(), [{ key: "housing", content: "18 mm" }]);
+});
+
+test("a whole other memory, with tables, tools and stages of its own, takes the place of Relay's", async (t) => {
+  const other = build(t, { [memory]: () => readFileSync(join(checkout, "tests/fixtures/invented-memory.ts"), "utf8") });
+  for (const name of readdirSync(join(other, "server/memory"))) if (name !== "index.ts") rmSync(join(other, "server/memory", name), { recursive: true });
+  const side = await opened(t)(`+memory=${other}`), [{ given }] = await side.run({ ...inputs, state: { ...inputs.state, memories: [
+    { id: "note", botId: null, projectId: "hand", key: "housing", appliesTo: "", createdAt: at, versions: [{ versionId: "a note", content: "18 mm", origin: "stated", statedAt: at, savedAt: at }] }] } });
+  assert.deepEqual([side.memory.rest, side.memory.stages, given], ["invented", {}, [{ versionId: "a note" }]]);
 });
