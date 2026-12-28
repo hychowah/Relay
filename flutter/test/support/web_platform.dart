@@ -96,6 +96,9 @@ class TestController extends PlatformWebViewController {
 
   @override
   Future<bool> canGoBack() async => history;
+  int wentBack = 0;
+  @override
+  Future<void> goBack() async => wentBack++;
   @override
   Future<bool> canGoForward() async => false;
 

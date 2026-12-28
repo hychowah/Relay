@@ -80,7 +80,7 @@ class DesktopBar extends StatelessWidget {
         children: [
           IconButton(
             tooltip: 'Back',
-            onPressed: browser?.canGoBack == true
+            onPressed: browser != null && tab!.page!.canGoBack
                 ? () => w.browserAction('back')
                 : null,
             icon: const Icon(Icons.arrow_back),

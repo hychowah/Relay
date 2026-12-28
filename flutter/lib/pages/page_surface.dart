@@ -169,6 +169,10 @@ abstract class PageSurface {
     );
   }
 
+  /// Whether [goBack] goes one step back inside this page.
+  bool get canGoBack => false;
+  Future<void> goBack() async {}
+
   void cancel(String commandId);
   void dispose();
 }
@@ -330,7 +334,6 @@ mixin BrowserSurface {
 
   /// A [restoring] load reopens a saved tab; its page is not a new visit.
   Future<void> navigate(String text, {bool restoring = false});
-  bool get canGoBack => false;
   bool get canGoForward => false;
   Future<void> browserAction(String action) async {}
 

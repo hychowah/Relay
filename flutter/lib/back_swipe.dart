@@ -31,7 +31,8 @@ class BackSwipe extends StatelessWidget {
     final chat =
         MediaQuery.sizeOf(context).width < wideWorkspace &&
         (layout.open || layout.only);
-    final page = workspace.active?.page?.browser?.canGoBack == true;
+    final shown = workspace.active?.page;
+    final page = shown?.browser != null && shown!.canGoBack;
     return PopScope(
       canPop: !searching && !chat && !page,
       onPopInvokedWithResult: (popped, _) {

@@ -135,6 +135,8 @@ class FakePage extends PageSurface with BrowserSurface {
   bool get canHighlight => spec.browser;
   final actions = <String>[];
   @override
+  Future<void> goBack() async => actions.add('back');
+  @override
   Future<void> browserAction(String action) async => actions.add(action);
 
   @override

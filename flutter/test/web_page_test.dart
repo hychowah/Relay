@@ -205,7 +205,9 @@ void main() {
       controller.delegate.urlChange(UrlChange(url: controller.location));
       await pumpEventQueue();
       expect(page.url, 'https://youtube.test/watch?v=1');
-      expect(page.browser!.canGoBack, isTrue);
+      expect(page.canGoBack, isTrue);
+      await page.goBack();
+      expect(controller.wentBack, 1);
 
       controller.channel.onMessageReceived(
         const JavaScriptMessage(message: 'title:A video'),

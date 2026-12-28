@@ -182,15 +182,11 @@ void main() {
     );
     await go(page, 'back', '/b');
     await go(page, 'back', '/a');
-    expect(
-      page.browser!.canGoBack,
-      isFalse,
-      reason: 'No start page behind it.',
-    );
+    expect(page.canGoBack, isFalse, reason: 'No start page behind it.');
 
     // At the first entry, then forward through all of them.
     page = await reopen(page, '/a');
-    expect(page.browser!.canGoBack, isFalse);
+    expect(page.canGoBack, isFalse);
     for (final path in ['/b', '/b#part', '/c', '/d']) {
       await go(page, 'forward', path);
     }
@@ -224,7 +220,7 @@ void main() {
     expect(served, ['GET /sent']);
     expect((await page.browser!.read())['title'], 'Page /sent');
     if (Platform.isMacOS) {
-      expect(page.browser!.canGoBack, isFalse);
+      expect(page.canGoBack, isFalse);
     } else {
       await go(page, 'back', '/e#end|1');
     }
@@ -235,10 +231,10 @@ void main() {
     );
     await settle(() => served.contains('GET /never.png'), 'the result shows');
     await page.browser!.navigate('$origin/g');
-    expect(page.browser!.canGoBack, isTrue);
+    expect(page.canGoBack, isTrue);
     page = await reopen(page, '/g');
     if (Platform.isMacOS) {
-      expect(page.browser!.canGoBack, isFalse);
+      expect(page.canGoBack, isFalse);
     } else {
       await go(page, 'back', '/unfinished');
     }
@@ -266,7 +262,7 @@ void main() {
 
     // A list kept for another address is not used.
     page = await reopen(page, '/other');
-    expect(page.browser!.canGoBack, isFalse);
+    expect(page.canGoBack, isFalse);
     expect((await page.browser!.read())['title'], 'Page /other');
     page.dispose();
   });

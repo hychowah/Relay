@@ -1096,6 +1096,8 @@ class Workspace extends ChangeNotifier {
     try {
       if (tab?.unloaded != null) {
         await _reload(tab!);
+      } else if (action == 'back') {
+        await tab?.page?.goBack();
       } else {
         await tab?.page?.browser?.browserAction(action);
       }

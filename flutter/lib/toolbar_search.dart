@@ -397,11 +397,12 @@ class ToolbarSearch extends ChangeNotifier {
     }
     final route = addressMode ? w.typedRoute(url, from ?? w.active) : null;
     final current = w.active;
-    final browser = current?.loadedPage?.browser;
+    final page = current?.loadedPage;
+    final browser = page?.browser;
     final fresh =
         current?.address == 'about:blank' &&
         browser != null &&
-        !browser.canGoBack &&
+        !page!.canGoBack &&
         !browser.canGoForward;
     if (addressMode) showPage?.call();
     close();

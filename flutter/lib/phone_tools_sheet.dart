@@ -234,7 +234,9 @@ class _ToolsSheetState extends State<ToolsSheet> {
           button(
             'Back',
             Icons.arrow_back,
-            browser?.canGoBack == true ? () => w.browserAction('back') : null,
+            browser != null && tab!.page!.canGoBack
+                ? () => w.browserAction('back')
+                : null,
           ),
           button(
             'Forward',
