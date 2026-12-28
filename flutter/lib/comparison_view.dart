@@ -23,6 +23,11 @@ const _notAllowed = (
   'It is not allowed so far.',
   'Relay still waits for your permission.',
 );
+// And this only while it runs.
+const _stopUnknown = (
+  'Relay did not answer.',
+  'It may still run. While you see Stop above, press it again.',
+);
 
 class ComparisonView extends StatefulWidget {
   const ComparisonView({
@@ -149,7 +154,8 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
         unsure = false;
         notice = next.waits ? _notAllowed : null;
       }
-      if (!next.waits && const {_changed, _notAllowed}.contains(notice)) {
+      if (!next.waits && const {_changed, _notAllowed}.contains(notice) ||
+          !next.running && notice == _stopUnknown) {
         notice = null;
       }
     };
@@ -256,6 +262,25 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
     );
   }
 
+  /// Ends a comparison that the user allowed. It can also have ended by itself
+  /// a moment ago, so only Relay's answer says what came of the press.
+  void stop() => unawaited(
+    send(
+      () => widget.api.endComparison(widget.id),
+      (data) {
+        final now = Compared(data);
+        notice = null;
+        take(now);
+        done = now.data['status'] == 'stopped'
+            ? 'It is stopped, and sends nothing more. What was already sent can still cost something, within the limit.'
+            : 'There was nothing left to stop. It had already finished.';
+        unawaited(read());
+      },
+      refused: (error) =>
+          notice = isRefusal(error) ? ('Not stopped.', '$error') : _stopUnknown,
+    ),
+  );
+
   void scoreAgain() => unawaited(
     send(
       () => widget.api.scoreAgain(widget.id),
@@ -289,6 +314,16 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
           actions: [
             if (seen != null)
               ?comparisonChip(seen.data, Theme.of(context).colorScheme),
+            // Also while results wait to be judged.
+            if (seen != null && seen.running && seen.sends)
+              Tooltip(
+                message: 'Ends this comparison, so that nothing more is sent.',
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : stop,
+                  icon: const Icon(Icons.stop_circle_outlined, size: 16),
+                  label: const Text('Stop'),
+                ),
+              ),
             if (tried && seen.outdated == 0)
               Tooltip(
                 message: 'Scores the same results with the checks as they are now. No model runs.',

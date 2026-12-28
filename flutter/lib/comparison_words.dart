@@ -21,6 +21,9 @@ class Compared {
   bool get waits => permission?['state'] == 'waiting';
   bool get running => data['status'] == 'running';
 
+  /// Whether the user allowed it to send, and it still may.
+  bool get sends => permission?['state'] == 'given';
+
   /// Whether messages were said again, and not only looked up again.
   bool get saysAgain => data['kind'] == 'manager';
   int get outdated => data['outdated'] as int;

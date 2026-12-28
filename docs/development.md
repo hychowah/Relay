@@ -551,12 +551,13 @@ token for each byte of what is sent.
 The permission ends when the next request does not fit, when Relay cannot reach
 the provider, when something is forgotten, when Relay starts again, when a side
 sends what may not leave, and with the comparison. Once you have allowed it,
-the comparison ends when nothing has come from the command for 20 minutes, as
-after it was killed. What then still runs has no result. Nor has a try in which
-the provider failed once, since the time until another answer would count as
-the side's own. Relay refuses a comparison with models of two providers. A
-single run can differ by chance, so then the report names no cause: give each
-side `:3`.
+**Stop** on its screen ends the comparison (`POST /api/comparisons/:id/end`).
+It also ends by itself when nothing has come from the command for 20 minutes,
+as after it was killed. Either way, what still runs has no result. Nor has a
+try in which the provider failed once, since the time until another answer
+would count as the side's own. Relay refuses a comparison with models of two
+providers. A single run can differ by chance, so then the report names no
+cause: give each side `:3`.
 
 What may leave is in `server/evaluation/outgoing.ts`: what the user is told
 (`sends`), and beside it one address for each provider with each field that

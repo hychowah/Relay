@@ -123,7 +123,7 @@ wrong.
 A comparison is started with a command, which the screen gives you to copy, on
 the computer that runs Relay. One with a real model first shows what private
 text would go to which company. Nothing is sent until you allow that comparison,
-with a limit in dollars.
+with a limit in dollars, and you can stop it at any time.
 
 Relay makes test cases only when its data folder is private: outside every Git
 checkout, which the default folder is not, and closed to other accounts. The

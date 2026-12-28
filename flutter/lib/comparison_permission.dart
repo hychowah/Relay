@@ -128,7 +128,7 @@ class _AskPermissionState extends State<AskPermission> {
           ),
         ]),
         Text(
-          'The permission is for this comparison only, and ends with it at the latest.',
+          'The permission is for this comparison only, and ends with it at the latest. You can stop it here at any time.',
           style: theme.textTheme.bodySmall,
         ),
         Align(

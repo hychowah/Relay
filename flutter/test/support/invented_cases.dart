@@ -121,6 +121,16 @@ class InventedCases {
         };
       return (200, view);
     }
+    if (kind == 'comparisons' && rest.single == 'end') {
+      final view = compared[id]!;
+      if (view['status'] == 'running') {
+        view['status'] = 'stopped';
+        view['permission']
+          ..['state'] = 'ended'
+          ..['ended'] = 'over';
+      }
+      return (200, view);
+    }
     if (kind == 'comparisons') return (200, compared[id]);
     final data = opened[id];
     if (data == null) return (404, {'error': 'Test case not found.'});

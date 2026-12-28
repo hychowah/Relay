@@ -245,6 +245,66 @@ void main() {
     expect(relay.sent, hasLength(2));
   });
 
+  Future<InventedCases> allowed(WidgetTester tester) async {
+    final relay = await open(tester);
+    expect(button('Stop'), findsNothing, reason: 'it only waits');
+    await limit(tester, '0.5');
+    await tester.tap(button(send));
+    await tester.pumpAndSettle();
+    return relay..sent.clear();
+  }
+
+  testWidgets('one that was allowed is stopped once by two presses', (
+    tester,
+  ) async {
+    final relay = await allowed(tester);
+    relay.hold = Completer();
+    await tester.tap(button('Stop'));
+    await tester.tap(button('Stop'));
+    await tester.pump();
+    expect(enabled(tester, 'Stop'), isFalse);
+    relay.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(relay.sent.single.$1, 'POST /api/comparisons/compared/end');
+    expect(said('It is stopped, and sends nothing more.'), findsOneWidget);
+    expect(find.text('Stopped'), findsOneWidget);
+    expect(button('Stop'), findsNothing);
+  });
+
+  testWidgets('a stop of one that has just ended by itself says so', (
+    tester,
+  ) async {
+    final relay = await allowed(tester);
+    relay.compared['compared']!
+      ..['status'] = 'done'
+      ..['permission']['state'] = 'ended'
+      ..['permission']['ended'] = 'over';
+    await tester.tap(button('Stop'));
+    await tester.pumpAndSettle();
+    expect(said('It had already finished.'), findsOneWidget);
+    expect(said('It is stopped'), findsNothing);
+  });
+
+  testWidgets('after a stop without an answer it shows whether it still runs', (
+    tester,
+  ) async {
+    final relay = await allowed(tester);
+    // The press does not reach Relay, and then only its answer is lost.
+    relay.dropsChanges = true;
+    await tester.tap(button('Stop'));
+    await tester.pumpAndSettle();
+    expect(said('It may still run.'), findsOneWidget);
+    expect(enabled(tester, 'Stop'), isTrue);
+    relay
+      ..dropsChanges = false
+      ..losesAnswers = true;
+    await tester.tap(button('Stop'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stopped'), findsOneWidget);
+    expect(button('Stop'), findsNothing);
+    expect(said('It may still run.'), findsNothing);
+  });
+
   testWidgets('a change is told while nothing is pressed, and what was said of '
       'the wait goes when it is allowed after all', (tester) async {
     final relay = await open(tester);

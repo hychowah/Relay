@@ -171,21 +171,23 @@ test("a provider that fails only in the check after a reply does not count again
   assert.deepEqual([code, cases[0].sides[1].status, counted], [1, "failed", 0]);
 });
 
-test("nothing is left of a side with an agent that is stopped or killed while it answers", async (t) => {
+test("nothing is left of a side with an agent that is stopped, also in Relay, or killed while it answers", async (t) => {
   const { sent, models } = inventedProvider(() => "Noted.", () => new Promise(() => {})), { db, id } = await exception(t, { models });
   await confirm(db, id);
   const relay = await served(t, db);
-  for (const signal of ["SIGINT", "SIGKILL"] as const) {
+  for (const how of ["SIGINT", "SIGKILL", "Stop in Relay"] as const) {
     const before = sent.length, run = relay.start("--private", "manager", model, `${model}@.`);
     await allow(db.request, run.done);
     while (sent.length < before + 2) await delay(50);
     assert.ok(leftInside(relay.temporary, "harness"), "It works inside");
-    run.child.kill(signal);
+    if (how === "Stop in Relay") await db.request("POST", `/api/comparisons/${(await db.request("GET", "/api/comparisons"))[0].id}/end`);
+    else run.child.kill(how);
     const { shown } = await run.done;
     for (const text of ["housing", "20 mm", "prototype"]) assert.ok(!shown.includes(text));
-    assert.deepEqual(await stillRunning(relay.temporary), [], signal);
+    assert.deepEqual(await stillRunning(relay.temporary), [], how);
     const [{ status, permission }] = await db.request("GET", "/api/comparisons");
-    if (signal === "SIGINT") assert.deepEqual([status, permission.ended], ["stopped", "over"]);
+    if (how !== "SIGKILL") assert.deepEqual([status, permission.ended], ["stopped", "over"]);
+    assert.equal(sent.length, before + 2, "Nothing more was sent");
   }
 });
 
