@@ -301,9 +301,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(said('It may still run.'), findsOneWidget);
     expect(enabled(tester, 'Stop'), isTrue);
-    relay
-      ..dropsChanges = false
-      ..losesAnswers = true;
+
+    // Meanwhile a result comes that a person has to judge.
+    relay.dropsChanges = false;
+    final view = relay.compared['compared']!
+      ..['cases'] = openedComparison({
+        'Which paint?': [
+          ['to review'],
+          ['right'],
+        ],
+      })['cases']
+      ..['unjudged'] = 1;
+    for (final tried in view['cases'][0]['sides'] as List) {
+      relay.found[tried['attempt'] as String] = [foundFor('check 0', 'Red.')];
+    }
+    await readAgain(tester);
+    expect(find.text('Please judge: 1 of 1'), findsOneWidget);
+    expect(said('It may still run.'), findsOneWidget);
+    await tester.tap(button('Right'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Please judge'), findsNothing);
+    expect(said('It may still run.'), findsOneWidget);
+
+    relay.losesAnswers = true;
     await tester.tap(button('Stop'));
     await tester.pumpAndSettle();
     expect(find.text('Stopped'), findsOneWidget);

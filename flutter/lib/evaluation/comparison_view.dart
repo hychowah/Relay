@@ -23,11 +23,6 @@ const _changed = (
   'so nothing is allowed. Read it again, and type a limit again.',
 );
 const _notAllowed = 'It is not allowed so far.';
-// And this only while it runs.
-const _stopUnknown = (
-  'Relay did not answer.',
-  'It may still run. While you see Stop above, press it again.',
-);
 
 class ComparisonView extends StatefulWidget {
   const ComparisonView({
@@ -72,6 +67,10 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
   /// The limit of the press that allows when Relay did not answer it, so that
   /// Relay must first say whether that counted.
   double? unsure;
+
+  /// Relay did not answer the last press on Stop. This stands apart from
+  /// [notice], since it holds as long as there is something to stop.
+  bool stopLost = false;
 
   String? done;
   (String, String)? notice;
@@ -157,8 +156,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
               )
             : null;
       }
-      if (!next.waits && (notice == _changed || notice?.$1 == _notAllowed) ||
-          !next.running && notice == _stopUnknown) {
+      if (!next.waits && (notice == _changed || notice?.$1 == _notAllowed)) {
         notice = null;
       }
     };
@@ -268,14 +266,17 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
       (data) {
         final now = Compared(data);
         notice = null;
+        stopLost = false;
         take(now);
         done = now.data['status'] == 'stopped'
             ? 'It is stopped, and sends nothing more. What was already sent can still cost something, within the limit.'
             : 'There was nothing left to stop. It had already finished.';
         unawaited(read());
       },
-      refused: (error) =>
-          notice = isRefusal(error) ? ('Not stopped.', '$error') : _stopUnknown,
+      refused: (error) {
+        stopLost = !isRefusal(error);
+        notice = stopLost ? null : ('Not stopped.', '$error');
+      },
     ),
   );
 
@@ -297,6 +298,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
   @override
   Widget build(BuildContext context) {
     final seen = this.seen, one = judging;
+    final canStop = seen != null && seen.running && seen.sends;
     final tried =
         seen != null &&
         seen.cases.any(
@@ -313,7 +315,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
             if (seen != null)
               ?comparisonChip(seen.data, Theme.of(context).colorScheme),
             // Also while results wait to be judged.
-            if (seen != null && seen.running && seen.sends)
+            if (canStop)
               Tooltip(
                 message: 'Ends this comparison, so that nothing more is sent.',
                 child: OutlinedButton.icon(
@@ -337,6 +339,12 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
         if (done case final done?) DoneLine(done),
         for (final line in [
           staleNotice(shown: seen != null),
+          if (stopLost && canStop)
+            const Notice(
+              Icons.sync_problem,
+              'Relay did not answer Stop.',
+              'It may still run. While you see Stop above, press it again.',
+            ),
           if (notice case (final strong, final text))
             Notice(Icons.sync_problem, strong, text),
           if (seen != null && seen.outdated > 0)

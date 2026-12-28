@@ -50,6 +50,9 @@ class InventedCases {
       final path = request.url.path;
       http.Response reply(Object? data, [int status = 200]) =>
           http.Response.bytes(utf8.encode(jsonEncode(data)), status);
+      if (!_routes.hasMatch('${request.method} $path')) {
+        return reply({'error': 'Not found.'}, 404);
+      }
       if (request.method != 'GET') {
         final body = request.body.isEmpty
             ? null
@@ -72,6 +75,13 @@ class InventedCases {
       await holdsReads?.future;
       return answer;
     }),
+  );
+
+  /// All that these screens can ask of Relay.
+  static final _routes = RegExp(
+    r'^(GET /api/(projects|cases|comparisons|(cases|comparisons)/[^/]+|cases/[^/]+/messages|attempts/[^/]+/found)'
+    r'|(PUT /api/cases/[^/]+/(checks|source))|(POST /api/cases/[^/]+/(review|split))|(DELETE /api/cases/[^/]+)'
+    r'|(POST /api/comparisons/[^/]+/(allow|end|score))|(POST /api/attempts/[^/]+/verdicts))$',
   );
 
   http.Response read(
@@ -109,7 +119,6 @@ class InventedCases {
           ? reply({'error': 'Attempt not found.'}, 404)
           : reply(found[id]);
     }
-    if (kind != 'cases') throw StateError(path);
     if (rest.isNotEmpty) {
       final words = url.queryParameters['q']!;
       return reply([
@@ -131,13 +140,20 @@ class InventedCases {
       if (asked['state'] != 'waiting') {
         return (409, {'error': 'This comparison does not wait.'});
       }
+      final {'provider': provider, 'cases': cases, 'maxUsd': maxUsd} = body!;
+      final sides = view['sides'] as List;
+      if (provider == null ||
+          provider !=
+              sides.map((side) => side['provider']).nonNulls.firstOrNull ||
+          cases is! int ||
+          cases < 1 ||
+          maxUsd is! num ||
+          maxUsd <= 0) {
+        return (400, {'error': 'Name the provider, the cases and the limit.'});
+      }
       asked
         ..['state'] = 'given'
-        ..['allowed'] = {
-          'cases': body!['cases'],
-          'maxUsd': body['maxUsd'],
-          'used': 0,
-        };
+        ..['allowed'] = {'cases': cases, 'maxUsd': maxUsd, 'used': 0};
       return (200, view);
     }
     if (kind == 'comparisons' && rest.single == 'end') {
