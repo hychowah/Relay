@@ -55,6 +55,9 @@ in the order sent, so the later one stays.
 - **No answer.** Relay never waits, so there is no timeout. If an app hangs
   after a yes, back does nothing; Home, another tab and Reload still work. A
   quick second swipe that arrives at the app's first screen is ignored once.
+  The same dead Back follows when an app, after a yes, loads a page without
+  the helper. The protocol makes avoiding that the app's duty; no app loads
+  such a page today.
 - **Pending presentation.** A back swipe counts as the user taking over, as a
   tap does, and makes it stale. `relay.canGoBack` changes no generation, so it
   makes nothing stale.
@@ -151,10 +154,11 @@ repository, under its own rules.
 
   In the adapter's `reader.js` the website's answer is no at each load of the
   frame, and is kept while the reader is shown over it. The same answer may
-  come twice: WebKit also reports a load after a step back inside one document. A record goes back to
-  the list, and a website opened from a record goes back to that record; at
-  the first page of a tab opened by hand, back leaves. An adapter that is
-  retired, because a website serves the protocol itself, needs none of this.
+  come twice: a step back inside one document can also report a load, so a
+  load does not mean a new page. A record goes back to the list, and a website
+  opened from a record goes back to that record; at the first page of a tab
+  opened by hand, back leaves. An adapter that is retired, because a website
+  serves the protocol itself, needs none of this.
 
 ## Phone check
 
@@ -190,8 +194,13 @@ Needs an APK, on the user's word. Note the Android version.
 - The Analysis website: its orchestrator reports its part live on 2026-12-28,
   tried with a simulated parent page in desktop Chromium and WebKit. It wants
   to hear when the adapter's part is ready, to check both together.
-- The Backtest website: its orchestrator reports that the messages fit, after
-  a trial in desktop Chromium, and asks the user before it builds. The website
-  must also accept the adapter at its forwarded port, which other devices use.
+- The Backtest website: its orchestrator reports its part approved by the user
+  and merged on 2026-12-28 (`88e4fed` there), but not live: the nightly update
+  installs it, and the stopped website must be started. Unchecked: whether
+  other devices reach the adapter and the website under one scheme and
+  hostname. If they do not, the site stays silent and back leaves Relay.
 - Who builds and merges the change in `relay-stock-adapters`: the user's word,
   asked before the adapter's part of slice 5.
+- When this plan closes, carry two facts to a standing document: why the app
+  says its answer before the gesture, and that a second Back during a slow step
+  may do nothing.

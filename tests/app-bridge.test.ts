@@ -69,6 +69,17 @@ test("an app says only when going back starts or stops being possible, and Relay
   assert.deepEqual([steps, app.sent.length], [["second"], count]);
 });
 
+test("only a function is a step back, and a disposed app can no longer go back", async () => {
+  const app = await setup();
+  const answers = () => app.sent.filter((message) => message.type === "relay.canGoBack").map((message) => message.canGoBack);
+  app.bridge.setBack(false);
+  assert.deepEqual(answers(), []);
+  app.bridge.setBack(() => {});
+  app.bridge.dispose();
+  app.bridge.setBack(() => {});
+  assert.deepEqual(answers(), [true, false]);
+});
+
 test("saying whether back is possible leaves a presentation alone; going back ends it with the screen gone back to", async () => {
   const render = deferred<Context>();
   let signal!: AbortSignal;

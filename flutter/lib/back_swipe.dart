@@ -41,7 +41,7 @@ class BackSwipe extends StatelessWidget {
         } else if (chat) {
           layout.showPage(closeChat: true);
         } else {
-          workspace.browserAction('back');
+          workspace.goBack();
         }
       },
       child: child,

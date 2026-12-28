@@ -1358,14 +1358,14 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   }
 
   @override
-  Future<void> goBack() => browserAction('back');
+  Future<void> goBack() async {
+    _requireRoute();
+    if (await controller.canGoBack()) await controller.goBack();
+  }
 
   @override
   Future<void> browserAction(String action) async {
     _requireRoute();
-    if (action == 'back' && await controller.canGoBack()) {
-      await controller.goBack();
-    }
     if (action == 'forward' && await controller.canGoForward()) {
       await controller.goForward();
     }

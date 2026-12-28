@@ -1088,16 +1088,32 @@ class Workspace extends ChangeNotifier {
     return attached;
   }
 
-  /// An unloaded tab loads its address again instead, but an app that is
-  /// still reopening its saved view goes back, which ends the reopening.
+  /// Goes one step back in the shown page, a website or an app. An unloaded
+  /// Browser tab loads its address again instead; an app that is still
+  /// reopening its saved view goes back, which ends the reopening.
+  Future<void> goBack() async {
+    recorder.action('go back');
+    _manual();
+    final tab = active;
+    try {
+      if (tab != null && tab.isBrowser && tab.unloaded != null) {
+        await _reload(tab);
+      } else {
+        await tab?.page?.goBack();
+      }
+    } catch (e) {
+      error = e.toString();
+    }
+    changed();
+  }
+
+  /// An unloaded tab loads its address again instead.
   Future<void> browserAction(String action) async {
     recorder.action('browser $action');
     _manual();
     final tab = active;
     try {
-      if (action == 'back' && (tab?.unloaded == null || !tab!.isBrowser)) {
-        await tab?.page?.goBack();
-      } else if (tab?.unloaded != null) {
+      if (tab?.unloaded != null) {
         await _reload(tab!);
       } else {
         await tab?.page?.browser?.browserAction(action);

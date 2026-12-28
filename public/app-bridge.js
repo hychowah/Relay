@@ -137,6 +137,11 @@
           send('relay.presented', { commandId: previous.id, status: 'stale', context });
         }
       }
+      function setBack(step) {
+        const could = goBack !== null;
+        goBack = typeof step === 'function' ? step : null;
+        if ((goBack !== null) !== could) send('relay.canGoBack', { canGoBack: !could });
+      }
       function manualInteraction(event) {
         if (note?.contains(event?.target) && event?.key !== 'Escape') return;
         selectedText = '';
@@ -239,14 +244,11 @@
         // present: it does not touch the context. The function may stay on the same screen, as to ask
         // about unsaved text. An open panel or dialog is a step: close it first, and never act on the
         // screen under it. Every step must lead towards null, or Back can never leave.
-        setBack(step) {
-          const could = goBack !== null;
-          goBack = step ?? null;
-          if ((goBack !== null) !== could) send('relay.canGoBack', { canGoBack: !could });
-        },
+        setBack,
         dispose() {
           if (disposed) return;
           invalidate();
+          setBack(null);
           disposed = true;
           window.removeEventListener('selectionchange', selectionChanged, true);
           window.removeEventListener('message', receive);

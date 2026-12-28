@@ -218,6 +218,10 @@ step:
 - It may stay on the same screen, as to ask about unsaved text.
 - Every step must lead towards null, or Back can never leave the app.
 
+While a step is set, stay on pages that load the helper, or call
+`setBack(null)` before you leave them. A page without it, such as a plain link
+or an error page, cannot take the step back, so Back does nothing there.
+
 The helper runs the latest step, then treats it as a press: a pending
 presentation ends as stale, the explanation goes, and the current context is
 sent. A step that finishes later publishes its new context itself with

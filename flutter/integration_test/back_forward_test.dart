@@ -116,7 +116,9 @@ void main() {
     }
 
     Future<void> go(PageSurface page, String action, String to) async {
-      await page.browser!.browserAction(action);
+      await (action == 'back'
+          ? page.goBack()
+          : page.browser!.browserAction(action));
       await settle(
         () =>
             Uri.parse(page.url) == Uri.parse('http://$origin$to') &&

@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/pages/web_page.dart';
 import 'package:relay_flutter/relay_api.dart';
@@ -74,12 +77,48 @@ void main() {
     expect(page.lastCommand!['intent']['state'], {'zone': 'work'});
 
     page.canGoBack = true;
-    await f.w.browserAction('back').timeout(const Duration(seconds: 1));
+    await f.w.goBack().timeout(const Duration(seconds: 1));
     expect(page.actions, ['back']);
     expect(f.w.error, isNull);
     // The step ends the app's presentation, and the page stays the tab's.
     view.complete({'status': 'stale', 'context': page.context});
     await reloaded;
     expect(room.loadedPage, same(page));
+  });
+
+  testWidgets('the back gesture follows an answer that the app gives while it '
+      'is on screen', (tester) async {
+    var left = 0;
+    final messages = tester.binding.defaultBinaryMessenger;
+    messages.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') left++;
+      return null;
+    });
+    addTearDown(
+      () => messages.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final f = Fixture();
+    await f.w.start();
+    final room = await f.w.openApp(f.w.apps[1]);
+    final page = room.page! as FakePage;
+    await tester.pumpWidget(
+      RelayApp(workspace: f.w, initialChatOpen: false, saveDraft: (_) async {}),
+    );
+    await tester.pumpAndSettle();
+    Future<void> backAfter(bool answer) async {
+      page.canGoBack = answer;
+      page.changed(false);
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    await backAfter(true);
+    expect(page.actions, ['back']);
+    expect(left, 0);
+    await backAfter(false);
+    expect(page.actions, ['back']);
+    expect(left, 1);
+    await tester.pumpWidget(const SizedBox());
   });
 }
