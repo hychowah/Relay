@@ -423,14 +423,20 @@ app.
 
 ### Downloads
 
-On macOS and Windows, a file a Browser tab downloads (a download link, an
-attachment, or a file the tab cannot show) goes straight to your Downloads
-folder. A name already there gets " (1)", " (2)" and so on, so nothing is
-replaced. A notice at the bottom of the window says **Downloading** while the
-file arrives, then **Saved** with **Show**, which opens the folder with the
-file selected, or that the download failed. A download link to a private
-address is refused like a page there. A download keeps going when its tab
-closes. App pages, popup windows and frames inside a page do not download.
+Browser tabs save files in **Downloads**. If the name is taken, the new
+file gets its own name. A notice says **Downloading**, then **Saved** with
+the file's name or **Couldn't download**. You can close the tab while the
+file arrives. The tab's address rules and VPN setting still apply. App
+pages, popups and frames inside a page do not download.
+
+If the agent opens an address that downloads a file, the Browser saves
+the file and leaves the current page in place. The agent sees that page.
+
+On macOS and Windows, **Show** opens the folder with the file selected.
+On Android 10 and later, you can save attachments and files the Browser
+cannot display, including PDFs. Relay asks the site for the file again, so
+single-use links may fail. Files generated inside a page and downloads
+that require resubmitting a form aren't supported on Android.
 
 ### Ad blocking
 

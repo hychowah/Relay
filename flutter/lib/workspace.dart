@@ -1166,7 +1166,7 @@ class Workspace extends ChangeNotifier {
         await page?.browser?.navigate(text);
       }
       error = null;
-      if ((page ?? tab.page) case final page?) api.browserTyped(page.url);
+      if ((page ?? tab.page)?.typedUrl case final url?) api.browserTyped(url);
     } catch (e) {
       error = e.toString();
     }

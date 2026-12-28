@@ -46,7 +46,9 @@ class LinkTabs(
         @Suppress("DEPRECATION")
         val webView = WebViewFlutterAndroidExternalApi.getWebView(engine, view) ?: return
         val inner = WebViewCompat.getWebViewClient(webView)
-        if (inner !is Taps) webView.webViewClient = Taps(inner, view)
+        if (inner !is Taps) {
+            webView.webViewClient = Taps(inner, view, BrowserDownloads(webView, view, channel))
+        }
     }
 
     private fun linkTap(view: WebView, request: WebResourceRequest): Boolean {
@@ -73,8 +75,13 @@ class LinkTabs(
     // The plugin's client, with every call it answers forwarded; only a link
     // tap under [on] changes, and [lists] hears each request and page. Check
     // the list on a webview_flutter_android upgrade.
-    private inner class Taps(private val inner: WebViewClient, private val id: Long) : WebViewClient() {
+    private inner class Taps(
+        private val inner: WebViewClient, private val id: Long, private val downloads: BrowserDownloads,
+    ) : WebViewClient() {
         override fun shouldOverrideUrlLoading(webView: WebView, request: WebResourceRequest): Boolean {
+            // The plugin stops main-frame loads (including redirects) and
+            // reissues each allowed one as a new request after Dart checks it.
+            if (request.isForMainFrame) downloads.finished()
             if (!linkTap(webView, request)) return inner.shouldOverrideUrlLoading(webView, request)
             channel.invokeMethod(
                 "openInNewTab",
@@ -84,17 +91,23 @@ class LinkTabs(
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            downloads.requested(request)
             lists.requested(view, request)
             return inner.shouldInterceptRequest(view, request)
         }
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) =
             inner.onPageStarted(view, url, favicon)
         override fun onPageFinished(view: WebView, url: String) = inner.onPageFinished(view, url)
-        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) =
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (request.isForMainFrame) downloads.finished()
             inner.onReceivedHttpError(view, request, response)
-        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) =
+        }
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) downloads.finished()
             inner.onReceivedError(view, request, error)
+        }
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            downloads.finished()
             lists.shown(view, url)
             inner.doUpdateVisitedHistory(view, url, isReload)
         }

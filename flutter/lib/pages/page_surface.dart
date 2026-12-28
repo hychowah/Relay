@@ -108,6 +108,10 @@ abstract class PageSurface {
   Widget get widget;
   String get title;
   String get url;
+
+  /// The address reached by a typed navigation, or null when the previous
+  /// page stayed in place, for example after a download.
+  String? get typedUrl => url;
   Json? get context;
   Future<void> get ready;
   BrowserSurface? get browser => null;

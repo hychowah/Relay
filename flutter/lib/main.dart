@@ -71,10 +71,12 @@ Future<void> main() async {
   // leaves its copy older.
   var tabsUpload = Future<void>.value();
   final api = RelayApi(relayOrigin);
-  // Desktop only: highlights, the page trace, downloads and ad blocking.
+  // Desktop only: highlights, the page trace and ad blocking.
   final desktop = Platform.isMacOS || Platform.isWindows;
   final messenger = GlobalKey<ScaffoldMessengerState>();
-  final downloads = desktop ? BrowserDownloads(messenger) : null;
+  final downloads = desktop || Platform.isAndroid
+      ? BrowserDownloads(messenger)
+      : null;
   final adBlock = desktop ? (BrowserAdBlock(api, prefs)..start()) : null;
   // Shown to the user's other devices beside the tabs this one saves.
   final deviceName = Platform.isMacOS
@@ -218,7 +220,7 @@ Future<void> main() async {
         connection.close();
       },
       messenger: messenger,
-      downloads: downloads,
+      downloads: desktop ? downloads : null,
       addressSwitching: addressSwitching,
       tabSearch: tabSearch,
       tabUnloading: tabUnloading,
@@ -287,8 +289,7 @@ class RelayApp extends StatefulWidget implements MenuOwners {
   /// Shows notices from outside the widget tree, such as downloads'.
   final GlobalKey<ScaffoldMessengerState>? messenger;
 
-  /// Desktop only. Saves Browser downloads and images copied into the chat;
-  /// without it the chat has no Save.
+  /// Desktop only. Gives images copied into the chat their Save button.
   final BrowserDownloads? downloads;
 
   /// Device-local experimental address switching.

@@ -124,7 +124,7 @@ lists, reload and Tools. Here is who chose what, and why.
   A web link in chat or an app's tab opens a new Browser tab beside its
   opener, as on the desktop; a mail link still opens the phone's mail app.
   A local address gets no local tab on the phone, so it stays refused, and
-  a shared PDF shows nothing (see Known gaps).
+  a shared PDF has no inline viewer (see Known gaps).
 - **Address switching on the phone** (the user's request, 2026-12-19). The
   experimental setting is in the phone's **Tabs** menu too and works as on
   the desktop. A tap on a page's web link that leaves the page goes to
@@ -163,7 +163,7 @@ lists, reload and Tools. Here is who chose what, and why.
 
 ## Off on Android
 
-The desktop-only features: ad blocking, downloads, highlights, form
+The desktop-only features: ad blocking, highlights, form
 filling (the agent is told only the desktop app fills forms), region
 screenshots, tab hover cards and self-updating (install each APK by hand).
 
@@ -290,5 +290,11 @@ checked them.
 24. Over a Browser page, open Save report, raise the keyboard and scroll the
     dialog: no part of the page shows through it, nor as it closes, and the
     page is as it was afterwards.
+25. On Android 10+, [download an attachment](../../../flutter/README.md#downloads)
+    twice while signed in, then through VPN. Check names, contents, notices,
+    redirects, `download` links and closing the tab mid-transfer. Typing
+    the address keeps the page and history unchanged. The agent opening it
+    saves the file and gets the current view. Frames, apps and POSTs save
+    nothing. No POST repeats as a GET.
 
 Then decide with the user which gaps to close first.

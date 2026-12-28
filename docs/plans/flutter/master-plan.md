@@ -49,8 +49,9 @@ line here only when it is a new decision or an open check.
 
 - Public-page guards cover top-level navigation only. webview_flutter 4.14.1
   lacks subresource interception, a download API and separate data stores;
-  Browser downloads go through `BrowserDownloads.swift` on the Mac and
-  webview_all_windows' download API on Windows.
+  Browser downloads go through `BrowserDownloads.swift` on the Mac,
+  webview_all_windows' download API on Windows and `BrowserDownloads.kt`
+  on Android.
 - Unverified: JavaScript channel access from sandboxed subframes, and PDF
   rendering in WKWebView. Browser isolation and PDF checks remain open.
 - On the Mac a download started inside a frame of a page never starts. A

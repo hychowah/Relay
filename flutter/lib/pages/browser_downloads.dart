@@ -1,4 +1,4 @@
-// Desktop only. Browser tabs' downloads, and images saved from the chat:
+// Browser tabs' downloads and images saved from the desktop chat:
 // where each file goes, and the notice that says so. Each platform's web view
 // only passes its downloads here.
 import 'dart:io';
@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import 'android_downloads.dart';
 import 'browser_route.dart';
 import 'routed_web_view.dart';
 import 'windows_web_view.dart';
@@ -16,13 +17,9 @@ import 'windows_web_view.dart';
 const _browserChannel = MethodChannel('app.relay/browser');
 const _downloadsChannel = MethodChannel('app.relay/downloads');
 
-/// Desktop only. Saves what Browser tabs download straight to the user's
-/// Downloads folder, under a name no file there has yet ("report (1).pdf"
-/// after "report.pdf"), and says so in a notice at the bottom of the window:
-/// "Downloading `name`…" until it ends, then "Saved `name`" with Show, which
-/// reveals the file in Finder or Explorer, or "Couldn't download `name`".
-/// Nothing is saved over an existing file. A download belongs to the window,
-/// not its tab: closing or unloading the tab does not stop it.
+/// Saves Browser downloads under a free name in Downloads. The window
+/// reports progress and success or failure even if the tab closes. On the
+/// desktop, Show reveals the saved file in Finder or Explorer.
 class BrowserDownloads {
   BrowserDownloads(this._messenger, {this._folder = getDownloadsDirectory}) {
     // The Mac window reports downloads from startup, whichever tab they
@@ -36,10 +33,9 @@ class BrowserDownloads {
   // name gets the next free one even before the first file exists.
   final _running = <String>{};
 
-  /// Makes [controller]'s Browser page save its downloads here. On macOS,
-  /// call it after the page's navigation delegate is set: setting another
-  /// one later replaces the download handling. On Windows, [route] is the
-  /// page's: a VPN tab's names are looked up only by its proxy.
+  /// Desktop only. Attaches after the navigation delegate. On macOS,
+  /// setting another delegate replaces the download handling. On Windows,
+  /// a VPN tab's names are looked up only by its proxy.
   Future<void> attach(WebViewController controller, BrowserRoute route) async {
     if (Platform.isMacOS) {
       final webKit = controller.platform as WebKitWebViewController;
@@ -56,7 +52,25 @@ class BrowserDownloads {
     }
   }
 
-  /// The file to save a download of [url], which the site names
+  /// Android only. WebView reports downloads through the browser channel.
+  Future<void> saveAndroid(Map event, BrowserRoute route, Uri backend) async {
+    if (event['unsupported'] == true) {
+      _notice(
+        const SnackBar(content: Text('Downloads need Android 10 or later.')),
+      );
+      return;
+    }
+    final name = _cleanName(androidDownloadName(event));
+    _downloading(name);
+    final saved = await downloadOnAndroid(event, name, route, backend);
+    _notice(
+      saved == null
+          ? _failed(name)
+          : SnackBar(content: Text('Saved $saved to Downloads')),
+    );
+  }
+
+  /// Desktop only. The file to save a download of [url], which the site names
   /// [suggested], to: a new file in the Downloads folder, held for it until
   /// [ended]. Null, with the failure notice, when [route]'s address rule
   /// refuses [url] or there is no Downloads folder.
@@ -78,8 +92,8 @@ class BrowserDownloads {
     return _begin(name);
   }
 
-  /// Saves the file [bytes] gives as [name], as a download is saved: under a
-  /// free name, with the same notices.
+  /// Desktop only. Saves [bytes] as [name], under a free name with the same
+  /// notices as a download.
   Future<void> save(String name, Future<Uint8List> Function() bytes) async {
     final path = await _begin(_cleanName(name));
     if (path == null) return;
@@ -103,9 +117,7 @@ class BrowserDownloads {
     }
     final path = _freePath(folder.path, name);
     _running.add(path);
-    _notice(
-      SnackBar(content: Text('Downloading ${_base(path)}…'), persist: true),
-    );
+    _downloading(_base(path));
     return path;
   }
 
@@ -142,6 +154,9 @@ class BrowserDownloads {
     }
     return null;
   }
+
+  void _downloading(String name) =>
+      _notice(SnackBar(content: Text('Downloading $name…'), persist: true));
 
   SnackBar _failed(String name) =>
       SnackBar(content: Text("Couldn't download $name"));

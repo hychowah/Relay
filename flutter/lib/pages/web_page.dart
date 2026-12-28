@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:uuid/uuid.dart';
 
+import 'android_downloads.dart';
 import 'android_file_chooser.dart';
 import 'android_page_scroll.dart';
 import 'android_page_touches.dart';
@@ -99,12 +100,14 @@ String? androidChromeUserAgent(String? webViewAgent) {
 
 const _browserChannel = MethodChannel('app.relay/browser');
 
-/// The Browser pages whose PDF shows in the Mac's PDF viewer, by web view
-/// (desktop only).
-final _pdfPages = <int, _BrowserPage>{};
+/// Browser pages that receive native events by web view (Mac and Android).
+final _pages = <int, _BrowserPage>{};
 
-/// The Browser pages by web view, for the pages they open (Mac and Android).
-final _openers = <int, _BrowserPage>{};
+/// Connects native events to a Browser page. The tab may have closed
+/// while the runner was setting up the web view.
+void registerBrowserView(int view, PageSurface page) {
+  if (page is _BrowserPage && !page._disposed) _pages[view] = page;
+}
 
 /// Tells the Browser's pages whether a person's plain click on a link that
 /// leaves the page opens it as a shown new tab, as address switching asks;
@@ -118,44 +121,44 @@ Future<void> setLinksOpenTabs(bool on) async {
   }
 }
 
-/// Answers the Mac runner's calls on the browser channel: a Browser popup
-/// window asks before each main-frame load, a page asks to open a link in a
-/// new tab (`openInNewTab` {view, url, show}), the window says when the user
-/// left macOS fullscreen, and the PDF viewer reports the text selected in it
-/// and where to show the highlight menu. Android's popups and link taps ask
-/// as the Mac's do.
+/// Answers native calls on the browser channel. On Mac and Android a
+/// popup asks before each main-frame load (`allowPopupPage` {url, profile})
+/// and a Browser page asks to open a link in another tab (`openInNewTab`
+/// {view, url, show, link}). The Mac window reports leaving fullscreen
+/// (`leftScreen`, no arguments). Its PDF viewer reports selected text
+/// (`pdfSelection` {view, text}) and where to show the highlight menu
+/// (`pdfMenu` {view, menu}). Android's WebView hands off an attachment
+/// (`download` {view, url, agent, cookie, disposition, name, mime}, or
+/// {view, url, unsupported} before Android 10).
 Future<Object?> browserChannelCall(MethodCall call) async {
-  if (call.method == 'openInNewTab') {
-    final event = call.arguments as Map;
-    _openers[event['view']]?._openInNewTab(
-      event['url'] as String,
-      show: event['show'] == true,
-      link: event['link'] == true,
-    );
-    return null;
+  final event = call.arguments as Map? ?? const {};
+  final page = _pages[event['view']];
+  switch (call.method) {
+    case 'download':
+      await page?._download(event);
+    case 'openInNewTab':
+      page?._openInNewTab(
+        event['url'] as String,
+        show: event['show'] == true,
+        link: event['link'] == true,
+      );
+    case 'pdfSelection':
+      if (page != null && page.pdf) {
+        page._message('selection:${event['text']}');
+      }
+    case 'pdfMenu':
+      if (page != null && page.pdf) page._showMenu(event['menu']);
+    case 'allowPopupPage':
+      return pageAllowed(
+        event['url'] as String,
+        routeOfProfile(event['profile'] as String?),
+      );
+    case 'leftScreen':
+      await PageFullScreen.leftScreen();
+    default:
+      throw MissingPluginException(call.method);
   }
-  if (call.method == 'pdfSelection') {
-    final event = call.arguments as Map;
-    _pdfPages[event['view']]?._message('selection:${event['text']}');
-    return null;
-  }
-  if (call.method == 'pdfMenu') {
-    final event = call.arguments as Map;
-    _pdfPages[event['view']]?._showMenu(event['menu']);
-    return null;
-  }
-  if (call.method == 'allowPopupPage') {
-    final popup = call.arguments as Map;
-    return pageAllowed(
-      popup['url'] as String,
-      routeOfProfile(popup['profile'] as String?),
-    );
-  }
-  if (call.method == 'leftScreen') {
-    await PageFullScreen.leftScreen();
-    return null;
-  }
-  throw MissingPluginException(call.method);
+  return null;
 }
 
 /// Desktop only. Reads Relay's memory and each page's in one native call; a
@@ -388,6 +391,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       routeReady && await super.screenAllowed();
 
   Completer<void>? _navigation;
+  bool _keptPage = false;
+  @override
+  String? get typedUrl => _disposed || _keptPage ? null : url;
   String _title = '', _url = 'about:blank';
   final RelayApi? _history, _records;
   final BrowserDownloads? _downloads;
@@ -679,13 +685,13 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     // The pages this page opens: see BrowserNewPages, watchWindowsNewTabs,
     // BrowserPopups.kt and LinkTabs.kt.
     if (Platform.isMacOS) {
-      _openers[_webViewId] = this;
+      registerBrowserView(_webViewId, this);
       await _browserChannel.invokeMethod<int>('newPages', _webViewId);
     } else if (Platform.isWindows) {
       await watchWindowsNewTabs(controller.platform, _openInNewTab);
     } else if (Platform.isAndroid) {
       _browserChannel.setMethodCallHandler(browserChannelCall);
-      _openers[await watchNewPagesOnAndroid(controller)] = this;
+      registerBrowserView(await watchNewPagesOnAndroid(controller), this);
     }
     // Public pages can only invalidate context; they cannot issue app commands.
     await controller.addJavaScriptChannel(
@@ -699,6 +705,15 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       '@media(prefers-color-scheme:dark){body{background:#141917;color:#9cbdad}}</style>'
       '<body>Enter an address or search above.</body>',
     );
+  }
+
+  /// Android only. Saving repeats the GET. While WebView waited for
+  /// the first response the site could have joined the VPN list, or this
+  /// tab could have started switching to VPN.
+  Future<void> _download(Map event) async {
+    if (spec.vpnGate?.leaves(event['url'] as String) == true) return;
+    unawaited(_keepPage());
+    await _downloads?.saveAndroid(event, _route, spec.relayOrigin);
   }
 
   /// A [link] click that address switching sends to a tab is the person's
@@ -810,7 +825,6 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     final closing = pdf;
     pdf = false;
     _pdfOpening = null;
-    _pdfPages.remove(_webViewId);
     unawaited(_pdf<void>('close'));
     // The PDF's buttons go with its viewer.
     if (closing) changed(false);
@@ -829,7 +843,6 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       final opened = await _pdf<Map>('open');
       if (opened == null || _disposed || load != _documents) return;
       pdf = true;
-      _pdfPages[_webViewId] = this;
       _message('title:${opened['title']}');
     } catch (_) {
       // WebKit's own PDF view stays.
@@ -1119,11 +1132,14 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // The page's own address comes back before a pending navigate returns,
   // so a typed address never records the downloaded file's address.
   Future<void> _keepPage() async {
+    final navigation = _navigation;
+    _keptPage = true;
     final url = await controller.currentUrl();
-    if (_disposed) return;
-    if (url != null) _url = url;
+    if (_disposed || navigation != _navigation) return;
+    _url = url ?? 'about:blank';
+    spec.vpnGate?.loading(_url);
     endLoad();
-    if (_navigation?.isCompleted == false) _navigation!.complete();
+    if (navigation != null && !navigation.isCompleted) navigation.complete();
     changed(false);
   }
 
@@ -1162,8 +1178,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     unawaited(
       controller.loadRequest(Uri.parse('about:blank')).catchError((_) {}),
     );
-    _pdfPages.removeWhere((_, page) => page == this);
-    _openers.removeWhere((_, page) => page == this);
+    _pages.removeWhere((_, page) => page == this);
     // Closing the tab closes its popup windows and ends its PDF's fetch.
     if (Platform.isMacOS) {
       _pdf<void>('close').catchError((_) {});
@@ -1331,6 +1346,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     final target = await browserUrl(text, _route);
     spec.vpnGate?.loading('$target');
     _restoring = restoring;
+    _keptPage = false;
     _navigation = Completer<void>();
     final reopened = restoring && await _list.reopen(text);
     if (_disposed) return;
@@ -1435,6 +1451,7 @@ abstract class _HostedPage extends _WebPage {
         onHttpAuthRequest: proxyLoginOnAndroid(vpn: false),
       ),
     );
+    if (Platform.isAndroid) await ignoreDownloadsOnAndroid(controller);
     await controller.addJavaScriptChannel(
       'RelayHost',
       onMessageReceived: (message) {

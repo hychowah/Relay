@@ -63,6 +63,8 @@ class TestController extends PlatformWebViewController {
   }
 
   @override
+  Future<String?> currentUrl() async => location;
+  @override
   Future<void> loadHtmlString(String html, {String? baseUrl}) async {}
   @override
   Future<void> runJavaScript(String javaScript) async =>

@@ -5,6 +5,7 @@ import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     // The page waiting for the file picker; one picker opens at a time.
@@ -23,6 +24,14 @@ class MainActivity : FlutterActivity() {
         val exits = ExitReasons(this)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "ignoreDownloads" -> {
+                    ignoreDownloads(flutterEngine, call.argument<Number>("view")!!.toLong())
+                    result.success(null)
+                }
+                "publishDownload" -> publishDownload(
+                    contentResolver, File(call.argument<String>("path")!!),
+                    call.argument<String>("name")!!, call.argument<String>("mime"), result,
+                )
                 "chooseFiles" -> {
                     if (pending != null) return@setMethodCallHandler result.success(emptyList<String>())
                     pending = result
