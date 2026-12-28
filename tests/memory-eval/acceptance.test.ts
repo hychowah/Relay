@@ -15,7 +15,7 @@ import type { CaseView, ComparisonView } from "../../server/evaluation/index.ts"
 import { startProviderGateway } from "../../server/provider-gateway.ts";
 import type { Conversation, Message, Project, Run, SavedMemory } from "../../shared/types.ts";
 import type { Script } from "../../tools/memory-eval/models.ts";
-import { build, checkout, holding, running } from "../fixtures/builds.ts";
+import { build, checkout, holding, stillRunning } from "../fixtures/builds.ts";
 import { inventedProvider } from "../fixtures/invented-provider.ts";
 import { scripts } from "../fixtures/memory-eval/scripts.ts";
 import { allow } from "../fixtures/served.ts";
@@ -205,8 +205,7 @@ test("one ordinary flag becomes a private experiment that tells better saving fr
     while (!met) { assert.equal(stopped.process.exitCode, null, relay.shown.all); await delay(50); }
     stopped.process.kill(signal);
     await stopped.done;
-    for (let n = 0; running(join(relay.temporary, "relay-side-")).length && n < 100; n++) await delay(50);
-    assert.deepEqual(running(join(relay.temporary, "relay-side-")), []);
+    assert.deepEqual(await stillRunning(join(relay.temporary, "relay-side-")), []);
   }
   instead = undefined;
   // What the Relay itself and every command wrote, which is all that a system log could have of them.

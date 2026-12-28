@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ComparisonView } from "../../server/evaluation/index.ts";
-import { build, leftInside } from "../fixtures/builds.ts";
+import { build, leftInside, stillRunning } from "../fixtures/builds.ts";
 import { confirm, exception, holds, open } from "../fixtures/invented-cases.ts";
 import { served } from "../fixtures/served.ts";
 
@@ -82,6 +82,7 @@ test("nothing private is shown or left when a side fails or is stopped while the
   assert.match(failed.shown, /1 attempt failed/);
   assert.ok(!failed.shown.includes(marker) && !failed.shown.includes("mm"));
 
+  assert.deepEqual(await stillRunning(relay.temporary), []);
   const waits = once(`${tells} for (const end = performance.now() + 2500; performance.now() < end;);`), run = relay.start("--private", "manager", "script-guided", `script-guided@${waits}`);
   while (!leftInside(relay.temporary, "seen")) await delay(20);
   await db.request("DELETE", `/api/memories/${production.id}`);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { paidModels } from "../../server/provider-budget.ts";
-import { build, checkout, leftInside, running } from "../fixtures/builds.ts";
+import { build, checkout, leftInside, stillRunning } from "../fixtures/builds.ts";
 import { confirm, exception, holds, open } from "../fixtures/invented-cases.ts";
 import { inventedProvider } from "../fixtures/invented-provider.ts";
 import { scripts } from "../fixtures/memory-eval/scripts.ts";
@@ -183,8 +183,7 @@ test("nothing is left of a side with an agent that is stopped or killed while it
     run.child.kill(signal);
     const { shown } = await run.done;
     for (const text of ["housing", "20 mm", "prototype"]) assert.ok(!shown.includes(text));
-    for (let n = 0; running(relay.temporary).length && n < 100; n++) await delay(50);
-    assert.deepEqual(running(relay.temporary), [], signal);
+    assert.deepEqual(await stillRunning(relay.temporary), [], signal);
     const [{ status, permission }] = await db.request("GET", "/api/comparisons");
     if (signal === "SIGINT") assert.deepEqual([status, permission.ended], ["stopped", "over"]);
   }

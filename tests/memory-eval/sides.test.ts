@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { ManagerInputs, ReplayInputs } from "../../server/evaluation/index.ts";
 import { sourceIn } from "../../server/releases.ts";
 import { readSide, Sides, Unavailable } from "../../tools/memory-eval/sides.ts";
-import { build, checkout, leftInside, running } from "../fixtures/builds.ts";
+import { build, checkout, leftInside, running, stillRunning } from "../fixtures/builds.ts";
 
 function temporary(t: TestContext): string {
   const folder = mkdtempSync(join(tmpdir(), "relay-sides-test-"));
@@ -171,11 +171,11 @@ test("a side that crashes, fails or takes more than a minute ends at once, and n
   t.after(() => { Object.assign(process.env, { PATH }); });
   standIn(folder, "bwrap", `for each; do shift; [ "$each" = --die-with-parent ] || set -- "$@" "$each"; done\nPATH='${PATH}'\nexec bwrap "$@"`);
   process.env.PATH = folder + delimiter + PATH;
+  assert.deepEqual(await stillRunning(process.env.TMPDIR!), []);
   const late = assert.rejects(spins.lookUp(inputs), /^Error: The side stopped\.$/);
   while (!leftInside(process.env.TMPDIR!, "seen")) await new Promise((done) => setImmediate(done));
   t.mock.timers.tick(60_000);
-  for (const end = Date.now() + 5000; running(process.env.TMPDIR!).length && Date.now() < end;) await new Promise((done) => setImmediate(done));
-  const left = running(process.env.TMPDIR!);
+  const left = await stillRunning(process.env.TMPDIR!);
   for (const pid of left) process.kill(Number(pid), "SIGKILL");
   assert.deepEqual(left, []);
   await late;

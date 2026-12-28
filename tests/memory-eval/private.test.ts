@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { build, checkout, holding, leftInside, running } from "../fixtures/builds.ts";
+import { build, checkout, holding, leftInside, stillRunning } from "../fixtures/builds.ts";
 import { confirm, holds, housing } from "../fixtures/invented-cases.ts";
 import { served } from "../fixtures/served.ts";
 
@@ -123,6 +123,7 @@ test("nothing private is shown or left, whether a side fails, or the command is 
 
   const spins = faulty("for (;;);");
   const started = async () => {
+    assert.deepEqual(await stillRunning(relay.temporary), []);
     const run = relay.start("--private", "retrieval", "@.", `@${spins}`);
     while (!leftInside(relay.temporary, "left by a side")) await delay(20);
     return run;
@@ -134,13 +135,11 @@ test("nothing private is shown or left, whether a side fails, or the command is 
   assert.match(shown, /^Stopped\. What was done is in comparison [0-9a-f-]{36}\.\n$/);
   assert.equal((await relay.comparison(shown)).status, "stopped");
   clean(shown);
-  assert.deepEqual(running(relay.temporary), []);
 
   const killed = await started();
   killed.child.kill("SIGKILL");
   clean((await killed.done).shown);
-  for (let n = 0; n < 50 && running(relay.temporary).length; n++) await delay(20);
-  assert.deepEqual(running(relay.temporary), [], "No side runs on");
+  assert.deepEqual(await stillRunning(relay.temporary), [], "No side runs on");
 });
 
 test("a stop while Relay makes the comparison ends it", async (t) => {
@@ -162,6 +161,7 @@ test("a side finds nothing of the other, and a forget while it runs ends the att
   const alone = await relay.run("--private", "retrieval", `@${looks(500)}`, `@${looks(500)}`);
   assert.equal(alone.code, 0, alone.shown);
 
+  assert.deepEqual(await stillRunning(relay.temporary), []);
   const run = relay.start("--private", "retrieval", "@.", `@${looks(1500)}`);
   while (!leftInside(relay.temporary, "seen")) await delay(20);
   await db.request("DELETE", `/api/memories/${production.id}`);
