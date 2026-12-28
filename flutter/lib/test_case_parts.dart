@@ -1,11 +1,167 @@
-// Desktop only. What the screens of Test cases share: their colours, chips,
-// notices, dates, and how a report is named.
+// Desktop only. What the screens of Test cases share: how they read again and
+// send, their colours, chips, notices, dates, and how a report is named.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'relay_api.dart';
+
+/// How a screen keeps what it shows as it is in Relay: it reads that when it
+/// opens and every few seconds, and sends changes one at a time.
+mixin KeptFresh<W extends StatefulWidget> on State<W> {
+  late final Timer _timer;
+  bool _reading = false, _again = false;
+  int _sent = 0;
+
+  /// Why the last read failed.
+  Object? error;
+
+  /// A change is under way.
+  bool busy = false;
+
+  /// Reads, and gives what then to show.
+  Future<VoidCallback> load();
+
+  /// Whether another screen is open over this one, so that nothing is read.
+  bool get covered => false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(read());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!_reading) unawaited(read());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  Future<void> read() async {
+    if (busy || covered) return;
+    if (_reading) {
+      _again = true;
+      return;
+    }
+    _reading = true;
+    // What was asked before a change was sent does not have it.
+    final sent = _sent;
+    try {
+      final show = await load();
+      if (mounted && sent == _sent) {
+        setState(() {
+          show();
+          error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted && sent == _sent) setState(() => error = e);
+    } finally {
+      _reading = false;
+      if (_again && mounted) {
+        _again = false;
+        unawaited(read());
+      }
+    }
+  }
+
+  /// Sends a change, unless one is under way, and shows its answer with [then].
+  /// When Relay refuses or does not answer, [refused] says so and it is read
+  /// again.
+  Future<void> send<T>(
+    Future<T> Function() change,
+    void Function(T answer) then, {
+    required void Function(Object error) refused,
+  }) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      _sent++;
+    });
+    Object? failed;
+    T? answer;
+    try {
+      answer = await change();
+    } catch (e) {
+      failed = e;
+    }
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      failed == null ? then(answer as T) : refused(failed);
+    });
+    if (failed != null) unawaited(read());
+  }
+
+  /// That the last read failed, once there is something [shown] from before it.
+  Widget? staleNotice({required bool shown}) => error == null
+      ? null
+      : Notice(
+          Icons.cloud_off_outlined,
+          'Relay did not answer.',
+          shown ? 'What you see may be out of date.' : '$error',
+        );
+}
+
+/// Whether [error] is Relay's answer that it will not do this. Any other leaves
+/// open whether it was done.
+bool isRefusal(Object error) =>
+    error is RelayApiException && const {400, 404, 409}.contains(error.status);
+
+/// The top of a screen: its title, the way back, [actions] and Close.
+class ScreenHead extends StatelessWidget {
+  const ScreenHead(
+    this.title, {
+    super.key,
+    this.onBack,
+    this.actions = const [],
+    this.focused = true,
+  });
+  final String title;
+  final VoidCallback? onBack;
+  final List<Widget> actions;
+
+  /// Whether the keyboard begins here, and not at a field below.
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    autofocus: focused,
+    skipTraversal: true,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(22, 14, 14, 10),
+      child: Row(
+        spacing: 6,
+        children: [
+          if (onBack != null)
+            IconButton(
+              tooltip: 'Back',
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back),
+            ),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          ...actions,
+          IconButton(
+            tooltip: 'Close',
+            onPressed: () => Navigator.maybePop(context),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 /// Colours that the theme has no name for. Each comes with an icon or a word.
 extension CaseColors on ColorScheme {
@@ -22,14 +178,17 @@ const _months = [
 ];
 
 /// A server's time here, such as "27 Dec, 10:05", with the year when it is not
-/// this one.
-String shortTime(String iso) {
+/// this one; or only the [day].
+String shortTime(String iso, {bool day = false}) {
   final time = DateTime.parse(iso).toLocal();
-  String two(int value) => value.toString().padLeft(2, '0');
   final year = time.year == DateTime.now().year ? '' : ' ${time.year}';
-  return '${time.day} ${_months[time.month - 1]}$year, '
-      '${two(time.hour)}:${two(time.minute)}';
+  final date = '${time.day} ${_months[time.month - 1]}$year';
+  return day ? date : '$date, ${clock(time).substring(0, 5)}';
 }
+
+/// The time of day to the second.
+String clock(DateTime time) =>
+    time.toLocal().toIso8601String().substring(11, 19);
 
 String plural(int count, String one) => '$count $one${count == 1 ? '' : 's'}';
 
@@ -54,6 +213,50 @@ String whyUnavailable(Object? reason) => switch (reason) {
   'project' => 'Its question is in another project now.',
   _ => 'Something it needs is no longer there.',
 };
+
+/// The state of a test case.
+StateChip caseChip(String status, ColorScheme colors) => switch (status) {
+  'candidate' => StateChip(
+    Icons.new_releases_outlined,
+    'New',
+    color: colors.primary,
+    fill: colors.primaryContainer,
+  ),
+  'deferred' => const StateChip(Icons.schedule, 'Decide later'),
+  'preparing' => const StateChip(Icons.hourglass_empty, 'Being prepared'),
+  'confirmed' => StateChip(
+    Icons.check_circle,
+    'Confirmed',
+    color: colors.right,
+  ),
+  'dismissed' => const StateChip(Icons.block, 'Dismissed'),
+  'withdrawn' => const StateChip(Icons.undo, 'Withdrawn'),
+  _ => StateChip(Icons.help_outline, status),
+};
+
+/// What was just done, above the next screen.
+class DoneLine extends StatelessWidget {
+  const DoneLine(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
+        child: Row(
+          spacing: 8,
+          children: [
+            Icon(Icons.check_circle, size: 16, color: colors.right),
+            Expanded(child: Text(text)),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// The state of a row or a screen: an icon and a word, in [color] when it asks
 /// for something.
@@ -93,41 +296,50 @@ class StateChip extends StatelessWidget {
 }
 
 /// A line that must not be missed, across the window. [strong] comes first.
+/// It stands out as a warning or, when [good], calmly.
 class Notice extends StatelessWidget {
-  const Notice(this.icon, this.strong, this.text, {super.key});
+  const Notice(
+    this.icon,
+    this.strong,
+    this.text, {
+    super.key,
+    this.good = false,
+    this.action,
+  });
   final IconData icon;
   final String strong, text;
+  final bool good;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tone = good ? colors.primary : colors.late;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: colors.lateFill,
-        border: Border.all(color: colors.late),
+        color: good ? colors.primaryContainer : colors.lateFill,
+        border: Border.all(color: tone),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         spacing: 10,
         children: [
-          Icon(icon, size: 20, color: colors.late),
+          Icon(icon, size: 20, color: tone),
           Expanded(
             child: Text.rich(
               TextSpan(
                 children: [
                   TextSpan(
                     text: '$strong ',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: colors.late,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w600, color: tone),
                   ),
                   TextSpan(text: text),
                 ],
               ),
             ),
           ),
+          ?action,
         ],
       ),
     );
@@ -192,4 +404,62 @@ class _CommandToCopyState extends State<CommandToCopy> {
       ),
     );
   }
+}
+
+/// What a part says while it is empty. A word between `**` is bold.
+class EmptyPart extends StatelessWidget {
+  const EmptyPart(this.icon, this.title, this.text, {super.key});
+  final IconData icon;
+  final String title, text;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 470),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 30),
+        child: Column(
+          spacing: 10,
+          children: [
+            Icon(icon, size: 34, color: Theme.of(context).colorScheme.primary),
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            Text.rich(
+              TextSpan(
+                children: [
+                  for (final (index, words) in text.split('**').indexed)
+                    TextSpan(
+                      text: words,
+                      style: index.isOdd
+                          ? const TextStyle(fontWeight: FontWeight.w600)
+                          : null,
+                    ),
+                ],
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A frame around what belongs together.
+class CaseCard extends StatelessWidget {
+  const CaseCard({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outline),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: children,
+    ),
+  );
 }

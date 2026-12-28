@@ -297,7 +297,13 @@ class ShellActions {
         case WorkspaceAction.testCases:
           await showDialog<void>(
             context: _context,
-            builder: (_) => TestCasesDialog(api: w.api),
+            builder: (_) => TestCasesDialog(
+              api: w.api,
+              onChat: (id) async {
+                await w.selectConversation(id);
+                _onConversationChosen();
+              },
+            ),
           );
         case WorkspaceAction.forward:
           await showDialog<void>(

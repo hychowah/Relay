@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'case_review.dart';
 import 'relay_api.dart';
 import 'test_case_parts.dart';
 import 'version_names.dart';
@@ -12,67 +13,81 @@ import 'version_names.dart';
 enum _Part {
   review('To review', Icons.inbox_outlined),
   confirmed('Confirmed', Icons.check_circle_outline),
-  comparisons('Comparisons', Icons.replay);
+  comparisons('Comparisons', Icons.compare_arrows);
 
   const _Part(this.label, this.icon);
   final String label;
   final IconData icon;
 }
 
-/// The window with its three parts. While it is open it reads them again every
-/// few seconds, so that a Forget or Trash elsewhere takes the text away here.
+/// The window with its three parts. It reads them again every few seconds or,
+/// while a test case is open, only that one, so that a Forget or Trash
+/// elsewhere takes the text away here.
 class TestCasesDialog extends StatefulWidget {
-  const TestCasesDialog({super.key, required this.api});
+  const TestCasesDialog({super.key, required this.api, required this.onChat});
   final RelayApi api;
+
+  /// Opens a chat behind the window, which then closes.
+  final Future<void> Function(String id) onChat;
   @override
   State<TestCasesDialog> createState() => _TestCasesDialogState();
 }
 
-class _TestCasesDialogState extends State<TestCasesDialog> {
-  static const every = Duration(seconds: 5);
+class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
   _Part part = _Part.review;
   List<Json>? cases, comparisons;
 
   /// Why this Relay makes no test cases, if so.
   String? off;
-  String? error;
-  bool reading = false, showTakenOut = false;
-  late final Timer timer;
+  bool showTakenOut = false, readAll = false;
+
+  /// The test case that is open, and the row that was opened last, where the
+  /// keyboard goes on after the way back.
+  String? openCase, last;
+
+  /// What was done to the test case that was open before.
+  String? done;
 
   @override
-  void initState() {
-    super.initState();
+  bool get covered => openCase != null;
+
+  @override
+  Future<VoidCallback> load() async {
+    // Relay adds up every comparison for this, so only where it is needed.
+    final needed = readAll || comparisons == null || part == _Part.comparisons;
+    readAll = false;
+    final listed = await widget.api.testCases();
+    final compared = needed ? await widget.api.comparisons() : null;
+    return () {
+      off = listed.off;
+      cases = listed.cases;
+      comparisons = compared ?? comparisons;
+    };
+  }
+
+  void showCase(String? id) {
+    setState(() {
+      openCase = id;
+      last = id ?? last;
+      done = null;
+    });
     unawaited(read());
-    timer = Timer.periodic(every, (_) => unawaited(read()));
   }
 
-  @override
-  void dispose() {
-    timer.cancel();
-    super.dispose();
-  }
-
-  Future<void> read({bool all = false}) async {
-    if (reading) return;
-    reading = true;
-    try {
-      final listed = await widget.api.testCases();
-      // Relay adds up every comparison for this, so only where it is needed.
-      final compared = all || comparisons == null || part == _Part.comparisons
-          ? await widget.api.comparisons()
-          : comparisons;
-      if (!mounted) return;
-      setState(() {
-        off = listed.off;
-        cases = listed.cases;
-        comparisons = compared;
-        error = null;
-      });
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
-    } finally {
-      reading = false;
-    }
+  /// Leaves a test case that is decided or deleted, for the [next] new one if
+  /// there is one.
+  Future<void> goOn(String said, {required bool next}) async {
+    final before = openCase;
+    setState(() {
+      openCase = null;
+      done = said;
+    });
+    await read();
+    if (!mounted || !next || openCase != null || error != null) return;
+    final item = having(const {'candidate'})
+        .where((item) => item['id'] != before && item['unavailable'] == null)
+        .firstOrNull;
+    if (item != null) setState(() => last = openCase = item['id'] as String);
   }
 
   /// The test cases in one of these states, the newest first.
@@ -82,85 +97,86 @@ class _TestCasesDialogState extends State<TestCasesDialog> {
   ]..sort((a, b) => _at(b).compareTo(_at(a)));
 
   @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
+  Widget build(BuildContext context) => Dialog(
+    clipBehavior: Clip.antiAlias,
+    child: SizedBox(
+      width: 1040,
+      height: MediaQuery.sizeOf(context).height * .85,
+      child: switch (openCase) {
+        final id? => CaseReview(
+          key: ValueKey(id),
+          api: widget.api,
+          id: id,
+          done: done,
+          onBack: () => showCase(null),
+          onOpen: showCase,
+          onDone: goOn,
+          onChat: widget.onChat,
+        ),
+        null => _list(context),
+      },
+    ),
+  );
+
+  Widget _list(BuildContext context) {
     final loaded = cases != null && comparisons != null;
-    return Dialog(
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        width: 1040,
-        height: size.height * .85,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 14, 14, 10),
-              child: Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ScreenHead(
+          'Test cases',
+          focused: !_showsLast,
+          actions: [
+            IconButton(
+              tooltip: 'Read again',
+              onPressed: () {
+                readAll = true;
+                unawaited(read());
+              },
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        if (staleNotice(shown: loaded) case final notice?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+            child: notice,
+          ),
+        if (done case final done?) DoneLine(done),
+        if (loaded) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _parts(context),
+            ),
+          ),
+          Expanded(
+            // Not a lazy list: Tab reaches only what is built.
+            child: SingleChildScrollView(
+              key: ValueKey(part),
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Test cases',
-                      style: Theme.of(context).textTheme.titleLarge,
+                  if (off case final why?)
+                    Notice(
+                      Icons.warning_amber_rounded,
+                      'This Relay makes no test cases.',
+                      why,
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Read again',
-                    onPressed: () => read(all: true),
-                    icon: const Icon(Icons.refresh),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
+                  ...switch (part) {
+                    _Part.review => _toReview(),
+                    _Part.confirmed => _confirmed(),
+                    _Part.comparisons => _comparisons(),
+                  },
                 ],
               ),
             ),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
-                child: Notice(
-                  Icons.cloud_off_outlined,
-                  'Relay did not answer.',
-                  loaded ? 'What you see may be out of date.' : error!,
-                ),
-              ),
-            if (loaded) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: _parts(context),
-                ),
-              ),
-              Expanded(
-                // Not a lazy list: Tab reaches only what is built.
-                child: SingleChildScrollView(
-                  key: ValueKey(part),
-                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (off case final why?)
-                        Notice(
-                          Icons.warning_amber_rounded,
-                          'This Relay makes no test cases.',
-                          why,
-                        ),
-                      ...switch (part) {
-                        _Part.review => _toReview(),
-                        _Part.confirmed => _confirmed(),
-                        _Part.comparisons => _comparisons(),
-                      },
-                    ],
-                  ),
-                ),
-              ),
-            ] else if (error == null)
-              const LinearProgressIndicator(),
-          ],
-        ),
-      ),
+          ),
+        ] else if (error == null)
+          const LinearProgressIndicator(),
+      ],
     );
   }
 
@@ -199,15 +215,36 @@ class _TestCasesDialogState extends State<TestCasesDialog> {
     );
   }
 
+  /// Whether the row that was opened last is there to have the keyboard.
+  bool get _showsLast =>
+      [
+        for (final item in cases ?? const <Json>[])
+          if (item['id'] == last) item['status'],
+      ].any(
+        (status) => switch (part) {
+          _Part.review =>
+            waiting.contains(status) ||
+                showTakenOut && takenOut.contains(status),
+          _Part.confirmed => status == 'confirmed',
+          _Part.comparisons => false,
+        },
+      );
+
+  Widget row(Json item) => _CaseRow(
+    item,
+    autofocus: item['id'] == last,
+    onTap: () => showCase(item['id'] as String),
+  );
+
   List<Widget> _toReview() {
     final out = having(takenOut);
     final rows = [
       for (final status in const ['candidate', 'deferred', 'preparing'])
-        for (final item in having({status})) _CaseRow(item),
+        for (final item in having({status})) row(item),
     ];
     return [
       if (rows.isEmpty && off == null)
-        const _Empty(
+        const EmptyPart(
           Icons.inbox_outlined,
           'Nothing to review',
           'Press **This was wrong** under an answer. Relay then makes a private test of it by itself, and it appears here. It also makes one when you or the agent put a question in another project.',
@@ -223,7 +260,7 @@ class _TestCasesDialogState extends State<TestCasesDialog> {
           ),
           onTap: () => setState(() => showTakenOut = !showTakenOut),
         ),
-      if (showTakenOut) ...out.map(_CaseRow.new),
+      if (showTakenOut) ...out.map(row),
     ];
   }
 
@@ -231,19 +268,19 @@ class _TestCasesDialogState extends State<TestCasesDialog> {
     final rows = having(const {'confirmed'});
     return [
       if (rows.isEmpty && off == null)
-        const _Empty(
+        const EmptyPart(
           Icons.check_circle_outline,
           'No confirmed tests',
-          'A test comes here when you confirm it in **To review**. Every comparison then uses it.',
+          'A test comes here when you confirm it in **To review**. Comparisons then use it, unless you hold it back.',
         ),
-      ...rows.map(_CaseRow.new),
+      ...rows.map(row),
     ];
   }
 
   List<Widget> _comparisons() => [
     if (comparisons!.isEmpty && off == null)
-      const _Empty(
-        Icons.replay,
+      const EmptyPart(
+        Icons.compare_arrows,
         'No comparisons',
         'A comparison tries two versions of memory on your confirmed tests. You start it with a command, and its result appears here.',
       ),
@@ -263,8 +300,10 @@ String _at(Json item) =>
     (_reported(item)?['at'] ?? item['createdAt']) as String;
 
 class _CaseRow extends StatelessWidget {
-  const _CaseRow(this.item);
+  const _CaseRow(this.item, {required this.onTap, required this.autofocus});
   final Json item;
+  final VoidCallback onTap;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -274,6 +313,8 @@ class _CaseRow extends StatelessWidget {
     final by = report == null ? null : reportedBy(report);
     final more = (item['reports'] as List).length - 1;
     return _Row(
+      onTap: onTap,
+      autofocus: autofocus,
       icon: switch (unavailable) {
         'trash' => Icons.delete_outline,
         null when status == 'confirmed' => Icons.check_circle,
@@ -297,25 +338,10 @@ class _CaseRow extends StatelessWidget {
               if (more > 0) plural(more, 'more report'),
             ].join(' · '),
       chips: [
-        switch (status) {
-          'candidate' => StateChip(
-            Icons.new_releases_outlined,
-            'New',
-            color: colors.primary,
-            fill: colors.primaryContainer,
-          ),
-          'deferred' => const StateChip(Icons.schedule, 'Decide later'),
-          'preparing' => const StateChip(
-            Icons.hourglass_empty,
-            'Being prepared',
-          ),
-          'dismissed' => const StateChip(Icons.block, 'Dismissed'),
-          'withdrawn' => const StateChip(Icons.undo, 'Withdrawn'),
-          _ => null,
-        },
+        if (status != 'confirmed') caseChip(status as String, colors),
         if (item['heldBack'] == true)
           const StateChip(Icons.visibility_off_outlined, 'Held back'),
-      ].nonNulls.toList(),
+      ],
     );
   }
 }
@@ -346,7 +372,7 @@ class _ComparisonRow extends StatelessWidget {
         plural(item['cases'] as int, 'test case'),
         if (counted > 0)
           for (final (index, side) in sides.indexed)
-            '${versionLetter(index)}: ${side['right']} of ${counted * (side['times'] as int)} right',
+            '${versionLetter(index)}: ${side['right']} of ${counted * (side['times'] as int)} checks right',
       ].join(' · '),
       chips: [
         if (waits)
@@ -380,84 +406,55 @@ class _Row extends StatelessWidget {
     required this.title,
     required this.detail,
     required this.chips,
+    this.onTap,
+    this.autofocus = false,
   });
   final IconData icon;
   final Color? color;
   final Widget title;
   final String detail;
   final List<Widget> chips;
+  final VoidCallback? onTap;
+  final bool autofocus;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-    decoration: BoxDecoration(
-      border: Border(
-        bottom: BorderSide(color: Theme.of(context).colorScheme.outline),
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    autofocus: autofocus,
+    child: Ink(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).colorScheme.outline),
+        ),
       ),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [
-        Icon(icon, size: 20, color: color),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 2,
-            children: [
-              DefaultTextStyle.merge(
-                style: Theme.of(context).textTheme.titleMedium!
-                    .copyWith(fontWeight: FontWeight.w500),
-                child: title,
-              ),
-              Text(detail, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-        ),
-        if (chips.isNotEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            spacing: 4,
-            children: chips,
-          ),
-      ],
-    ),
-  );
-}
-
-/// What a part says while it is empty. A word between `**` is bold.
-class _Empty extends StatelessWidget {
-  const _Empty(this.icon, this.title, this.text);
-  final IconData icon;
-  final String title, text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 470),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 30),
-        child: Column(
-          spacing: 10,
-          children: [
-            Icon(icon, size: 34, color: Theme.of(context).colorScheme.primary),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            Text.rich(
-              TextSpan(
-                children: [
-                  for (final (index, words) in text.split('**').indexed)
-                    TextSpan(
-                      text: words,
-                      style: index.isOdd
-                          ? const TextStyle(fontWeight: FontWeight.w600)
-                          : null,
-                    ),
-                ],
-              ),
-              textAlign: TextAlign.center,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Icon(icon, size: 20, color: color),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                DefaultTextStyle.merge(
+                  style: Theme.of(context).textTheme.titleMedium!
+                      .copyWith(fontWeight: FontWeight.w500),
+                  child: title,
+                ),
+                Text(detail, style: Theme.of(context).textTheme.bodySmall),
+              ],
             ),
-          ],
-        ),
+          ),
+          if (chips.isNotEmpty)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 4,
+              children: chips,
+            ),
+          if (onTap != null) const Icon(Icons.chevron_right),
+        ],
       ),
     ),
   );

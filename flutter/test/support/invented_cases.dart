@@ -1,0 +1,325 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/test_cases.dart';
+import 'package:relay_flutter/workspace_style.dart';
+
+/// An invented Relay with these test cases and comparisons.
+class InventedCases {
+  String? off;
+
+  /// Whether it answers nothing, or takes a change but its answer is lost.
+  bool down = false, losesAnswers = false;
+
+  /// Holds back the answers to changes until it is completed.
+  Completer<void>? hold;
+  int casesRead = 0, comparisonsRead = 0;
+  List<Json> cases = [], comparisons = [];
+
+  /// Each test case that can be opened, by its id, and the messages to choose.
+  final opened = <String, Json>{};
+  List<Json> messages = [];
+
+  /// What was sent, such as `PUT /api/cases/one/checks`, with its fields.
+  final sent = <(String, Json?)>[];
+  final chats = <String>[];
+
+  late final api = RelayApi(
+    Uri.parse('http://relay'),
+    client: MockClient((request) async {
+      if (down) return http.Response('No', 503);
+      final path = request.url.path;
+      http.Response reply(Object? data, [int status = 200]) =>
+          http.Response.bytes(utf8.encode(jsonEncode(data)), status);
+      if (request.method != 'GET') {
+        final body = request.body.isEmpty
+            ? null
+            : jsonDecode(request.body) as Json;
+        sent.add(('${request.method} $path', body));
+        await hold?.future;
+        final (status, data) = change(request.method, path, body);
+        if (losesAnswers) return http.Response('No', 502);
+        return reply(data, status);
+      }
+      if (path == '/api/cases') {
+        casesRead++;
+        return reply({'off': off, 'cases': cases});
+      }
+      if (path == '/api/projects') {
+        return reply([
+          for (final (id, name) in [('hand', 'Hand'), ('arm', 'Arm')])
+            {
+              'id': id,
+              'name': name,
+              'page': {'version': 0, 'text': ''},
+            },
+        ]);
+      }
+      if (path == '/api/comparisons') {
+        comparisonsRead++;
+        return reply(comparisons);
+      }
+      final [_, _, kind, id, ...rest] = path.split('/');
+      if (kind != 'cases') throw StateError(path);
+      if (rest.isNotEmpty) {
+        final words = request.url.queryParameters['q']!;
+        return reply([
+          for (final message in messages)
+            if ((message['text'] as String).contains(words)) message,
+        ]);
+      }
+      return opened[id] == null
+          ? reply({'error': 'Test case not found.'}, 404)
+          : reply(opened[id]);
+    }),
+  );
+
+  /// What a change makes of a test case, as Relay does it.
+  (int, Object?) change(String method, String path, Json? body) {
+    final [_, _, _, id, ...rest] = path.split('/');
+    final data = opened[id];
+    if (data == null) return (404, {'error': 'Test case not found.'});
+    if (method == 'DELETE') {
+      opened.remove(id);
+      cases.removeWhere((item) => item['id'] == id);
+      return (200, {'deleted': true});
+    }
+    if (rest.single == 'split') return (201, opened['split']);
+    if (body!['version'] != data['version']) {
+      return (409, {'error': 'The checks have changed since.'});
+    }
+    switch (rest.single) {
+      case 'checks':
+        editChecks(id, (_) => (body['checks'] as List).cast<Json>());
+      case 'source':
+        data['expected']['data']['source'] = body['messageId'];
+        editChecks(id, (checks) => checks);
+      case 'review':
+        const states = {
+          'confirm': 'confirmed',
+          'keep': 'confirmed',
+          'defer': 'deferred',
+          'dismiss': 'dismissed',
+          'withdraw': 'withdrawn',
+        };
+        data['status'] = states[body['decision']];
+        data['membership'] = {
+          'data': {'set': body['decision'] == 'keep' ? 'unseen' : 'regression'},
+        };
+        for (final item in cases) {
+          if (item['id'] == id) item['status'] = data['status'];
+        }
+    }
+    return (200, data);
+  }
+
+  /// Changes the checks as another window or device does.
+  void editChecks(String id, List<Json> Function(List<Json> checks) edit) {
+    final data = opened[id]!, expected = data['expected'] as Json;
+    expected['data']['checks'] = edit(
+      (expected['data']['checks'] as List).cast<Json>(),
+    );
+    expected['revision'] = (expected['revision'] as int) + 1;
+    data['version'] = '${expected['revision']}';
+  }
+
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(1280, 860),
+    Brightness brightness = Brightness.light,
+  }) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: workspaceTheme(brightness),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => TestCasesDialog(
+                api: api,
+                onChat: (id) async => chats.add(id),
+              ),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+  }
+}
+
+Json report({String by = 'user', String kind = 'wrong', String at = '27'}) => {
+  'by': by,
+  'kind': kind,
+  'at': '2026-12-${at}T10:05:00.000Z',
+  'withdrawnAt': null,
+};
+
+Json testCase(
+  String question, {
+  String status = 'candidate',
+  bool heldBack = false,
+  String? unavailable,
+  List<Json>? reports,
+}) => {
+  'id': question,
+  'status': status,
+  'createdAt': '2026-12-20T10:00:00.000Z',
+  'reports': reports ?? [report()],
+  'heldBack': heldBack,
+  if (unavailable == null) 'question': question else 'unavailable': unavailable,
+};
+
+/// A test case as it opens: 20 mm for the prototype was saved two seconds too
+/// late, so the answer had 18 mm.
+Json openedCase(String id, {String status = 'candidate'}) => {
+  'id': id,
+  'chatId': 'print',
+  'messageId': 'answer',
+  'status': status,
+  'createdAt': '2026-12-27T10:05:00.000Z',
+  'reports': [
+    {...report(), 'id': 1, 'note': 'The prototype is different', 'moved': null},
+    {...report(by: 'agent'), 'id': 2, 'note': 'It is 20 mm', 'moved': null},
+  ],
+  'question': {
+    'id': 'question',
+    'text': 'Which housing does the prototype need?',
+    'at': '2026-12-27T10:00:05.000Z',
+  },
+  'answer': {
+    'id': 'answer',
+    'text': 'It needs 18 mm.',
+    'at': '2026-12-27T10:00:07.000Z',
+  },
+  'inputs': {
+    'data': {
+      'questionId': 'question',
+      'releaseId': null,
+      'cutoff': {'position': 7, 'at': '2026-12-27T10:00:06.000Z'},
+      'project': {'id': 'hand'},
+      'bot': null,
+      'reads': [
+        {
+          'step': 1,
+          'path': 'context',
+          'toolId': null,
+          'returned': ['old', 'cover'],
+          'leftOut': ['cover'],
+          'included': ['old'],
+        },
+      ],
+    },
+  },
+  'expected': {
+    'revision': 1,
+    'data': {
+      'source': 'said',
+      'checks': [
+        check('same', 'flagged', {'messageId': 'question'}, 'new', 'old'),
+        check(
+          'later',
+          'next use',
+          {
+            'text': 'What is the housing for the prototype?',
+            'projectId': 'hand',
+          },
+          'new',
+          'old',
+        ),
+      ],
+    },
+  },
+  'version': '1',
+  'unusable': <String>[],
+  'values': [
+    value('old', '18 mm', '2026-12-01T09:00:00.000Z'),
+    value('new', '20 mm', '2026-12-27T10:00:08.000Z', only: 'prototype'),
+    {...value('cover', '3 mm', '2026-12-01T09:00:00.000Z'), 'key': 'cover'},
+  ],
+  'messages': [
+    {
+      'id': 'said',
+      'text': 'Use 20 mm for the prototype only.',
+      'at': '2026-12-27T10:00:00.000Z',
+      'chatId': 'bench',
+    },
+  ],
+  'searches': <Json>[],
+  'page': {'project': 'Hand', 'version': 0, 'text': ''},
+  'missing': {
+    'retrieval': <String>[],
+    'manager': ['tools', 'invented'],
+  },
+};
+
+Json check(
+  String id,
+  String role,
+  Json question,
+  String expects,
+  String forbids,
+) => {
+  'id': id,
+  'role': role,
+  'question': question,
+  'expects': {'versionId': expects},
+  'forbids': [
+    {'versionId': forbids},
+  ],
+  'source': 'said',
+  'verified': false,
+};
+
+Json value(String id, String content, String savedAt, {String only = ''}) => {
+  'versionId': id,
+  'botId': null,
+  'projectId': 'hand',
+  'key': 'housing',
+  'appliesTo': only,
+  'content': content,
+  'savedAt': savedAt,
+  'source': null,
+};
+
+/// A press of Tab until [there] has the focus, as without a mouse.
+Future<void> tabTo(WidgetTester tester, Finder there) async {
+  bool reached() {
+    final focus = FocusManager.instance.primaryFocus?.context;
+    return focus != null &&
+        there.evaluate().isNotEmpty &&
+        (focus == there.evaluate().first ||
+            find
+                .ancestor(
+                  of: find.byElementPredicate((element) => element == focus),
+                  matching: there,
+                )
+                .evaluate()
+                .isNotEmpty);
+  }
+
+  for (var i = 0; i < 60 && !reached(); i++) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+  }
+  expect(reached(), isTrue, reason: '$there');
+}
+
+/// The button with this text, of whichever kind.
+Finder button(String label) => find.ancestor(
+  of: find.text(label),
+  matching: find.bySubtype<ButtonStyleButton>(),
+);

@@ -3,92 +3,14 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/test_cases.dart';
 import 'package:relay_flutter/version_names.dart';
-import 'package:relay_flutter/workspace_style.dart';
 
 import 'support/fixture.dart';
-
-/// An invented Relay with these test cases and comparisons.
-class InventedCases {
-  String? off;
-  bool down = false;
-  int comparisonsRead = 0;
-  List<Json> cases = [], comparisons = [];
-
-  late final api = RelayApi(
-    Uri.parse('http://relay'),
-    client: MockClient((request) async {
-      if (down) return http.Response('No', 503);
-      return http.Response.bytes(
-        utf8.encode(
-          jsonEncode(switch (request.url.path) {
-            '/api/cases' => {'off': off, 'cases': cases},
-            '/api/comparisons' => () {
-              comparisonsRead++;
-              return comparisons;
-            }(),
-            _ => throw StateError('${request.url}'),
-          }),
-        ),
-        200,
-      );
-    }),
-  );
-
-  Future<void> open(
-    WidgetTester tester, {
-    Size size = const Size(1280, 860),
-  }) async {
-    tester.view
-      ..physicalSize = size
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: workspaceTheme(Brightness.light),
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => TestCasesDialog(api: api),
-            ),
-            child: const Text('Open'),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-  }
-}
-
-Json report({String by = 'user', String kind = 'wrong', String at = '27'}) => {
-  'by': by,
-  'kind': kind,
-  'at': '2026-12-${at}T10:05:00.000Z',
-  'withdrawnAt': null,
-};
-
-Json testCase(
-  String question, {
-  String status = 'candidate',
-  bool heldBack = false,
-  String? unavailable,
-  List<Json>? reports,
-}) => {
-  'id': question,
-  'status': status,
-  'createdAt': '2026-12-20T10:00:00.000Z',
-  'reports': reports ?? [report()],
-  'heldBack': heldBack,
-  if (unavailable == null) 'question': question else 'unavailable': unavailable,
-};
+import 'support/invented_cases.dart';
 
 Json side(String name, {int right = 0, int times = 1, String? model}) => {
   'name': name,
@@ -307,8 +229,8 @@ void main() {
     expect(find.text('2 to judge'), findsOneWidget);
     expect(find.text('The same, with another schedule'), findsOneWidget);
     expect(find.text('deepseek-flash:3@.+schedule=../quick'), findsOneWidget);
-    expect(find.textContaining('A: 5 of 7 right'), findsOneWidget);
-    expect(find.textContaining('B: 14 of 14 right'), findsOneWidget);
+    expect(find.textContaining('A: 5 of 7 checks right'), findsOneWidget);
+    expect(find.textContaining('B: 14 of 14 checks right'), findsOneWidget);
 
     await tester.tap(find.text('Copy').first);
     await tester.pump();
@@ -337,46 +259,15 @@ void main() {
       ];
     await relay.open(tester, size: const Size(720, 600));
 
-    /// Presses Tab until [there], as someone without a mouse does.
-    Future<void> tabTo(Finder there) async {
-      bool reached() {
-        final focus = FocusManager.instance.primaryFocus?.context;
-        return focus != null &&
-            find
-                .ancestor(
-                  of: find.byElementPredicate((element) => element == focus),
-                  matching: there,
-                )
-                .evaluate()
-                .isNotEmpty;
-      }
-
-      for (var i = 0; i < 30 && !reached(); i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-      }
-      expect(reached(), isTrue);
-    }
-
-    await tabTo(find.widgetWithText(ListTile, _takenOut));
+    await tabTo(tester, find.widgetWithText(ListTile, _takenOut));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.text('No use'), findsOneWidget);
-    await tabTo(
-      find.ancestor(
-        of: find.text('Comparisons  1'),
-        matching: find.byWidgetPredicate((widget) => widget is TextButton),
-      ),
-    );
+    await tabTo(tester, button('Comparisons  1'));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.text('Waits for your permission'), findsOneWidget);
-    await tabTo(
-      find.ancestor(
-        of: find.text('Copy').last,
-        matching: find.byWidgetPredicate((widget) => widget is TextButton),
-      ),
-    );
+    await tabTo(tester, button('Copy').last);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byType(TestCasesDialog), findsNothing);
@@ -389,12 +280,12 @@ void main() {
             side(name, model: models?[index]),
         ]);
     expect(names(['@.', '@. +ranking=../other', '@../quick/']), [
-      'The version in this folder',
+      'The version in the command’s folder',
       'The same, with another order of results',
       'The version in the folder “quick”',
     ]);
     expect(names(['+search=a', '+search=a+ranking=b+schedule=c']), [
-      'The version in this folder, with another search',
+      'The version in the command’s folder, with another search',
       'The same, with 2 other parts',
     ]);
     expect(names(['@7fae21c09b4d', '@7fae21c09b4d+invented=x']), [
@@ -407,7 +298,7 @@ void main() {
         ['recorded', 'deepseek-flash'],
       ),
       [
-        'The version in this folder, with the original calls played back',
+        'The version in the command’s folder, with the original calls played back',
         'The same, with another schedule and the model deepseek-flash',
       ],
     );

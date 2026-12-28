@@ -32,7 +32,7 @@ const _parts = {
 }
 
 String _build(String build) {
-  if (build == '.') return 'The version in this folder';
+  if (build == '.') return 'The version in the command’s folder';
   if (RegExp(r'^[0-9a-f]{8,64}$').hasMatch(build)) {
     return 'The kept release ${build.substring(0, 8)}';
   }

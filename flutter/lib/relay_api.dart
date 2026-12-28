@@ -166,11 +166,13 @@ class RelayApi {
   Future<void> saveBot(String? id, Json body) =>
       _request(id == null ? '/api/bots' : '/api/bots/$id', body);
 
-  Future<List<Project>> projects() async =>
-      (await _request<List>('/api/projects'))
-          .cast<Json>()
-          .map(Project.fromJson)
-          .toList();
+  Future<List<Project>> projects({bool private = false}) async =>
+      (await _request<List>(
+        '/api/projects',
+        null,
+        null,
+        private,
+      )).cast<Json>().map(Project.fromJson).toList();
   Future<Project> saveProject(String? id, String name) async =>
       Project.fromJson(
         await _request(id == null ? '/api/projects' : '/api/projects/$id', {
@@ -239,6 +241,36 @@ class RelayApi {
   /// Every comparison of versions of memory with its totals, the newest first.
   Future<List<Json>> comparisons() async =>
       (await _request<List>('/api/comparisons', null, null, true)).cast<Json>();
+
+  /// A test case as a person reviews it.
+  Future<Json> testCase(String id) =>
+      _request('/api/cases/$id', null, null, true);
+
+  /// Changes the `checks` or the `source` of a test case, or, by `review`, what
+  /// was decided about it. Gives it as it is then.
+  Future<Json> changeTestCase(String id, String what, Json body) => _request(
+    '/api/cases/$id/$what',
+    body,
+    what == 'review' ? 'POST' : 'PUT',
+    true,
+  );
+
+  /// Puts these reports of a test case in a new one, and gives that.
+  Future<Json> splitTestCase(String id, List<int> reports) =>
+      _request('/api/cases/$id/split', {'reports': reports}, 'POST', true);
+
+  Future<void> deleteTestCase(String id) =>
+      _request<void>('/api/cases/$id', null, 'DELETE', true);
+
+  /// The user's messages that can be the one that decided a test case: those
+  /// that fit [words] best, or without words the newest.
+  Future<List<Json>> decidingMessages(String id, String words) async =>
+      (await _request<List>(
+        '/api/cases/$id/messages?${Uri(queryParameters: {'q': words}).query}',
+        null,
+        null,
+        true,
+      )).cast<Json>();
 
   Future<Json> providerSettings(String? mode) =>
       _request('/api/settings/provider${mode == null ? '' : '?mode=$mode'}');
