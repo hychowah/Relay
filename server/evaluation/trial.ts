@@ -62,9 +62,10 @@ export interface Timing {
    * not tell when it was read. "reply": none came. "answer": no model answered,
    * so only what it would have been given is known. "chats": the model looked in
    * the chats, so its answer need not come from memory. "tools": it called one that a replay does not have.
-   * "check": a recording does not tell what a check would have said.
+   * "check": a recording does not tell what a check would have said. "elsewhere":
+   * in between, memory also changed by what is not said again, which no side got.
    */
-  unknown: Array<"usable" | "needed" | "reply" | "answer" | "chats" | "tools" | "check">;
+  unknown: Array<"usable" | "needed" | "reply" | "answer" | "chats" | "tools" | "check" | "elsewhere">;
 }
 
 /** One way to try a case again. What is the same for each way is in `comparisons.ts`. */
@@ -76,7 +77,7 @@ export interface Trial<I extends Given = any, O extends Outcome = any> {
   /** What the scorer needs to know of one answer. The rest is the same for all checks of an outcome, so it is worked out once. */
   tried(outcome: O, of: { inputs: CaseInputs; expected: Expected; checks: Check[] }): (answer: O["answers"][number], check: Check) => Tried;
   /** What to show beside the scores, where this way of trying shows any of it. */
-  timing?(outcome: O, of: { expected: Expected; checks: Check[] }): Timing | undefined;
+  timing?(outcome: O, of: { expected: Expected; checks: Check[]; replay: ReturnType<typeof replays> }): Timing | undefined;
   /** What decides whether a check came out right, by its name in the rubric. */
   decides: keyof Rubric["decides"];
 }

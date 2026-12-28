@@ -305,6 +305,12 @@ export class History {
     return all;
   }
 
+  /** Every change after `from`, up to and with `to`. `runId`: who made it, null for the user and for a chat deleted since. `placed`: the questions that it put in another project. */
+  between(from: number, to: number): Array<{ position: number; runId: string | null; placed: string[] }> {
+    return this.db.prepare("SELECT seq, run_id AS runId, data FROM memory_changes WHERE seq > ? AND seq <= ? ORDER BY seq").all(from, to).map(({ seq, runId, data }) =>
+      ({ position: seq as number, runId: runId as string | null, placed: ((JSON.parse(data as string) as Partial<Change>).questions ?? []).map((question) => question.runId) }));
+  }
+
   /** What was missing from the states loaded up to change `n`. */
   loadedGaps(n: number): Gap[] {
     return this.db.prepare("SELECT value FROM memory_changes, json_each(data, '$.gaps') WHERE seq <= ?").all(n).map((row) => JSON.parse(row.value as string));

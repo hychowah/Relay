@@ -89,9 +89,9 @@ export async function housing(t: TestContext) {
  * comes the question, and only 6 s after that the check after the first reply saved it. The user
  * chose the project of both chats or, with `chosen` false, it is one chat that
  * Relay put there. With `inReply` the model saved it itself, 0.8 s after the
- * message, and no check came after the question.
+ * message, and no check came after the question. `meanwhile` happens in the pause before that.
  */
-export async function exception(t: TestContext, { chosen = true, inReply = false, models }: { chosen?: boolean; inReply?: boolean; models?: PaidModels } = {}) {
+export async function exception(t: TestContext, { chosen = true, inReply = false, models, meanwhile }: { chosen?: boolean; inReply?: boolean; models?: PaidModels; meanwhile?: (made: { db: ReturnType<typeof open>; hand: string; arm: string; said: { id: string } }) => unknown } = {}) {
   // Only what the clock shows is made up.
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T09:00:00.000Z") });
   const later = (ms: number) => t.mock.timers.setTime(Date.now() + ms);
@@ -129,7 +129,9 @@ export async function exception(t: TestContext, { chosen = true, inReply = false
   db.store.finishRun(decided.id, "completed");
   let checked = (_found: string) => {};
   const check = inReply ? undefined : db.store.memory.afterReply(decided.id, () => new Promise((done) => { checked = done; }), new AbortController().signal);
-  later(3000);
+  later(1500);
+  await meanwhile?.({ db, hand, arm, said });
+  later(1500);
   const { answer, run } = db.ask(asked, "Which housing does the bench prototype need?", "The housing is 18 mm.");
   if (!inReply) await db.store.memory.afterReply(run.id, async () => '{"memories":[]}', new AbortController().signal);
   later(6000);
@@ -139,7 +141,7 @@ export async function exception(t: TestContext, { chosen = true, inReply = false
   later(1000);
   await db.flag(asked, answer, "The prototype is different");
   db.store.evaluation.prepare();
-  const [{ id }] = await db.cases();
+  const { id } = (await db.cases()).find(({ messageId }) => messageId === answer)!;
   return { db, hand, arm, production, late, said, asked, answer, run, decided, id, later, look: () => db.request("GET", `/api/cases/${id}`) as Promise<Required<CaseView>> };
 }
 

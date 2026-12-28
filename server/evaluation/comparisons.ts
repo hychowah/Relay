@@ -94,7 +94,8 @@ export interface ComparisonView {
    * With the results of their checks, one for each time that a side tried the
    * case. `better`: the checks where this side was right and another was not:
    * it was wrong, or did not have the value there and then. Where they tried more
-   * than once, those where it was right more of the times.
+   * than once, those where it was right more of the times. A check is left out
+   * where the original calls stand beside a model and only the model's answer was judged.
    */
   sides: Array<Side & Record<"right" | "wrong" | "notThere" | "outOfReach" | "toReview" | "better", number>>;
   /** What differs between the sides: stages by their name, "rest" for memory's other code, "contract" for that of the whole, "model" for the model that answered. */
@@ -253,7 +254,7 @@ export class Comparisons {
     const given = this.trials[kind].hand(replay, checks) as Handed | undefined, played = given && recording ? replay.recording() : undefined;
     if (!given?.inputs.questions.length || recording && !played) return "incomplete";
     const { inputs: handed, ...used } = { ...given, ...played ? { recording: played } : {} };
-    return { inputs, expected, handed, used, checks: checks.filter(({ id }) => handed.questions.some(({ check }) => check === id)) };
+    return { inputs, expected, replay, handed, used, checks: checks.filter(({ id }) => handed.questions.some(({ check }) => check === id)) };
   }
 
   /** Makes a comparison of the confirmed cases, or of one that is named. */
@@ -369,7 +370,7 @@ export class Comparisons {
       const scores = score(check, tried(answer, check), rubric, this.usable.kept(idsOf([check])));
       checks[check.id] = { result: result(scores, rubric.decides[trial.decides]), scores };
     }
-    const timing = trial.timing?.(outcome, { expected: data, checks: open.checks });
+    const timing = trial.timing?.(outcome, { expected: data, checks: open.checks, replay: open.replay });
     const judged = { checks, ...timing ? { timing } : {}, chatSearch: this.chatSearch(row, data) };
     if (last?.expectedRevision === revision && last.scorer === scorer && last.rubric === rules && JSON.stringify(last.data) === JSON.stringify(judged)) return;
     this.addJudgement(id, { by: "relay", expectedRevision: revision, scorer, rubric: rules, data: judged });
@@ -429,6 +430,7 @@ export class Comparisons {
   view(id: string, opened = new Map<string, ReturnType<Comparisons["open"]>>()): ComparisonView {
     const { sides, leftOut, lacks, attempts: made, paid, ...comparison } = this.comparison(id), attempts = this.attempts<Outcome | null>("comparison_id = ?", id);
     const totals = sides.map((side) => ({ ...side, times: side.times ?? 1, right: 0, wrong: 0, notThere: 0, outOfReach: 0, toReview: 0, better: 0 }));
+    const mixed = new Set(sides.map(({ model }) => model === recorded)).size > 1;
     let counted = 0, outdated = 0;
     const cases = [...new Set(attempts.map(({ caseId }) => caseId))].map((caseId): ComparisonView["cases"][number] => {
       const row = this.cases.get(caseId)!, way = wayOf(comparison.kind, sides), key = `${JSON.stringify(way)} ${caseId}`, open = opened.get(key) ?? this.open(row, way), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side);
@@ -441,6 +443,7 @@ export class Comparisons {
           if (results.some((verdict) => !verdict || verdict === "not tested")) continue;
           counted++;
           results.forEach((verdict, index) => { totals[own[index].side][countedAs[verdict as Exclude<Verdict, "not tested">]]++; });
+          if (mixed && new Set(found.map((tried) => tried.checks.find((check) => check.id === id)!.scores.answer.verdict === "not tested")).size > 1) continue;
           const of = totals.map((_, side) => results.filter((_, index) => own[index].side === side)), share = (side: Array<Verdict | undefined>) => side.filter((verdict) => verdict === "right").length / side.length;
           of.forEach((mine, side) => { if (of.some((other) => share(mine) > share(other) && !other.includes("to review"))) totals[side].better++; });
         }
@@ -453,7 +456,7 @@ export class Comparisons {
     });
     const differs = [...differing(sides.map(({ memory }) => memory)), ...new Set(sides.map(({ model }) => model)).size > 1 ? ["model"] : []], chance = totals.some(({ provider, times }) => provider && times === 1);
     return {
-      id, ...comparison, sides: totals, differs, chance, cause: !chance && differs.length === 1 && (differs[0] === "model" ? sides.every(({ model }) => model !== "recorded") : sides.some(({ memory }) => Object.hasOwn(memory.stages, differs[0]))) ? differs[0] : null, cases,
+      id, ...comparison, sides: totals, differs, chance, cause: !chance && differs.length === 1 && (differs[0] === "model" ? !mixed : sides.some(({ memory }) => Object.hasOwn(memory.stages, differs[0]))) ? differs[0] : null, cases,
       counted, unjudged: totals.reduce((sum, { toReview }) => sum + toReview, 0), outdated, leftOut, lacks, removed: made - attempts.length,
       ...paid ? { permission: permissionOf(paid, { models: [...new Set(sides.flatMap(({ model, provider }) => provider ? model! : []))], cases: cases.length, over: comparison.status !== "running" }) } : {},
     };

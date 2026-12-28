@@ -147,6 +147,8 @@ export interface Memory extends MemoryManager {
   values(versionIds?: string[]): StoredValue[];
   /** What these readers could see after change `n`, and what is no longer known of it. */
   stateAt(n: number, readers: MemoryScope[]): MemoryState;
+  /** The changes after `from`, up to and with `to`. `runId`: who made it, null for the user and for a chat deleted since. `placed`: the questions that it put in another project. */
+  changes(from: number, to: number): Array<{ position: number; runId: string | null; placed: string[] }>;
   /** Puts a chat in a project or, with null, leaves each question in its own. "missing" for an unknown project. */
   placeChat(chatId: string, projectId: string | null): void;
   /**
@@ -231,6 +233,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
     pages: () => projects.pages(),
     position: () => history.position(),
     stateAt: states.at,
+    changes: (from, to) => history.between(from, to),
     load: states.load,
     placeChat(chatId, projectId) {
       if (projectId !== null && projects.nameOf(projectId) === undefined) throw new MemoryError("missing", "Project not found.");

@@ -59,7 +59,7 @@ export function manager(usable: Usable): Trial<ManagerInputs, ManagerOutcome> {
         };
       };
     },
-    timing(outcome, { expected, checks }) {
+    timing(outcome, { expected, checks, replay }) {
       const check = checks.find(({ role, source }) => role === "flagged" && source === expected.source) ?? checks.find(({ source, expects }) => expects && source === expected.source);
       const answer = outcome.answers.find((item) => item.check === (check ?? checks[0])?.id);
       if (!answer) return undefined;
@@ -74,6 +74,7 @@ export function manager(usable: Usable): Trial<ManagerInputs, ManagerOutcome> {
       if (answer.text === null) unknown.push("answer");
       if (answer.searchedChats) unknown.push("chats");
       unknown.push(...outcome.lacked);
+      if (replay.elsewhere()) unknown.push("elsewhere");
       const known = [...before, ...knownBy(checks)];
       return {
         check: answer.check, usableMs: right.length ? Math.min(...right.map(({ after }) => after)) : null, neededMs: answer.readAt, replyMs: answer.replyMs, lateMs: outcome.lateMs, unknown,

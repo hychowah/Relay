@@ -67,6 +67,46 @@ test("a check where this side is right counts as better when another was wrong, 
   assert.deepEqual((await view(db, often)).sides.map(({ times, right, notThere, better }) => [times, right, notThere, better]), [[3, 1, 2, 0], [3, 2, 1, 1]]);
 });
 
+test("a check that is judged by its answer on one side only, since the other plays back the original calls, makes neither better", async (t) => {
+  const { db, id, hand } = await exception(t);
+  await confirm(db, id);
+  const better = async (models: string[]) => {
+    const made = await compare(db, { kind: "manager", sides: models.map((model, index) => ({ ...manager.sides[0], name: `${index}`, model })) });
+    for (const [index, attempt] of made.attempts.entries()) await send(db, attempt, saidAgain(await start(db, attempt), [bench(hand, 0)], models[index] === "recorded" ? null : index ? "The housing is 18 mm." : "The housing is 20 mm."));
+    const { sides, cases } = await view(db, made);
+    return [cases[0].sides.map(({ checks }) => checks[0].result), sides.map(({ better }) => better)];
+  };
+  assert.deepEqual(await better(["recorded", "script"]), [["right", "wrong"], [0, 0]]);
+  assert.deepEqual((await better(["script", "script"]))[0], ["right", "wrong"]);
+  assert.ok((await better(["script", "script"]))[1][0], "Two answers are compared");
+});
+
+test("a change to what the question could read, by anything that is not said again, is told", async (t) => {
+  type Meanwhile = NonNullable<NonNullable<Parameters<typeof exception>[1]>["meanwhile"]>;
+  const page = async (db: Relay, id: string, text: string) => db.page(id, (await db.request("GET", "/api/projects")).find((project: { id: string }) => project.id === id).page.version, text);
+  const saves = (project: string): Meanwhile => async ({ db, hand, arm }) => {
+    db.ask(db.chat("another", project === "Robot hand" ? hand : arm), "The lid is 5 mm.", "Noted.", { project, key: "lid", content: "5 mm" });
+  };
+  const earlier = ({ db, said }: Parameters<Meanwhile>[0]) => db.store.snapshot(said.id)!.runs[0].id;
+  for (const [what, told, meanwhile, chosen] of [
+    ["nothing", false, undefined, true],
+    ["another chat", true, saves("Robot hand"), true],
+    ["another chat, in a project that the question does not read", false, saves("Robot arm"), true],
+    ["a value by hand", true, ({ db, hand }) => db.byHand("lid", "5 mm", { projectId: hand }), true],
+    ["the page by hand", true, ({ db, hand }) => page(db, hand, "Its goal."), true],
+    ["the check after an earlier message", true, (made) => made.db.store.memory.call({ runId: earlier(made), step: null }, "memory_save", { scope: "shared", key: "hand", content: "Now the hand.", words: "Now the hand." }), false],
+    ["an earlier message put elsewhere", true, (made) => made.db.request("PUT", `/api/runs/${earlier(made)}/project`, { projectId: made.arm }), false],
+  ] as Array<[string, boolean, Meanwhile | undefined, boolean]>) await t.test(what, async (t) => {
+    const { db, id, hand } = await exception(t, { chosen, meanwhile });
+    // After the answer it changes nothing.
+    await db.byHand("handle", "7 mm", { projectId: hand });
+    await confirm(db, id);
+    const made = await compare(db);
+    for (const attempt of made.attempts) await send(db, attempt, saidAgain(await start(db, attempt), [bench(hand, 0)], "The housing is 20 mm."));
+    assert.deepEqual((await view(db, made)).cases[0].sides.map(({ timing }) => timing!.unknown), Array(2).fill(told ? ["elsewhere"] : []));
+  });
+});
+
 test("in a retrieval replay both sides lack the same, so counting that changes nothing there", async (t) => {
   const { db, id } = await exception(t);
   await confirm(db, id);
@@ -93,6 +133,26 @@ test("a case that lacks something to say its messages again is left out, with wh
   // An older release did not record the steps of the message that decided it.
   raw.prepare("DELETE FROM run_steps WHERE run_id = ?").run(decided.id);
   assert.deepEqual(await lacks(), [0, 1, { step: 1, tools: 1 }]);
+});
+
+test("a case whose question compared with another project lacks what was forgotten there since", async (t) => {
+  const { db, id, asked, decided, production, later } = await exception(t), run = db.store.startRun(asked.id, "How does that differ from the Robot arm?", "device", "tab");
+  await db.tool("print", "project_read", { project: "Robot arm" }, db.step("print"));
+  db.step("print");
+  db.store.message(asked.id, { id: "compared", role: "assistant", text: "By 12 mm.", createdAt: new Date().toISOString() });
+  db.store.steps.completed(run.id, "compared");
+  db.store.finishRun(run.id, "completed");
+  later(1000);
+  await db.flag(asked, "compared");
+  db.store.evaluation.prepare();
+  const second = (await db.cases()).find((item) => item.id !== id)!, { version } = await db.request("PUT", `/api/cases/${second.id}/source`, { version: second.version, messageId: decided.messageId });
+  const checks = [{ id: "a", role: "flagged", question: { messageId: run.messageId }, expects: { versionId: production.versionId }, forbids: [], source: decided.messageId, verified: true }];
+  await db.request("PUT", `/api/cases/${second.id}/checks`, { version, checks });
+  await confirm(db, second.id, checks);
+  const lacks = async () => (await view(db, await compare(db, { ...manager, case: second.id }))).lacks;
+  assert.deepEqual(await lacks(), {});
+  await db.request("DELETE", `/api/memories/${db.store.memory.values().find(({ content }) => content === "The housing is 30 mm.")!.id}`);
+  assert.deepEqual(await lacks(), { values: 1 });
 });
 
 test("a result that is none is refused, and what it holds of a forgotten value is not kept", async (t) => {

@@ -130,6 +130,8 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
   const stateFor = (position: number, projectIds: Array<string | null>) => usable.state(position, [...new Set(projectIds)].map((projectId) => ({ botId, projectId })));
   const both: Missing[] = asked && readable(asked.id) ? [] : ["question"];
   const compared = reads.flatMap(({ path, projectId }) => path === "project_read" ? [projectId] : []);
+  /** Every project that the question was in or looked into, by its readings. */
+  const readIn = [...new Set([project?.id ?? null, ...reads.map(({ projectId }) => projectId)])];
   const lookedUp = reads.flatMap((read, index) => read.path === "memory_search" || read.path === "project_read" ? [{ ...read, from: askedFrom(index) }] : []);
 
   /** The project that the question was in at a reading. Undefined when nothing tells it. `project_read` records the other project, so the readings around it tell: a move is a change to memory. */
@@ -175,9 +177,9 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
   }
 
   function lacksManager(): Missing[] {
-    const own = project?.id ?? null, found = course(), again = found?.again ?? [];
-    const state = found && found.start.position !== null ? stateFor(found.start.position, [own]) : undefined;
-    return [...new Set([...both, ...!found ? ["source" as const] : !state ? ["step" as const] : lacks(state, own),
+    const found = course(), again = found?.again ?? [];
+    const state = found && found.start.position !== null ? stateFor(found.start.position, readIn) : undefined;
+    return [...new Set([...both, ...!found ? ["source" as const] : !state ? ["step" as const] : readIn.flatMap((id) => lacks(state, id)),
       ...bot && "changed" in bot || found?.chats.some(({ bot }) => bot && "changed" in bot) ? ["bot" as const] : [], ...again.some(({ outside }) => outside) ? ["tools" as const] : [],
       ...again.some(({ message, readable }) => message.id !== asked?.id && !readable) ? ["messages" as const] : [],
       // A chat that the user had put in a project from after the start.
@@ -263,6 +265,25 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
     };
   }
 
+  /**
+   * Whether anything that is not said again changed what the question could
+   * read before its answer, or put a question of these chats elsewhere: another
+   * chat, a message from before the start whose reply or check was not over, or
+   * the user's own hand. No side gets that. Call it only when nothing is missing for `manager`.
+   */
+  function elsewhere(): boolean {
+    const { start, chats, again } = course()!, own = new Set(again.map(({ run }) => run?.id)), here = new Set(chats.flatMap(({ chat }) => chat.runs.map(({ id }) => id)));
+    const changes = host.memory.changes(start.position!, cutoff!.position), isOwn = ({ runId }: (typeof changes)[number]) => runId !== null && own.has(runId);
+    if (changes.some((change) => !isOwn(change) && change.placed.some((id) => here.has(id)))) return true;
+    const seen = (position: number) => {
+      const { projects, ...state } = stateFor(position, readIn);
+      return JSON.stringify([state, projects.map(({ name, page }) => [name, page.text])]);
+    };
+    // Between two changes of the messages themselves nothing may change.
+    const positions = changes.filter(isOwn).map(({ position }) => position), from = [start.position!, ...positions], until = [...positions.map((position) => position - 1), cutoff!.position];
+    return from.some((position, index) => position < until[index] && seen(position) !== seen(until[index]));
+  }
+
   /** What the model really did about those messages. Undefined when it is not known of each. Call it only when nothing is missing for `manager`. */
   function recording(): Recorded[] | undefined {
     const all = course()!.again.map(({ chat, message }) => recorded(host, usable, chat, message.id));
@@ -281,7 +302,7 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
     return exchange({ messages, runs }, messageId).run?.projectId ?? null;
   }
 
-  return { unusable, lacksRetrieval, lacksManager, retrieval, manager, recording };
+  return { unusable, lacksRetrieval, lacksManager, retrieval, manager, elsewhere, recording };
 }
 
 /** What was said in a chat by the time of a question, which is the last of its own chat. */

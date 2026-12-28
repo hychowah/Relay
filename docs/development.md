@@ -558,6 +558,10 @@ recorded or says something forgotten. The report counts these.
 Only what a version's memory records as saved counts, with when it could be
 used and when it was needed. A value that came too late is "not there yet",
 also where the answer was right, and one that it put in another project is wrong.
+In between, memory can also have changed from another chat, from a message
+before the first whose reply or check was not over, or by your own hand. No side
+gets that, which is fair to all, but the question had it. The report then says so
+(`elsewhere` in what is not known).
 
 Only verified checks that can still be used count. In `retrieval` two results are no fault of a
 side, since no search could have gone right: a value that memory did not have
@@ -568,7 +572,8 @@ the message that decided the matter stands beside it. The rest of the cases is
 counted by why it was left out. One kept for a first use runs only by `--case`.
 
 A side is better at a check that it got right where another was wrong, too late or
-had the value out of reach. After
+had the value out of reach. Where `recorded` stands beside a model, a check that
+only the model's answer was judged for makes no side better. After
 `<model>:3` a side tries each case three times, and a check reads "right 2 of 3
 times"; then the one that was right more often is better.
 
