@@ -15,6 +15,7 @@ import { addStoredData } from "./stored-data.ts";
 import { addConversationPins, conversationsData } from "./conversation-retention.ts";
 import { createDirectConnection } from "./provider-connection.ts";
 import { createKeyGate } from "./key-gate.ts";
+import { paidModels } from "./provider-budget.ts";
 import { startProviderGateway } from "./provider-gateway.ts";
 import { agentPrompt, Harness } from "./harness.ts";
 import { stepNamed } from "./run-steps.ts";
@@ -74,7 +75,7 @@ export async function startWorkspace(dataDir: string, apps: () => RegisteredApp[
   addDevices(workspace.app, store);
   workspace.app.route("/", store.memory.routes());
   addWrongAnswers(workspace.app, store);
-  workspace.app.route("/", store.evaluation.routes());
+  workspace.app.route("/", store.evaluation.routes(paidModels(connection)));
   workspace.app.route("/", store.releases.routes());
   addVpnSites(workspace.app, dataDir);
   addConversationPins(workspace.app, store);

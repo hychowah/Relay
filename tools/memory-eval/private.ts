@@ -6,20 +6,23 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import type { ComparisonView, Kind, ManagerInputs, Recorded, ReplayInputs } from "../../server/evaluation/index.ts";
+import { prices } from "../../server/provider-budget.ts";
 import type { Source } from "../../server/releases.ts";
+import type { Answer, Request } from "./agent.ts";
 import type { Script } from "./models.ts";
-import { report } from "./private-report.ts";
+import { asking, report } from "./private-report.ts";
 import type { Does, Step } from "./replay.ts";
-import { type ReadySide, readSide, Sides, Unavailable } from "./sides.ts";
+import { type Answers, type ReadySide, readSide, Sides, Unavailable } from "./sides.ts";
 
 /** What went wrong, in a sentence with nothing private in it. Any other error is not shown. */
 class Refused extends Error {}
 
 const use = `Use: node --import tsx tools/memory-eval.ts --private retrieval [--case id] <side> <side> [<side> <side>]
-     node --import tsx tools/memory-eval.ts --private manager [--case id] <model>[:times]<side> <model>[:times]<side> ...
+     node --import tsx tools/memory-eval.ts --private manager [--case id] [--max-usd 0.50] <model>[:times]<side> <model>[:times]<side> ...
      node --import tsx tools/memory-eval.ts --open <id>
      node --import tsx tools/memory-eval.ts --rescore <id>
-A side is [@build][+memory=build][+stage=build]. A build is a folder or a release, and without one this checkout.`;
+A side is [@build][+memory=build][+stage=build]. A build is a folder or a release, and without one this checkout.
+A real model gets private text and costs money, so it runs only once you allow that, with a limit. --max-usd allows it at once.`;
 
 const relay = `http://127.0.0.1:${Number(process.env.PORT ?? 3250)}`;
 
@@ -53,17 +56,32 @@ const played = (recording: Recorded[]) => async ({ messageId, step, check: check
   return end.text === null ? { ms: end.ms, failed: true } : { ms: end.ms, text: end.text, played: true };
 };
 
+/** Says what a real model would be sent, and waits until the user has allowed it. With a limit the command allows it itself, since the user typed that. */
+async function permitted(id: string, provider: string, maxUsd?: number) {
+  const read = async () => (await ask("GET", `/api/comparisons/${id}`)).body as ComparisonView;
+  const view = await read(), cases = view.permission!.cases;
+  console.log(asking(view));
+  if (maxUsd !== undefined) await ask("POST", `/api/comparisons/${id}/allow`, { provider, cases, maxUsd });
+  else {
+    console.log(`Waiting for your permission. Allow it in Relay, or stop and give a limit here with --max-usd.`);
+    while ((await read()).permission?.state === "waiting") await delay(1000);
+  }
+}
+
 /** Runs every attempt, four at a time, and gives the id of the comparison. */
-async function compare(run: Run, kind: Kind, names: string[], scripts: Record<string, Script>, caseId?: string): Promise<string> {
+async function compare(run: Run, kind: Kind, names: string[], scripts: Record<string, Script>, caseId?: string, maxUsd?: number): Promise<string> {
   const wanted = names.map((name) => {
     try { return readSide(name, kind); }
     catch (error) { throw new Refused((error as Error).message); }
   });
-  const unknown = wanted.find(({ model }) => model !== undefined && model !== "recorded" && !Object.hasOwn(scripts, model));
-  if (unknown) throw new Refused(`Unknown model ${unknown.model}. Known: recorded, ${Object.keys(scripts).join(", ")}.`);
+  const real = wanted.map(({ model = "" }) => Object.hasOwn(prices, model) ? prices[model].provider : undefined), providers = [...new Set(real.flatMap((provider) => provider ?? []))];
+  const unknown = wanted.find(({ model }, side) => model !== undefined && model !== "recorded" && !real[side] && !Object.hasOwn(scripts, model));
+  if (unknown) throw new Refused(`Unknown model ${unknown.model}. Known: recorded, ${[...Object.keys(scripts), ...Object.keys(prices)].join(", ")}.`);
+  if (providers.length > 1) throw new Refused("The models of one comparison must be of one provider, so that one permission says who gets the text.");
+  if (maxUsd !== undefined && !providers.length) throw new Refused("No side names a model that costs money, so there is nothing to limit.");
   const ready: ReadySide[] = [], out: string[] = [];
-  for (const side of wanted) {
-    try { ready.push(await run.sides.ready(side)); }
+  for (const [index, side] of wanted.entries()) {
+    try { ready.push(await run.sides.ready(side, real[index] !== undefined)); }
     catch (error) {
       if (!(error instanceof Unavailable)) throw error;
       out.push(`${side.name} is unavailable: ${error.message}`);
@@ -78,6 +96,23 @@ async function compare(run: Run, kind: Kind, names: string[], scripts: Record<st
   if (!made.body) throw new Refused(made.status === 409 ? "This Relay keeps no test cases." : caseId === undefined ? "This Relay is older than private comparisons." : "Relay has no such test case.");
   const { id, attempts } = made.body as { id: string; attempts: Array<{ id: string; side: number }> };
   run.comparison = id;
+  if (providers.length && attempts.length) await permitted(id, providers[0], maxUsd);
+
+  /** Who answers an attempt of a side. */
+  function answering(side: number, attempt: string, recording?: Recorded[]): Answers {
+    const provider = real[side], model = wanted[side].model!;
+    if (recording) return played(recording);
+    if (!provider) return scripted(scripts[model]);
+    return { provider, model, async send(request: Request) {
+      const { body } = await ask("POST", `/api/attempts/${attempt}/model`, request, [404, 409]);
+      // Without permission, or when what it uses has changed, the attempt is over.
+      if (!body) throw new Error("Ended.");
+      const answer = body as Answer;
+      // The time for more tries would count as the side's own, and a check without an answer as one that saves nothing.
+      if (answer.status >= 400) throw new Error("The provider failed.");
+      return answer;
+    } };
+  }
 
   async function attempt({ id, side }: (typeof attempts)[number]) {
     const { body: inputs } = await ask("POST", `/api/attempts/${id}/start`, undefined, [404, 409]) as { body?: ReplayInputs | ManagerInputs & { recording?: Recorded[] } };
@@ -86,7 +121,7 @@ async function compare(run: Run, kind: Kind, names: string[], scripts: Record<st
     const began = performance.now();
     const tried = !("events" in inputs) ? ready[side].lookUp(inputs) : (({ recording, ...given }) =>
       // A side is not given the recording, which holds what the old memory was told.
-      ready[side].sayAgain(given, recording ? played(recording) : scripted(scripts[wanted[side].model!])))(inputs);
+      ready[side].sayAgain(given, answering(side, id, recording)))(inputs);
     const result = await tried.then((result) => ({ ms: performance.now() - began, ...result, memory: undefined }), () => ({ failed: true }));
     // A stop ends the attempt, which did not fail.
     if (run.sides.closed) return;
@@ -131,12 +166,12 @@ export async function runPrivate(args: string[], scripts: Record<string, Script>
 
   try {
     const { values, positionals } = (() => {
-      try { return parseArgs({ args, options: { private: { type: "string" }, case: { type: "string" }, open: { type: "string" }, rescore: { type: "string" } }, allowPositionals: true }); }
+      try { return parseArgs({ args, options: { private: { type: "string" }, case: { type: "string" }, "max-usd": { type: "string" }, open: { type: "string" }, rescore: { type: "string" } }, allowPositionals: true }); }
       catch { throw new Refused(use); }
     })();
-    const kept = values.open ?? values.rescore;
-    if (kept !== undefined ? positionals.length || values.private || values.case || values.open && values.rescore : values.private !== kind || positionals.length < 2 || positionals.length > 4) throw new Refused(use);
-    const id = kept ?? await compare(run, kind, positionals, scripts, values.case);
+    const kept = values.open ?? values.rescore, limit = values["max-usd"];
+    if (kept !== undefined ? positionals.length || values.private || values.case || values.open && values.rescore : values.private !== kind || positionals.length < 2 || positionals.length > 4 || limit !== undefined && (kept !== undefined || !(Number(limit) > 0))) throw new Refused(use);
+    const id = kept ?? await compare(run, kind, positionals, scripts, values.case, limit === undefined ? undefined : Number(limit));
     // Its stop has the last word.
     if (run.sides.closed) return await new Promise(() => {});
     const { body } = await ask(values.rescore ? "POST" : "GET", `/api/comparisons/${encodeURIComponent(id)}${values.rescore ? "/score" : ""}`, undefined, [404]);

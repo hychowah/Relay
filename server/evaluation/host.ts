@@ -1,3 +1,4 @@
+import type { liveProviders } from "../../shared/provider.ts";
 import type { Bot, Message, Run } from "../../shared/types.ts";
 import type { Chat, Memory, MemoryHost } from "../memory/index.ts";
 
@@ -18,4 +19,19 @@ export interface EvaluationHost extends Pick<MemoryHost, "transaction" | "clock"
   openRuns(): Array<{ id: string; chatId: string }>;
   run(id: string): Run | undefined;
   bot(id: string): Bot | undefined;
+}
+
+export type LiveProvider = keyof typeof liveProviders;
+
+/** The models that cost money and give the user's text to a company, which a comparison asks only with the user's permission. */
+export interface PaidModels {
+  /** Undefined for a model without a price, which no limit could hold. */
+  providerOf(model: string): LiveProvider | undefined;
+  /** Sends within one limit in US dollars, and nothing that could go past it. */
+  budget(maxUsd: number): {
+    /** A way to a provider that also counts what went through it alone. */
+    connect(): { connection: { send(provider: LiveProvider, path: string, request: { method: string; headers: Record<string, string>; body: Uint8Array<ArrayBuffer>; signal: AbortSignal }): Promise<Response> }; spent(): number };
+    /** Why it sends nothing more. `limit`: a request did not fit. If not, the provider cannot be reached. */
+    stopped(provider: LiveProvider): { limit: boolean } | undefined;
+  };
 }

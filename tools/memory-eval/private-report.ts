@@ -29,27 +29,41 @@ function results(tried: Tried[]): string {
 }
 
 /** When the value could be used and was needed, and what is not known. */
-function timing({ timing }: Tried): string {
+function timing({ timing, usd }: Tried): string {
   if (!timing) return "";
   const { usableMs, neededMs, replyMs, lateMs, alsoSaved } = timing;
   return `; ${[
     usableMs === null ? timing.unknown.includes("usable") ? "" : "the value was not usable" : `the value was usable after ${seconds(usableMs)}`,
-    neededMs === null ? "" : `needed after ${seconds(neededMs)}`, `replied in ${seconds(replyMs)}`,
+    neededMs === null ? "" : `needed after ${seconds(neededMs)}`, `replied in ${seconds(replyMs)}`, usd === undefined ? "" : `cost $${usd.toFixed(4)}`,
     lateMs > 0 ? `a message came ${seconds(lateMs)} later than in the original, because the reply before it was not over` : "",
     alsoSaved ? `also saved ${plural(alsoSaved, "other value")} from that message` : "",
     timing.unknown.length ? `not known: ${timing.unknown.map((what) => unknown[what]).join("; ")}` : "",
   ].filter(Boolean).join(", ")}`;
 }
 
-export function report({ id, status, kind, sides, differs, cause, cases, counted, unjudged, outdated, leftOut, lacks, removed }: ComparisonView): string {
+const ended: Record<NonNullable<NonNullable<ComparisonView["permission"]>["ended"]>, string> = {
+  limit: "it ended because the next request could have gone past the limit", refused: "it ended because Relay could not reach the provider", forgotten: "it ended because something was forgotten",
+  restart: "it ended because Relay was started again", over: "it ended with the comparison",
+};
+
+/** What the user is asked to allow. */
+export const asking = ({ id, sides, permission }: ComparisonView): string => {
+  const { provider, cases, models, sends } = permission!;
+  return [`Comparison ${id} needs your permission. Nothing has left this computer yet.`, `If you allow it, Relay sends to ${provider}, for the model ${models.join(" and ")}, private text of ${plural(cases, "case")}:`,
+    ...sends.map((what) => `  - ${what}`), ...sides.flatMap(({ name, times, provider }) => provider ? `  ${name} tries each case ${plural(times, "time")}.` : [])].join("\n");
+};
+
+export function report({ id, status, kind, sides, differs, cause, chance, permission, cases, counted, unjudged, outdated, leftOut, lacks, removed }: ComparisonView): string {
   const attempts = cases.flatMap((item) => item.sides), count = (wanted: string) => attempts.filter((attempt) => attempt.status === wanted).length;
   const again = kind === "manager";
-  const lines = [`Comparison ${id}${status === "done" ? "" : `, ${status}`}: ${plural(counted, "check")} on ${plural(cases.length, "case")}. No real model ran, so it cost $0.`];
+  const lines = [`Comparison ${id}${status === "done" ? "" : `, ${status}`}: ${plural(counted, "check")} on ${plural(cases.length, "case")}.${permission ? "" : " No real model ran, so it cost $0."}`];
+  if (permission) lines.push(`${permission.provider} was asked for ${permission.models.join(" and ")}: spent $${permission.spentUsd.toFixed(4)}${permission.allowed ? ` of at most $${permission.allowed.maxUsd}, on ${permission.allowed.used} of ${plural(permission.allowed.cases, "case")} allowed` : ". Nobody allowed it, so nothing was sent"}. ${permission.state === "given" ? "The permission holds." : permission.ended ? `The permission holds no more: ${ended[permission.ended]}.` : ""}`.trim());
   sides.forEach(({ name, right, wrong, notThere, outOfReach, toReview, better }, index) => {
     const ms = attempts.reduce((sum, attempt) => sum + (attempt.side === index && attempt.ms || 0), 0);
     lines.push(`  ${name}: ${right} right, ${wrong} wrong, ${notThere} not there yet, ${outOfReach} out of reach, ${toReview} to be judged; right where another is not: ${better}; ${seconds(ms)}`);
   });
-  lines.push(cause ? `Only the ${cause === "model" ? "model" : `stage "${cause}"`} differs, so what differs in the results comes from it.`
+  if (chance && differs.length) lines.push(`What differs: ${differs.join(", ")}. A model answers differently each time, and each case was tried only once, so a difference in the results can be chance. Name a side with :3 after its model to try each case three times.`);
+  else lines.push(cause ? `Only the ${cause === "model" ? "model" : `stage "${cause}"`} differs, so what differs in the results comes from it.`
     : differs.length ? `What differs: ${differs.join(", ")}. Nobody can tell from this which part helped.` : "The sides are the same version of memory.");
   const most = (of: "notThere" | "outOfReach") => Math.max(0, ...sides.map((side) => side[of])), [early, beyond] = [most("notThere"), most("outOfReach")];
   if (again) {
@@ -74,8 +88,8 @@ export function report({ id, status, kind, sides, differs, cause, cases, counted
   if (missing.length) lines.push(`What the incomplete ones lack: ${missing.map(([what, count]) => `${lacking[what]} (${count})`).join(", ")}.`);
   if (unjudged) lines.push(`Judged by nobody yet: ${unjudged}.`);
   if (outdated) lines.push(`Results that no longer hold: ${plural(outdated, "check")}. Score them again with --rescore ${id}, or compare again where the question has changed.`);
-  if (count("failed")) lines.push(`${plural(count("failed"), "attempt")} failed: that version did not manage the case.`);
-  if (count("ended")) lines.push(`${plural(count("ended"), "attempt")} ended early: stopped, or what the case uses changed.`);
+  if (count("failed")) lines.push(`${plural(count("failed"), "attempt")} failed: that version did not manage the case${permission ? ", or its model gave no answer" : ""}.`);
+  if (count("ended")) lines.push(`${plural(count("ended"), "attempt")} ended early: stopped, ${permission ? "without permission, " : ""}or what the case uses changed.`);
   if (removed) lines.push(`${plural(removed, "attempt")} gone since, with a forgotten value, a deleted chat or a deleted case.`);
   return lines.join("\n");
 }

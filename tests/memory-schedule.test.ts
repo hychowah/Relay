@@ -53,7 +53,7 @@ type Says = (turn: Parameters<Model["reply"]>[0], wait: (ms: number) => Promise<
 async function again(texts: string[], says: Says, asked: string[] = []): Promise<ManagerResult> {
   const messages = texts.map((text, index) => ({ id: `${index}`, role: "user" as const, text, createdAt: new Date(Date.parse(at) + index * 4000).toISOString() }));
   const inputs: ManagerInputs = {
-    at, bots: [], state: { projects: [{ id: "hand", name: "Hand", createdAt: at, page: { version: 0, text: "" } }], memories: [], forgotten: [], gaps: [] },
+    at, bots: [], effort: null, state: { projects: [{ id: "hand", name: "Hand", createdAt: at, page: { version: 0, text: "" } }], memories: [], forgotten: [], gaps: [] },
     chats: [{ id: "chat", botId: null, messages, runs: [] }], events: messages.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 4000, chosen: null, begins: 0 })),
     questions: [{ check: "last", text: texts.at(-1)!, projectId: null, messageId: messages.at(-1)!.id }, ...asked.map((text, index) => ({ check: `asked ${index}`, text, projectId: "hand", botId: null, after: 300_000 }))],
   };

@@ -7,9 +7,10 @@ import { type ManagerDescription, MemoryError } from "../memory/index.ts";
 import type { CaseRow, Cases } from "./cases.ts";
 import { type Check, type Expected, type Fact, fields, type Gone } from "./checks.ts";
 import type { Flags } from "./flags.ts";
-import type { EvaluationHost } from "./host.ts";
+import type { EvaluationHost, LiveProvider, PaidModels } from "./host.ts";
 import type { CaseInputs } from "./inputs.ts";
 import { manager, type ManagerOutcome } from "./manager.ts";
+import { type Paid, type Permission, permissionOf, Permissions } from "./permission.ts";
 import type { Recorded } from "./recording.ts";
 import { type Found, idsOf, type ManagerAnswer, type ManagerInputs, type Missing, type ReplayInputs, replays } from "./replay.ts";
 import { retrieval } from "./retrieval.ts";
@@ -34,6 +35,8 @@ export interface Side {
   model?: string;
   /** How often it tries each case. */
   times: number;
+  /** The provider of its model, where that is a real one. Relay says so, not the command. */
+  provider?: LiveProvider;
   memory: Pick<ManagerDescription, "contract" | "stages" | "rest">;
 }
 
@@ -96,15 +99,19 @@ export interface ComparisonView {
   sides: Array<Side & Record<"right" | "wrong" | "notThere" | "outOfReach" | "toReview" | "better", number>>;
   /** What differs between the sides: stages by their name, "rest" for memory's other code, "contract" for that of the whole, "model" for the model that answered. */
   differs: string[];
-  /** The one of them that differs, if it is a stage or the model. Null when that is not so, and then nobody can tell what helped. */
+  /** The one of them that differs, if it is a stage or the model. Null when that is not so, and then nobody can tell what helped, or when `chance` is true. */
   cause: string | null;
+  /** A real model tried each case only once on some side, so that what differs in the results can be chance. */
+  chance: boolean;
+  /** Only where a real model answers. */
+  permission?: Permission;
   cases: Array<{
     id: string;
     /** Why its results cannot be shown now. */
     unavailable?: Unavailable | LeftOut;
     chatSearch: boolean | null;
-    /** Those that are left, each with the place of its side in `sides` above, which is there once for each time that it tried. `ms`: how long the command took. */
-    sides: Array<{ side: number; attempt: string; status: AttemptStatus; ms?: number; checks: ComparedCheck[]; timing?: Timing; judgements: number }>;
+    /** Those that are left, each with the place of its side in `sides` above, which is there once for each time that it tried. `ms`: how long the command took. `usd`: what a real model has cost for it. */
+    sides: Array<{ side: number; attempt: string; status: AttemptStatus; ms?: number; usd?: number; checks: ComparedCheck[]; timing?: Timing; judgements: number }>;
   }>;
   /** Checks that every side was tried on. Only they count. */
   counted: number;
@@ -159,6 +166,10 @@ export class Comparisons {
   private cases: Cases;
   private usable: Usable;
   private trials: Record<Kind, Trial>;
+  private permissions = new Permissions((id, change) => {
+    const { paid } = this.comparison(id);
+    if (paid) this.host.transaction(() => { change(paid); this.db.prepare("UPDATE case_comparisons SET data = json_set(data, '$.paid', json(?)) WHERE id = ?").run(JSON.stringify(paid), id); });
+  });
 
   constructor(db: DatabaseSync, host: EvaluationHost, flags: Flags, cases: Cases, usable: Usable) {
     this.db = db;
@@ -186,7 +197,8 @@ export class Comparisons {
 
   /** Ends what a stop left under way, and takes out what an older release deleted or forgot without knowing these tables. */
   start() {
-    this.db.exec(`UPDATE case_comparisons SET status = CASE WHEN id IN (SELECT comparison_id FROM case_attempts WHERE status IN ('waiting', 'running')) THEN 'stopped' ELSE 'done' END WHERE status = 'running';
+    this.db.exec(`UPDATE case_comparisons SET data = json_set(data, '$.paid.allowed.ended', 'restart') WHERE status = 'running' AND json_extract(data, '$.paid.allowed') IS NOT NULL AND json_extract(data, '$.paid.allowed.ended') IS NULL;
+      UPDATE case_comparisons SET status = CASE WHEN id IN (SELECT comparison_id FROM case_attempts WHERE status IN ('waiting', 'running')) THEN 'stopped' ELSE 'done' END WHERE status = 'running';
       UPDATE case_attempts SET status = 'ended', handed = NULL WHERE status IN ('waiting', 'running')`);
     const here = (messageId: string) => this.host.chatOf(messageId) !== undefined, reached = this.usable.reachedBefore();
     const gone = this.attempts("outcome IS NOT NULL").filter(({ outcome }) => !outcome.used.messages.every(here) ||
@@ -197,11 +209,12 @@ export class Comparisons {
     this.db.exec("DELETE FROM case_comparisons WHERE id NOT IN (SELECT comparison_id FROM case_attempts)");
   }
 
-  /** Called with what `usable` says that the forget reached, inside the change that makes it. What still runs can say the value in its result, whatever it was given, so it ends. */
+  /** Called with what `usable` says that the forget reached, inside the change that makes it. What still runs can say the value in its result, whatever it was given, so it ends, and so does each permission. */
   forget(versionIds: Set<string>, reached: Set<string>, says: (text: string) => boolean) {
     this.remove(this.attempts("outcome IS NOT NULL").filter(({ outcome }) => outcome.used.values.some((id) => versionIds.has(id)) ||
       [...outcome.used.messages, ...outcome.used.other].some((id) => reached.has(id)) || textsOf(outcome).some(says)).map(({ id }) => id));
     this.db.exec("UPDATE case_attempts SET status = 'ended', handed = NULL WHERE status = 'running'");
+    this.permissions.endAll("forgotten");
   }
 
   /** Those of its cases go with these. */
@@ -254,9 +267,9 @@ export class Comparisons {
       if (why === "incomplete" && row.status === "confirmed") for (const missing of this.lacking(row, way)) lacks[missing] = (lacks[missing] ?? 0) + 1;
       return !why;
     });
-    const attempts = chosen.flatMap((row) => sides.flatMap(({ times }, side) => Array.from({ length: times }, () => ({ id: randomUUID(), side, case: row.id }))));
+    const provider = sides.find((side) => side.provider)?.provider, attempts = chosen.flatMap((row) => sides.flatMap(({ times }, side) => Array.from({ length: times }, () => ({ id: randomUUID(), side, case: row.id }))));
     return this.host.transaction(() => {
-      this.db.prepare("INSERT INTO case_comparisons (id, at, status, attempts, data) VALUES (?, ?, 'running', ?, ?)").run(id, this.now(), attempts.length, JSON.stringify({ kind, sides, leftOut, lacks }));
+      this.db.prepare("INSERT INTO case_comparisons (id, at, status, attempts, data) VALUES (?, ?, 'running', ?, ?)").run(id, this.now(), attempts.length, JSON.stringify({ kind, sides, leftOut, lacks, ...provider && attempts.length ? { paid: { provider, costs: {} } satisfies Paid } : {} }));
       for (const attempt of attempts) this.db.prepare("INSERT INTO case_attempts (id, comparison_id, side, case_id, status) VALUES (?, ?, ?, ?, 'waiting')")
         .run(attempt.id, id, attempt.side, attempt.case);
       return { id, attempts };
@@ -289,7 +302,9 @@ export class Comparisons {
 
   /** Hands out the inputs of an attempt, once. */
   startAttempt(id: string): ReplayInputs | ManagerInputs & { recording?: Recorded[] } {
-    const { caseId, comparisonId, side } = this.attempt(id, "waiting"), open = this.open(this.cases.get(caseId)!, this.wayOf(comparisonId));
+    const { caseId, comparisonId, side } = this.attempt(id, "waiting"), { sides, paid } = this.comparison(comparisonId);
+    if (paid && !this.permissions.covers(comparisonId, caseId, paid)) throw conflict("The user has not allowed this, or not any more.");
+    const open = this.open(this.cases.get(caseId)!, this.wayOf(comparisonId));
     if (typeof open === "string") {
       this.setStatus(id, "ended");
       throw conflict(changed);
@@ -297,17 +312,32 @@ export class Comparisons {
     this.db.prepare("UPDATE case_attempts SET status = 'running', inputs_revision = ?, expected_revision = ?, handed = ? WHERE id = ?")
       .run(open.inputs.revision, open.expected.revision, this.handedHash(open), id);
     const { recording } = open.used;
-    return { ...open.handed as ReplayInputs | ManagerInputs, ...recording && this.comparison(comparisonId).sides[side].model === recorded ? { recording } : {} };
+    return { ...open.handed as ReplayInputs | ManagerInputs, ...recording && sides[side].model === recorded ? { recording } : {} };
+  }
+
+  /** An attempt that runs, with its case. One ends here when anything that it was given is not the same any more. */
+  private underWay(id: string) {
+    const { handed, ...attempt } = this.attempt(id, "running"), way = this.wayOf(attempt.comparisonId), open = this.open(this.cases.get(attempt.caseId)!, way);
+    if (typeof open !== "string" && this.handedHash(open) === handed) return { ...attempt, way, open };
+    this.setStatus(id, "ended");
+    throw conflict(changed);
+  }
+
+  /** Sends one request of an attempt to its real model. One that gets no answer for want of permission says nothing of the side, so it ends. */
+  private async ask(id: string, sent: Record<string, any>, signal: AbortSignal) {
+    const { comparisonId, side } = this.underWay(id), { model, provider } = this.comparison(comparisonId).sides[side], { path, headers, body } = sent;
+    if (typeof path !== "string" || !/^\/v1\/[a-z/]+(\?[\w=&]*)?$/.test(path) || typeof body !== "string" || !provider || fields(JSON.parse(body)).model !== model) throw invalid("Ask the model of this side.");
+    const answer = await this.permissions.send(comparisonId, id, provider, { path, headers: fields(headers), body }, signal);
+    // While it answered, a chat can have been deleted.
+    this.underWay(id);
+    if (answer) return answer;
+    this.setStatus(id, "ended");
+    throw conflict("The permission for this comparison has ended.");
   }
 
   /** Takes the result of an attempt and scores it, unless anything that it was given is not the same any more. Then nothing of it stays. */
   finishAttempt(id: string, sent: unknown) {
-    const { caseId, comparisonId, handed } = this.attempt(id, "running"), way = this.wayOf(comparisonId), open = this.open(this.cases.get(caseId)!, way);
-    if (typeof open === "string" || this.handedHash(open) !== handed) {
-      this.setStatus(id, "ended");
-      throw conflict(changed);
-    }
-    const body = fields(sent);
+    const { caseId, way, open } = this.underWay(id), body = fields(sent);
     if (body.failed === true) return this.setStatus(id, "failed");
     const taken = this.trials[way.kind].take(open.handed, body) as Pick<Outcome, "answers">, there = open.handed.state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId));
     const { messageIds, quotedIds, otherIds } = open.used, hasOwn = textsOf(taken).length > 0, { source } = open.expected.data;
@@ -371,7 +401,7 @@ export class Comparisons {
     const row = this.db.prepare("SELECT at, status, attempts, data FROM case_comparisons WHERE id = ?").get(id);
     if (!row) throw new MemoryError("missing", "Comparison not found.");
     const { data, ...rest } = row;
-    return { ...rest as Pick<ComparisonView, "at" | "status"> & { attempts: number }, ...{ kind: "retrieval" as const, lacks: {}, ...JSON.parse(data as string) as { sides: Array<Omit<Side, "times"> & Partial<Side>> } & Pick<ComparisonView, "leftOut"> & Partial<Pick<ComparisonView, "kind" | "lacks">> } };
+    return { ...rest as Pick<ComparisonView, "at" | "status"> & { attempts: number }, ...{ kind: "retrieval" as const, lacks: {}, ...JSON.parse(data as string) as { sides: Array<Omit<Side, "times"> & Partial<Side>> } & Pick<ComparisonView, "leftOut"> & Partial<Pick<ComparisonView, "kind" | "lacks">> & { paid?: Paid } } };
   }
 
   private wayOf(id: string): Way {
@@ -397,7 +427,7 @@ export class Comparisons {
 
   /** A comparison as it can be shown now. `opened`: the cases already opened for another one of its kind, which takes most of the time. */
   view(id: string, opened = new Map<string, ReturnType<Comparisons["open"]>>()): ComparisonView {
-    const { sides, leftOut, lacks, attempts: made, ...comparison } = this.comparison(id), attempts = this.attempts<Outcome | null>("comparison_id = ?", id);
+    const { sides, leftOut, lacks, attempts: made, paid, ...comparison } = this.comparison(id), attempts = this.attempts<Outcome | null>("comparison_id = ?", id);
     const totals = sides.map((side) => ({ ...side, times: side.times ?? 1, right: 0, wrong: 0, notThere: 0, outOfReach: 0, toReview: 0, better: 0 }));
     let counted = 0, outdated = 0;
     const cases = [...new Set(attempts.map(({ caseId }) => caseId))].map((caseId): ComparisonView["cases"][number] => {
@@ -418,13 +448,14 @@ export class Comparisons {
       return {
         id: caseId, ...typeof open === "string" ? { unavailable: blocked(this.host, this.flags, this.cases, row) ?? open } : {},
         chatSearch: found.find((tried) => tried)?.chatSearch ?? null,
-        sides: own.map(({ id, side, status, outcome }, index) => ({ side, attempt: id, status, ...outcome ? { ms: outcome.ms } : {}, checks: found[index]?.checks ?? [], ...found[index]?.timing ? { timing: found[index].timing } : {}, judgements: this.judgements(id).length })),
+        sides: own.map(({ id, side, status, outcome }, index) => ({ side, attempt: id, status, ...outcome ? { ms: outcome.ms } : {}, ...sides[side].provider ? { usd: paid?.costs[id] ?? 0 } : {}, checks: found[index]?.checks ?? [], ...found[index]?.timing ? { timing: found[index].timing } : {}, judgements: this.judgements(id).length })),
       };
     });
-    const differs = [...differing(sides.map(({ memory }) => memory)), ...new Set(sides.map(({ model }) => model)).size > 1 ? ["model"] : []];
+    const differs = [...differing(sides.map(({ memory }) => memory)), ...new Set(sides.map(({ model }) => model)).size > 1 ? ["model"] : []], chance = totals.some(({ provider, times }) => provider && times === 1);
     return {
-      id, ...comparison, sides: totals, differs, cause: differs.length === 1 && (differs[0] === "model" || sides.some(({ memory }) => Object.hasOwn(memory.stages, differs[0]))) ? differs[0] : null, cases,
+      id, ...comparison, sides: totals, differs, chance, cause: !chance && differs.length === 1 && (differs[0] === "model" || sides.some(({ memory }) => Object.hasOwn(memory.stages, differs[0]))) ? differs[0] : null, cases,
       counted, unjudged: totals.reduce((sum, { toReview }) => sum + toReview, 0), outdated, leftOut, lacks, removed: made - attempts.length,
+      ...paid ? { permission: permissionOf(paid, { models: [...new Set(sides.flatMap(({ model, provider }) => provider ? model! : []))], cases: cases.length, over: comparison.status !== "running" }) } : {},
     };
   }
 
@@ -450,8 +481,8 @@ export class Comparisons {
     });
   }
 
-  /** Over HTTP, for the command and the screens. A refusal is thrown. `off`: why there are no test cases here. */
-  routes(off: () => string | null): Hono {
+  /** Over HTTP, for the command and the screens. A refusal is thrown. `off`: why there are no test cases here. `models`: the real ones there are. */
+  routes(off: () => string | null, models?: PaidModels): Hono {
     const app = new Hono();
     app.post("/api/comparisons", async (c) => {
       const { kind = "retrieval", sides, case: caseId } = fields(await c.req.json()), reason = off();
@@ -459,15 +490,24 @@ export class Comparisons {
       if (!Array.isArray(sides) || !sides.length || sides.length > 4) throw invalid("Compare at most four sides.");
       if (caseId !== undefined && typeof caseId !== "string") throw invalid("Name a test case by its id.");
       if (kind !== "retrieval" && kind !== "manager") throw invalid("Compare retrieval or manager.");
-      const read = sides.map(readSide);
+      const read = sides.map(readSide).map((side): Side => ({ ...side, provider: models?.providerOf(side.model ?? "") })), providers = new Set(read.flatMap(({ provider }) => provider ?? []));
+      if (providers.size > 1) throw invalid("The models of one comparison are of one provider, so that one permission says who gets the text.");
       if (read.some(({ model }) => (model === undefined) !== (kind === "retrieval"))) throw invalid("A side names a model where messages are said again, and nowhere else.");
       return c.json(this.create(kind, read, caseId), 201);
     });
     app.get("/api/comparisons", (c) => c.json(this.list()));
     app.get("/api/comparisons/:id", (c) => c.json(this.view(c.req.param("id"))));
+    app.post("/api/comparisons/:id/allow", async (c) => {
+      const id = c.req.param("id"), { provider, cases, maxUsd } = fields(await c.req.json()), { status, paid } = this.comparison(id);
+      if (status !== "running" || !paid || paid.allowed) throw conflict("This comparison does not wait for a permission.");
+      if (provider !== paid.provider || !Number.isInteger(cases) || cases < 1 || typeof maxUsd !== "number" || !(maxUsd > 0)) throw invalid("Name the provider, the number of cases and the most to spend.");
+      this.permissions.give(id, models!.budget(maxUsd), { at: this.now(), cases, maxUsd, used: 0 });
+      return c.json(this.view(id));
+    });
     app.post("/api/comparisons/:id/end", (c) => {
       const id = c.req.param("id");
       if (this.comparison(id).status === "running") this.host.transaction(() => {
+        this.permissions.end(id, "over");
         const left = this.db.prepare("UPDATE case_attempts SET status = 'ended', handed = NULL WHERE comparison_id = ? AND status IN ('waiting', 'running')").run(id).changes;
         this.db.prepare("UPDATE case_comparisons SET status = ? WHERE id = ?").run(left ? "stopped" : "done", id);
       });
@@ -480,6 +520,7 @@ export class Comparisons {
       return c.json(this.view(id));
     });
     app.post("/api/attempts/:id/start", (c) => c.json(this.startAttempt(c.req.param("id"))));
+    app.post("/api/attempts/:id/model", async (c) => c.json(await this.ask(c.req.param("id"), fields(await c.req.json()), c.req.raw.signal)));
     app.get("/api/attempts/:id/found", (c) => c.json(this.found(c.req.param("id"))));
     app.put("/api/attempts/:id", async (c) => {
       this.finishAttempt(c.req.param("id"), await c.req.json());

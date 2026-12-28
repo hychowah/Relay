@@ -59,7 +59,9 @@ export interface ManagerInputs {
   at: string;
   /** What memory held just before, in every project. */
   state: MemoryState;
-  bots: Array<Pick<Bot, "id" | "name" | "objective">>;
+  /** How much the model was to think about the question. */
+  effort: string | null;
+  bots: Array<Pick<Bot, "id" | "name" | "objective" | "scope">>;
   chats: ReplayChat[];
   /** The user's messages to say again, in order. `chosen`: the project that the user had chosen for the chat by then. `begins`: how long Relay then took to its first step, for which memory is read. */
   events: Array<{ messageId: string; chatId: string; after: number; chosen: string | null; begins: number }>;
@@ -112,7 +114,7 @@ const factsOf = ({ expects, forbids }: Check) => [expects, ...forbids];
 export const idsOf = (checks: Check[]): string[] => checks.flatMap(factsOf).flatMap((fact) => fact && "versionId" in fact ? [fact.versionId] : []);
 
 /** What a case still has for a replay. Its chat must be readable. */
-export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cutoff, project, bot, reads }: CaseInputs, expected: Expected | undefined) {
+export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cutoff, project, bot, reads, effort }: CaseInputs, expected: Expected | undefined) {
   // The host reads the chat anew each time it is asked for one of these.
   const chat = host.chat(row.chatId)!, { botId, messages, runs } = chat, asked = exchange({ messages, runs }, row.messageId).question;
   const said = (id: string) => usable.message(id, { messages, runs }), readable = (id: string) => "text" in said(id);
@@ -211,7 +213,7 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
       used.push(check);
     }
     const inputs: ManagerInputs = {
-      at: message.createdAt, state, bots: [...new Map(chats.flatMap(({ bot }) => bot && "name" in bot ? [[bot.id, { id: bot.id, name: bot.name, objective: bot.objective }]] : [])).values()], events, questions,
+      at: message.createdAt, state, effort, bots: [...new Map(chats.flatMap(({ bot }) => bot && "name" in bot ? [[bot.id, { id: bot.id, name: bot.name, objective: bot.objective, scope: bot.scope }]] : [])).values()], events, questions,
       chats: chats.map(({ id, chat, last }) => ({
         id, botId: chat.botId,
         messages: last.flatMap(({ id, role, createdAt }) => { const found = usable.message(id, chat); return "text" in found ? [{ id, role, text: found.text, createdAt }] : []; }),

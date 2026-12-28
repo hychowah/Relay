@@ -8,13 +8,18 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inCheckout, type Kind, type ManagerInputs, type ManagerResult, type ReplayAnswer, type ReplayInputs } from "../../server/evaluation/index.ts";
+import { inCheckout, type Kind, type LiveProvider, type ManagerInputs, type ManagerResult, type ReplayAnswer, type ReplayInputs } from "../../server/evaluation/index.ts";
 import type { ManagerDescription } from "../../server/memory/index.ts";
 import { type Source, sourceIn } from "../../server/releases.ts";
+import type { Answer, Request } from "./agent.ts";
+import { scripted } from "./models.ts";
 import type { Does, Given, Sent, Step } from "./replay.ts";
 
 /** Why a side cannot take part, in a sentence with nothing private in it. */
 export class Unavailable extends Error {}
+
+/** Who answers a side: what the command does at each step, or a real model, which the side's own agent asks through `send`. */
+export type Answers = ((step: Step) => Promise<Does>) | { provider: LiveProvider; model: string; send(request: Request): Promise<Answer> };
 
 /** A version of memory as the command line names it: a build, and the parts taken from others. `model` and `times`: who answers, and how often. */
 export interface SideName {
@@ -31,7 +36,7 @@ export interface ReadySide {
   /** Repeats what a case looked up. Throws when the side did not manage it, without a reason, since that could hold private text. */
   lookUp(inputs: ReplayInputs): Promise<{ answers: ReplayAnswer[] }>;
   /** Says the messages of a case again, with this model. Throws as `lookUp` does. */
-  sayAgain(inputs: ManagerInputs, model: (step: Step) => Promise<Does>): Promise<ManagerResult>;
+  sayAgain(inputs: ManagerInputs, model: Answers): Promise<ManagerResult>;
 }
 
 const own = fileURLToPath(new URL("../..", import.meta.url));
@@ -62,13 +67,19 @@ const invented: ReplayInputs = {
 
 /** The same said again, with a question after it. */
 const inventedAgain: ManagerInputs = {
-  at: invented.at, state: invented.state, bots: [], events: [{ messageId: "said", chatId: "chat", after: 0, chosen: "lamp", begins: 0 }],
+  at: invented.at, state: invented.state, effort: null, bots: [], events: [{ messageId: "said", chatId: "chat", after: 0, chosen: "lamp", begins: 0 }],
   chats: [{ id: "chat", botId: null, messages: [{ id: "said", role: "user", text: "The lamp is for the hall.", createdAt: invented.at }], runs: [] }],
   questions: [{ check: "shade", text: invented.questions[0].text, projectId: "lamp", botId: null, after: 60_000 }],
 };
 
+/** A made-up provider for that, with which a side shows that its agent runs. */
+const noted: Answers = { provider: "deepseek", model: "deepseek-flash", async send({ path, body }) {
+  const answer = await scripted(({ check }) => check ? '{"memories":[]}' : "Noted.").send("deepseek", path, { method: "POST", body: new TextEncoder().encode(body) });
+  return { status: answer.status, type: answer.headers.get("content-type")!, body: await answer.text() };
+} };
+
 /** The files that run beside a side's own source. */
-const runner = ["replay.ts", "replay-host.ts", "again.ts", "schedule.ts"];
+const runner = ["replay.ts", "agent.ts", "replay-host.ts", "again.ts", "schedule.ts"];
 
 /** The sides of a comparison, with all that they have running and on disk. */
 export class Sides {
@@ -92,8 +103,8 @@ export class Sides {
     for (const folder of this.folders) rmSync(folder, { recursive: true, force: true });
   }
 
-  /** Throws `Unavailable` when it cannot take part. */
-  async ready({ name, build, parts }: Pick<SideName, "name" | "build" | "parts">): Promise<ReadySide> {
+  /** Throws `Unavailable` when it cannot take part. `agent`: a real model is to answer it. */
+  async ready({ name, build, parts }: Pick<SideName, "name" | "build" | "parts">, agent = false): Promise<ReadySide> {
     let files = await this.source(build);
     for (const { part, build } of parts.toSorted((a, b) => Number(b.part === "memory") - Number(a.part === "memory"))) {
       const from = await this.source(build);
@@ -108,7 +119,9 @@ export class Sides {
       if (into.contract !== other.contract) throw new Unavailable(`the stage "${part}" has another contract there.`);
       files = { ...files, [path]: from[path] };
     }
-    return { name, ...await this.tried(files) };
+    const side = { name, ...await this.tried(files) };
+    if (agent) await side.sayAgain(inventedAgain, noted).catch((error) => { throw error instanceof Unavailable ? error : new Unavailable("its agent does not run where it is cut off from the network."); });
+    return side;
   }
 
   private async source(build: string): Promise<Source> {
@@ -138,6 +151,10 @@ export class Sides {
         this.children.add(npm);
         const [code] = await once(npm, "exit").finally(() => this.children.delete(npm));
         if (code !== 0) throw new Error("npm failed.");
+        // The one package whose script a side needs: it puts the agent's program in its place.
+        const agent = spawn("npm", ["rebuild", "@opencode/cli"], { cwd: part, stdio: "ignore", timeout: 60_000 });
+        this.children.add(agent);
+        await once(agent, "exit").finally(() => this.children.delete(agent));
         renameSync(part, kept);
       } catch {
         if (!existsSync(kept)) throw new Unavailable("its packages could not be installed.");
@@ -159,6 +176,7 @@ export class Sides {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), text);
     }
+    writeFileSync(join(folder, "passwd"), `side:x:${process.getuid!()}:${process.getgid!()}::/work:/bin/sh\n`);
     symlinkSync(modules, join(folder, "node_modules"));
     const lookUp = (inputs: ReplayInputs) => this.replay<{ answers: ReplayAnswer[] }>({ folder, modules }, { retrieval: inputs });
     const sayAgain: ReadySide["sayAgain"] = (inputs, model) => this.replay<ManagerResult>({ folder, modules }, { manager: inputs }, model);
@@ -172,40 +190,50 @@ export class Sides {
   }
 
   /**
-   * One run, in a process of its own: `unshare` gives it no network, and
+   * One run, in a process of its own: `unshare` gives it no network, or with a
+   * real model one that reaches only itself, where its agent and it talk, and
    * `bwrap` a file system with only the side's files, its packages and the
    * computer's programs, all read-only, and an empty `/work` of 64 MB in
-   * memory, which goes with the process, so that nothing of a case reaches the
+   * memory, or 256 MB with an agent, which goes with the process, so that nothing of a case reaches the
    * disk. Node's own permissions would not do, since `node:sqlite` opens files
    * past them. It ends when the command does.
    */
-  private async replay<R>({ folder, modules }: { folder: string; modules: string }, inputs: Given, model?: (step: Step) => Promise<Does>): Promise<R & { memory: ManagerDescription }> {
+  private async replay<R>({ folder, modules }: { folder: string; modules: string }, inputs: { retrieval: ReplayInputs } | { manager: ManagerInputs }, answers?: Answers): Promise<R & { memory: ManagerDescription }> {
     if (this.closed) throw new Error("Stopped.");
-    const work = "/work", child = spawn("unshare", ["--user", "--map-current-user", "--net", "bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session", "--size", `${64 * 1024 * 1024}`, "--tmpfs", work,
+    const model = typeof answers === "function" ? answers : undefined, real = typeof answers === "object" ? answers : undefined;
+    const work = "/work", alone = ["--unshare-user", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session"];
+    const [program, ...options] = real
+      // An agent looks for its user, its processes and a place for passing files. It finds those of the side alone.
+      ? ["bwrap", ...alone, "--unshare-net", "--size", `${256 * 1024 * 1024}`, "--tmpfs", work, "--proc", "/proc", "--dev", "/dev", "--symlink", "work", "/tmp", "--ro-bind", join(folder, "passwd"), "/etc/passwd"]
+      : ["unshare", "--user", "--map-current-user", "--net", "bwrap", ...alone, "--size", `${64 * 1024 * 1024}`, "--tmpfs", work];
+    const child = spawn(program, [...options,
       ...["/bin", "/lib", "/lib64"].flatMap((path) => existsSync(path) ? ["--symlink", `usr${path}`, path] : []),
       ...["/usr", process.execPath, folder, modules].flatMap((path) => ["--ro-bind", path, path]), "--remount-ro", "/", "--chdir", work,
-      process.execPath, join(folder, "replay.ts")],
+      process.execPath, join(folder, "replay.ts"), ...real ? ["agent"] : []],
     // What stands on a day is told by the days of this computer.
-    { env: { PATH: process.env.PATH, TMPDIR: work, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone }, stdio: ["ignore", "ignore", "ignore", "ipc"] });
+    { env: { PATH: process.env.PATH, TMPDIR: work, HOME: work, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone }, stdio: ["ignore", "ignore", "ignore", "ipc"] });
     this.children.add(child);
-    const late = setTimeout(() => child.kill("SIGKILL"), 60_000);
+    const late = setTimeout(() => child.kill("SIGKILL"), real ? 15 * 60_000 : 60_000);
     try {
       return await new Promise((done, fail) => {
         let ready = false;
-        const alone = "this computer cannot cut it off from the network and other files, for which it needs unshare and bwrap (bubblewrap) on Linux.";
+        const together = "this computer cannot cut it off from the network and other files, for which it needs unshare and bwrap (bubblewrap) on Linux.";
         child.on("message", (sent: Sent) => {
           if (typeof sent !== "object" || !sent) fail(new Error("The side sent something else."));
           else if ("cutOff" in sent) {
-            if (!sent.cutOff) return fail(new Unavailable(alone));
+            if (!sent.cutOff) return fail(new Unavailable(together));
             ready = true;
-            child.send(inputs, () => {});
+            child.send(real ? { ...inputs, real: { provider: real.provider, model: real.model } } : inputs, () => {});
           } else if ("failed" in sent) fail(new Error("The side failed."));
           else if ("step" in sent) {
             if (!model) return fail(new Error("The side sent something else."));
             model(sent.step).then((does) => { if (child.connected) child.send({ does, of: sent.of } satisfies Given, () => {}); }, () => fail(new Error("The model failed.")));
+          } else if ("request" in sent) {
+            if (!real) return fail(new Error("The side sent something else."));
+            real.send(sent.request).then((answer) => { if (child.connected) child.send({ answer, of: sent.of } satisfies Given, () => {}); }, () => fail(new Error("The model failed.")));
           } else done(sent as unknown as R & { memory: ManagerDescription });
         });
-        const ended = () => fail(ready ? new Error("The side stopped.") : new Unavailable(alone));
+        const ended = () => fail(ready ? new Error("The side stopped.") : new Unavailable(together));
         // Its "exit" can come before its last message has been read.
         child.on("error", ended).on("close", ended);
       });

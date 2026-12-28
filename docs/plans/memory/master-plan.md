@@ -88,7 +88,6 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    of the side: the place for it is the message channel to the command.
 2. Slice 7, manager replay, by its [working
    design](phases/phase-07/working/manager-replay.md):
-   - real models, with permission and a limit for each comparison;
    - the whole acceptance test.
 3. Slice 8: the screens, by [their working
    design](phases/phase-08/working/screens.md).

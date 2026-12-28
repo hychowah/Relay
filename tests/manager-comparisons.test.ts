@@ -123,7 +123,7 @@ test("a forget of what a bot's text said takes a result that can say it in other
   await db.request("PUT", `/api/cases/${second}/checks`, { version, checks: [{ ...expected.data.checks[2], question: { messageId: run.messageId }, verified: true }] });
   await db.request("POST", `/api/cases/${second}/review`, { version: (await db.request("GET", `/api/cases/${second}`)).version, decision: "confirm" });
   const made = await compare(db), inputs = await start(db, made.attempts[0]) as ManagerInputs;
-  assert.deepEqual(inputs.bots, [{ id: bot.id, name: "Painter", objective: "Paint everything Zinnober." }]);
+  assert.deepEqual(inputs.bots, [{ id: bot.id, name: "Painter", objective: "Paint everything Zinnober.", scope: "" }]);
   await send(db, made.attempts[0], saidAgain(inputs, [], "A bright red, Mirabelle."));
   await db.request("DELETE", `/api/memories/${paint.id}`);
   assert.deepEqual([(await view(db, made)).removed, holds(db, "Mirabelle")], [1, []]);

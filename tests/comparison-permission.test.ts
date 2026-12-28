@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import type { ComparisonView } from "../server/evaluation/index.ts";
+import { made, type Made, saidAgain, start } from "./fixtures/comparisons.ts";
+import { confirm, exception } from "./fixtures/invented-cases.ts";
+import { inventedProvider, request } from "./fixtures/invented-provider.ts";
+
+const sides = [{ ...made("old"), model: "deepseek-flash" }, { ...made("new", { ranking: "ranking 2" }), model: "deepseek-flash" }];
+const allowed = { provider: "deepseek", cases: 1, maxUsd: 1 };
+
+/** The housing example with a comparison of it by a real model, which is made up here. */
+async function waiting(t: TestContext, meets?: Parameters<typeof inventedProvider>[1]) {
+  const { sent, models } = inventedProvider(() => "Noted.", meets), made = await exception(t, { models }), { db, id } = made;
+  await confirm(db, id);
+  const comparison = await db.request("POST", "/api/comparisons", { kind: "manager", sides }) as Made, [first, second] = comparison.attempts;
+  const route = `/api/comparisons/${comparison.id}`, ask = (attempt = first, text = "Which housing?", model?: string) => db.send("POST", `/api/attempts/${attempt.id}/model`, request(text, model));
+  return { ...made, sent, comparison, first, second, ask, allow: (more = {}) => db.send("POST", `${route}/allow`, { ...allowed, ...more }), view: () => db.request("GET", route) as Promise<ComparisonView>, route };
+}
+
+test("a comparison with a real model says what would leave, to whom and for how many cases, and nothing goes before it is allowed", async (t) => {
+  const { db, view, first, ask, allow, sent } = await waiting(t), { permission } = await view();
+  assert.deepEqual({ ...permission, sends: permission!.sends.length > 2 }, { provider: "DeepSeek", models: ["deepseek-flash"], cases: 1, sends: true, state: "waiting", ended: null, allowed: null, spentUsd: 0 });
+  assert.equal((await db.send("POST", `/api/attempts/${first.id}/start`)).status, 409);
+  assert.equal((await ask()).status, 409);
+  for (const wrong of [{ provider: "openai" }, { cases: 0 }, { maxUsd: 0 }, { maxUsd: "1" }, { maxUsd: undefined }]) assert.equal((await allow(wrong)).status, 400);
+  assert.deepEqual((await Promise.all([allow(), allow({ maxUsd: 5 })])).map(({ status }) => status), [200, 409], "Once only, also at the same time");
+  // Not started, it has nothing to ask about.
+  assert.equal((await ask()).status, 409);
+  assert.deepEqual(sent, []);
+  await start(db, first);
+  assert.equal((await ask(first, "Which housing?", "deepseek-other")).status, 400);
+  const answer = await (await ask()).json();
+  assert.deepEqual([answer.status, /Noted/.test(answer.body), sent.length], [200, true, 1]);
+  assert.deepEqual([(await view()).permission!.state, (await view()).permission!.allowed!.used], ["given", 1]);
+  // Another side of another comparison, that nobody allowed.
+  const other = await db.request("POST", "/api/comparisons", { kind: "manager", sides }) as Made;
+  assert.equal((await db.send("POST", `/api/attempts/${other.attempts[0].id}/start`)).status, 409);
+});
+
+test("what an attempt cost stands with it, and a single run of a real model names no cause", async (t) => {
+  const { db, view, first, second, ask, allow, hand } = await waiting(t);
+  await allow();
+  for (const attempt of [first, second]) {
+    const inputs = await start(db, attempt);
+    await ask(attempt);
+    await db.request("PUT", `/api/attempts/${attempt.id}`, saidAgain(inputs, [{ content: "The housing is 20 mm.", after: 0, projectId: hand, appliesTo: "bench prototype" }], "20 mm"));
+  }
+  const { cases, permission, differs, cause, chance } = await view(), costs = cases[0].sides.map(({ usd }) => usd!);
+  assert.ok(costs.every((usd) => [0.00021, 0.00042].some((one) => Math.abs(usd - one) < 1e-9)), String(costs));
+  assert.ok(Math.abs(costs[0] + costs[1] - permission!.spentUsd) < 1e-9);
+  assert.deepEqual([differs, cause, chance], [["ranking"], null, true]);
+  await db.request("POST", `/api/comparisons/${(await view()).id}/end`);
+  assert.deepEqual([(await view()).permission!.state, (await view()).permission!.ended], ["ended", "over"]);
+  // Tried more often, the one thing that differs is named.
+  const often = await db.request("POST", "/api/comparisons", { kind: "manager", sides: sides.map((side) => ({ ...side, times: 3 })) }) as Made;
+  const more = await db.request("GET", `/api/comparisons/${often.id}`) as ComparisonView;
+  assert.deepEqual([more.cause, more.chance], ["ranking", false]);
+});
+
+test("a request that could go past the limit is not sent, and ends the permission and its attempt", async (t) => {
+  const { db, view, first, second, ask, allow, sent } = await waiting(t);
+  await allow({ maxUsd: 0.002 });
+  const inputs = await start(db, first);
+  await start(db, second);
+  assert.equal((await ask(first, "Short.")).status, 200);
+  assert.equal((await ask(first, "Long. ".repeat(20_000))).status, 409);
+  assert.equal((await ask(second, "Short.")).status, 409, "Not even one that would fit");
+  assert.equal(sent.length, 1);
+  assert.equal((await db.send("PUT", `/api/attempts/${first.id}`, saidAgain(inputs))).status, 409);
+  const { permission, cases } = await view();
+  assert.deepEqual([permission!.state, permission!.ended, permission!.spentUsd < 0.002, cases[0].sides.map(({ status }) => status)], ["ended", "limit", true, ["ended", "ended"]]);
+  db.reopen();
+  assert.equal((await view()).permission!.ended, "limit", "A start does not change why");
+});
+
+test("the most that a request can cost is held back while it is under way, and stays counted after a stop", async (t) => {
+  let release!: () => void;
+  const { db, view, first, ask, allow, sent } = await waiting(t, () => new Promise((done) => { release = () => done(undefined); }));
+  await allow();
+  await start(db, first);
+  const asking = Promise.resolve(ask());
+  while (!sent.length) await new Promise((done) => setImmediate(done));
+  const held = (await view()).permission!.spentUsd;
+  // The longest answer alone, at the lowest price.
+  assert.ok(held > 1500 * 0.6 / 1e6, String(held));
+  db.reopen();
+  const { permission, status } = await view();
+  assert.deepEqual([status, permission!.state, permission!.ended, permission!.spentUsd], ["stopped", "ended", "restart", held]);
+  assert.equal((await ask()).status, 409);
+  assert.equal((await allow()).status, 409);
+  assert.equal(sent.length, 1);
+  release();
+  await asking.catch(() => {});
+});
+
+test("a permission covers so many cases and no more", async (t) => {
+  const { db, id, sent, ask, hand, said, later } = await waiting(t);
+  // A second case, of the same kind.
+  later(1000);
+  const { run, answer } = db.ask(said, "And the housing for the bench now?", "The housing is 18 mm.");
+  await db.flag(said, answer, "Still the prototype");
+  db.store.evaluation.prepare();
+  const other = (await db.cases()).find((one) => one.id !== id)!, first = (await db.request("GET", `/api/cases/${id}`)).expected.data;
+  const { version } = await db.request("PUT", `/api/cases/${other.id}/source`, { version: other.version, messageId: first.source });
+  await confirm(db, other.id, [{ ...first.checks[0], id: "one", question: { messageId: run.messageId }, verified: true }]);
+  assert.ok(version && hand);
+  const both = await db.request("POST", "/api/comparisons", { kind: "manager", sides }) as Made;
+  assert.equal(new Set(both.attempts.map((attempt) => attempt.case)).size, 2);
+  await db.request("POST", `/api/comparisons/${both.id}/allow`, allowed);
+  const [one, two] = [id, other.id].map((wanted) => both.attempts.filter((attempt) => attempt.case === wanted));
+  for (const attempt of one) await start(db, attempt);
+  assert.equal((await db.send("POST", `/api/attempts/${two[0].id}/start`)).status, 409);
+  assert.equal((await ask(one[0])).status, 200);
+  assert.equal(sent.length, 1);
+});
+
+test("a forget, a deleted chat, Trash and a moved question end what runs, and no request goes out after that", async (t) => {
+  const ends: Record<string, (made: Awaited<ReturnType<typeof waiting>>) => Promise<unknown>> = {
+    forget: async ({ db, late }) => db.request("DELETE", `/api/memories/${late.id}`),
+    deleted: async ({ db, asked }) => { await db.request("DELETE", `/api/conversations/${asked.id}`); db.store.deleteConversation(asked.id); },
+    trash: async ({ db, asked }) => db.request("DELETE", `/api/conversations/${asked.id}`),
+    moved: async ({ db, run, asked }) => {
+      db.store.memory.placeChat(asked.id, null);
+      return db.request("PUT", `/api/runs/${run.id}/project`, { projectId: null });
+    },
+  };
+  for (const [name, end] of Object.entries(ends)) await t.test(name, async (t) => {
+    const all = await waiting(t), { db, first, ask, allow, sent } = all;
+    await allow();
+    const inputs = await start(db, first);
+    assert.equal((await ask()).status, 200);
+    await end(all);
+    assert.ok([404, 409].includes((await ask()).status));
+    assert.ok([404, 409].includes((await db.send("PUT", `/api/attempts/${first.id}`, saidAgain(inputs, [], "20 mm"))).status));
+    assert.equal(sent.length, 1);
+    if (name === "forget") assert.equal((await all.view()).permission!.ended, "forgotten");
+  });
+});
+
+test("an answer that comes after a forget is not passed on, and a provider's error comes without its words", async (t) => {
+  let during = async () => {};
+  const all = await waiting(t, async (body) => {
+    await during();
+    return body.includes("fail") ? new Response(`{"error":"You said: ${body.slice(0, 200).replaceAll('"', "'")} Zinnober"}`, { status: 500, headers: { "content-type": "application/json" } }) : undefined;
+  }), { db, first, ask, allow, late } = all;
+  await allow();
+  await start(db, first);
+  const failed = await (await ask(first, "fail")).json();
+  assert.deepEqual([failed.status, JSON.stringify(failed).includes("Zinnober")], [500, false]);
+  during = () => db.request("DELETE", `/api/memories/${late.id}`);
+  assert.equal((await ask()).status, 409);
+});

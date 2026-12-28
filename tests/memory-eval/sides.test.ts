@@ -85,11 +85,12 @@ test("packages of another lockfile are installed once, and a side whose packages
   npm("echo private; exit 1");
   await assert.rejects(ready(`@${other}`), /packages could not be installed/);
   assert.deepEqual(readdirSync(modules), []);
-  npm(`ln -s '${join(checkout, "node_modules")}' node_modules`);
+  npm(`[ "$1" = rebuild ] || ln -s '${join(checkout, "node_modules")}' node_modules`);
   for (let n = 0; n < 2; n++) await ready(`@${other}`);
   const calls = readFileSync(log, "utf8").trim().split("\n");
-  assert.deepEqual([calls.length, readdirSync(modules).length], [2, 1], "Once without success, and once with");
-  assert.ok(calls.every((call) => call.includes("--ignore-scripts")));
+  assert.deepEqual([calls.length, readdirSync(modules).length], [3, 1], "Once without success, and once with");
+  // Of all scripts only the one that puts the agent's program in its place runs.
+  assert.deepEqual([calls.slice(0, 2).every((call) => call.includes("--ignore-scripts")), calls[2]], [true, "rebuild @opencode/cli"]);
 });
 
 test("a side reaches no network, no file but its own, also not by SQLite, and nothing of Relay's settings", async (t) => {
@@ -207,7 +208,7 @@ test("a whole other memory, with tables, tools and stages of its own, takes the 
 
   // The messages said again: the model saves what the first one says in the check after its reply, 2 s later, for which this memory asks in its own words.
   const said = ["The lid is 3 mm.", "How thick is the lid?"].map((text, index) => ({ id: `message ${index}`, role: "user" as const, text, createdAt: at }));
-  const again: ManagerInputs = { at, state: inputs.state, bots: [], events: said.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 5000, chosen: null, begins: 0 })), chats: [{ id: "chat", botId: null, messages: said, runs: [] }],
+  const again: ManagerInputs = { at, state: inputs.state, bots: [], effort: null, events: said.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 5000, chosen: null, begins: 0 })), chats: [{ id: "chat", botId: null, messages: said, runs: [] }],
     questions: [{ check: "lid", text: said[1].text, projectId: null, messageId: said[1].id }] };
   const { saves, answers: [answer], lateMs } = await side.sayAgain(again, async ({ check, text, state }) => !check ? { ms: 100, text: state.includes("lid is 3 mm") ? "3 mm" : "Noted." }
     : { ms: 2000, text: text.includes("The lid") ? JSON.stringify([{ key: "lid", content: "The lid is 3 mm.", words: "3 mm" }]) : "[]" });

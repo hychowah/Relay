@@ -29,5 +29,5 @@ export async function served(t: TestContext, db: Relay, env: Record<string, stri
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (text) => { shown += text; });
     return { child, done: once(child, "close").then(([code]) => ({ code: code as number | null, shown })) };
   };
-  return { asked, temporary, start, run: (...args: string[]) => start(...args).done, comparison: (shown: string) => db.request("GET", `/api/comparisons/${/omparison ([0-9a-f-]{36})/.exec(shown)![1]}`) as Promise<ComparisonView> };
+  return { asked, temporary, address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, start, run: (...args: string[]) => start(...args).done, comparison: (shown: string) => db.request("GET", `/api/comparisons/${/omparison ([0-9a-f-]{36})/.exec(shown)![1]}`) as Promise<ComparisonView> };
 }

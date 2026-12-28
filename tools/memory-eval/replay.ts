@@ -7,6 +7,7 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import type { ManagerInputs, ManagerResult, ReplayAnswer, ReplayInputs, ReplayQuestion } from "../../server/evaluation/index.ts";
 import type { ManagerDescription, ManagerModule } from "../../server/memory/index.ts";
+import { type Answer, agentModel, type Named, type Request } from "./agent.ts";
 import { type Model, NoReply, sayAgain } from "./again.ts";
 import { foundIn, type HostedChat, isRefusal, replayHost } from "./replay-host.ts";
 import { SimulatedClock } from "./schedule.ts";
@@ -29,11 +30,11 @@ export interface Step {
 /** What it does after `ms` milliseconds: it ends the reply, calls tools, of which the next step comes `rest` milliseconds later, or fails. `played`, `lacked`: see `Model`. */
 export type Does = { ms: number } & ({ text: string; played?: boolean; lacked?: boolean } | { calls: Array<{ tool: string; input: unknown }>; rest: number } | { failed: true });
 
-/** What it is given: a lookup to repeat, or messages to say again. */
-export type Given = { retrieval: ReplayInputs } | { manager: ManagerInputs } | { does: Does; of: number };
+/** What it is given: a lookup to repeat, or messages to say again, by a real model if one is named. Then the answers to what it asks. */
+export type Given = { retrieval: ReplayInputs } | { manager: ManagerInputs; real?: Omit<Named, "effort"> } | { answer: Answer; of: number } | { does: Does; of: number };
 
 /** What it sends: first whether it is cut off from any network, then what it asks a model, and last the result, or that there is none. Not why, since that could hold private text. */
-export type Sent = { cutOff: boolean } | { failed: true } | { step: Step; of: number } | { memory: ManagerDescription } & ({ answers: ReplayAnswer[] } | ManagerResult);
+export type Sent = { cutOff: boolean } | { failed: true } | { step: Step; of: number } | { request: Request; of: number } | { memory: ManagerDescription } & ({ answers: ReplayAnswer[] } | ManagerResult);
 
 const load = () => import(join(import.meta.dirname, "server/memory/index.ts")) as Promise<ManagerModule>;
 
@@ -91,13 +92,24 @@ async function sayThem(inputs: ManagerInputs): Promise<Sent> {
   return clock.run(sayAgain(inputs, module, clock, model));
 }
 
+/** The same with a real model, which takes its own time. */
+async function askAgent(inputs: ManagerInputs, real: Omit<Named, "effort">): Promise<Sent> {
+  const module = await load(), clock = new SimulatedClock(Date.parse(inputs.at), true);
+  const model = await agentModel(clock, { ...real, effort: inputs.effort }, (request) => new Promise((done) => { send({ request, of: requested.push(done) - 1 }); }));
+  const result = await clock.run(sayAgain(inputs, module, clock, model));
+  if (model.failed()) throw new Error("A model gave no answer.");
+  return result;
+}
+
 const send = (message: Sent, then = () => {}) => process.send!(message, then);
-const asked: Array<(does: Does) => void> = [];
+const asked: Array<(does: Does) => void> = [], requested: Array<(answer: Answer) => void> = [];
 const ask = (step: Step) => new Promise<Does>((done) => { send({ step, of: asked.push(done) - 1 }); });
 
 process.on("disconnect", () => process.exit());
 process.on("message", async (given: Given) => {
   if ("does" in given) return asked[given.of](given.does);
-  send(await ("retrieval" in given ? lookUp(given.retrieval) : sayThem(given.manager)).catch((): Sent => ({ failed: true })), () => process.exit());
+  if ("answer" in given) return requested[given.of](given.answer);
+  send(await ("retrieval" in given ? lookUp(given.retrieval) : given.real ? askAgent(given.manager, given.real) : sayThem(given.manager)).catch((): Sent => ({ failed: true })), () => process.exit());
 });
-send({ cutOff: Object.keys(networkInterfaces()).length === 0 });
+// With an agent it has an address that reaches only itself.
+send({ cutOff: Object.values(networkInterfaces()).flat().every((address) => process.argv[2] === "agent" && address?.internal) });

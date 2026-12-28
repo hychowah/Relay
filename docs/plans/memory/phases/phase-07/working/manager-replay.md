@@ -12,7 +12,7 @@ stands in `docs/development.md` and `docs/architecture.md`.
 - **Recorded** (done): the original run's tool calls and their times, played back by the
   command. Refused before a case is asked for when extraction differs, since
   the calls are what extraction made.
-- **Real**: OpenCode inside the side, through the side's own `Harness`. Its
+- **Real** (done): OpenCode inside the side, through the side's own `Harness`. Its
   requests leave only by the message channel. Relay itself forwards them, for an
   attempt under way of a comparison that has permission.
 

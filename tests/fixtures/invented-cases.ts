@@ -6,13 +6,13 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWorkspace } from "../../server/app.ts";
-import type { CaseView } from "../../server/evaluation/index.ts";
+import type { CaseView, PaidModels } from "../../server/evaluation/index.ts";
 import { Store } from "../../server/store.ts";
 import { addWrongAnswers } from "../../server/wrong-answers.ts";
 import type { Project, Run, SavedMemory } from "../../shared/types.ts";
 
-/** A Relay with its database in a private folder, where flags become cases. */
-export function open(t: TestContext, folder = mkdtempSync(join(tmpdir(), "relay-cases-")), options?: { cases: boolean }) {
+/** A Relay with its database in a private folder, where flags become cases. `models`: what it has for the real ones. */
+export function open(t: TestContext, folder = mkdtempSync(join(tmpdir(), "relay-cases-")), options?: { cases: boolean }, models?: PaidModels) {
   const path = join(folder, "relay.sqlite");
   let store: Store, workspace: ReturnType<typeof createWorkspace>;
   const start = (options?: { cases: boolean }) => {
@@ -20,7 +20,7 @@ export function open(t: TestContext, folder = mkdtempSync(join(tmpdir(), "relay-
     workspace = createWorkspace(store, () => [], { mode: "fixture", model: "model" });
     workspace.app.route("/", store.memory.routes());
     addWrongAnswers(workspace.app, store);
-    workspace.app.route("/", store.evaluation.routes());
+    workspace.app.route("/", store.evaluation.routes(models));
   };
   start(options);
   t.after(() => { store.close(); rmSync(folder, { recursive: true, force: true }); });
@@ -91,11 +91,11 @@ export async function housing(t: TestContext) {
  * Relay put there. With `inReply` the model saved it itself, 0.8 s after the
  * message, and no check came after the question.
  */
-export async function exception(t: TestContext, { chosen = true, inReply = false } = {}) {
+export async function exception(t: TestContext, { chosen = true, inReply = false, models }: { chosen?: boolean; inReply?: boolean; models?: PaidModels } = {}) {
   // Only what the clock shows is made up.
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T09:00:00.000Z") });
   const later = (ms: number) => t.mock.timers.setTime(Date.now() + ms);
-  const db = open(t), hand = await db.project("Robot hand"), arm = await db.project("Robot arm");
+  const db = open(t, undefined, undefined, models), hand = await db.project("Robot hand"), arm = await db.project("Robot arm");
   const production = await db.byHand("housing", "The housing is 18 mm.", { projectId: hand });
   await db.byHand("housing", "The housing is 30 mm.", { projectId: arm });
   later(60_000);

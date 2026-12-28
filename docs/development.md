@@ -440,7 +440,7 @@ A side is `model[:times][@checkout]`: how often to run each conversation (1)
 and the folder of the version of Relay (this one), which needs its own `npm ci`.
 So `deepseek-flash:4@../old deepseek-flash:4` compares two versions, and
 `script-late script-broad` is a free try with scripted models. The paid models
-and their prices are in `tools/memory-eval/models.ts`. They need `--max-usd`,
+and their prices are in `server/provider-budget.ts`. They need `--max-usd`,
 which holds for the whole command, and `RELAY_DATA_DIR`, where Relay's provider
 pass is read; nothing else there is. Look up the prices before a paid run. The
 command prints what it spent, however it ends.
@@ -470,12 +470,13 @@ with any.
 
 Two versions of memory on the [cases](#answers-marked-wrong) that you have
 confirmed. `retrieval`: could Relay have found better evidence in what it had?
-`manager`: would another version have saved the right thing in time? No real
-model runs, so it costs nothing.
+`manager`: would another version have saved the right thing in time? Nothing
+leaves this computer and nothing costs money, unless a side of `manager` names a
+real model and you allow it.
 
 ```sh
 node --import tsx tools/memory-eval.ts --private retrieval [--case <id>] <side> <side> ...
-node --import tsx tools/memory-eval.ts --private manager [--case <id>] <model>[:times]<side> <model>[:times]<side> ...
+node --import tsx tools/memory-eval.ts --private manager [--case <id>] [--max-usd 0.50] <model>[:times]<side> <model>[:times]<side> ...
 node --import tsx tools/memory-eval.ts --open <id>
 node --import tsx tools/memory-eval.ts --rescore <id>
 ```
@@ -493,7 +494,8 @@ never opens its database. First each side answers an invented question. One
 whose release is not kept, whose packages cannot be installed, or that is older
 than the interface or the stages is named with the reason, and no case is asked
 for. Packages of another lockfile are installed once, under
-`~/.cache/relay/modules`, and stay until you delete them.
+`~/.cache/relay/modules`, and stay until you delete them. Of their scripts only
+the one that puts the agent's program in its place runs.
 
 In `retrieval` a side gets for each case the state that memory had when the answer was made,
 and looks up again what the model did, each time in the project that the
@@ -504,7 +506,9 @@ searched and then saved, or when nothing tells from which project it read
 another. A side runs without a network, in a file system that holds only its own
 files and an empty folder in memory, for which it needs `unshare` and `bwrap`
 (bubblewrap) on Linux. That folder takes 64 MB, and a side that writes more
-fails; today's memory writes nothing there.
+fails; today's memory writes nothing there. With a real model it takes 256 MB,
+since the agent starts inside, and the side has an address that reaches only
+itself.
 
 In `manager` a side gets the state from just before the message that decided the
 matter, and the user's messages from that one to the question, in the chats of
@@ -514,7 +518,7 @@ chat is not over does the next message wait, and the report says how long. The
 other questions of the case are asked at the end, 5 minutes later, each in a new
 chat. The model gets the earlier chat as it was, the same on every side; a
 search of the chats finds only that, and is marked. The time only counts, so
-hours pass at once. The model is one of two kinds:
+hours pass at once. The model is one of three kinds:
 
 - `recorded` plays back what the original model did: its tool calls, what its
   check saved, and how long each took. It shows what another schedule, other
@@ -524,6 +528,22 @@ hours pass at once. The model is one of two kinds:
   given the recording, only each call as it comes.
 - A script of the made-up suite (`tests/fixtures/memory-eval/scripts.ts`)
   says how long it takes, and knows only the conversations of that suite.
+- A real model, by its name in `server/provider-budget.ts`. The side's own agent
+  asks it, and the time that it takes counts as it is.
+
+A real model gets private text. So the command first says to which company, for
+how many cases, and what of each, and then waits until you allow that one
+comparison with a limit: in Relay (`POST /api/comparisons/:id/allow` with
+`provider`, `cases` and `maxUsd`), or by `--max-usd` when you start it. Relay
+sends the requests itself, over the connection that chats use, so the command
+and the sides have no key. Before each it holds back the most that the request
+can cost. The permission ends when the next request does not fit, when Relay
+cannot reach the provider, when something is forgotten, when Relay starts again
+and with the comparison; what then still runs has no result. Nor has a try in
+which the provider failed once, since the time until another answer would count
+as the side's own. All models of one
+comparison are of one provider. A single run can differ by chance, so then the
+report names no cause: give each side `:3`.
 
 A case lacks something for this when nobody has named the message that decided
 it, when its first step is not recorded, when a message had a screenshot, a page
@@ -550,7 +570,7 @@ times"; then the one that was right more often is better.
 
 Relay keeps each comparison under its id: what each side found, saved and replied, by ids, or as
 text for a value that Relay does not know, from a memory that makes its own,
-which only a person can judge; and every judgement of it. After a change to a check, to the scorer or to what counts
+which only a person can judge; what each try cost; and every judgement of it. After a change to a check, to the scorer or to what counts
 as right (`rubric.ts`), `--rescore` judges the same results again. What the text
 cannot settle waits for a person (`POST /api/attempts/:id/verdicts`), who sees
 in `GET /api/attempts/:id/found` what was asked, what was expected and what that

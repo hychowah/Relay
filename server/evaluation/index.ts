@@ -8,7 +8,7 @@ import { Comparisons, type ComparisonView, type FoundForCheck, type Kind } from 
 import { draft } from "./draft.ts";
 import { Flags, type NewReport, type Report } from "./flags.ts";
 import { forget } from "./forgotten.ts";
-import type { EvaluationHost } from "./host.ts";
+import type { EvaluationHost, LiveProvider, PaidModels } from "./host.ts";
 import { type CaseInputs, exchange, inputsOf } from "./inputs.ts";
 import { unsafePlace } from "./private-folder.ts";
 import { type ListedCase, reviewRoutes } from "./review.ts";
@@ -22,7 +22,7 @@ export { exchange };
 export { type Kept, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
 export { inCheckout } from "./private-folder.ts";
-export type { CaseView, Check, ComparisonView, EvaluationHost, FoundForCheck, Kind, ListedCase };
+export type { CaseView, Check, ComparisonView, EvaluationHost, FoundForCheck, Kind, ListedCase, LiveProvider, PaidModels };
 export type { Recorded } from "./recording.ts";
 export type { Found, ManagerAnswer, ManagerInputs, ManagerResult, ReplayAnswer, ReplayInputs, ReplayQuestion } from "./replay.ts";
 
@@ -59,7 +59,7 @@ export interface Evaluation {
   /** Hears of a reply of an earlier run that is stored only now. */
   recovered(chatId: string, message: { id: string; createdAt: string }): void;
   /** The user's review, and comparisons of versions of memory: `/api/cases`, `/api/comparisons` and `/api/attempts`. A refusal is thrown. */
-  routes(): Hono;
+  routes(models?: PaidModels): Hono;
 }
 
 /**
@@ -215,9 +215,9 @@ export function openEvaluation(db: DatabaseSync, host: EvaluationHost, { cases: 
     }),
     chatDeleted,
     recovered: (chatId, message) => usable.recovered(chatId, message),
-    routes() {
+    routes(models) {
       const app = reviewRoutes(host, flags, cases, usable, { off, now, erase, propose: (row, source) => propose(row, cases.latest(row.id, "inputs")!.data, source) });
-      return app.route("/", comparisons.routes(off));
+      return app.route("/", comparisons.routes(off, models));
     },
   };
 }
