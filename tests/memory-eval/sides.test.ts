@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { DatabaseSync } from "node:sqlite";
-import type { ReplayInputs } from "../../server/evaluation/index.ts";
+import type { ManagerInputs, ReplayInputs } from "../../server/evaluation/index.ts";
 import { sourceIn } from "../../server/releases.ts";
 import { readSide, Sides, Unavailable } from "../../tools/memory-eval/sides.ts";
 import { build, checkout, leftInside, running } from "../fixtures/builds.ts";
@@ -140,7 +140,7 @@ const onceLoaded = (does: string) => (text: string) => `import { existsSync, wri
 const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
 
 test("a side that answered and ended while the command was busy has answered", async (t) => {
-  const { run } = await opened(t)(`@${build(t, { [memory]: onceLoaded("while (!existsSync(\"go\"));") })}`), sides = process.env.TMPDIR!, answered = run(inputs);
+  const { lookUp } = await opened(t)(`@${build(t, { [memory]: onceLoaded("while (!existsSync(\"go\"));") })}`), sides = process.env.TMPDIR!, answered = lookUp(inputs);
   while (!leftInside(sides, "seen")) await delay(1);
   // Node reads what is there to be read and then looks which processes have ended, also since. So the side answers and ends within the first,
   // for which the end of another process has it look.
@@ -150,7 +150,7 @@ test("a side that answered and ended while the command was busy has answered", a
     while (running(sides).length) pause();
   });
   while (!/^\d+ \(echo\) Z/.test(readFileSync(`/proc/${other.pid}/stat`, "utf8"))) pause();
-  assert.equal((await answered)[0].check, "check");
+  assert.equal((await answered).answers[0].check, "check");
 });
 
 test("a side that crashes, fails or takes more than a minute ends at once, and none of that is an answer", async (t) => {
@@ -158,9 +158,9 @@ test("a side that crashes, fails or takes more than a minute ends at once, and n
   const [crashes, throws, spins] = [await side("process.kill(process.pid, \"SIGKILL\");"), await side("throw new Error();"), await side("for (;;);")];
   // The minute never passes by itself here.
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  await assert.rejects(crashes.run(inputs), /^Error: The side stopped\.$/);
-  await assert.rejects(throws.run(inputs), /^Error: The side failed\.$/);
-  const late = assert.rejects(spins.run(inputs), /^Error: The side stopped\.$/);
+  await assert.rejects(crashes.lookUp(inputs), /^Error: The side stopped\.$/);
+  await assert.rejects(throws.lookUp(inputs), /^Error: The side failed\.$/);
+  const late = assert.rejects(spins.lookUp(inputs), /^Error: The side stopped\.$/);
   while (!leftInside(process.env.TMPDIR!, "seen")) await new Promise((done) => setImmediate(done));
   t.mock.timers.tick(60_000);
   await late;
@@ -170,15 +170,15 @@ test("a side that crashes, fails or takes more than a minute ends at once, and n
 test("a side can write 60 MB, and fails when it writes more than 64", async (t) => {
   const ready = opened(t), writing = (count: number) => ready(`@${build(t, { [memory]: onceLoaded(`for (let n = 0; n < ${count}; n++) writeFileSync(String(n), Buffer.alloc(1024 * 1024));`) })}`);
   const [less, more] = [await writing(60), await writing(65)];
-  assert.equal((await less.run(inputs)).length, 1);
-  await assert.rejects(more.run(inputs), /^Error: The side failed\.$/);
+  assert.equal((await less.lookUp(inputs)).answers.length, 1);
+  await assert.rejects(more.lookUp(inputs), /^Error: The side failed\.$/);
 });
 
 test("what a side writes is in memory and goes with it, and each run begins with nothing", async (t) => {
   // One file that a removal could not take, too.
   const does = "if (readdirSync('.').length !== 1) throw new Error(); mkdirSync('shut'); writeFileSync('shut/planted', ''); chmodSync('shut', 0o500);";
-  const { run } = await opened(t)(`@${build(t, { [memory]: (text) => `import { chmodSync, mkdirSync, readdirSync } from "node:fs";\n${onceLoaded(does)(text)}` })}`);
-  for (let n = 0; n < 2; n++) assert.equal((await run(inputs)).length, 1);
+  const { lookUp } = await opened(t)(`@${build(t, { [memory]: (text) => `import { chmodSync, mkdirSync, readdirSync } from "node:fs";\n${onceLoaded(does)(text)}` })}`);
+  for (let n = 0; n < 2; n++) assert.equal((await lookUp(inputs)).answers.length, 1);
   assert.ok(!readdirSync(process.env.TMPDIR!, { recursive: true }).some((name) => /planted|seen/.test(String(name))));
 });
 
@@ -187,11 +187,11 @@ test("a side looks up again in the project that the question was in then, and sa
   const { state, questions: [question] } = inputs, arm = { ...state.projects[0], id: "arm", name: "Arm" };
   const both = { ...inputs, state: { ...state, projects: [...state.projects, arm], memories: [value("of Hand", "hand"), value("of Arm", "arm")] } };
   const search = (projectId: string | null): ReplayInputs => ({ ...both, questions: [{ ...question, lookups: [{ tool: "memory_search", input: { query: "housing" }, projectId }] }] });
-  const ready = opened(t), { run } = await ready("");
-  const found = async (projectId: string | null) => (await run(search(projectId)))[0].retrieved;
+  const ready = opened(t), { lookUp } = await ready("");
+  const found = async (projectId: string | null) => (await lookUp(search(projectId))).answers[0].retrieved;
   assert.deepEqual([await found(null), await found("arm")], [[{ versionId: "value of Hand" }], [{ versionId: "value of Hand" }, { versionId: "value of Arm" }]]);
   const own = build(t, { "server/memory/state.ts": (text) => text.replace("history.save(memory.id, version)", "history.save(memory.id, memory.projectId === \"lamp\" ? version : { ...version, versionId: \"own \" + version.versionId })") });
-  const given = async () => (await (await ready(`@${own}`)).run(search(null)))[0].given, store = join(own, "server/memory/memory-store.ts");
+  const given = async () => (await (await ready(`@${own}`)).lookUp(search(null))).answers[0].given, store = join(own, "server/memory/memory-store.ts");
   assert.deepEqual(await given(), [{ key: "housing", content: "18 mm", projectId: "hand", appliesTo: "" }]);
   // One from before memory told that.
   writeFileSync(store, readFileSync(store, "utf8").replace("SELECT memories.project_id AS projectId, memories.key, memories.applies_to AS appliesTo,", "SELECT memories.key,"));
@@ -201,7 +201,17 @@ test("a side looks up again in the project that the question was in then, and sa
 test("a whole other memory, with tables, tools and stages of its own, takes the place of Relay's", async (t) => {
   const other = build(t, { [memory]: () => readFileSync(join(checkout, "tests/fixtures/invented-memory.ts"), "utf8") });
   for (const name of readdirSync(join(other, "server/memory"))) if (name !== "index.ts") rmSync(join(other, "server/memory", name), { recursive: true });
-  const side = await opened(t)(`+memory=${other}`), [{ given }] = await side.run({ ...inputs, state: { ...inputs.state, memories: [
+  const side = await opened(t)(`+memory=${other}`), { answers: [{ given }] } = await side.lookUp({ ...inputs, state: { ...inputs.state, memories: [
     { id: "note", botId: null, projectId: "hand", key: "housing", appliesTo: "", createdAt: at, versions: [{ versionId: "a note", content: "18 mm", origin: "stated", statedAt: at, savedAt: at }] }] } });
   assert.deepEqual([side.memory.rest, side.memory.stages, given], ["invented", {}, [{ versionId: "a note" }]]);
+
+  // The messages said again: the model saves what the first one says in the check after its reply, 2 s later, for which this memory asks in its own words.
+  const said = ["The lid is 3 mm.", "How thick is the lid?"].map((text, index) => ({ id: `message ${index}`, role: "user" as const, text, createdAt: at }));
+  const again: ManagerInputs = { at, state: inputs.state, bots: [], events: said.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 5000, chosen: null })), chats: [{ id: "chat", botId: null, messages: said, runs: [] }],
+    questions: [{ check: "lid", text: said[1].text, projectId: null, messageId: said[1].id }] };
+  const { saves, answers: [answer], lateMs } = await side.sayAgain(again, async ({ check, text, state }) => !check ? { ms: 100, text: state.includes("lid is 3 mm") ? "3 mm" : "Noted." }
+    : { ms: 2000, text: text.includes("The lid") ? JSON.stringify([{ key: "lid", content: "The lid is 3 mm.", words: "3 mm" }]) : "[]" });
+  const lid = { key: "lid", content: "The lid is 3 mm.", projectId: null, appliesTo: "" };
+  assert.deepEqual([saves, lateMs], [[{ value: lid, from: "message 0", after: 2100, until: null }], 0]);
+  assert.deepEqual([answer.given, answer.readAt, answer.text, answer.replyMs], [[lid], 5000, "3 mm", 100]);
 });

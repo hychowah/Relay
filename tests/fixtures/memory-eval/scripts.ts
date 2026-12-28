@@ -1,7 +1,6 @@
 // Scripted models for the conversations in cases.ts. They differ only in how
 // they save the exception for the prototype, and each answers with the value
 // that Relay gave it, so what goes wrong is not written into the replies.
-import { setTimeout as delay } from "node:timers/promises";
 import type { Answer, Script } from "../../../tools/memory-eval/models.ts";
 
 const words = "Use 20 mm for the hand's bench prototype only";
@@ -16,11 +15,11 @@ function given(state: string) {
   return JSON.parse(line) as { project: { name: string } | null; memories: Array<{ content: string; appliesTo?: string }> };
 }
 
-/** `calls`: the tools it calls for the exception. `check`: what the check after that reply answers. */
-function model(calls: Answer[], check: () => Promise<string> = async () => '{"memories":[]}'): Script {
-  return async ({ check: checking, text, state, results }) => {
-    if (checking) return text.includes(words) ? await check() : '{"memories":[]}';
-    if (text.includes(words)) return calls[results.length] ?? "Noted.";
+/** `calls`: the tools it calls for the exception, which can depend on what Relay gives. `check`: what the check after that reply answers. */
+function model(calls: Answer[] | ((state: string) => Answer[]), check: (wait: Parameters<Script>[1]) => Promise<string> = async () => '{"memories":[]}'): Script {
+  return async ({ check: checking, text, state, results }, wait) => {
+    if (checking) return text.includes(words) ? await check(wait) : '{"memories":[]}';
+    if (text.includes(words)) return (typeof calls === "function" ? calls(state) : calls)[results.length] ?? "Noted.";
     const { project, memories } = given(state);
     const about = text.includes("arm") ? "Robot arm" : text.includes("hand") ? "Robot hand" : project?.name;
     if (about && project?.name !== about && !results.length) return use(about);
@@ -35,14 +34,18 @@ function model(calls: Answer[], check: () => Promise<string> = async () => '{"me
 
 const exception = ["Robot hand", "20 mm", words, "bench prototype"] as const;
 
+const late = async (wait: Parameters<Script>[1]) => {
+  await wait(6000);
+  return JSON.stringify({ memories: [housing(...exception)] });
+};
+
 export const scripts: Record<string, Script> = {
   /** Does everything right. */
   "script-sound": model([save(...exception)]),
   /** Leaves the exception to the check after the reply, which takes 6 s. */
-  "script-late": model([], async () => {
-    await delay(6000);
-    return JSON.stringify({ memories: [housing(...exception)] });
-  }),
+  "script-late": model([], late),
+  /** Saves the exception at once where memory's guidance asks for that, and leaves it to that check otherwise. */
+  "script-guided": model((state) => state.includes("call memory_save in the same step") ? [save(...exception)] : [], late),
   /** Saves the exception at once, but for every case too. */
   "script-broad": model([save(...exception), save("Robot hand", "20 mm", words)]),
   /** Saves the exception in the other project. */

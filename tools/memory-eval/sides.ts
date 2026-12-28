@@ -8,17 +8,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inCheckout, type ReplayAnswer, type ReplayInputs } from "../../server/evaluation/index.ts";
+import { inCheckout, type Kind, type ManagerInputs, type ManagerResult, type ReplayAnswer, type ReplayInputs } from "../../server/evaluation/index.ts";
 import type { ManagerDescription } from "../../server/memory/index.ts";
 import { type Source, sourceIn } from "../../server/releases.ts";
-import type { Sent } from "./replay.ts";
+import type { Does, Given, Sent, Step } from "./replay.ts";
 
 /** Why a side cannot take part, in a sentence with nothing private in it. */
 export class Unavailable extends Error {}
 
-/** A version of memory as the command line names it: a build, and the parts taken from others. */
+/** A version of memory as the command line names it: a build, and the parts taken from others. `model` and `times`: who answers, and how often. */
 export interface SideName {
   name: string;
+  model?: string;
+  times: number;
   build: string;
   parts: Array<{ part: string; build: string }>;
 }
@@ -27,19 +29,23 @@ export interface ReadySide {
   name: string;
   memory: ManagerDescription;
   /** Repeats what a case looked up. Throws when the side did not manage it, without a reason, since that could hold private text. */
-  run(inputs: ReplayInputs): Promise<ReplayAnswer[]>;
+  lookUp(inputs: ReplayInputs): Promise<{ answers: ReplayAnswer[] }>;
+  /** Says the messages of a case again, with this model. Throws as `lookUp` does. */
+  sayAgain(inputs: ManagerInputs, model: (step: Step) => Promise<Does>): Promise<ManagerResult>;
 }
 
 const own = fileURLToPath(new URL("../..", import.meta.url));
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
-/** `[@build][+memory=build][+stage=build]`, where a build is a folder or a release, and this checkout when there is none. */
-export function readSide(name: string): SideName {
+/** `[model[:times]][@build][+memory=build][+stage=build]`, where a build is a folder or a release, and this checkout when there is none. A side names a model where messages are said again, and nowhere else. */
+export function readSide(name: string, kind: Kind = "retrieval"): SideName {
   const [first, ...parts] = name.split(/\+(?=[a-z]+=)/).map((part) => part.trim());
-  if (first && !/^@./.test(first)) throw new Error(`${name} is not a side of a private comparison, in which no model runs: write @build+stage=build.`);
+  const [, model, times = "1", build = ""] = /^([^@:]+)?(?::([1-9]))?(?:@(.+))?$/.exec(first) ?? [];
+  if (kind === "retrieval" && (model || first.startsWith(":")) || first && !model && !build) throw new Error(`${name} is not a side of a private comparison${kind === "retrieval" ? ", in which no model runs: write @build+stage=build" : ""}.`);
+  if (kind === "manager" && !model) throw new Error(`${name} names no model: write model@build+stage=build.`);
   const read = parts.map((part) => ({ part: part.slice(0, part.indexOf("=")), build: part.slice(part.indexOf("=") + 1) }));
   if (read.some(({ build }) => !build)) throw new Error(`${name} names a part without a build.`);
-  return { name, build: first.slice(1) || own, parts: read };
+  return { name, ...model ? { model } : {}, times: Number(times), build: build || own, parts: read };
 }
 
 /** An invented state and question, on which a side shows that it runs. */
@@ -54,6 +60,16 @@ const invented: ReplayInputs = {
   questions: [{ check: "shade", text: "Which colour is the shade?", projectId: "lamp", lookups: [{ tool: "memory_search", input: { query: "shade" }, projectId: "lamp" }] }],
 };
 
+/** The same said again, with a question after it. */
+const inventedAgain: ManagerInputs = {
+  at: invented.at, state: invented.state, bots: [], events: [{ messageId: "said", chatId: "chat", after: 0, chosen: "lamp" }],
+  chats: [{ id: "chat", botId: null, messages: [{ id: "said", role: "user", text: "The lamp is for the hall.", createdAt: invented.at }], runs: [] }],
+  questions: [{ check: "shade", text: invented.questions[0].text, projectId: "lamp", botId: null, after: 60_000 }],
+};
+
+/** The files that run beside a side's own source. */
+const runner = ["replay.ts", "replay-host.ts", "again.ts", "schedule.ts"];
+
 /** The sides of a comparison, with all that they have running and on disk. */
 export class Sides {
   /** Gives the source of a release that Relay kept. */
@@ -62,8 +78,11 @@ export class Sides {
   private children = new Set<ChildProcess>();
   closed = false;
 
-  constructor(release: (id: string) => Promise<Source | undefined>) {
+  private kind: Kind;
+
+  constructor(release: (id: string) => Promise<Source | undefined>, kind: Kind = "retrieval") {
     this.release = release;
+    this.kind = kind;
   }
 
   /** Stops what runs and removes the copies of the sources. */
@@ -74,7 +93,7 @@ export class Sides {
   }
 
   /** Throws `Unavailable` when it cannot take part. */
-  async ready({ name, build, parts }: SideName): Promise<ReadySide> {
+  async ready({ name, build, parts }: Pick<SideName, "name" | "build" | "parts">): Promise<ReadySide> {
     let files = await this.source(build);
     for (const { part, build } of parts.toSorted((a, b) => Number(b.part === "memory") - Number(a.part === "memory"))) {
       const from = await this.source(build);
@@ -136,19 +155,20 @@ export class Sides {
     if (inCheckout(base)) throw new Unavailable("the folder for temporary files lies in a Git checkout.");
     const modules = await this.packages(files), folder = mkdtempSync(join(base, "relay-side-"));
     this.folders.push(folder);
-    for (const [path, text] of Object.entries({ ...files, "replay.ts": readFileSync(new URL("replay.ts", import.meta.url), "utf8") })) {
+    for (const [path, text] of Object.entries({ ...files, ...Object.fromEntries(runner.map((name) => [name, readFileSync(new URL(name, import.meta.url), "utf8")])) })) {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), text);
     }
     symlinkSync(modules, join(folder, "node_modules"));
-    const run = (inputs: ReplayInputs) => this.replay({ folder, modules }, inputs);
-    const { memory, answers } = await run(invented).catch((error) => {
+    const lookUp = (inputs: ReplayInputs) => this.replay<{ answers: ReplayAnswer[] }>({ folder, modules }, { retrieval: inputs });
+    const sayAgain: ReadySide["sayAgain"] = (inputs, model) => this.replay<ManagerResult>({ folder, modules }, { manager: inputs }, model);
+    const { memory, answers } = await (this.kind === "retrieval" ? lookUp(invented) : this.replay<ManagerResult>({ folder, modules }, { manager: inventedAgain }, async ({ check }) => ({ ms: 0, text: check ? '{"memories":[]}' : "Noted." }))).catch((error) => {
       throw error instanceof Unavailable ? error : new Unavailable("it does not run on an invented question. It may be older than the interface of memory.");
     });
     if (!memory.rest) throw new Unavailable("it is older than the interface of memory.");
     if (!answers?.[0]?.given?.some((value) => "versionId" in value && value.versionId === "green"))
       throw new Unavailable("it does not give the one memory there is to an invented question.");
-    return { memory, run: async (inputs) => (await run(inputs)).answers };
+    return { memory, lookUp, sayAgain };
   }
 
   /**
@@ -159,7 +179,7 @@ export class Sides {
    * disk. Node's own permissions would not do, since `node:sqlite` opens files
    * past them. It ends when the command does.
    */
-  private async replay({ folder, modules }: { folder: string; modules: string }, inputs: ReplayInputs): Promise<{ memory: ManagerDescription; answers: ReplayAnswer[] }> {
+  private async replay<R>({ folder, modules }: { folder: string; modules: string }, inputs: Given, model?: (step: Step) => Promise<Does>): Promise<R & { memory: ManagerDescription }> {
     if (this.closed) throw new Error("Stopped.");
     const work = "/work", child = spawn("unshare", ["--user", "--map-current-user", "--net", "bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session", "--size", `${64 * 1024 * 1024}`, "--tmpfs", work,
       ...["/bin", "/lib", "/lib64"].flatMap((path) => existsSync(path) ? ["--symlink", `usr${path}`, path] : []),
@@ -180,7 +200,10 @@ export class Sides {
             ready = true;
             child.send(inputs, () => {});
           } else if ("failed" in sent) fail(new Error("The side failed."));
-          else done(sent);
+          else if ("step" in sent) {
+            if (!model) return fail(new Error("The side sent something else."));
+            model(sent.step).then((does) => { if (child.connected) child.send({ does, of: sent.of } satisfies Given, () => {}); }, () => fail(new Error("The model failed.")));
+          } else done(sent as unknown as R & { memory: ManagerDescription });
         });
         const ended = () => fail(ready ? new Error("The side stopped.") : new Unavailable(alone));
         // Its "exit" can come before its last message has been read.

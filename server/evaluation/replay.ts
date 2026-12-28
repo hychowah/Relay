@@ -1,4 +1,5 @@
-import type { MemoryState } from "../memory/index.ts";
+import type { Bot, Message, Run } from "../../shared/types.ts";
+import type { Chat, MemoryState } from "../memory/index.ts";
 import type { CaseRow } from "./cases.ts";
 import { type Check, type Expected, type Fact, messagesOf } from "./checks.ts";
 import type { EvaluationHost } from "./host.ts";
@@ -6,7 +7,7 @@ import { type CaseInputs, exchange, type InputRead } from "./inputs.ts";
 import { pageId, type Usable } from "./usable.ts";
 
 /**
- * What a replay lacks. "question", "search", "messages": the question, a search
+ * What a replay of a case lacks. "question", "search", "messages": the question, a search
  * that the model made or a message to send again says something forgotten, or the
  * search is not recorded any more. "changed": what a lookup could see changed
  * before the answer, or its project is not known. "step": which step answered, and so what it
@@ -30,7 +31,7 @@ export interface ReplayQuestion {
   lookups: Lookup[];
 }
 
-/** All that one side is given of a case. */
+/** All that one side is given of a case, to look up again what an answer had looked up. */
 export interface ReplayInputs {
   /** The time when the answer was made, which the side's clock shows. */
   at: string;
@@ -39,6 +40,33 @@ export interface ReplayInputs {
   state: MemoryState;
   questions: ReplayQuestion[];
 }
+
+/** A chat as it really was. */
+export interface ReplayChat {
+  id: string;
+  botId: string | null;
+  /** All that can still be read of what was said in it up to the question, in order. */
+  messages: Array<Pick<Message, "id" | "role" | "text" | "createdAt">>;
+  /** Its questions from before the start, with the project that each was in then. */
+  runs: Array<Pick<Run, "projectId" | "projectBy"> & { messageId: string }>;
+}
+
+/** All that one side is given of a case, to go through its messages again. All times are in milliseconds after the message that decided the matter. */
+export interface ManagerInputs {
+  /** When that message was said. */
+  at: string;
+  /** What memory held just before, in every project. */
+  state: MemoryState;
+  bots: Array<Pick<Bot, "id" | "name" | "objective">>;
+  chats: ReplayChat[];
+  /** The user's messages to say again, in order. `chosen`: the project that the user had chosen for the chat by then. */
+  events: Array<{ messageId: string; chatId: string; after: number; chosen: string | null }>;
+  /** What the checks ask: one of those messages or, without a `messageId`, a question in a new chat of the project, `after` so long. */
+  questions: Array<{ check: string; text: string; projectId: string | null } & ({ messageId: string } | { botId: string | null; after: number })>;
+}
+
+/** How long after the last message a question is asked that is not one of them: long enough for any check after a reply to have ended. */
+export const followUpAfter = 5 * 60_000;
 
 /** A value that a side found: by its id or, when the state had none of that id, as the side has it. What is left out of that is not known. */
 export type Found = { versionId: string } | { key: string; content: string; projectId?: string | null; appliesTo?: string };
@@ -49,6 +77,33 @@ export interface ReplayAnswer {
   retrieved: Found[];
   /** Of that, what the model would have been given. */
   given: Found[];
+}
+
+/** What a side sends back for one question of the messages that it went through again. */
+export interface ManagerAnswer extends ReplayAnswer {
+  /** The project that the question was in at its last reading. */
+  inProject: string | null;
+  /** Other projects that it looked into. */
+  compared: string[];
+  /** When it was last read. Null: this memory does not tell. */
+  readAt: number | null;
+  /** The reply, or "" when none came. Null: no model was asked, so there is none that depends on what memory gave. */
+  text: string | null;
+  /** How long the reply took. */
+  replyMs: number;
+  /** The model looked in the chats themselves, so that a right answer need not come from memory. */
+  searchedChats: boolean;
+}
+
+/** All that a side sends back of the messages that it went through again. */
+export interface ManagerResult {
+  /** Every value that its memory says it saved, when it could be used and, if it was taken out again, until when. `from`: the message that said it or, where memory does not tell that, whose answer or check saved it. */
+  saves: Array<{ value: Found; from: string; after: number; until: number | null }>;
+  answers: ManagerAnswer[];
+  /** How much later than at its time a message was said at most, because the reply before it in its chat was not over. */
+  lateMs: number;
+  /** It called a tool that a replay does not have. */
+  lackedTool: boolean;
 }
 
 const factsOf = ({ expects, forbids }: Check) => [expects, ...forbids];
@@ -97,20 +152,79 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
       ...cutoff && project ? [...[project.id, ...compared].flatMap((id) => lacks(stateFor(cutoff.position, [id]), id)), ...lookedUp.flatMap(lacksLookup)] : ["step" as const]])];
   }
 
-  function lacksManager(): Missing[] {
-    const source = expected?.source ?? null, start = source === null || !readable(source) ? undefined : before(host, source);
-    /** The messages from the deciding one to the question, in the chats of both. */
-    const again = start === undefined ? [] : [...new Set([row.chatId, host.chatOf(source!)!])].flatMap((id) => {
-      const { messages, runs, tools } = host.chat(id)!, last = asked?.createdAt ?? "";
-      return messages.filter(({ role, createdAt }) => role === "user" && createdAt >= start.message.createdAt && createdAt <= last).map((message) => {
+  /** The user's messages from the deciding one to the question, in the chats of both, and the state of memory before them. Undefined when nobody has named a message from before the question that can still be read. */
+  function course() {
+    const source = expected?.source ?? null;
+    if (source === null || !asked || !readable(source)) return undefined;
+    const start = before(host, source);
+    const chats = [...new Set([row.chatId, host.chatOf(source)!])].map((id) => {
+      const chat = host.chat(id)!, last = messagesUpTo(chat, asked), { runs, tools } = chat, bot = chat.botId === null ? null : usable.bot(chat.botId, start.message.createdAt);
+      const again = last.filter(({ role, createdAt }) => role === "user" && createdAt >= start.message.createdAt).map((message) => {
         const run = runs.find(({ messageId }) => messageId === message.id);
-        return { message, readable: "text" in usable.message(message.id, { messages, runs }), outside: !!(message.hasCapture || message.context || message.appContext) || tools.some((tool) => tool.runId === run?.id && tool.name.startsWith("app_")) };
+        return { message, chatId: id, first: firstPlace(run), run, readable: "text" in usable.message(message.id, chat),
+          outside: !!(message.hasCapture || message.context || message.appContext) || tools.some((tool) => tool.runId === run?.id && tool.name.startsWith("app_")) };
       });
+      return { id, chat, bot, last, again };
     });
-    const own = project?.id ?? null;
-    return [...new Set([...both, ...start === undefined ? ["source" as const] : start.position === null ? ["step" as const] : lacks(stateFor(start.position, [own]), own),
-      ...bot && "changed" in bot ? ["bot" as const] : [], ...again.some(({ outside }) => outside) ? ["tools" as const] : [],
-      ...again.some(({ message, readable }) => message.id !== asked?.id && !readable) ? ["messages" as const] : []])];
+    const again = chats.flatMap((chat) => chat.again).sort((a, b) => a.message.createdAt.localeCompare(b.message.createdAt));
+    return again.some(({ message }) => message.id === asked.id) ? { start, chats, again } : undefined;
+  }
+
+  function lacksManager(): Missing[] {
+    const own = project?.id ?? null, found = course(), again = found?.again ?? [];
+    const state = found && found.start.position !== null ? stateFor(found.start.position, [own]) : undefined;
+    return [...new Set([...both, ...!found ? ["source" as const] : !state ? ["step" as const] : lacks(state, own),
+      ...bot && "changed" in bot || found?.chats.some(({ bot }) => bot && "changed" in bot) ? ["bot" as const] : [], ...again.some(({ outside }) => outside) ? ["tools" as const] : [],
+      ...again.some(({ message, readable }) => message.id !== asked?.id && !readable) ? ["messages" as const] : [],
+      // A chat that the user had put in a project from after the start.
+      ...state && again.some(({ first }) => first.by === "user" && first.id !== null && !state.projects.some(({ id }) => id === first.id)) ? ["changed" as const] : []])];
+  }
+
+  /**
+   * What a side is given to go through the messages again for these checks, with
+   * the same ids as `retrieval`, and `places`: where Relay has the questions
+   * now. A check is left out when its project was not there yet, or when it
+   * expects a value that Relay has from elsewhere since. Call it only when nothing is missing for it.
+   */
+  function manager(wanted: Check[]): { inputs: ManagerInputs; messageIds: string[]; quotedIds: string[]; otherIds: string[]; places: unknown } {
+    const { start: { message, position }, chats, again } = course()!, startsAt = Date.parse(message.createdAt), after = ({ createdAt }: Message) => Date.parse(createdAt) - startsAt;
+    const every = [null, ...usable.state(position!, []).projects.map(({ id }) => id)], botIds = [...new Set(chats.map(({ chat }) => chat.botId))];
+    const state = usable.state(position!, botIds.flatMap((botId) => every.map((projectId) => ({ botId, projectId }))));
+    const events = again.map((item) => ({ messageId: item.message.id, chatId: item.chatId, after: after(item.message), chosen: item.first.by === "user" ? item.first.id : null }));
+    const said = new Set(events.map(({ messageId }) => messageId)), there = new Set(state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId)));
+    const comes = (fact: Fact | null) => !fact || !("versionId" in fact) || there.has(fact.versionId) || usable.values([fact.versionId]).some((value) => "source" in value && value.source && said.has(value.source.messageId));
+    const used: Check[] = [], questions: ManagerInputs["questions"] = [];
+    for (const check of wanted) {
+      const { question } = check;
+      if ("forgotten" in question || !comes(check.expects)) continue;
+      if ("messageId" in question && said.has(question.messageId)) {
+        const { message, first } = again.find(({ message }) => message.id === question.messageId)!;
+        questions.push({ check: check.id, text: message.text, projectId: first.id, messageId: message.id });
+      } else {
+        const projectId = "text" in question ? question.projectId : projectOf(question.messageId), found = "text" in question ? question : usable.message(question.messageId);
+        if (!("text" in found) || !every.includes(projectId) || lacks(stateFor(position!, [projectId]), projectId).includes("values")) continue;
+        questions.push({ check: check.id, text: found.text, projectId, botId, after: events.at(-1)!.after + followUpAfter });
+      }
+      used.push(check);
+    }
+    const inputs: ManagerInputs = {
+      at: message.createdAt, state, bots: [...new Map(chats.flatMap(({ bot }) => bot && "name" in bot ? [[bot.id, { id: bot.id, name: bot.name, objective: bot.objective }]] : [])).values()], events, questions,
+      chats: chats.map(({ id, chat, last }) => ({
+        id, botId: chat.botId,
+        messages: last.flatMap(({ id, role, createdAt }) => { const found = usable.message(id, chat); return "text" in found ? [{ id, role, text: found.text, createdAt }] : []; }),
+        runs: chat.runs.flatMap((run) => run.messageId && run.startedAt < message.createdAt ? [{ messageId: run.messageId, ...placeAt(run, message.createdAt) }] : []),
+      })),
+    };
+    const { quotedIds, otherIds } = heldBy(state);
+    return { inputs, messageIds: [...new Set([row.messageId, ...inputs.chats.flatMap(({ messages }) => messages.map(({ id }) => id)), ...used.flatMap(messagesOf)])], quotedIds, otherIds: [...otherIds, ...inputs.bots.map(({ id }) => id)],
+      places: again.map(({ run }) => run?.projectId ?? null) };
+  }
+
+  /** The ids of what a state holds text of: the messages that its values quote, and the values and pages themselves. */
+  function heldBy({ memories, projects }: MemoryState) {
+    const versions = memories.flatMap(({ versions }) => versions);
+    return { quotedIds: [...new Set(versions.flatMap(({ sourceMessageId }) => sourceMessageId && host.chatOf(sourceMessageId) ? sourceMessageId : []))],
+      otherIds: [...versions.map(({ versionId }) => versionId), ...projects.map(({ id, page }) => pageId(id, page.version))] };
   }
 
   /**
@@ -137,12 +251,18 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
       used.push(check);
       questions.push({ check: check.id, projectId, text: "text" in question ? question.text : message && "text" in message ? message.text : "", lookups: original ? lookups : [] });
     }
-    const state = stateFor(position, projectIds), versions = state.memories.flatMap(({ versions }) => versions);
+    const state = stateFor(position, projectIds), { quotedIds, otherIds } = heldBy(state);
     return {
       inputs: { at, botId, state, questions }, messageIds: [...new Set([row.messageId, asked!.id, ...used.flatMap(messagesOf)])],
-      quotedIds: [...new Set(versions.flatMap(({ sourceMessageId }) => sourceMessageId && host.chatOf(sourceMessageId) ? sourceMessageId : []))],
-      otherIds: [...versions.map(({ versionId }) => versionId), ...state.projects.map(({ id, page }) => pageId(id, page.version)), ...reads.flatMap(({ path, toolId }) => path === "memory_search" ? toolId! : [])],
+      quotedIds, otherIds: [...otherIds, ...reads.flatMap(({ path, toolId }) => path === "memory_search" ? toolId! : [])],
     };
+  }
+
+  /** Where a question was at a time. Not even the agent's own later choice may show, so its last reading before then tells, which it does unless the user had already put it elsewhere. */
+  function placeAt(run: Run, at: string): Pick<Run, "projectId" | "projectBy"> {
+    if (run.projectFirst && run.projectFirst.at < at) return { projectId: run.projectId ?? null, projectBy: run.projectBy };
+    const first = firstPlace(run), read = host.memory.record(run.id).reads.findLast(({ path, at: then }) => path !== "check" && path !== "project_read" && then !== null && then < at);
+    return !read || read.projectId === first.id ? { projectId: first.id, projectBy: first.by } : { projectId: read.projectId, projectBy: "carried" };
   }
 
   function projectOf(messageId: string): string | null {
@@ -150,9 +270,17 @@ export function replays(host: EvaluationHost, usable: Usable, row: CaseRow, { cu
     return exchange({ messages, runs }, messageId).run?.projectId ?? null;
   }
 
-  return { unusable, lacksRetrieval, lacksManager, retrieval };
+  return { unusable, lacksRetrieval, lacksManager, retrieval, manager };
 }
 
+/** What was said in a chat by the time of a question, which is the last of its own chat. */
+function messagesUpTo({ messages }: Chat, asked: Message): Message[] {
+  const own = messages.findIndex(({ id }) => id === asked.id);
+  return own < 0 ? messages.filter(({ createdAt }) => createdAt <= asked.createdAt) : messages.slice(0, own + 1);
+}
+
+/** Where a question was put before any correction, and who settled it. */
+const firstPlace = (run: Run | undefined) => run?.projectFirst ?? { id: run?.projectId ?? null, by: run?.projectBy };
 /** A message of the user, and the state of memory in which its first step began, or null when that is not recorded. */
 function before(host: EvaluationHost, messageId: string) {
   const chat = host.chat(host.chatOf(messageId)!)!, { run } = exchange(chat, messageId);

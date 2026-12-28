@@ -17,12 +17,12 @@ import { compare, failures, page, type Result, type Side, total } from "./memory
 import { judge } from "./memory-eval/suite.ts";
 
 function stop(reason: unknown): never {
-  console.error(`${reason instanceof Error ? reason.message : reason}\nUse: node --import tsx tools/memory-eval.ts [--max-usd 1.50] <model>[:times][@checkout] ...\nOr, on your own test cases: --private retrieval, --open or --rescore.`);
+  console.error(`${reason instanceof Error ? reason.message : reason}\nUse: node --import tsx tools/memory-eval.ts [--max-usd 1.50] <model>[:times][@checkout] ...\nOr, on your own test cases: --private retrieval or manager, --open or --rescore.`);
   process.exit(1);
 }
 
 // The user's own test cases are another matter: nothing of them is written here.
-if (process.argv.some((arg) => /^--(private|open|rescore)(=|$)/.test(arg))) process.exit(await runPrivate(process.argv.slice(2)));
+if (process.argv.some((arg) => /^--(private|open|rescore)(=|$)/.test(arg))) process.exit(await runPrivate(process.argv.slice(2), scripts));
 
 type Run = Side["runs"][number];
 

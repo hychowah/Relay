@@ -1,53 +1,49 @@
 // The program that a side of a private comparison runs in: `sides.ts` puts a
-// copy of it beside the side's own source. It is a second host for that
-// memory, with one chat for each question and no Relay around it. It has no
-// network, sees only the side's files, and writes only to a memory of its own.
-// It prints nothing, since what goes wrong here can hold private text.
+// copy of it, and of the files it uses, beside the side's own source. It is a
+// second host for that memory, with no Relay around it. It has no network, sees
+// only the side's files, and writes only to a memory of its own. It prints
+// nothing, since what goes wrong here can hold private text.
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import type { Found, ReplayAnswer, ReplayInputs, ReplayQuestion } from "../../server/evaluation/index.ts";
-import type { ManagerDescription, ManagerModule, MemoryHost, MemoryRead } from "../../server/memory/index.ts";
-import type { Message, Run } from "../../shared/types.ts";
+import type { ManagerInputs, ManagerResult, ReplayAnswer, ReplayInputs, ReplayQuestion } from "../../server/evaluation/index.ts";
+import type { ManagerDescription, ManagerModule } from "../../server/memory/index.ts";
+import { type Model, NoReply, sayAgain } from "./again.ts";
+import { foundIn, type HostedChat, isRefusal, replayHost } from "./replay-host.ts";
+import { SimulatedClock } from "./schedule.ts";
 
-/** What it sends: first whether it is cut off from any network, and then the result, or that there is none. Not why, since that could hold private text. */
-export type Sent = { cutOff: boolean } | { failed: true } | { memory: ManagerDescription; answers: ReplayAnswer[] };
+/** What a model that is no real one is asked: one step of a reply, or the check after one. */
+export interface Step {
+  /** The message that it answers or checks. */
+  messageId: string;
+  check: boolean;
+  /** The user's message, or the check's whole prompt. */
+  text: string;
+  /** What memory gives with this step. */
+  state: string;
+  /** What each tool of this reply gave back, oldest first. */
+  results: string[];
+}
+
+/** What it does after `ms` milliseconds: it ends the reply, calls a tool, or fails. */
+export type Does = { ms: number } & ({ text: string } | { tool: string; input: unknown } | { failed: true });
+
+/** What it is given: a lookup to repeat, or messages to say again. */
+export type Given = { retrieval: ReplayInputs } | { manager: ManagerInputs } | { does: Does; of: number };
+
+/** What it sends: first whether it is cut off from any network, then what it asks a model, and last the result, or that there is none. Not why, since that could hold private text. */
+export type Sent = { cutOff: boolean } | { failed: true } | { step: Step; of: number } | { memory: ManagerDescription } & ({ answers: ReplayAnswer[] } | ManagerResult);
+
+const load = () => import(join(import.meta.dirname, "server/memory/index.ts")) as Promise<ManagerModule>;
 
 /** Opens the side's memory on an empty database, loads the state and repeats what each question looked up. */
-async function replay({ at, botId, state, questions }: ReplayInputs): Promise<Sent> {
-  const { openMemory } = await import(join(import.meta.dirname, "server/memory/index.ts")) as ManagerModule;
-  // Nothing of it reaches the disk.
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY");
-  const chats = questions.map((question, index) => {
-    const message: Message = { id: `question ${index}`, role: "user", text: question.text, createdAt: at };
-    const run: Run = { id: `run ${index}`, conversationId: `chat ${index}`, messageId: message.id, projectId: question.projectId, projectBy: "carried", status: "running", startedAt: at };
-    return { id: run.conversationId, botId, projectId: null, messages: [message], runs: [run], tools: [] };
-  });
-  const host: MemoryHost = {
-    chat: (id) => chats.find((chat) => chat.id === id),
-    run: (id) => chats.flatMap(({ runs }) => runs).find((run) => run.id === id),
-    bot: () => undefined,
-    lastProject: () => null,
-    // The questions only read, so nothing moves and nothing is forgotten.
-    setChatProject() {}, setQuestionProject() {}, addCheck() {}, addTool() {}, corrected() {}, inUse: () => false, forgotten() {}, rewriteTools() {}, erased() {},
-    transaction(work) {
-      const [begin, commit, rollback] = db.isTransaction ? ["SAVEPOINT part", "RELEASE part", "ROLLBACK TO part; RELEASE part"] : ["BEGIN", "COMMIT", "ROLLBACK"];
-      db.exec(begin);
-      try {
-        const result = work();
-        db.exec(commit);
-        return result;
-      } catch (error) {
-        db.exec(rollback);
-        throw error;
-      }
-    },
-    // The time stands still at the answer.
-    clock: { now: () => Date.parse(at), after: () => new Promise(() => {}) },
-    release: () => null,
-  };
-  const memory = openMemory(db, host);
+async function lookUp({ at, botId, state, questions }: ReplayInputs): Promise<Sent> {
+  const { openMemory } = await load();
+  const chats = questions.map((question, index): HostedChat => ({
+    id: `chat ${index}`, botId, projectId: null, messages: [{ id: `question ${index}`, role: "user", text: question.text, createdAt: at }], tools: [],
+    runs: [{ id: `run ${index}`, conversationId: `chat ${index}`, messageId: `question ${index}`, projectId: question.projectId, projectBy: "carried", status: "running", startedAt: at }],
+  }));
+  // The time stands still at the answer.
+  const { db, host } = replayHost(chats, [], { now: () => Date.parse(at), after: () => new Promise(() => {}) }), memory = openMemory(db, host);
   memory.load(state);
   const known = new Set(state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId)));
 
@@ -58,27 +54,46 @@ async function replay({ at, botId, state, questions }: ReplayInputs): Promise<Se
     for (const [n, { tool, input, projectId }] of lookups.entries()) {
       run.projectId = projectId;
       try { memory.call({ runId, step: 1, toolId: `lookup ${n}` }, tool, input); }
-      // A refusal is an answer of this memory: it found nothing.
-      catch (error) { if ((error as { kind?: unknown }).kind === undefined) throw error; }
+      // It found nothing.
+      catch (error) { if (!isRefusal(error)) throw error; }
     }
-    const { reads } = memory.record(runId);
-    const given = (read: MemoryRead) => read.memories.map(({ versionId }) => versionId);
-    const found = (of: (read: MemoryRead) => string[]): Found[] => [...new Map(reads.flatMap((read) => of(read).flatMap((versionId): Array<[string, Found]> => {
-      if (known.has(versionId)) return [[versionId, { versionId }]];
-      // One that only this memory knows says what it is once it was given. A version from before 2026-12-28 does not tell its project and the case it is for.
-      const value = read.memories.find((item) => item.versionId === versionId);
-      if (!value || !("content" in value)) return [];
-      const { key, content, projectId, appliesTo } = value;
-      return [[versionId, { key, content, projectId, appliesTo }]];
-    }))).values()];
-    return { check, retrieved: found((read) => read.returned ?? given(read)), given: found(given) };
+    return { check, ...foundIn(memory.record(runId).reads, known) };
   }
   return { memory: memory.describe(), answers: questions.map(answer) };
 }
 
+/** Says the messages again, with a model that the command has. Its time is only counted. */
+async function sayThem(inputs: ManagerInputs): Promise<Sent> {
+  const module = await load(), clock = new SimulatedClock(Date.parse(inputs.at));
+  const does = async (step: Step, signal?: AbortSignal) => {
+    const next = await clock.hold(ask(step));
+    await clock.after(next.ms, signal);
+    if ("failed" in next) throw new NoReply();
+    return next;
+  };
+  const model: Model = {
+    async reply({ messageId, text, state, call }) {
+      for (const results: string[] = [];;) {
+        const { guidance, workspace } = state(), next = await does({ messageId, check: false, text, state: `${guidance}\n${JSON.stringify(workspace)}`, results });
+        if ("text" in next) return next.text;
+        results.push(JSON.stringify(call(next.tool, next.input)));
+      }
+    },
+    async complete(messageId, prompt, signal) {
+      const next = await does({ messageId, check: true, text: prompt, state: "", results: [] }, signal);
+      return "text" in next ? next.text : "";
+    },
+  };
+  return clock.run(sayAgain(inputs, module, clock, model));
+}
+
 const send = (message: Sent, then = () => {}) => process.send!(message, then);
+const asked: Array<(does: Does) => void> = [];
+const ask = (step: Step) => new Promise<Does>((done) => { send({ step, of: asked.push(done) - 1 }); });
+
 process.on("disconnect", () => process.exit());
-process.once("message", async (inputs: ReplayInputs) => {
-  send(await replay(inputs).catch((): Sent => ({ failed: true })), () => process.exit());
+process.on("message", async (given: Given) => {
+  if ("does" in given) return asked[given.of](given.does);
+  send(await ("retrieval" in given ? lookUp(given.retrieval) : sayThem(given.manager)).catch((): Sent => ({ failed: true })), () => process.exit());
 });
 send({ cutOff: Object.keys(networkInterfaces()).length === 0 });

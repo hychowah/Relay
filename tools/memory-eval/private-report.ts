@@ -1,0 +1,79 @@
+// Writes a private comparison as text for the command, with nothing private in it.
+import type { ComparisonView } from "../../server/evaluation/index.ts";
+
+type Tried = ComparisonView["cases"][number]["sides"][number];
+
+const plural = (count: number, one: string, more = `${one}s`) => `${count} ${count === 1 ? one : more}`;
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+const words = { right: "right", wrong: "wrong", "not ready": "not there yet", "out of reach": "out of reach", "to review": "to be judged", "not tested": "not tested" };
+const unknown: Record<NonNullable<Tried["timing"]>["unknown"][number], string> = {
+  usable: "whether it saved the value, which a person must judge", needed: "when memory was read", reply: "what it would reply, since none came",
+  answer: "what a model would answer", chats: "whether the answer came from memory, since the model searched the chats", tools: "what a tool would have given that a replay does not have",
+};
+const lacking: Record<keyof ComparisonView["lacks"], string> = {
+  question: "its question", source: "the message that decided it", step: "the state of memory at its start", bot: "the bot's text as it was", tools: "an app, a page or a screenshot",
+  messages: "a message in between", search: "the words of a search", values: "values forgotten since", page: "a project page as it was", changed: "a project as it was",
+};
+
+/** The results of one side of a case: each check in a word or, when it was tried more than once, how often it was right. */
+function results(tried: Tried[]): string {
+  const [first, ...more] = tried.filter(({ status }) => status === "done");
+  if (!first) return tried[0].status;
+  if (!first.checks.length) return "no check that counts";
+  return first.checks.map(({ id, result }) => {
+    const all = [result, ...more.map(({ checks }) => checks.find((check) => check.id === id)?.result ?? "not tested")];
+    return all.length === 1 ? words[result] : `right ${all.filter((one) => one === "right").length} of ${all.length} times`;
+  }).join(", ");
+}
+
+/** When the value could be used and was needed, and what is not known. */
+function timing({ timing }: Tried): string {
+  if (!timing) return "";
+  const { usableMs, neededMs, replyMs, lateMs, alsoSaved } = timing;
+  return `; ${[
+    usableMs === null ? timing.unknown.includes("usable") ? "" : "the value was not usable" : `the value was usable after ${seconds(usableMs)}`,
+    neededMs === null ? "" : `needed after ${seconds(neededMs)}`, `replied in ${seconds(replyMs)}`,
+    lateMs > 0 ? `a message came ${seconds(lateMs)} later than in the original, because the reply before it was not over` : "",
+    alsoSaved ? `also saved ${plural(alsoSaved, "other value")} from that message` : "",
+    timing.unknown.length ? `not known: ${timing.unknown.map((what) => unknown[what]).join("; ")}` : "",
+  ].filter(Boolean).join(", ")}`;
+}
+
+export function report({ id, status, kind, sides, differs, cause, cases, counted, unjudged, outdated, leftOut, lacks, removed }: ComparisonView): string {
+  const attempts = cases.flatMap((item) => item.sides), count = (wanted: string) => attempts.filter((attempt) => attempt.status === wanted).length;
+  const again = kind === "manager";
+  const lines = [`Comparison ${id}${status === "done" ? "" : `, ${status}`}: ${plural(counted, "check")} on ${plural(cases.length, "case")}. No real model ran, so it cost $0.`];
+  sides.forEach(({ name, right, wrong, notThere, outOfReach, toReview, better }, index) => {
+    const ms = attempts.reduce((sum, attempt) => sum + (attempt.side === index && attempt.ms || 0), 0);
+    lines.push(`  ${name}: ${right} right, ${wrong} wrong, ${notThere} not there yet, ${outOfReach} out of reach, ${toReview} to be judged; right where another is not: ${better}; ${seconds(ms)}`);
+  });
+  lines.push(cause ? `Only the ${cause === "model" ? "model" : `stage "${cause}"`} differs, so what differs in the results comes from it.`
+    : differs.length ? `What differs: ${differs.join(", ")}. Nobody can tell from this which part helped.` : "The sides are the same version of memory.");
+  const most = (of: "notThere" | "outOfReach") => Math.max(0, ...sides.map((side) => side[of])), [early, beyond] = [most("notThere"), most("outOfReach")];
+  if (again) {
+    if (early) lines.push("Not there yet: that version had not saved the value, or not yet, when the question was asked. This counts also where the answer was right.");
+    if (beyond) lines.push("Out of reach: that version had the value, but only in another project than the question was in, or for another bot.");
+  } else {
+    // Nobody's search could have found these.
+    if (early) lines.push(`Not there yet: ${plural(early, "check needs", "checks need")} a value that memory did not have, as the check says it, when the answer was made. No search of it could have found that.`);
+    if (beyond) lines.push(`Out of reach: ${plural(beyond, "check needs", "checks need")} a value that memory had then, but only in another project than the question was in, or for another bot. No search for that question could have found it.`);
+  }
+  for (const { id, unavailable, chatSearch, sides: tried } of cases) {
+    const found = chatSearch === null ? "nobody has named the message that decided it" : `a search of the chats ${chatSearch ? "finds" : "does not find"} the message that decided it`;
+    if (unavailable) { lines.push(`  case ${id}: cannot be used now (${unavailable})`); continue; }
+    const own = sides.map((_, index) => tried.filter(({ side }) => side === index));
+    lines.push(again ? `  case ${id}: ${found}` : `  case ${id}: ${own.flatMap((tried, index) => tried.length ? `${sides[index].name}: ${results(tried)}` : []).join("; ")}; ${found}`);
+    if (again) own.forEach((tried, index) => { if (tried.length) lines.push(`    ${sides[index].name}: ${results(tried)}${tried.length === 1 ? timing(tried[0]) : tried.map((one, n) => one.timing ? `\n      time ${n + 1}${timing(one).replace(";", ":")}` : "").join("")}`); });
+  }
+  const left = [[leftOut.incomplete, "incomplete"], [leftOut.disputed, "not confirmed"], [leftOut.excluded, "taken out"], [leftOut.unavailable, "unavailable"], [leftOut.unseen, "kept for a first use"]] as const;
+  lines.push(`Cases left out: ${left.map(([count, why]) => `${count} ${why}`).join(", ")}.`);
+  const missing = Object.entries(lacks) as Array<[keyof typeof lacks, number]>;
+  if (missing.length) lines.push(`What the incomplete ones lack: ${missing.map(([what, count]) => `${lacking[what]} (${count})`).join(", ")}.`);
+  if (unjudged) lines.push(`Judged by nobody yet: ${unjudged}.`);
+  if (outdated) lines.push(`Results that no longer hold: ${plural(outdated, "check")}. Score them again with --rescore ${id}, or compare again where the question has changed.`);
+  if (count("failed")) lines.push(`${plural(count("failed"), "attempt")} failed: that version did not manage the case.`);
+  if (count("ended")) lines.push(`${plural(count("ended"), "attempt")} ended early: stopped, or what the case uses changed.`);
+  if (removed) lines.push(`${plural(removed, "attempt")} gone since, with a forgotten value, a deleted chat or a deleted case.`);
+  return lines.join("\n");
+}

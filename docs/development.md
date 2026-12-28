@@ -284,9 +284,9 @@ removes a case but not the mark.
 Each part of a case, its `inputs`, `expected` checks and `membership`, has
 versions with numbers of its own. `missing` says what each kind of replay lacks,
 worked out at each read: `retrieval` finds and picks the values again, `manager`
-also saves them again. The first is what a [private
-comparison](#compare-on-your-own-test-cases) does; the second is not built yet.
-A case shows
+also saves them again. Each is what a [private
+comparison](#compare-on-your-own-test-cases) of that name tries, the second with
+scripted models only so far. A case shows
 only why it is `unavailable` while its chat is in Trash, or when its question was
 put in another project and no report of the case is about that.
 
@@ -469,20 +469,23 @@ with any.
 ### Compare on your own test cases
 
 Two versions of memory on the [cases](#answers-marked-wrong) that you have
-confirmed: could Relay have found better evidence in what it had? No model
-runs, so it costs nothing.
+confirmed. `retrieval`: could Relay have found better evidence in what it had?
+`manager`: would another version have saved the right thing in time? No real
+model runs, so it costs nothing.
 
 ```sh
 node --import tsx tools/memory-eval.ts --private retrieval [--case <id>] <side> <side> ...
+node --import tsx tools/memory-eval.ts --private manager [--case <id>] <model>[:times]<side> <model>[:times]<side> ...
 node --import tsx tools/memory-eval.ts --open <id>
 node --import tsx tools/memory-eval.ts --rescore <id>
 ```
 
-Name two to four sides. A side is `[@build][+memory=build][+stage=build]`. A build is a folder or the
+Name two to four sides. A side is `[@build][+memory=build][+stage=build]`, and in
+`manager` it starts with the model that answers, `<model>[:times]`. A build is a folder or the
 start of the id of a release that Relay kept, and is this checkout when left
 out. So `@. +ranking=../other` tries another
 `server/memory/stages/ranking.ts` with all else the same. Only then can the
-comparison say what helped: when more than one stage differs, or memory's other
+comparison say what helped: when more than one stage or a stage and the model differ, or memory's other
 code (`rest`), it says that it cannot tell.
 
 The command asks the Relay on this computer (`PORT`, 3250) for the cases and
@@ -492,7 +495,7 @@ than the interface or the stages is named with the reason, and no case is asked
 for. Packages of another lockfile are installed once, under
 `~/.cache/relay/modules`, and stay until you delete them.
 
-For each case a side gets the state that memory had when the answer was made,
+In `retrieval` a side gets for each case the state that memory had when the answer was made,
 and looks up again what the model did, each time in the project that the
 question was in then: the model can search first and find the project after.
 It has only that one state. So a case is incomplete (`changed` in what it
@@ -503,7 +506,26 @@ files and an empty folder in memory, for which it needs `unshare` and `bwrap`
 (bubblewrap) on Linux. That folder takes 64 MB, and a side that writes more
 fails; today's memory writes nothing there.
 
-Only verified checks that can still be used count. Two results are no fault of a
+In `manager` a side gets the state from just before the message that decided the
+matter, and the user's messages from that one to the question, in the chats of
+both. Each is said as long after the first as it really was, also while the
+check after the reply before it is still running. Only when a reply in the same
+chat is not over does the next message wait, and the report says how long. The
+other questions of the case are asked at the end, 5 minutes later, each in a new
+chat. The model gets the earlier chat as it was, the same on every side; a
+search of the chats finds only that, and is marked. The time only counts: a
+script says how long it takes, and hours pass at once. Scripts are those of the
+made-up suite (`tests/fixtures/memory-eval/scripts.ts`), which know only its
+conversations. A case lacks something for this when nobody has named the
+message that decided it, when its first step is not recorded, when a message
+had a screenshot, a page or an app's view with it or its reply used an app, or
+when the bot's text has changed; the report counts these.
+
+Only what a version's memory records as saved counts, with when it could be
+used and when it was needed. A value that came too late is "not there yet",
+also where the answer was right, and one that it put in another project is wrong.
+
+Only verified checks that can still be used count. In `retrieval` two results are no fault of a
 side, since no search could have gone right: a value that memory did not have
 yet is "not there yet", and one that it had only in another project than the
 question was in, or for another bot, is "out of reach". Relay finds that out
@@ -511,7 +533,12 @@ itself, and the side is told nothing of it. Whether a search of the chats finds
 the message that decided the matter stands beside it. The rest of the cases is
 counted by why it was left out. One kept for a first use runs only by `--case`.
 
-Relay keeps each comparison under its id: what each side found, by ids, or as
+A side is better at a check that it got right where another was wrong, too late or
+had the value out of reach. After
+`<model>:3` a side tries each case three times, and a check reads "right 2 of 3
+times"; then the one that was right more often is better.
+
+Relay keeps each comparison under its id: what each side found, saved and replied, by ids, or as
 text for a value that Relay does not know, from a memory that makes its own,
 which only a person can judge; and every judgement of it. After a change to a check, to the scorer or to what counts
 as right (`rubric.ts`), `--rescore` judges the same results again. What the text

@@ -1,5 +1,6 @@
 // The models a side can name, each as the connection `startRelay` answers
 // Relay's provider requests with: scripted, or paid within one budget.
+import { setTimeout as delay } from "node:timers/promises";
 import { type LiveMode, type ProviderConnection, refusal, refuse, type Service } from "../../server/provider-connection.ts";
 
 /** One request of Relay's to its model, as a script sees it. */
@@ -16,7 +17,8 @@ export interface Asked {
 
 /** Text to answer with, or a tool to call first. */
 export type Answer = string | { tool: string; input: object };
-export type Script = (asked: Asked) => Answer | Promise<Answer>;
+/** `wait`: lets time pass, which a replay only counts. */
+export type Script = (asked: Asked, wait: (ms: number) => Promise<unknown>) => Answer | Promise<Answer>;
 
 /** Answers as DeepSeek does, so a script's model runs as that provider. */
 function scripted(script: Script): ProviderConnection {
@@ -33,7 +35,7 @@ function scripted(script: Script): ProviderConnection {
       const answer = await script({
         check: !tools?.length, text: text(messages[asked]), results,
         state: messages.filter((message) => message.role === "system").map(text).join("\n"),
-      });
+      }, delay);
       const chunk = (delta: object, finish_reason: string | null = null) =>
         `data: ${JSON.stringify({ id: "scripted", object: "chat.completion.chunk", created: 0, model: "scripted", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
       return new Response((typeof answer === "string"

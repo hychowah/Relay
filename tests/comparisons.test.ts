@@ -2,19 +2,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
-import { type ComparisonView, type FoundForCheck, type ReplayInputs, rubric } from "../server/evaluation/index.ts";
+import { type ComparisonView, type FoundForCheck, type ManagerInputs, type ReplayInputs, rubric } from "../server/evaluation/index.ts";
+import { answers, type Made, made, manager, saidAgain, sides } from "./fixtures/comparisons.ts";
 import { confirm, holds, housing, type open } from "./fixtures/invented-cases.ts";
 
 type Relay = ReturnType<typeof open>;
-const made = (name: string, stages: Record<string, string> = {}, rest = "rest") => ({ name, memory: { contract: 1, rest,
-  stages: { search: { id: stages.search ?? "search 1", contract: 1 }, ranking: { id: stages.ranking ?? "ranking 1", contract: 1 }, consolidation: null } } });
-const sides = [made("old"), made("new", { ranking: "ranking 2" })];
-type Made = { id: string; attempts: Array<{ id: string; side: number; case: string }> };
-/** What a side that finds nothing, or all that was there, sends back. */
-const answers = ({ questions, state }: ReplayInputs, finds = true) => ({ ms: 5, answers: questions.map(({ check, projectId }) => {
-  const found = finds ? state.memories.filter((memory) => memory.projectId === projectId).flatMap(({ versions }) => versions.map(({ versionId }) => ({ versionId }))) : [];
-  return { check, retrieved: found, given: found };
-}) });
 /** One comparison from its start to its end. `finds`: for each side. */
 async function compare(db: Relay, finds = [true, true]): Promise<ComparisonView> {
   const { id, attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
@@ -209,17 +201,17 @@ const takes: Record<string, (relay: Awaited<ReturnType<typeof confirmed>>) => Pr
   "a deleted case": ({ db, id }) => db.request("DELETE", `/api/cases/${id}`),
 };
 
-for (const [what, take] of Object.entries(takes)) test(`${what} ends an attempt under way and what it sends is refused, and takes or hides the results from before`, async (t) => {
+for (const kind of ["retrieval", "manager"]) for (const [what, take] of Object.entries(takes)) test(`${what} ends an attempt of a ${kind} replay under way and what it sends is refused, and takes or hides the results from before`, async (t) => {
   const relay = await confirmed(t), { db } = relay;
   // A value that Relay does not know, which a memory of its own kind made of what it was given.
-  const text = "Der Durchmesser: 18 mm, Zwetschge";
-  const { id, attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
-  const send = async (index: number, inputs: ReplayInputs) => {
-    const body = answers(inputs);
-    body.answers[0].given.push({ projectId: relay.hand, key: "housing", content: text, appliesTo: "" } as never);
+  const text = "Der Durchmesser: 18 mm, Zwetschge", value = { projectId: relay.hand, key: "housing", content: text, appliesTo: "" };
+  const { id, attempts } = await db.request("POST", "/api/comparisons", kind === "manager" ? manager : { sides }) as Made;
+  const send = async (index: number, inputs: ReplayInputs & ManagerInputs) => {
+    const body = kind === "manager" ? saidAgain(inputs, [{ ...value, after: 5 }], text) : answers(inputs);
+    if (kind === "retrieval") body.answers[0].given.push(value as never);
     return (await db.send("PUT", `/api/attempts/${attempts[index].id}`, body)).status;
   };
-  const inputs: ReplayInputs[] = [];
+  const inputs: Array<ReplayInputs & ManagerInputs> = [];
   for (const attempt of attempts) inputs.push(await db.request("POST", `/api/attempts/${attempt.id}/start`));
   assert.equal(await send(0, inputs[0]), 204);
   assert.ok(holds(db, "Zwetschge").includes("case_attempts"));
@@ -230,7 +222,7 @@ for (const [what, take] of Object.entries(takes)) test(`${what} ends an attempt 
   if (what === "a moved question") await db.request("POST", `/api/cases/${relay.id}/split`, { reports: (await relay.look()).reports.filter(({ kind }) => kind === "project").map((report) => report.id) });
   const view = await db.request("GET", `/api/comparisons/${id}`) as ComparisonView, hidden = what === "Trash" || what === "a moved question";
   assert.deepEqual([view.counted, view.cases.flatMap(({ sides }) => sides.flatMap(({ checks }) => checks))], [0, []]);
-  assert.deepEqual(view.cases.map(({ unavailable }) => unavailable), hidden ? [what === "Trash" ? "trash" : "project"] : what === "a forget" ? ["incomplete"] : what.startsWith("the") ? [undefined] : []);
+  assert.deepEqual(view.cases.map(({ unavailable }) => unavailable), hidden ? [what === "Trash" ? "trash" : "project"] : what === "a forget" || what.startsWith("the") && kind === "manager" ? ["incomplete"] : what.startsWith("the") ? [undefined] : []);
   if (!hidden) assert.deepEqual(holds(db, "Zwetschge"), [], "Not in the bytes of the file either");
   if (what !== "Trash") return;
   db.store.restoreConversation(relay.asked.id);

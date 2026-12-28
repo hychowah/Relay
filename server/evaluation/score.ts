@@ -212,9 +212,15 @@ function answered(answer: string | null, expects: Kept, forbids: Kept[], rubric:
   return wanted.some(({ unit }) => units.includes(unit)) || !/\d/.test(text) && !numberWords.test(text) ? { verdict: "wrong", why: "another value" } : { verdict: "to review", why: "unclear" };
 }
 
-/** How a check came out: the worst of the parts that decide and were tried. "not ready" and "out of reach" are no fault of theirs. */
+/**
+ * How a check came out: the worst of the parts that decide and were tried. "not
+ * ready" and "out of reach" are no fault of theirs. An answer says nothing more
+ * where the value could not be given: when it is wrong that is why, and when it
+ * is right it came from elsewhere.
+ */
 export function result(scores: Scores, decides: Part[]): Verdict {
-  const verdicts = decides.map((part) => scores[part].verdict).filter((verdict) => verdict !== "not tested");
+  const kept = decides.includes("in context") && ["not ready", "out of reach"].includes(scores["in context"].verdict);
+  const verdicts = decides.filter((part) => !kept || part !== "answer").map((part) => scores[part].verdict).filter((verdict) => verdict !== "not tested");
   if (!verdicts.length) return "not tested";
   return (["wrong", "not ready", "out of reach", "to review"] as const).find((verdict) => verdicts.includes(verdict)) ?? "right";
 }

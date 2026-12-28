@@ -75,6 +75,11 @@ export class Usable {
     });
   }
 
+  /** Of the values with these ids, those that Relay still has. */
+  kept(ids: string[]): Array<Exclude<SeenValue, { unavailable: Unavailable }>> {
+    return this.values(ids).flatMap((value) => "unavailable" in value ? [] : value);
+  }
+
   /** A bot with its text as it was at `at`, or `changed` when that is not known any more or says something forgotten. */
   bot(id: string, at: string | undefined): NonNullable<CaseInputs["bot"]> {
     const bot = this.host.bot(id);

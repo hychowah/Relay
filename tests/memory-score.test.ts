@@ -30,6 +30,8 @@ test("each part stands by itself, so that a right answer does not hide a late sa
     retrieved: { verdict: "not tested" }, "in context": { verdict: "not ready" }, answer: { verdict: "right" },
   });
   assert.deepEqual([result(late, ["answer"]), result(late, ["answer", "ready in time"]), result(late, ["retrieved"])], ["right", "wrong", "not tested"]);
+  // What came too late could not be given, and that is why the answer is wrong.
+  assert.equal(result({ ...late, "in context": { verdict: "not ready" }, answer: { verdict: "wrong" } }, ["in context", "answer"]), "not ready");
 
   const parts = (outcome: object, expects = exception) => {
     const scores = score({ expects, forbids: [] }, { ...nothing, ...outcome }, rubric);

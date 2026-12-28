@@ -1,0 +1,161 @@
+// Says the user's messages of a case again to a side's memory, with a model
+// that answers, and tells what memory saved and gave. A side runs this from a
+// copy beside its own source.
+import type { Found, ManagerAnswer, ManagerInputs, ManagerResult } from "../../server/evaluation/index.ts";
+import type { ManagerDescription, ManagerModule, MemoryHost } from "../../server/memory/index.ts";
+import type { Message, Run } from "../../shared/types.ts";
+import { foundIn, type HostedChat, isRefusal, ownValue, replayHost } from "./replay-host.ts";
+import { type Clock, play } from "./schedule.ts";
+
+/** One message for a model to answer. */
+export interface Turn {
+  messageId: string;
+  text: string;
+  /** Begins the next step, and gives what Relay gives with one: its guidance and the state of the workspace. */
+  state(): { step: number; guidance: string; workspace: object };
+  /** Calls a tool in that step. */
+  call(name: string, input: unknown): unknown;
+}
+
+export interface Model {
+  /** The whole reply. Throws when there is none. Null: no model is asked. */
+  reply(turn: Turn): Promise<string | null>;
+  /** The check after a reply. */
+  complete(messageId: string, prompt: string, signal: AbortSignal): Promise<string>;
+}
+
+/** The most of an earlier chat that a model is given, in characters. The rest it can search for. */
+const transcript = 60_000;
+
+export async function sayAgain({ at, state, bots, chats: given, events, questions }: ManagerInputs, { memoryTools, openMemory }: ManagerModule, clock: Clock & MemoryHost["clock"], model: Model): Promise<ManagerResult & { memory: ManagerDescription }> {
+  const start = Date.parse(at), now = () => new Date(clock.now()).toISOString(), since = (time: string) => Date.parse(time) - start;
+  const again = new Set(events.map(({ messageId }) => messageId));
+  /** As memory reads them: what was there before the start, and what is said again with this side's own replies. */
+  const chats = given.map(({ id, botId, messages, runs }): HostedChat => ({
+    id, botId, projectId: null, tools: [], messages: messages.slice(0, messages.findIndex((message) => again.has(message.id))),
+    runs: runs.map(({ messageId, ...place }) => ({ id: `run ${messageId}`, conversationId: id, messageId, ...place, status: "completed", startedAt: messages.find((message) => message.id === messageId)?.createdAt ?? at })),
+  }));
+  const { db, host } = replayHost(chats, bots, clock), memory = openMemory(db, host);
+  memory.load(state);
+  const known = new Set(state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId)));
+
+  const saves = new Map<string, ManagerResult["saves"][number]>(), checks: Array<Promise<void>> = [], replies = new Map<string, Pick<ManagerAnswer, "text" | "replyMs" | "searchedChats">>();
+  let lateMs = 0, lackedTool = false;
+
+  /** Notes what was saved so far while memory still has it, and when a value was taken out, which may be for a later message. */
+  function note() {
+    for (const [messageId] of replies) for (const { value, at, ended } of memory.record(`run ${messageId}`).saves) {
+      const save = saves.get(value.versionId);
+      if (!save && "content" in value) saves.set(value.versionId, { value: ownValue(value) as Found, from: value.sourceMessageId && again.has(value.sourceMessageId) ? value.sourceMessageId : messageId, after: since(at), until: null });
+      if (save && ended && save.until === null) save.until = since("at" in ended ? ended.at : now());
+    }
+  }
+
+  /** The chat before a message, as it really was. */
+  const before = (chatId: string, messageId: string) => {
+    const messages = given.find(({ id }) => id === chatId)?.messages ?? [];
+    return messages.slice(0, Math.max(0, messages.findIndex(({ id }) => id === messageId)));
+  };
+
+  /** What a question may read of the chats: its own as it was, and those of its bot and project. */
+  function readable(run: Run, chat: HostedChat): Array<{ chatId: string; message: Pick<Message, "id" | "role" | "text" | "createdAt"> }> {
+    const placed = new Map(chats.flatMap(({ runs, projectId }) => runs.map((item) => [item.messageId, projectId ?? item.projectId ?? null])));
+    return given.flatMap(({ id, botId, messages }) => {
+      if (id === chat.id) return before(id, run.messageId!).map((message) => ({ chatId: id, message }));
+      let project: string | null | undefined;
+      return botId !== chat.botId ? [] : messages.filter((message) => {
+        // A reply is in the project of its question. One that is not there yet has not been said.
+        if (message.role === "user") project = placed.get(message.id);
+        return project !== undefined && project === (run.projectId ?? null) && since(message.createdAt) <= clock.now() - start;
+      }).map((message) => ({ chatId: id, message }));
+    });
+  }
+
+  function searchChats(run: Run, chat: HostedChat, name: string, input: Record<string, unknown>) {
+    const all = readable(run, chat), shown = ({ chatId, message }: (typeof all)[number]) => ({ conversationId: chatId, messageId: message.id, role: message.role, createdAt: message.createdAt, text: message.text.slice(0, 2000) });
+    if (name === "history_read") return { messages: all.filter(({ chatId, message }) => chatId === input.conversationId && (input.messageId === undefined || input.messageId === message.id)).slice(Number(input.offset) || 0).slice(0, 10).map(shown) };
+    const words = String(input.query ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [], hits = ({ message }: (typeof all)[number]) => words.filter((word) => message.text.toLowerCase().includes(word)).length;
+    return all.filter((item) => hits(item) > 0).sort((a, b) => hits(b) - hits(a) || b.message.createdAt.localeCompare(a.message.createdAt)).slice(0, 12).map(shown);
+  }
+
+  async function say(chat: HostedChat, { messageId, text }: { messageId: string; text: string }, late: number, checked: boolean) {
+    const startedAt = now(), from = clock.now(), runId = `run ${messageId}`, reply = { text: "" as string | null, replyMs: 0, searchedChats: false };
+    lateMs = Math.max(lateMs, late);
+    replies.set(messageId, reply);
+    const run: Run = { id: runId, conversationId: chat.id, messageId, ...memory.begin(chat.id), status: "running", startedAt };
+    chat.messages.push({ id: messageId, role: "user", text, createdAt: startedAt });
+    chat.runs.push(run);
+    const earlier = before(chat.id, messageId);
+    let step = 0, size = 0;
+    const kept = earlier.findLastIndex((message) => (size += message.text.length) > transcript) + 1;
+    try {
+      reply.text = await model.reply({
+        messageId, text,
+        state() {
+          const { guidance, projects, memories } = memory.context({ runId, step: ++step }), bot = bots.find(({ id }) => id === chat.botId);
+          return { step, guidance, workspace: { conversationId: chat.id, bot: bot ?? null, ...projects, allowedApps: [], ...memories,
+            // Relay's model still has the chat before it. This one has begun with this message.
+            ...earlier.length ? { earlierInThisChat: earlier.slice(kept).map(({ role, text }) => ({ role, text })), ...kept ? { earlierMessagesLeftOut: kept } : {} } : {} } };
+        },
+        call(name, input) {
+          const tool = { id: `call ${chat.tools.length} of ${chat.id}`, runId, name, input, output: null as unknown, status: "completed" as const, createdAt: now(), step };
+          chat.tools.push(tool);
+          if (Object.hasOwn(memoryTools, name)) {
+            try { tool.output = memory.call({ runId, step, toolId: tool.id }, name, input); }
+            catch (error) {
+              if (!isRefusal(error)) throw error;
+              tool.output = { error: (error as Error).message };
+            }
+            if (checked) note();
+          } else if (name === "history_search" || name === "history_read") {
+            reply.searchedChats = true;
+            tool.output = searchChats(run, chat, name, input as Record<string, unknown>);
+          } else {
+            lackedTool = true;
+            tool.output = { error: "This tool is not available now." };
+          }
+          return tool.output;
+        },
+      });
+      run.status = "completed";
+    } catch (error) {
+      if (!(error instanceof NoReply)) throw error;
+      run.status = "failed";
+    }
+    reply.replyMs = clock.now() - from;
+    run.finishedAt = now();
+    if (reply.text) chat.messages.push({ id: `reply to ${messageId}`, role: "assistant", text: reply.text, createdAt: now() });
+    // Relay does not wait for it before the next message.
+    if (checked && run.status === "completed") checks.push(memory.afterReply(runId, (prompt, signal) => model.complete(messageId, prompt, signal), new AbortController().signal).then(note));
+  }
+
+  /** What memory gave for a message, and what came of it. */
+  function answerTo(check: string, messageId: string): ManagerAnswer {
+    const own = memory.record(`run ${messageId}`).reads.filter(({ path }) => path !== "check"), last = own.at(-1);
+    return { check, ...foundIn(own, known), inProject: host.run(`run ${messageId}`)!.projectId ?? null, readAt: last?.at ? since(last.at) : null, compared: [...new Set(own.flatMap(({ projectId }) => projectId ?? []))], ...replies.get(messageId)! };
+  }
+
+  await play(clock, start, events, async ({ messageId, chatId, chosen }, late) => {
+    const chat = chats.find(({ id }) => id === chatId)!;
+    chat.projectId = chosen;
+    await say(chat, { messageId, text: given.find(({ id }) => id === chatId)!.messages.find(({ id }) => id === messageId)!.text }, late, true);
+  });
+  await Promise.all(checks);
+  note();
+
+  const answers = new Map(questions.flatMap((question) => "messageId" in question ? [[question.check, answerTo(question.check, question.messageId)]] : []));
+  for (const question of questions) if (!("messageId" in question)) {
+    const wait = start + question.after - clock.now(), chat: HostedChat = { id: `chat of ${question.check}`, botId: question.botId, projectId: question.projectId, messages: [], runs: [], tools: [] };
+    if (wait > 0) await clock.after(wait);
+    chats.push(chat);
+    // What it saves or forgets has no part in this, and the next question must not meet it.
+    db.exec("SAVEPOINT question");
+    await say(chat, { messageId: `question of ${question.check}`, text: question.text }, 0, false);
+    answers.set(question.check, answerTo(question.check, `question of ${question.check}`));
+    db.exec("ROLLBACK TO question; RELEASE question");
+  }
+  return { memory: memory.describe(), saves: [...saves.values()], lateMs, lackedTool, answers: questions.map(({ check }) => answers.get(check)!) };
+}
+
+/** The model gave no reply. The replay goes on, as Relay does. */
+export class NoReply extends Error {}

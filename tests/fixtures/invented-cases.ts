@@ -83,6 +83,46 @@ export async function housing(t: TestContext) {
   return { db, hand, arm, production, late, said, asked, answer, run, decided, id, look: () => db.request("GET", `/api/cases/${id}`) as Promise<Required<CaseView>> };
 }
 
+/**
+ * The same with the names and words of the made-up conversations, which their
+ * scripted models know, and with real pauses: 4 s after the exception was said
+ * comes the question, and only 6 s after that the old memory saved it. The user
+ * chose the project of both chats or, with `chosen` false, it is one chat that
+ * Relay put there.
+ */
+export async function exception(t: TestContext, { chosen = true } = {}) {
+  // Only what the clock shows is made up.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T09:00:00.000Z") });
+  const later = (ms: number) => t.mock.timers.setTime(Date.now() + ms);
+  const db = open(t), hand = await db.project("Robot hand"), arm = await db.project("Robot arm");
+  const production = await db.byHand("housing", "The housing is 18 mm.", { projectId: hand });
+  await db.byHand("housing", "The housing is 30 mm.", { projectId: arm });
+  later(60_000);
+  const said = db.chat("bench", chosen ? hand : null), asked = chosen ? db.chat("print", hand) : said, text = "Use 20 mm for the hand's bench prototype only.";
+  if (!chosen) {
+    db.store.startRun(said.id, "Now the hand.", "device", "tab");
+    await db.tool("bench", "project_use", { project: "Robot hand" }, db.step("bench"));
+    db.step("bench");
+    db.store.finishRun(db.store.snapshot(said.id)!.runs[0].id, "completed");
+    later(5000);
+  }
+  const decided = db.store.startRun(said.id, text, "device", "tab");
+  db.step("bench");
+  later(1000);
+  db.store.message(said.id, { id: "noted", role: "assistant", text: "Noted.", createdAt: new Date().toISOString() });
+  db.store.finishRun(decided.id, "completed");
+  later(3000);
+  const { answer, run } = db.ask(asked, "Which housing does the bench prototype need?", "The housing is 18 mm.");
+  later(6000);
+  const late = db.store.memory.call({ runId: decided.id, step: null }, "memory_save",
+    { scope: "project", project: "Robot hand", key: "housing", appliesTo: "bench prototype", content: "The housing is 20 mm.", words: text }) as SavedMemory;
+  later(1000);
+  await db.flag(asked, answer, "The prototype is different");
+  db.store.evaluation.prepare();
+  const [{ id }] = await db.cases();
+  return { db, hand, arm, production, late, said, asked, answer, run, decided, id, later, look: () => db.request("GET", `/api/cases/${id}`) as Promise<Required<CaseView>> };
+}
+
 /** Whether a text stands in any table, or in the bytes of the database's files. */
 export function holds(db: ReturnType<typeof open>, text: string): string[] {
   const { db: raw } = db.store as unknown as { db: DatabaseSync };
