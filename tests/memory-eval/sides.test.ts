@@ -32,6 +32,12 @@ function opened(t: TestContext, release: (id: string) => ReturnType<typeof sourc
   return (name: string) => sides.ready(readSide(name));
 }
 
+/** Puts a program of this name, which does this, before the computer's own. */
+function standIn(folder: string, name: string, does: string) {
+  writeFileSync(join(folder, name), `#!/bin/sh\n${does}\n`);
+  chmodSync(join(folder, name), 0o755);
+}
+
 const ranking = "server/memory/stages/ranking.ts", memory = "server/memory/index.ts";
 
 test("a side is a build, a whole memory or one stage from another, or a release that Relay kept", async (t) => {
@@ -66,8 +72,7 @@ test("no side runs where it cannot be cut off, or where its files could end up i
   t.after(() => { Object.assign(process.env, { PATH }); });
   // One that leaves the network there, and one that does nothing.
   for (const does of ['shift 3; exec "$@"', "exit 1"]) {
-    writeFileSync(join(folder, "unshare"), `#!/bin/sh\n${does}\n`);
-    chmodSync(join(folder, "unshare"), 0o755);
+    standIn(folder, "unshare", does);
     process.env.PATH = folder + delimiter + PATH;
     await assert.rejects(ready(""), /cannot cut it off from the network/);
   }
@@ -80,7 +85,7 @@ test("packages of another lockfile are installed once, and a side whose packages
   const folder = temporary(t), { PATH, XDG_CACHE_HOME } = process.env, log = join(folder, "log"), other = build(t, { "package-lock.json": (text) => `${text}\n` });
   t.after(() => { Object.assign(process.env, { PATH }); if (XDG_CACHE_HOME === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = XDG_CACHE_HOME; });
   Object.assign(process.env, { PATH: folder + delimiter + PATH, XDG_CACHE_HOME: join(folder, "cache") });
-  const npm = (does: string) => { writeFileSync(join(folder, "npm"), `#!/bin/sh\necho "$*" >> '${log}'\n${does}\n`); chmodSync(join(folder, "npm"), 0o755); };
+  const npm = (does: string) => standIn(folder, "npm", `echo "$*" >> '${log}'\n${does}`);
   const ready = opened(t), modules = join(folder, "cache/relay/modules");
   npm("echo private; exit 1");
   await assert.rejects(ready(`@${other}`), /packages could not be installed/);
@@ -161,11 +166,19 @@ test("a side that crashes, fails or takes more than a minute ends at once, and n
   t.mock.timers.enable({ apis: ["setTimeout"] });
   await assert.rejects(crashes.lookUp(inputs), /^Error: The side stopped\.$/);
   await assert.rejects(throws.lookUp(inputs), /^Error: The side failed\.$/);
+  // A `bwrap` with which a side does not end by itself, as with one that is stopped before it has asked for that.
+  const { PATH } = process.env, folder = temporary(t);
+  t.after(() => { Object.assign(process.env, { PATH }); });
+  standIn(folder, "bwrap", `for each; do shift; [ "$each" = --die-with-parent ] || set -- "$@" "$each"; done\nPATH='${PATH}'\nexec bwrap "$@"`);
+  process.env.PATH = folder + delimiter + PATH;
   const late = assert.rejects(spins.lookUp(inputs), /^Error: The side stopped\.$/);
   while (!leftInside(process.env.TMPDIR!, "seen")) await new Promise((done) => setImmediate(done));
   t.mock.timers.tick(60_000);
+  for (const end = Date.now() + 5000; running(process.env.TMPDIR!).length && Date.now() < end;) await new Promise((done) => setImmediate(done));
+  const left = running(process.env.TMPDIR!);
+  for (const pid of left) process.kill(Number(pid), "SIGKILL");
+  assert.deepEqual(left, []);
   await late;
-  assert.deepEqual(running(process.env.TMPDIR!), []);
 });
 
 test("a side can write 60 MB, and fails when it writes more than 64", async (t) => {

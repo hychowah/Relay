@@ -78,6 +78,23 @@ const noted: Answers = { provider: "deepseek", model: "deepseek-flash", async se
   return { status: answer.status, type: answer.headers.get("content-type")!, body: await answer.text() };
 } };
 
+/**
+ * Ends a program with the processes that it started itself. `bwrap` starts one,
+ * with which the whole side ends. By itself that one ends with `bwrap` only
+ * once it has asked for this, so an early stop would leave the side running.
+ */
+function stop(child: ChildProcess) {
+  // One that is held starts nothing more, and what it started keeps its number. False when it has ended.
+  if (!child.kill("SIGSTOP")) return;
+  const about = `/proc/${child.pid}`;
+  try {
+    while (!/\) [TtZX] [^)]*$/.test(readFileSync(`${about}/stat`, "utf8")));
+    for (const pid of readFileSync(`${about}/task/${child.pid}/children`, "utf8").split(" ").filter(Boolean)) process.kill(Number(pid), "SIGKILL");
+  } finally {
+    child.kill("SIGKILL");
+  }
+}
+
 /** The files that run beside a side's own source. */
 const runner = ["replay.ts", "agent.ts", "replay-host.ts", "again.ts", "schedule.ts"];
 
@@ -99,7 +116,7 @@ export class Sides {
   /** Stops what runs and removes the copies of the sources. */
   close() {
     this.closed = true;
-    for (const child of this.children) child.kill("SIGKILL");
+    for (const child of this.children) stop(child);
     for (const folder of this.folders) rmSync(folder, { recursive: true, force: true });
   }
 
@@ -213,7 +230,7 @@ export class Sides {
     // What stands on a day is told by the days of this computer.
     { env: { PATH: process.env.PATH, TMPDIR: work, HOME: work, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone }, stdio: ["ignore", "ignore", "ignore", "ipc"] });
     this.children.add(child);
-    const late = setTimeout(() => child.kill("SIGKILL"), real ? 15 * 60_000 : 60_000);
+    const late = setTimeout(() => stop(child), real ? 15 * 60_000 : 60_000);
     try {
       return await new Promise((done, fail) => {
         let ready = false;
@@ -239,7 +256,7 @@ export class Sides {
       });
     } finally {
       clearTimeout(late);
-      child.kill("SIGKILL");
+      stop(child);
       this.children.delete(child);
     }
   }
