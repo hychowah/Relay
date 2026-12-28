@@ -11,6 +11,7 @@ const unknown: Record<NonNullable<Tried["timing"]>["unknown"][number], string> =
   usable: "whether it saved the value, which a person must judge", needed: "when memory was read", reply: "what it would reply, since none came",
   answer: "what a model would answer", chats: "whether the answer came from memory, since the model searched the chats", tools: "what a tool would have given that a replay does not have",
   check: "what the model would have said in a check, which the recording does not tell",
+  refused: "what the model would have done next, where this version refused a call that Relay had not refused then",
   elsewhere: "what came of a change to memory in between from another chat, an earlier message or by hand, which no version got here",
 };
 const lacking: Record<keyof ComparisonView["lacks"], string> = {

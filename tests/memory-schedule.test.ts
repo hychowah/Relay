@@ -48,16 +48,17 @@ test("the time stands still during work outside, hours take none, and a wait can
 });
 
 const at = "2026-12-01T09:00:00.000Z";
+type Checks = (messageId: string) => Awaited<ReturnType<Model["complete"]>>;
 type Says = (turn: Parameters<Model["reply"]>[0], wait: (ms: number) => Promise<void>) => Promise<string>;
 /** Says these messages, 4 s apart in one chat, to Relay's own memory, and then asks these questions. */
-async function again(texts: string[], says: Says, asked: string[] = []): Promise<ManagerResult> {
+async function again(texts: string[], says: Says, asked: string[] = [], { page = 0, checks = () => ({ text: '{"memories":[]}' }) }: { page?: number; checks?: Checks } = {}): Promise<ManagerResult> {
   const messages = texts.map((text, index) => ({ id: `${index}`, role: "user" as const, text, createdAt: new Date(Date.parse(at) + index * 4000).toISOString() }));
   const inputs: ManagerInputs = {
-    at, bots: [], effort: null, state: { projects: [{ id: "hand", name: "Hand", createdAt: at, page: { version: 0, text: "" } }], memories: [], forgotten: [], gaps: [] },
+    at, bots: [], effort: null, state: { projects: [{ id: "hand", name: "Hand", createdAt: at, page: { version: page, text: "" } }, { id: "arm", name: "Arm", createdAt: at, page: { version: page, text: "" } }], memories: [], forgotten: [], gaps: [] },
     chats: [{ id: "chat", botId: null, messages, runs: [] }], events: messages.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 4000, chosen: null, begins: 0 })),
     questions: [{ check: "last", text: texts.at(-1)!, projectId: null, messageId: messages.at(-1)!.id }, ...asked.map((text, index) => ({ check: `asked ${index}`, text, projectId: "hand", botId: null, after: 300_000 }))],
   };
-  const clock = new SimulatedClock(Date.parse(at)), { memory: _, ...result } = await clock.run(sayAgain(inputs, { memoryTools, openMemory }, clock, { reply: async (turn) => ({ text: await says(turn, clock.after) }), complete: async () => ({ text: '{"memories":[]}' }) }));
+  const clock = new SimulatedClock(Date.parse(at)), { memory: _, ...result } = await clock.run(sayAgain(inputs, { memoryTools, openMemory }, clock, { reply: async (turn) => ({ text: await says(turn, clock.after) }), complete: async (messageId) => checks(messageId) }));
   return result;
 }
 const save = (project: string, content: string, words: string) => ({ scope: "project", project, key: "housing", content, words });
@@ -108,4 +109,64 @@ test("an answer that ran out of words fails alone, and what a replay has no tool
     return "Yes.";
   });
   assert.deepEqual([answers[0].text, lacked], ["", ["tools"]]);
+});
+
+test("a recorded call that names a memory by its original id means the one that the same save made here, also in a check", async () => {
+  const said = { ...save("Hand", "20 mm", "housing is 20 mm"), appliesTo: "" }, cover = { scope: "project", project: "Hand", key: "cover", content: "The cover is red.", words: "The cover is red" };
+  const { saves, lacked } = await again(["The hand's housing is 20 mm.", "The cover is red.", "Forget both."], async ({ messageId, state, call }, wait) => {
+    state();
+    if (messageId === "0") {
+      call("project_use", { project: "Hand" }, { id: null });
+      call("memory_save", said, { id: "original housing" });
+    }
+    await wait(500);
+    if (messageId === "2") for (const id of ["original housing", "original cover"]) call("memory_forget", { id }, { id: null });
+    return "Done.";
+  }, [], { checks: (messageId) => messageId === "1" ? { text: JSON.stringify({ memories: [cover] }), saved: [{ tool: "memory_save", input: cover, gave: { id: "original cover" } }] } : { text: '{"memories":[]}' } });
+  assert.deepEqual([saves.map(({ value, until }) => ["content" in value && value.content, until]), lacked], [[["20 mm", 8500], ["The cover is red.", 8500]], []]);
+});
+
+test("a recorded call finds a memory that an earlier one moved to another project, which gave it another id", async () => {
+  const { saves, lacked } = await again(["The hand's housing is 20 mm.", "That was for the arm.", "Forget it."], async ({ messageId, state, call }) => {
+    state();
+    if (messageId === "0") {
+      call("project_use", { project: "Hand" }, { id: null });
+      // Relay's record of the save has its id from after the move.
+      call("memory_save", save("Hand", "20 mm", "housing is 20 mm"), { id: "original in the arm" });
+    }
+    if (messageId === "1") call("project_use", { project: "Arm", earlier: "The hand's housing is 20 mm." }, { id: null });
+    if (messageId === "2") call("memory_forget", { id: "original in the arm" }, { id: null });
+    return "Done.";
+  });
+  assert.deepEqual([saves.at(-1)!.until, lacked], [8000, []]);
+});
+
+test("a call that is refused here and was not then is told, and one that was refused then too is not", async () => {
+  const lacks = async (...gave: Array<{ id: string | null } | null | undefined>) => (await again(["Hello."], async ({ state, call }) => {
+    state();
+    for (const what of gave) assert.ok((call("memory_forget", { id: "gone" }, what) as { error?: string }).error);
+    return "Done.";
+  })).lacked;
+  assert.deepEqual([await lacks({ id: null }), await lacks(null), await lacks(undefined)], [["refused"], [], []]);
+  const cover = { scope: "project", project: "Hand", key: "cover", content: "The cover is red.", words: "The cover is red" };
+  const checked = async (input: object) => (await again(["The cover is red."], async ({ state }) => { state(); return "Noted."; }, [], { checks: () => ({ text: JSON.stringify({ memories: [input] }), saved: [{ tool: "memory_save", input, gave: { id: "original" } }] }) })).lacked;
+  // The message is in no project here.
+  assert.deepEqual([await checked(cover), await checked({ ...cover, scope: "shared", project: undefined })], [["refused"], []]);
+});
+
+test("a page suggested then settles its question's project here too, without its text, and once more in place of the first", async () => {
+  const outputs: unknown[] = [];
+  const { lacked, answers } = await again(["For the hand.", "Another line for its page."], async ({ messageId, state, call }) => {
+    state();
+    if (messageId === "0") call("project_use", { project: "Hand" }, { id: null });
+    outputs.push(call("project_page_suggest", { version: 1 }, { id: null }));
+    // One that then met another that waited did nothing.
+    call("project_page_suggest", { version: 1 }, null);
+    if (messageId === "1") outputs.push(call("project_use", { project: "Arm" }));
+    return "Done.";
+  }, [], { page: 1 });
+  const [first, second, use] = outputs as Array<Record<string, string>>;
+  assert.ok(first.suggestionId && second.suggestionId && first.suggestionId !== second.suggestionId);
+  assert.match(use.error, /already settled this message's project/);
+  assert.deepEqual([lacked, answers[0].inProject], [[], "hand"]);
 });

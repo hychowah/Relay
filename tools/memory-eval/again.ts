@@ -1,7 +1,7 @@
 // Says the user's messages of a case again to a side's memory, with a model
 // that answers, and tells what memory saved and gave. A side runs this from a
 // copy beside its own source.
-import type { Found, ManagerAnswer, ManagerInputs, ManagerResult } from "../../server/evaluation/index.ts";
+import type { Found, ManagerAnswer, ManagerInputs, ManagerResult, RecordedCall } from "../../server/evaluation/index.ts";
 import type { ManagerDescription, ManagerModule, MemoryHost } from "../../server/memory/index.ts";
 import type { Message, Run } from "../../shared/types.ts";
 import { foundIn, type HostedChat, isRefusal, ownValue, replayHost } from "./replay-host.ts";
@@ -15,15 +15,15 @@ export interface Turn {
   begins: number;
   /** Begins the next step, and gives what Relay gives with one: its guidance and the state of the workspace. */
   state(): { step: number; guidance: string; workspace: object };
-  /** Calls a tool in that step. */
-  call(name: string, input: unknown): unknown;
+  /** Calls a tool in that step. `gave`: this call was recorded, and Relay gave that then. */
+  call(name: string, input: unknown, gave?: RecordedCall["gave"]): unknown;
 }
 
 export interface Model {
   /** The whole reply. Throws `NoReply` when there is none. `played`: it is the original one, which depends on nothing that this memory gave. */
   reply(turn: Turn): Promise<{ text: string; played?: boolean }>;
-  /** The check after a reply. `lacked`: nobody knows all that the model would have said. */
-  complete(messageId: string, prompt: string, signal: AbortSignal): Promise<{ text: string; lacked?: boolean }>;
+  /** The check after a reply. `lacked`: nobody knows all that the model would have said. `saved`: what Relay saved by it then, when it is recorded. */
+  complete(messageId: string, prompt: string, signal: AbortSignal): Promise<{ text: string; lacked?: boolean; saved?: RecordedCall[] }>;
 }
 
 /** The most of an earlier chat that a model is given, in characters. The rest it can search for. */
@@ -43,6 +43,9 @@ export async function sayAgain({ at, state, bots, chats: given, events, question
 
   const saves = new Map<string, ManagerResult["saves"][number]>(), checks: Array<Promise<void>> = [], replies = new Map<string, Pick<ManagerAnswer, "text" | "replyMs" | "searchedChats">>();
   const lacked = new Set<ManagerResult["lacked"][number]>();
+  /** The call here that did what a recorded one did, by the id that Relay gave then. A move changes the id in the record of a call, there and here. */
+  const same = new Map<unknown, string>();
+  const idHere = (id: unknown) => (chats.flatMap(({ tools }) => tools).find((tool) => tool.id === same.get(id))?.output as { id?: string } | undefined)?.id ?? id;
   let lateMs = 0;
 
   /** Notes what was saved so far while memory still has it, and when a value was taken out, which may be for a later message. */
@@ -100,19 +103,25 @@ export async function sayAgain({ at, state, bots, chats: given, events, question
             // Relay's model still has the chat before it. This one has begun with this message.
             ...earlier.length ? { earlierInThisChat: earlier.slice(kept).map(({ role, text }) => ({ role, text })), ...kept ? { earlierMessagesLeftOut: kept } : {} } : {} } };
         },
-        call(name, input) {
+        call(name, recorded, gave) {
+          const input = Object.fromEntries(Object.entries(recorded ?? {}).map(([field, value]) => [field, idHere(value)]));
           const tool = { id: `call ${chat.tools.length} of ${chat.id}`, runId, name, input, output: null as unknown, status: "completed" as const, createdAt: now(), step };
           chat.tools.push(tool);
           if (Object.hasOwn(memoryTools, name)) {
-            try { tool.output = memory.call({ runId, step, toolId: tool.id }, name, input); }
+            const ask = (input: Record<string, unknown>) => memory.call({ runId, step, toolId: tool.id }, name, input);
+            try {
+              tool.output = gave && name === "project_page_suggest" ? suggested(ask, input) : ask(input);
+              if (gave?.id) same.set(gave.id, tool.id);
+            }
             catch (error) {
               if (!isRefusal(error)) throw error;
               tool.output = { error: (error as Error).message };
+              if (gave) lacked.add("refused");
             }
             if (checked) note();
           } else if (name === "history_search" || name === "history_read") {
             reply.searchedChats = true;
-            tool.output = searchChats(run, chat, name, input as Record<string, unknown>);
+            tool.output = searchChats(run, chat, name, input);
           } else {
             lacked.add("tools");
             tool.output = { error: "This tool is not available now." };
@@ -130,11 +139,27 @@ export async function sayAgain({ at, state, bots, chats: given, events, question
     reply.replyMs = clock.now() - from;
     run.finishedAt = now();
     // Relay does not wait for it before the next message.
-    if (checked && run.status === "completed") checks.push(memory.afterReply(runId, async (prompt, signal) => {
-      const { text, lacked: some } = await model.complete(messageId, prompt, signal);
-      if (some) lacked.add("check");
+    if (checked && run.status === "completed") checks.push(check(chat, run));
+  }
+
+  /** The check after a reply. */
+  async function check(chat: HostedChat, run: Run) {
+    let saved: RecordedCall[] = [];
+    const before = chat.tools.length;
+    await memory.afterReply(run.id, async (prompt, signal) => {
+      const { text, ...of } = await model.complete(run.messageId!, prompt, signal);
+      if (of.lacked) lacked.add("check");
+      saved = of.saved ?? [];
       return text;
-    }, new AbortController().signal).then(note));
+    }, new AbortController().signal);
+    const own = chat.tools.slice(before).filter(({ runId, name }) => runId === run.id && name === "memory_save"), ended = run.memoryChecks?.at(-1);
+    for (const { input, gave } of saved) {
+      const tool = own.find((tool) => JSON.stringify(tool.input) === JSON.stringify(input));
+      if (tool && gave?.id) same.set(gave.id, tool.id);
+    }
+    // One that ran out of time saved nothing by its schedule, which is no refusal.
+    if (saved.length && (ended?.refused?.length || ended?.outcome === "failed")) lacked.add("refused");
+    note();
   }
 
   /** What memory gave for a message, and what came of it. */
@@ -163,6 +188,12 @@ export async function sayAgain({ at, state, bots, chats: given, events, question
     db.exec("ROLLBACK TO question; RELEASE question");
   }
   return { memory: memory.describe(), saves: [...saves.values()], lateMs, lacked: [...lacked], answers: questions.map(({ check }) => answers.get(check)!) };
+}
+
+/** Suggests a page again. Relay did not record its text, and nothing that a side is judged by comes of that: only the project is settled. One that waits was suggested here, and gives way as it did then. */
+function suggested(ask: (input: Record<string, unknown>) => unknown, input: Record<string, unknown>): unknown {
+  const first = ask({ ...input, text: "" }), { waitingId } = first as { waitingId?: string };
+  return waitingId === undefined ? first : ask({ ...input, text: "", replaces: waitingId });
 }
 
 /** The model gave no reply. The replay goes on, as Relay does. */

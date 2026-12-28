@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ComparisonView } from "../../server/evaluation/index.ts";
 import { build, leftInside } from "../fixtures/builds.ts";
-import { confirm, exception, holds } from "../fixtures/invented-cases.ts";
+import { confirm, exception, holds, open } from "../fixtures/invented-cases.ts";
 import { served } from "../fixtures/served.ts";
 
 const memory = "server/memory/index.ts", extraction = "server/memory/stages/extraction.ts", schedule = "server/memory/stages/schedule.ts";
@@ -109,6 +109,9 @@ test("with the original calls played back, versions that differ in their schedul
   assert.deepEqual(results(view).map(([first]) => first), ["not ready", "wrong", "wrong", "wrong"]);
   assert.match(shown, /The model's original calls were played back/);
   assert.match(shown, /not known: what a model would answer/);
+  // In no project the check cannot save there, as it did then.
+  assert.ok(sides[3].timing.unknown.includes("refused"));
+  assert.match(shown, /this version refused a call that Relay had not refused then/);
   for (const [name, folder] of [["schedule", short], ["updates", plain], ["routing", none]])
     assert.equal((await relay.comparison((await relay.run("--private", "manager", "recorded", `recorded+${name}=${folder}`)).shown)).cause, name);
 });
@@ -138,4 +141,38 @@ test("versions that differ in what they tell the model to save cannot be compare
   // Only that one's answers are judged, so the two do not tell what the model did.
   const { differs, cause } = await relay.comparison((await relay.run("--private", "manager", "recorded", "script-guided")).shown);
   assert.deepEqual([differs, cause], [["model"], null]);
+});
+
+test("a save that the model took back is taken back in the replay too, though it has another id there", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T09:00:00.000Z") });
+  const later = (ms: number) => t.mock.timers.setTime(Date.now() + ms), db = open(t), hand = await db.project("Robot hand"), chat = db.chat("bench", hand);
+  const turn = async (text: string, answer: string, name?: string, input?: object) => {
+    const run = db.store.startRun(chat.id, text, "device", "tab"), step = db.step("bench"), id = `answer to ${run.id}`;
+    later(300);
+    const output = name ? await db.tool("bench", name, input!, step) : undefined;
+    if (name) db.step("bench");
+    later(300);
+    db.store.message(chat.id, { id, role: "assistant", text: answer, createdAt: new Date().toISOString() });
+    db.store.steps.completed(run.id, id);
+    db.store.finishRun(run.id, "completed");
+    await db.store.memory.afterReply(run.id, async () => '{"memories":[]}', new AbortController().signal);
+    later(4000);
+    return { run, id, output };
+  };
+  const housing = (content: string, words: string) => ({ scope: "project", project: "Robot hand", key: "housing", content, words });
+  later(1000);
+  const said = await turn("The housing is 20 mm.", "Noted.", "memory_save", housing("The housing is 20 mm.", "The housing is 20 mm."));
+  await turn("Would 22 mm for the housing do?", "Noted.", "memory_save", housing("The housing is 22 mm.", "22 mm for the housing"));
+  assert.equal((await turn("I was only asking.", "Taken back.", "memory_forget", { id: said.output.id, wrongSave: true })).output.now, "The housing is 20 mm.");
+  const asked = await turn("Which housing do we use?", "It is 21 mm.");
+  await db.flag(chat, asked.id);
+  db.store.evaluation.prepare();
+  const [{ id, version }] = await db.cases();
+  await db.request("PUT", `/api/cases/${id}/source`, { version, messageId: said.run.messageId });
+  await confirm(db, id, [{ id: "one", role: "flagged", question: { messageId: asked.run.messageId }, expects: { versionId: said.output.versionId }, forbids: [], source: said.run.messageId, verified: true }]);
+  const relay = await served(t, db), { code, shown } = await relay.run("--private", "manager", "recorded", "recorded@."), view = await relay.comparison(shown);
+  assert.equal(code, 0, shown);
+  assert.deepEqual([results(view), flagged(view).map(({ timing }) => timing.unknown)], [[["right"], ["right"]], [["answer"], ["answer"]]]);
+  const [{ given }] = await db.request("GET", `/api/attempts/${view.cases[0].sides[0].attempt}/found`) as Array<{ given: Array<{ content: string }> }>;
+  assert.deepEqual(given.map(({ content }) => content), ["The housing is 20 mm."]);
 });

@@ -1,7 +1,20 @@
+import type { ToolRecord } from "../../shared/types.ts";
 import type { Chat } from "../memory/index.ts";
 import type { EvaluationHost } from "./host.ts";
 import { exchange } from "./inputs.ts";
 import type { Usable } from "./usable.ts";
+
+/**
+ * One call, to be made again. The input is here only where a forget looks for
+ * what it says, which is in calls for memory, projects and earlier chats.
+ * `gave`: the id of the memory that it saved, if it did. Null: Relay refused it,
+ * or did nothing.
+ */
+export interface RecordedCall {
+  tool: string;
+  input: unknown;
+  gave: { id: string | null } | null;
+}
 
 /**
  * What the model really did about one message, to be done again. It holds what
@@ -11,11 +24,17 @@ import type { Usable } from "./usable.ts";
 export interface Recorded {
   messageId: string;
   /** The steps of the answer that called tools. `ms`: from the step's start to its calls. `rest`: from these to the next step. */
-  steps: Array<{ ms: number; calls: Array<{ tool: string; input: unknown }>; rest: number }>;
+  steps: Array<{ ms: number; calls: RecordedCall[]; rest: number }>;
   /** The step after them, which ended the answer. `text`: null when the run did not complete. */
   end: { ms: number; text: string | null };
   /** The check after the reply. `saved`: what it proposed and memory took, or null when it gave nothing to read. `whole`: that is all that the model proposed. Null: there was none, so nobody knows what it would have said. */
-  check: { ms: number; saved: unknown[] | null; whole: boolean } | null;
+  check: { ms: number; saved: RecordedCall[] | null; whole: boolean } | null;
+}
+
+/** A suggested page that met another one waiting was not suggested. */
+function callOf({ name, input, output }: ToolRecord): RecordedCall {
+  const { error, waitingId, id } = (output ?? { error: true }) as { error?: unknown; waitingId?: string; id?: string };
+  return { tool: name, input: /^(memory|project|history)_/.test(name) ? input : {}, gave: error !== undefined || waitingId !== undefined ? null : { id: name === "memory_save" ? id ?? null : null } };
 }
 
 /** What was recorded of the answer to a message, or undefined when that is not all there, or says something forgotten. */
@@ -33,10 +52,10 @@ export function recorded(host: EvaluationHost, usable: Usable, chat: Chat, messa
     messageId,
     steps: steps.slice(0, last).map(({ at }, index) => {
       const next = index + 1 < steps.length ? time(steps[index + 1].at) : ends, from = called[index].length ? time(called[index][0].createdAt) : next;
-      return { ms: from - time(at), calls: called[index].map(({ name, input }) => ({ tool: name, input })), rest: next - from };
+      return { ms: from - time(at), calls: called[index].map(callOf), rest: next - from };
     }),
     end: { ms: last < steps.length ? ends - time(steps[last].at) : 0, text: run.status === "completed" ? texts.map((text) => "text" in text ? text.text : "").join("\n") : null },
     check: !first || first.outcome === "skipped" ? null : { ms: time(first.endedAt) - time(first.startedAt), whole: !first.refused?.length && first.outcome !== "timed out",
-      saved: ["saved", "nothing", "refused"].includes(first.outcome) ? checked.map(({ input }) => input) : null },
+      saved: ["saved", "nothing", "refused"].includes(first.outcome) ? checked.map(callOf) : null },
   };
 }

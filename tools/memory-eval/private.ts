@@ -51,7 +51,7 @@ const scripted = (script: Script) => async (step: Step): Promise<Does> => {
 /** What the model did then, as a model. Only a question that was not asked then gets no answer. */
 const played = (recording: Recorded[]) => async ({ messageId, step, check: checks }: Step): Promise<Does> => {
   const { steps, end, check } = recording.find((one) => one.messageId === messageId) ?? { steps: [], end: { ms: 0, text: "" }, check: null };
-  if (checks) return { ms: check?.ms ?? 0, text: check?.saved ? JSON.stringify({ memories: check.saved }) : "", lacked: !check?.whole };
+  if (checks) return { ms: check?.ms ?? 0, text: check?.saved ? JSON.stringify({ memories: check.saved.map(({ input }) => input) }) : "", lacked: !check?.whole, saved: check?.saved ?? [] };
   if (step <= steps.length) return steps[step - 1];
   return end.text === null ? { ms: end.ms, failed: true } : { ms: end.ms, text: end.text, played: true };
 };

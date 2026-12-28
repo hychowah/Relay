@@ -106,8 +106,8 @@ export interface ManagerResult {
   answers: ManagerAnswer[];
   /** How much later than at its time a message was said at most, because the reply before it in its chat was not over. */
   lateMs: number;
-  /** What it met that a replay does not have: a tool, or with a recording what a check would have said. */
-  lacked: Array<"tools" | "check">;
+  /** What it met that a replay does not have: a tool, or with a recording what a check would have said, or what the model would have done about a call that this memory refused and the original did not. */
+  lacked: Array<"tools" | "check" | "refused">;
 }
 
 const factsOf = ({ expects, forbids }: Check) => [expects, ...forbids];

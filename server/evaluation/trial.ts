@@ -62,10 +62,12 @@ export interface Timing {
    * not tell when it was read. "reply": none came. "answer": no model answered,
    * so only what it would have been given is known. "chats": the model looked in
    * the chats, so its answer need not come from memory. "tools": it called one that a replay does not have.
-   * "check": a recording does not tell what a check would have said. "elsewhere":
+   * "check": a recording does not tell what a check would have said. "refused":
+   * nor what the model would have done about a call that this memory refused and
+   * the original did not. "elsewhere":
    * in between, memory also changed by what is not said again, which no side got.
    */
-  unknown: Array<"usable" | "needed" | "reply" | "answer" | "chats" | "tools" | "check" | "elsewhere">;
+  unknown: Array<"usable" | "needed" | "reply" | "answer" | "chats" | "tools" | "check" | "refused" | "elsewhere">;
 }
 
 /** One way to try a case again. What is the same for each way is in `comparisons.ts`. */

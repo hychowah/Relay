@@ -23,7 +23,7 @@ export { type Kept, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
 export { inCheckout } from "./private-folder.ts";
 export type { CaseView, Check, ComparisonView, EvaluationHost, FoundForCheck, Kind, ListedCase, LiveProvider, PaidModels };
-export type { Recorded } from "./recording.ts";
+export type { Recorded, RecordedCall } from "./recording.ts";
 export type { Found, ManagerAnswer, ManagerInputs, ManagerResult, ReplayAnswer, ReplayInputs, ReplayQuestion } from "./replay.ts";
 
 export interface Evaluation {

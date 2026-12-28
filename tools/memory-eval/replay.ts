@@ -5,7 +5,7 @@
 // nothing, since what goes wrong here can hold private text.
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import type { ManagerInputs, ManagerResult, ReplayAnswer, ReplayInputs, ReplayQuestion } from "../../server/evaluation/index.ts";
+import type { ManagerInputs, ManagerResult, RecordedCall, ReplayAnswer, ReplayInputs, ReplayQuestion } from "../../server/evaluation/index.ts";
 import type { ManagerDescription, ManagerModule } from "../../server/memory/index.ts";
 import { type Answer, agentModel, type Named, type Request } from "./agent.ts";
 import { type Model, NoReply, sayAgain } from "./again.ts";
@@ -27,8 +27,8 @@ export interface Step {
   results: string[];
 }
 
-/** What it does after `ms` milliseconds: it ends the reply, calls tools, of which the next step comes `rest` milliseconds later, or fails. `played`, `lacked`: see `Model`. */
-export type Does = { ms: number } & ({ text: string; played?: boolean; lacked?: boolean } | { calls: Array<{ tool: string; input: unknown }>; rest: number } | { failed: true });
+/** What it does after `ms` milliseconds: it ends the reply, calls tools, of which the next step comes `rest` milliseconds later, or fails. `played`, `lacked`, `saved`: see `Model`, and `gave`: see `RecordedCall`. */
+export type Does = { ms: number } & ({ text: string; played?: boolean; lacked?: boolean; saved?: RecordedCall[] } | { calls: Array<Pick<RecordedCall, "tool" | "input"> & Partial<RecordedCall>>; rest: number } | { failed: true });
 
 /** What it is given: a lookup to repeat, or messages to say again, by a real model if one is named. Then the answers to what it asks. */
 export type Given = { retrieval: ReplayInputs } | { manager: ManagerInputs; real?: Omit<Named, "effort"> } | { answer: Answer; of: number } | { does: Does; of: number };
@@ -80,7 +80,7 @@ async function sayThem(inputs: ManagerInputs): Promise<Sent> {
       for (const results: string[] = [];;) {
         const { step, guidance, workspace } = state(), next = await does({ messageId, step, check: false, text, state: `${guidance}\n${JSON.stringify(workspace)}`, results });
         if ("text" in next) return next;
-        for (const { tool, input } of next.calls) results.push(JSON.stringify(call(tool, input)));
+        for (const { tool, input, gave } of next.calls) results.push(JSON.stringify(call(tool, input, gave)));
         await clock.after(next.rest);
       }
     },

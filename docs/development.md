@@ -525,7 +525,10 @@ hours pass at once. The model is one of three kinds:
   updates or another starting project would have changed, at no cost. It cannot
   show what a model would do with other instructions, so sides that differ in
   the stage `extraction` are refused before a case is asked for. A side is not
-  given the recording, only each call as it comes. Its answers are not judged,
+  given the recording, only each call as it comes. A call that names a memory
+  by its id means the one that the same save made here. What this version
+  refuses and Relay did not refuse then is told (`refused` in what is not
+  known), since a model would have gone on in another way. Its answers are not judged,
   so beside a model that answers no cause is named.
 - A script of the made-up suite (`tests/fixtures/memory-eval/scripts.ts`)
   says how long it takes, and knows only the conversations of that suite.

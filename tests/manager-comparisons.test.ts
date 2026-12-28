@@ -221,7 +221,7 @@ test("what the model did then goes only to a side that plays it back, whole or n
   assert.deepEqual(inputs, other);
   assert.ok(!JSON.stringify(inputs).includes(late.content));
   assert.deepEqual(recording.map(({ messageId, steps, end }) => [messageId, steps, end]), [[decided.messageId, [], { ms: 1000, text: "Noted." }], [run.messageId, [], { ms: 0, text: "The housing is 18 mm." }]]);
-  assert.deepEqual([recording[0].check!.ms, recording[0].check!.whole, (recording[0].check!.saved![0] as { content: string }).content, recording[1].check], [9000, true, late.content, { ms: 0, saved: [], whole: true }]);
+  assert.deepEqual([recording[0].check!.ms, recording[0].check!.whole, recording[0].check!.saved!.map(({ input, gave }) => [(input as { content: string }).content, gave]), recording[1].check], [9000, true, [[late.content, { id: late.id }]], { ms: 0, saved: [], whole: true }]);
 
   // A question whose answer took three steps, the first two with calls.
   const chat = db.chat("steps", hand), asking = db.store.startRun(chat.id, "Which housing, again?", "device", "tab");
@@ -229,7 +229,8 @@ test("what the model did then goes only to a side that plays it back, whole or n
   const step = db.step("steps");
   later(300);
   await db.tool("steps", "memory_search", { query: "housing" }, step);
-  await db.tool("steps", "memory_search", { query: "bench" }, step);
+  await db.tool("steps", "project_page_suggest", { version: 1, text: "Zinnober" }, step);
+  await db.tool("steps", "checkpoint_save", { goal: "Zinnober" }, step);
   later(50);
   db.step("steps");
   later(400);
@@ -244,7 +245,8 @@ test("what the model did then goes only to a side that plays it back, whole or n
   await db.request("POST", `/api/cases/${second}/review`, { version: (await lookAt()).version, decision: "confirm" });
   const whole = await compare(db, { ...playing, case: second }), again = await start(db, whole.attempts[0]);
   assert.equal(again.events[0].begins, 200);
-  assert.deepEqual(again.recording, [{ messageId: asking.messageId, steps: [{ ms: 300, calls: [{ tool: "memory_search", input: { query: "housing" } }, { tool: "memory_search", input: { query: "bench" } }], rest: 50 }], end: { ms: 400, text: "It is 20 mm." }, check: null }]);
+  assert.deepEqual(again.recording, [{ messageId: asking.messageId, steps: [{ ms: 300, // The page has no first version yet, and that is no whole checkpoint, so Relay refused both. A forget does not look into what other tools were told.
+    calls: [{ tool: "memory_search", input: { query: "housing" }, gave: { id: null } }, { tool: "project_page_suggest", input: { version: 1 }, gave: null }, { tool: "checkpoint_save", input: {}, gave: null }], rest: 50 }], end: { ms: 400, text: "It is 20 mm." }, check: null }]);
 });
 
 test("calls that were not all recorded, or say something forgotten, keep a case from being played back and from nothing else", async (t) => {

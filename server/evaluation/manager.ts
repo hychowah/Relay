@@ -39,7 +39,7 @@ export function manager(usable: Usable): Trial<ManagerInputs, ManagerOutcome> {
           return { check, projectId, compared: listOf(answer.compared, String).filter((id) => projects.has(id)), retrieved: listOf(answer.retrieved, value), given: listOf(answer.given, value),
             inProject, readAt: readAt === null ? null : time(readAt), text, replyMs: time(replyMs), searchedChats: searchedChats === true };
         }),
-        lateMs: time(lateMs), lacked: (["tools", "check"] as const).filter((what) => Array.isArray(lacked) && lacked.includes(what)),
+        lateMs: time(lateMs), lacked: (["tools", "check", "refused"] as const).filter((what) => Array.isArray(lacked) && lacked.includes(what)),
       };
       const said = [...result.saves.flatMap(({ value }) => "content" in value ? value : []), ...result.answers.flatMap(({ text }) => text ? { key: "", content: text } : [])];
       return said.length ? { ...result, answers: [...result.answers, { check: "", projectId: null, compared: [], retrieved: said, given: [], inProject: null, readAt: null, text: null, replyMs: 0, searchedChats: false }] } : result;
