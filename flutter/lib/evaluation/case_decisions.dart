@@ -1,7 +1,7 @@
 // Desktop only. What the user can decide about a test case.
 import 'package:material_ui/material_ui.dart';
 
-import 'case_story.dart';
+import 'seen_case.dart';
 
 class CaseDecisions extends StatelessWidget {
   const CaseDecisions({

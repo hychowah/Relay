@@ -2,9 +2,10 @@
 // version, and unfolded with each question, the times and the costs.
 import 'package:material_ui/material_ui.dart';
 
-import 'comparison_judging.dart';
+import '../relay_api.dart';
+import 'asked_and_given.dart';
+import 'compared.dart';
 import 'comparison_words.dart';
-import 'relay_api.dart';
 import 'test_case_parts.dart';
 import 'version_names.dart';
 

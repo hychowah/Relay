@@ -254,7 +254,7 @@ manifest and the source files of each release that ran.
 
 Each mark, and each corrected project, also becomes a private test case, one for
 an answer. **Workspace menu → Test cases** lists them and opens each for review,
-on a computer only (`flutter/lib/test_cases.dart` and `case_*.dart`). It uses
+on a computer only (`flutter/lib/evaluation/`, opened by `test_cases.dart`). It uses
 the routes below: `GET /api/cases` lists them, with who reported each, how and
 when, and whether a confirmed one is kept for a first use, and
 `GET /api/cases/:id` gives one. A case has its reports, which stand apart from its `inputs`: what the step that wrote
@@ -603,7 +603,7 @@ as right (`rubric.ts`), `--rescore` judges the same results again. What the text
 cannot settle waits for a person (`POST /api/attempts/:id/verdicts`), who sees
 in `GET /api/attempts/:id/found` what was asked, what was expected and what that
 side found. `GET /api/comparisons` lists them all with their totals. **Test
-cases → Comparisons** opens each (`flutter/lib/comparison_*.dart`) with the
+cases → Comparisons** opens each (`comparison_view.dart` in `flutter/lib/evaluation/`) with the
 numbers that `--open` prints and the questions of its test cases, and has
 **Score again** and the judging. While results wait to be judged, it shows them one
 by one and does not say which version each is from. Where `recorded` stands

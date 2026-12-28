@@ -2,7 +2,7 @@
 // leave this computer, the one button that allows it, and what came of it.
 import 'package:material_ui/material_ui.dart';
 
-import 'comparison_words.dart';
+import 'compared.dart';
 import 'test_case_parts.dart';
 import 'version_names.dart';
 

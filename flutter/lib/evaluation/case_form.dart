@@ -5,18 +5,10 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
-import 'case_story.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
+import 'case_words.dart';
+import 'seen_case.dart';
 import 'test_case_parts.dart';
-
-const checkRoles = {
-  'flagged': 'The same question',
-  'next use': 'Asked in a new chat',
-  'control': 'Must stay right',
-};
-
-/// What kind of question it is.
-String roleName(Object? role) => checkRoles[role] ?? 'Another kind of question';
 
 typedef _Wrong = ({Json? fact, String was, TextEditingController text});
 

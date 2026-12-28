@@ -1,11 +1,11 @@
 // Desktop only. One question of a test case as the user reviews it.
 import 'package:material_ui/material_ui.dart';
 
-import 'case_form.dart';
-import 'case_story.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
+import '../workspace_style.dart';
+import 'case_words.dart';
+import 'seen_case.dart';
 import 'test_case_parts.dart';
-import 'workspace_style.dart';
 
 /// One question with its right and wrong answers, to tick, edit or remove.
 class CheckCard extends StatelessWidget {

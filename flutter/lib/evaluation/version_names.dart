@@ -1,7 +1,7 @@
 // Desktop only. Plain names for the versions of memory in a comparison.
 import 'package:material_ui/material_ui.dart';
 
-import 'relay_api.dart';
+import '../relay_api.dart';
 
 /// What each part of memory decides, as in "with another schedule".
 const _parts = {

@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/relay_api.dart';
-import 'package:relay_flutter/test_cases.dart';
+import 'package:relay_flutter/evaluation/test_cases.dart';
 import 'package:relay_flutter/workspace_style.dart';
 
 /// An invented Relay with these test cases and comparisons.

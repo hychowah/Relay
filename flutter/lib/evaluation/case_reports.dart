@@ -2,8 +2,8 @@
 // one when they are about another problem.
 import 'package:material_ui/material_ui.dart';
 
-import 'case_story.dart';
-import 'relay_api.dart';
+import '../relay_api.dart';
+import 'case_words.dart';
 import 'test_case_parts.dart';
 
 class CaseReports extends StatefulWidget {

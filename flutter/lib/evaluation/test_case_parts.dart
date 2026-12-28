@@ -1,135 +1,11 @@
-// Desktop only. What the screens of Test cases share: how they read again and
-// send, their colours, chips, notices, dates, and how a report is named.
+// Desktop only. What the screens of Test cases share to show things: their head,
+// colours, chips, notices and dates.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'relay_api.dart';
-
-/// How a screen keeps what it shows as it is in Relay: it reads that when it
-/// opens and every few seconds, and sends changes one at a time.
-mixin KeptFresh<W extends StatefulWidget> on State<W> {
-  late final Timer _timer;
-  Future<void>? _reading, _next;
-  int _sent = 0;
-
-  /// Why the last read failed.
-  Object? error;
-
-  /// A change is under way.
-  bool busy = false;
-
-  /// Reads, and gives what then to show.
-  Future<VoidCallback> load();
-
-  /// Whether another screen is open over this one, so that nothing is read.
-  bool get covered => false;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(read());
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (_reading == null) unawaited(read());
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
-
-  /// Reads now, or after the read that is under way, since that can have begun
-  /// before what is to be seen.
-  Future<void> read() => _reading == null
-      ? _reading = _read().whenComplete(() => _reading = null)
-      : _next ??= _reading!.then((_) {
-          _next = null;
-          return read();
-        });
-
-  /// Shows nothing of a read that is under way.
-  void dropRead() => _sent++;
-
-  Future<void> _read() async {
-    if (busy || covered || !mounted) return;
-    // What was asked before a change was sent does not have it.
-    final sent = _sent;
-    try {
-      final show = await load();
-      if (mounted && sent == _sent) {
-        setState(() {
-          show();
-          error = null;
-        });
-      }
-    } catch (e) {
-      if (mounted && sent == _sent) setState(() => error = e);
-    }
-  }
-
-  /// Sends a change, unless one is under way, and shows its answer with [then].
-  /// When Relay refuses or does not answer, [refused] says so and it is read
-  /// again.
-  Future<void> send<T>(
-    Future<T> Function() change,
-    void Function(T answer) then, {
-    required void Function(Object error) refused,
-  }) async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      dropRead();
-    });
-    Object? failed;
-    T? answer;
-    try {
-      answer = await change();
-    } catch (e) {
-      failed = e;
-    }
-    if (!mounted) return;
-    setState(() {
-      busy = false;
-      failed == null ? then(answer as T) : refused(failed);
-    });
-    if (failed != null) unawaited(read());
-  }
-
-  /// That the last read failed, once there is something [shown] from before it.
-  Widget? staleNotice({required bool shown}) => error == null
-      ? null
-      : Notice(
-          Icons.cloud_off_outlined,
-          'Relay did not answer.',
-          shown ? 'What you see may be out of date.' : '$error',
-        );
-}
-
-/// Whether [error] is Relay's answer that it will not do this. Any other leaves
-/// open whether it was done.
-bool isRefusal(Object error) =>
-    error is RelayApiException && const {400, 404, 409}.contains(error.status);
-
-/// Whether a press can be meant for what is shown. In the first moment it was
-/// still meant for what stood there before.
-class JustCame {
-  Object? _shown;
-  Timer? _timer;
-
-  /// Hears what is shown now. Null: nothing that a press can be meant for.
-  void shows(Object? what) {
-    if (what == _shown) return;
-    _shown = what;
-    _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 400), () {});
-  }
-
-  bool get counts => _shown != null && !_timer!.isActive;
-  void dispose() => _timer?.cancel();
-}
+import '../relay_api.dart';
 
 /// The top of a screen: its title, the way back, [actions] and Close.
 class ScreenHead extends StatelessWidget {
@@ -211,46 +87,6 @@ String clock(DateTime time) =>
 
 String plural(int count, String one, [String? more]) =>
     '$count ${count == 1 ? one : more ?? '${one}s'}';
-
-/// Who or what made a report, by its icon and in words.
-({IconData icon, String words}) reportedBy(Json report) {
-  final user = report['by'] == 'user';
-  return report['kind'] == 'project'
-      ? (
-          icon: Icons.inventory_2_outlined,
-          words:
-              '${user ? 'You' : 'The agent'} put the question in another project',
-        )
-      : (
-          icon: user ? Icons.thumb_down_outlined : Icons.smart_toy_outlined,
-          words: '${user ? 'You' : 'The agent'} marked the answer',
-        );
-}
-
-/// Why nothing of a test case can be shown now.
-String whyUnavailable(Object? reason) => switch (reason) {
-  'trash' => 'Its chat is in Trash. Restore the chat to use the test again.',
-  'project' => 'Its question is in another project now.',
-  _ => 'Something it needs is no longer there.',
-};
-
-/// What a replay of a test case lacks, in words.
-String whatItLacks(String word) =>
-    const {
-      'question': 'your question says something you have forgotten',
-      'search': 'Relay no longer has the words of a search it made',
-      'changed': 'what Relay could look up changed before it answered',
-      'messages': 'a message in between says something you have forgotten',
-      'step': 'Relay did not record what this answer was given',
-      'values': 'some values from that time are gone',
-      'page': 'the project page from that time is gone',
-      'source': 'nobody has said which message decided it',
-      'bot': 'the bot’s text has changed since',
-      'tools':
-          'a reply used an app or a screenshot, and that cannot be repeated',
-      'calls': 'not all that the model did then was recorded',
-    }[word] ??
-    'something from that time is missing';
 
 /// The state of a test case.
 StateChip caseChip(String status, ColorScheme colors) => switch (status) {

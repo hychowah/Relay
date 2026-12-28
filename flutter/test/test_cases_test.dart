@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/relay_api.dart';
-import 'package:relay_flutter/test_cases.dart';
-import 'package:relay_flutter/version_names.dart';
+import 'package:relay_flutter/evaluation/test_cases.dart';
+import 'package:relay_flutter/evaluation/version_names.dart';
 
 import 'support/fixture.dart';
 import 'support/invented_cases.dart';

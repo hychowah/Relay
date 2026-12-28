@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/comparison_permission.dart';
-import 'package:relay_flutter/comparison_words.dart';
+import 'package:relay_flutter/evaluation/compared.dart';
+import 'package:relay_flutter/evaluation/comparison_permission.dart';
 import 'package:relay_flutter/relay_api.dart';
 
 import 'support/invented_cases.dart';

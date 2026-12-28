@@ -2,6 +2,8 @@
 // it. The numbers are the ones that Relay gives, as the command shows them.
 import 'package:material_ui/material_ui.dart';
 
+import 'case_words.dart';
+import 'compared.dart';
 import 'comparison_words.dart';
 import 'test_case_parts.dart';
 import 'version_names.dart';

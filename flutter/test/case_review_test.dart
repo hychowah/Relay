@@ -3,9 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:relay_flutter/case_story.dart';
+import 'package:relay_flutter/evaluation/case_story.dart';
+import 'package:relay_flutter/evaluation/seen_case.dart';
 import 'package:relay_flutter/relay_api.dart';
-import 'package:relay_flutter/test_cases.dart';
+import 'package:relay_flutter/evaluation/test_cases.dart';
 
 import 'support/invented_cases.dart';
 

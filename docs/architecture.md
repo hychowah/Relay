@@ -14,7 +14,8 @@ adds, moves or removes an area.
 | Shared | `shared/` | Types and provider facts for the service and web page | only `shared/` |
 | Web page | `web/` | The React browser fallback | `shared/` |
 | App bridge | `public/` | `app-bridge.js`, which apps load, and the Flutter host page | nothing |
-| Flutter client | `flutter/lib/`, except `flutter/lib/pages/` | The main client: tabs, chat, settings | its own files, the `pages.dart` of the Web page engine |
+| Flutter client | `flutter/lib/`, except `flutter/lib/pages/` and `flutter/lib/evaluation/` | The main client: tabs, chat, settings | its own files, the `pages.dart` of the Web page engine, the `test_cases.dart` of the Test case screens |
+| Test case screens | `flutter/lib/evaluation/` | Workspace menu → Test cases, on a computer only: the list, the review of a private test case, and the comparisons of versions of memory with their judging. `test_cases.dart` is its interface | the client's `relay_api.dart` and `workspace_style.dart` |
 | Web page engine | `flutter/lib/pages/` | A tab's web page on each platform: how it is made, loaded, routed (VPN tabs too) and read, with its ad blocking, downloads, pictures, site icon and back-forward list. `pages.dart` is its interface | the client's `relay_api.dart`, `relay_records.dart`, `relay_keys.dart`, `workspace_style.dart` and `tab_files.dart` |
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), a tab's kept back-forward list, the window | Flutter |
@@ -54,6 +55,9 @@ client and the web page from the same records.
   `main.dart` with one call. Its state gets its own class there (like
   `tab_memory.dart`), not fields in `workspace.dart`. Service calls go in
   `relay_api.dart`.
+- What shows or judges private test cases and comparisons: inside
+  `flutter/lib/evaluation/`. The rest of the client opens it by
+  `test_cases.dart`, its interface.
 - A feature of the web page itself: its own file inside `flutter/lib/pages/`.
   `pages.dart`, its interface, grows only when the rest of the client needs
   something new. What only uses pages, such as `browser_connection.dart`,
@@ -156,6 +160,9 @@ client and the web page from the same records.
 - The rest of the client reaches the web page engine only through
   `flutter/lib/pages/pages.dart`. Checked by "the page engine is reached only
   through its interface". Tests may import the files inside.
+- The rest of the client reaches the test case screens only through
+  `flutter/lib/evaluation/test_cases.dart`. Checked by "the test case screens
+  are reached only through their interface". Tests may import the files inside.
 - The web page engine imports only the client's files that the Areas table
   names, never the workspace, which passes in what a page needs. Checked by
   "the page engine imports nothing of the workspace".

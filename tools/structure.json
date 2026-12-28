@@ -88,6 +88,16 @@
       "allow": []
     },
     {
+      "name": "the test case screens are reached only through their interface",
+      "files": [
+        "flutter/lib/**"
+      ],
+      "forbid": "[\"'](\\./|(\\.\\./)+|package:relay_flutter/)?evaluation/(?!test_cases\\.dart[\"'])",
+      "why": "flutter/lib/evaluation/ alone knows how a private test case or a comparison is shown, reviewed and judged, so that it can change with little change to the workspace around it.",
+      "fix": "Import evaluation/test_cases.dart. When it lacks what the client needs, add that name to it; a part of these screens goes inside.",
+      "allow": []
+    },
+    {
       "name": "the page engine imports nothing of the workspace",
       "files": [
         "flutter/lib/pages/*.dart"
