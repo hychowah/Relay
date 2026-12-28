@@ -238,7 +238,11 @@ Needs an APK, on the user's word. Note the Android version.
 ## Next
 
 - The user's approval of slice 1.
-- The Analysis website: its orchestrator asks the user before it builds, also
-  whether back closes the website's own menu and dialogs first.
-- The Backtest website: its orchestrator's answer on the proposed messages.
-- Who changes `relay-stock-adapters`: the orchestrator's decision.
+- The Analysis website: its orchestrator reports that the user approved its
+  part there on 2026-12-28, closing its dialog and phone menu first included,
+  and that a worker is building it. Open until it is live on the website.
+- The Backtest website: its orchestrator reports that the messages fit, after
+  a trial in desktop Chromium, and asks the user before it builds. The website
+  must also accept the adapter at its forwarded port, which other devices use.
+- Who builds and merges the change in `relay-stock-adapters`: the user's word,
+  asked before the adapter's part of slice 5.
