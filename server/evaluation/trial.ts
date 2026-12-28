@@ -1,8 +1,6 @@
 import { MemoryError, type MemoryState } from "../memory/index.ts";
 import { type Check, type Expected, fields } from "./checks.ts";
-import type { CaseInputs } from "./inputs.ts";
-import type { Recorded } from "./recording.ts";
-import type { Found, ReplayAnswer, replays } from "./replay.ts";
+import type { Found, Missing, Past, ReplayAnswer } from "./replay.ts";
 import type { Rubric } from "./rubric.ts";
 import type { Outcome as Tried } from "./score.ts";
 
@@ -21,8 +19,8 @@ export interface Handed<I extends Given = Given> {
   otherIds: string[];
   /** What else must still be so when the result comes. */
   places?: unknown;
-  /** What the model did then, where a side plays that back. */
-  recording?: Recorded[];
+  /** What only the sides with one model get beside the inputs, by its name. */
+  forModel?: Record<string, object>;
 }
 
 /** An answer of a side. `projectId`: where it was asked. `compared`: the other projects that it was to look into, and those that the question was in at a lookup. */
@@ -70,16 +68,21 @@ export interface Timing {
   unknown: Array<"usable" | "needed" | "reply" | "answer" | "chats" | "tools" | "check" | "refused" | "elsewhere">;
 }
 
+/** A case that is tried: what can be read of it, and the checks that it is tried on. */
+export type Tested = Past & { expected: Expected; checks: Check[] };
+
 /** One way to try a case again. What is the same for each way is in `comparisons.ts`. */
 export interface Trial<I extends Given = any, O extends Outcome = any> {
-  /** What a side is given to be tried on these checks, or undefined when the case lacks something for it. A check that cannot be tried is left out. */
-  hand(replay: ReturnType<typeof replays>, checks: Check[]): Handed<I> | undefined;
+  /** What a side is given to be tried on these checks by sides with these models, or what the case lacks for it. A check that cannot be tried is left out. */
+  hand(past: Past, checks: Check[], models: string[]): Handed<I> | { lacks: Missing[] };
   /** Reads what a side sent back. Throws for what is no result. */
-  take(inputs: I, sent: Record<string, any>): Omit<O, "ms" | "there" | "used">;
+  take(inputs: I, sent: Record<string, any>): Pick<O, "answers"> & Omit<O, "ms" | "there" | "used">;
   /** What the scorer needs to know of one answer. The rest is the same for all checks of an outcome, so it is worked out once. */
-  tried(outcome: O, of: { inputs: CaseInputs; expected: Expected; checks: Check[] }): (answer: O["answers"][number], check: Check) => Tried;
+  tried(outcome: O, of: Tested): (answer: O["answers"][number], check: Check) => Tried;
   /** What to show beside the scores, where this way of trying shows any of it. */
-  timing?(outcome: O, of: { expected: Expected; checks: Check[]; replay: ReturnType<typeof replays> }): Timing | undefined;
+  timing?(outcome: O, of: Tested): Timing | undefined;
+  /** What to show of an answer beside what was found: what was saved from the message that decided the matter, and what was replied. */
+  said?(outcome: O, answer: O["answers"][number], source: string | null): { saved: Found[]; reply: string | null };
   /** What decides whether a check came out right, by its name in the rubric. */
   decides: keyof Rubric["decides"];
 }

@@ -4,7 +4,7 @@ import type { Corrected, StoredValue } from "../memory/index.ts";
 import type { Hono } from "hono";
 import { type CaseRow, Cases } from "./cases.ts";
 import { type Check, type Expected, messagesOf } from "./checks.ts";
-import { Comparisons, type ComparisonView, type FoundForCheck, type Kind } from "./comparisons.ts";
+import { Comparisons, type ComparisonView, type FoundForCheck } from "./comparisons.ts";
 import { draft } from "./draft.ts";
 import { Flags, type NewReport, type Report } from "./flags.ts";
 import { forget } from "./forgotten.ts";
@@ -12,6 +12,7 @@ import type { EvaluationHost, LiveProvider, PaidModels } from "./host.ts";
 import { type CaseInputs, exchange, inputsOf } from "./inputs.ts";
 import { unsafePlace } from "./private-folder.ts";
 import { type ListedCase, reviewRoutes } from "./review.ts";
+import type { Kind } from "./sides.ts";
 import { Usable } from "./usable.ts";
 import { type CaseView, valuesIn } from "./view.ts";
 

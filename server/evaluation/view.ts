@@ -3,7 +3,9 @@ import { type Expected, messagesOf } from "./checks.ts";
 import type { Flags, Report } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
 import { type CaseInputs, exchange } from "./inputs.ts";
-import { idsOf, type Missing, replays } from "./replay.ts";
+import { lacksMessages } from "./manager.ts";
+import { idsOf, type Missing, pastOf } from "./replay.ts";
+import { lacksLookups } from "./retrieval.ts";
 import type { Said, Searched, SeenValue, Unavailable, Usable } from "./usable.ts";
 
 /** A message with the chat it is in, unless it is gone. */
@@ -62,15 +64,15 @@ export function view(host: EvaluationHost, flags: Flags, cases: Cases, usable: U
   if (!inputs) return { ...row, reports, question, answer };
 
   const expected = cases.latest(row.id, "expected"), { data } = inputs, own = data.project?.id;
-  const { unusable, lacksRetrieval, lacksManager } = replays(host, usable, row, data, expected?.data);
+  const past = pastOf(host, usable, row, data, expected?.data);
   const named = [...new Set([expected?.data.source ?? [], ...(expected?.data.checks ?? []).map(messagesOf)].flat())];
   const searches = data.reads.flatMap(({ path, toolId }) => path === "memory_search" && toolId ? toolId : []), tools = searches.length ? chat.tools : [];
   const then = data.cutoff && own ? usable.state(data.cutoff.position, [{ botId, projectId: own }]).projects.find(({ id }) => id === own) : undefined;
   return {
-    ...row, reports, question, answer, inputs, expected, version: expected && usable.version(expected.revision), unusable, membership: cases.latest(row.id, "membership"),
+    ...row, reports, question, answer, inputs, expected, version: expected && usable.version(expected.revision), unusable: past.unusable, membership: cases.latest(row.id, "membership"),
     values: usable.values(valuesIn(data, expected?.data, reports)),
     messages: named.map((id) => ({ ...said(id), chatId: host.chatOf(id) })), searches: searches.map((id) => usable.search(id, tools)),
     page: then ? { project: then.name, version: then.page.version, text: then.page.text } : null,
-    missing: { retrieval: lacksRetrieval(), manager: lacksManager() },
+    missing: { retrieval: lacksLookups(past), manager: lacksMessages(past) },
   };
 }
