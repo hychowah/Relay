@@ -107,7 +107,7 @@
         "tools/**"
       ],
       "forbid": "[\"'`](\\.\\.?/)+(server/)?(memory|evaluation)/(?!index\\.ts[\"'`])",
-      "why": "server/memory/ alone knows how Relay remembers, so that it can change with little change to the rest; code that reaches inside it ties the two together again. One tie is left: the foreign keys of Relay's conversations and messages to memory's projects.",
+      "why": "server/memory/ alone knows how Relay remembers, so that it can change with little change to the rest; code that reaches inside it ties the two together again. One tie is left, in databases from before 2026-12-28: there `conversations` and `messages` refer to memory's `projects` by a foreign key.",
       "fix": "Import from server/memory/index.ts. When it lacks what the host needs, add that to the interface; a memory feature itself goes inside.",
       "allow": []
     },

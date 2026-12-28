@@ -57,7 +57,7 @@ const played = (recording: Recorded[]) => async ({ messageId, step, check: check
   return end.text === null ? { ms: end.ms, failed: true } : { ms: end.ms, text: end.text, played: true };
 };
 
-/** Says what a real model would be sent, and waits until the user has allowed it in Relay. The command cannot allow it, since whoever runs it, such as a coding agent, need not be the user. */
+/** Says what a real model would be sent, and waits until the user has allowed it in Relay. The command does not allow it itself, since whoever runs it, such as a coding agent, need not be the user. Nothing here prevents another program on this computer from doing so. */
 async function permitted(id: string) {
   const read = async () => (await ask("GET", `/api/comparisons/${id}`)).body as ComparisonView;
   console.log(`${asking(await read())}\nWaiting for your permission, which you give in Relay with a limit in dollars (docs/development.md says how).`);
