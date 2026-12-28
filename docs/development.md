@@ -253,9 +253,9 @@ for the first half of an answer that broke off. `store.releases` has the
 manifest and the source files of each release that ran.
 
 Each mark, and each corrected project, also becomes a private test case, one for
-an answer. No screen shows them so far, only routes: `GET /api/cases` lists them,
-with who reported each, how and when, and whether a confirmed one is kept for a
-first use, and `GET /api/cases/:id` gives one. A case
+an answer. **Workspace menu → Test cases** lists them, on a computer only. To
+review one there are only routes so far: `GET /api/cases` lists them, with who
+reported each, how and when, and whether a confirmed one is kept for a first use, and `GET /api/cases/:id` gives one. A case
 has its reports, which stand apart from its `inputs`: what the step that wrote
 the answer had, by ids, so that nothing saved, edited or released later gets in.
 Without a record of the step, `step` and `cutoff` are null. The report and the

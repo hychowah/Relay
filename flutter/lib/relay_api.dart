@@ -226,6 +226,20 @@ class RelayApi {
     'DELETE',
   );
 
+  /// The private test cases, and why this Relay makes none, if so. All that is
+  /// asked of them and of comparisons stays out of bug recordings.
+  Future<({String? off, List<Json> cases})> testCases() async {
+    final data = await _request<Json>('/api/cases', null, null, true);
+    return (
+      off: data['off'] as String?,
+      cases: (data['cases'] as List).cast<Json>(),
+    );
+  }
+
+  /// Every comparison of versions of memory with its totals, the newest first.
+  Future<List<Json>> comparisons() async =>
+      (await _request<List>('/api/comparisons', null, null, true)).cast<Json>();
+
   Future<Json> providerSettings(String? mode) =>
       _request('/api/settings/provider${mode == null ? '' : '?mode=$mode'}');
   Future<List<Json>> providerModels(Json body) async {

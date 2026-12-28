@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +17,7 @@ import 'shared_folders.dart';
 import 'stored_data.dart';
 import 'tab_memory.dart';
 import 'tab_search.dart';
+import 'test_cases.dart';
 import 'address_switching.dart';
 import 'tab_unloading.dart';
 import 'top_bar_hiding.dart';
@@ -39,6 +41,7 @@ enum WorkspaceAction {
   bots,
   projects,
   memory,
+  testCases,
   forward,
   library,
   updates,
@@ -291,6 +294,11 @@ class ShellActions {
             builder: (_) =>
                 MemoryDialog(workspace: w, onSelected: _onConversationChosen),
           );
+        case WorkspaceAction.testCases:
+          await showDialog<void>(
+            context: _context,
+            builder: (_) => TestCasesDialog(api: w.api),
+          );
         case WorkspaceAction.forward:
           await showDialog<void>(
             context: _context,
@@ -494,6 +502,13 @@ class WorkspaceMenuItems {
           action(WorkspaceAction.bots, 'Bots', Icons.smart_toy_outlined),
           action(WorkspaceAction.projects, 'Projects', projectIcon),
           action(WorkspaceAction.memory, 'Memory', Icons.bookmarks_outlined),
+          // Not on the phone yet.
+          if (defaultTargetPlatform != TargetPlatform.android)
+            action(
+              WorkspaceAction.testCases,
+              'Test cases',
+              Icons.fact_check_outlined,
+            ),
           action(WorkspaceAction.servers, 'App servers', Icons.dns_outlined),
           action(
             WorkspaceAction.folders,
