@@ -16,6 +16,10 @@ export function build(t: TestContext, changes: Record<string, ((text: string) =>
   return folder;
 }
 
+/** The files under a folder that hold a text, by their path, without what is installed or built there. */
+export const holding = (folder: string, text: string) => readdirSync(folder, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && !/(^|\/)(node_modules|build|dist|\.dart_tool)(\/|$)/.test(join(entry.parentPath, entry.name))).map((entry) => join(entry.parentPath, entry.name)).filter((path) => readFileSync(path).includes(text));
+
 /** The processes that say this in their command line. One that has ended says nothing there. */
 export const running = (text: string) => readdirSync("/proc").filter((pid) => /^\d+$/.test(pid)).filter((pid) => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(text); } catch { return false; } });
 /** A file that a side with this in its command line has in its own file system, once it is there. */

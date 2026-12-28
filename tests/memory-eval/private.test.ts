@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { build, checkout, leftInside, running } from "../fixtures/builds.ts";
+import { build, checkout, holding, leftInside, running } from "../fixtures/builds.ts";
 import { confirm, holds, housing } from "../fixtures/invented-cases.ts";
 import { served } from "../fixtures/served.ts";
 
@@ -93,9 +92,6 @@ test("a side that cannot run is named with the reason, before Relay is asked for
   assert.equal((await relay.run("--private", "retrieval", "@.", `@${kept}`)).code, 0);
 });
 
-/** Wherever a text stands in a folder. */
-const inFolder = (folder: string, text: string) => readdirSync(folder, { recursive: true, withFileTypes: true })
-  .filter((entry) => entry.isFile() && !/(^|\/)(node_modules|build|dist|\.dart_tool)(\/|$)/.test(join(entry.parentPath, entry.name))).map((entry) => join(entry.parentPath, entry.name)).filter((path) => readFileSync(path).includes(text));
 const tree = () => execFileSync("git", ["status", "--porcelain"], { cwd: checkout, encoding: "utf8" });
 
 test("nothing private is shown or left, whether a side fails, or the command is stopped or killed", async (t) => {
@@ -112,8 +108,8 @@ test("nothing private is shown or left, whether a side fails, or the command is 
   const tells = "const text = JSON.stringify(state); console.log(text); console.error(text); writeFileSync(\"left by a side\", text);";
   const faulty = (then: string) => build(t, { [memory]: (text) => `import { writeFileSync, writeSync } from "node:fs";\n${onceLoaded(`${tells} ${then}`)(text)}` });
   const clean = (shown: string) => {
-    assert.deepEqual([shown.includes(marker), inFolder(checkout, marker), tree()], [false, [], before]);
-    assert.deepEqual([inFolder(relay.temporary, marker), readdirSync(db.folder).filter((name) => !name.startsWith("relay.sqlite"))], [[], []], "Only Relay's database has it");
+    assert.deepEqual([shown.includes(marker), holding(checkout, marker), tree()], [false, [], before]);
+    assert.deepEqual([holding(relay.temporary, marker), readdirSync(db.folder).filter((name) => !name.startsWith("relay.sqlite"))], [[], []], "Only Relay's database has it");
   };
 
   // It throws, writes more than it may, or sends what the command does not expect, once in the form of a message and once not.

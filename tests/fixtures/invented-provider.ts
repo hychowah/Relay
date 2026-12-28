@@ -13,7 +13,7 @@ export function inventedProvider(script: Script, meets: (body: string) => Respon
     const usage = `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 100 } })}\n\n`, answer = await model.send(mode, path, request);
     return new Response(usage + await answer.text(), { headers: answer.headers });
   } };
-  return { sent, models: paidModels(connection) };
+  return { sent, connection, models: paidModels(connection) };
 }
 /** One request as a side's agent sends it. */
 export const request = (text: string, model = "deepseek-flash") => ({ path: "/v1/chat/completions", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, stream: true, messages: [{ role: "user", content: text }] }) });

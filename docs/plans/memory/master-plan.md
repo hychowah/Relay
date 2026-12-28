@@ -86,8 +86,8 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    replay, and the index of a past state made inside the side, with a model
    that lies among its own files. A model that lies elsewhere needs a way out
    of the side: the place for it is the message channel to the command.
-2. Slice 7, manager replay, by its [working
-   design](phases/phase-07/working/manager-replay.md):
-   - the whole acceptance test.
+2. A first `manager` comparison with a real provider needs a spending limit
+   from the user. See first whether a model that thinks at length finishes
+   within the limit for one answer.
 3. Slice 8: the screens, by [their working
    design](phases/phase-08/working/screens.md).
