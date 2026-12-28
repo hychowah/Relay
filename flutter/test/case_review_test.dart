@@ -140,6 +140,7 @@ void main() {
     final relay = await review(tester);
     relay.holdsChat = Completer();
     await tester.tap(button('Open chat'));
+    await tester.tap(button('Open chat'));
     await tester.pump();
     await tester.tap(button('Open chat'));
     await tester.pump();

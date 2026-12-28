@@ -279,11 +279,11 @@ class RelayApi {
   /// Ends a comparison that still runs, so that it sends nothing more. Gives
   /// the comparison then.
   Future<Json> endComparison(String id) =>
-      _request('/api/comparisons/$id/end', null, 'POST', true);
+      _request('/api/comparisons/$id/end', {}, 'POST', true);
 
   /// Scores the results of a comparison with the checks as they are now.
   Future<Json> scoreAgain(String id) =>
-      _request('/api/comparisons/$id/score', null, 'POST', true);
+      _request('/api/comparisons/$id/score', {}, 'POST', true);
 
   /// A test case as a person reviews it.
   Future<Json> testCase(String id) =>

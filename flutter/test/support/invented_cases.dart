@@ -55,6 +55,13 @@ class InventedCases {
             ? null
             : jsonDecode(request.body) as Json;
         sent.add(('${request.method} $path', body));
+        // As Relay does, also when there is nothing to say.
+        if (request.method == 'POST' &&
+            !(request.headers['content-type'] ?? '').startsWith(
+              'application/json',
+            )) {
+          return reply({'error': 'Send JSON.'}, 415);
+        }
         await hold?.future;
         if (dropsChanges) return http.Response('No', 502);
         final (status, data) = change(request.method, path, body);

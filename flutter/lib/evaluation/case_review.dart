@@ -265,6 +265,8 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
   /// Opens the chat, and then closes the window, unless that was closed or
   /// this test was left meanwhile.
   Future<void> openChat(String id) async {
+    // The button is off only from the next frame on.
+    if (toChat) return;
     final window = ModalRoute.of(context)!, navigator = window.navigator!;
     setState(() => toChat = true);
     try {
