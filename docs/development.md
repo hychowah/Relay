@@ -286,7 +286,7 @@ versions with numbers of its own. `missing` says what each kind of replay lacks,
 worked out at each read: `retrieval` finds and picks the values again, `manager`
 also saves them again. Each is what a [private
 comparison](#compare-on-your-own-test-cases) of that name tries, the second with
-scripted models only so far. A case shows
+scripted models or the original calls only so far. A case shows
 only why it is `unavailable` while its chat is in Trash, or when its question was
 put in another project and no report of the case is about that.
 
@@ -513,13 +513,23 @@ check after the reply before it is still running. Only when a reply in the same
 chat is not over does the next message wait, and the report says how long. The
 other questions of the case are asked at the end, 5 minutes later, each in a new
 chat. The model gets the earlier chat as it was, the same on every side; a
-search of the chats finds only that, and is marked. The time only counts: a
-script says how long it takes, and hours pass at once. Scripts are those of the
-made-up suite (`tests/fixtures/memory-eval/scripts.ts`), which know only its
-conversations. A case lacks something for this when nobody has named the
-message that decided it, when its first step is not recorded, when a message
-had a screenshot, a page or an app's view with it or its reply used an app, or
-when the bot's text has changed; the report counts these.
+search of the chats finds only that, and is marked. The time only counts, so
+hours pass at once. The model is one of two kinds:
+
+- `recorded` plays back what the original model did: its tool calls, what its
+  check saved, and how long each took. It shows what another schedule, other
+  updates or another starting project would have changed, at no cost. It cannot
+  show what a model would do with other instructions, so sides that differ in
+  the stage `extraction` are refused before a case is asked for. A side is not
+  given the recording, only each call as it comes.
+- A script of the made-up suite (`tests/fixtures/memory-eval/scripts.ts`)
+  says how long it takes, and knows only the conversations of that suite.
+
+A case lacks something for this when nobody has named the message that decided
+it, when its first step is not recorded, when a message had a screenshot, a page
+or an app's view with it or its reply used an app, or when the bot's text has
+changed. With `recorded` it also does when what the model did is not all
+recorded or says something forgotten. The report counts these.
 
 Only what a version's memory records as saved counts, with when it could be
 used and when it was needed. A value that came too late is "not there yet",

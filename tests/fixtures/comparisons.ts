@@ -18,7 +18,7 @@ export const answers = ({ questions, state }: There, finds = true) => ({ ms: 5, 
 /** What a side sends back that saved these values, at these times, and gave each to the questions of its project after that. */
 export function saidAgain(inputs: ManagerInputs, saved: Array<{ content: string; after: number; projectId: string; appliesTo?: string }> = [], text: string | null = null): ManagerResult & { ms: number } {
   const { events, questions } = inputs, saves = saved.map(({ after, appliesTo = "", ...value }) => ({ value: { key: "housing", appliesTo, ...value }, from: events[0].messageId, after, until: null }));
-  return { ms: 5, saves, lateMs: 0, lackedTool: false, answers: answers(inputs).answers.map((answer, index) => {
+  return { ms: 5, saves, lateMs: 0, lacked: [], answers: answers(inputs).answers.map((answer, index) => {
     const question = questions[index], readAt = "messageId" in question ? events.find(({ messageId }) => messageId === question.messageId)!.after : question.after;
     const found = [...answer.given, ...saves.filter(({ after, value }) => after <= readAt && value.projectId === question.projectId).map(({ value }) => value)];
     return { check: answer.check, retrieved: found, given: found, inProject: question.projectId, readAt, compared: [], text, replyMs: 10, searchedChats: false };

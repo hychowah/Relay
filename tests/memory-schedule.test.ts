@@ -48,16 +48,16 @@ test("the time stands still during work outside, hours take none, and a wait can
 });
 
 const at = "2026-12-01T09:00:00.000Z";
-type Says = (turn: Parameters<Model["reply"]>[0], wait: (ms: number) => Promise<void>) => Promise<string | null>;
+type Says = (turn: Parameters<Model["reply"]>[0], wait: (ms: number) => Promise<void>) => Promise<string>;
 /** Says these messages, 4 s apart in one chat, to Relay's own memory, and then asks these questions. */
 async function again(texts: string[], says: Says, asked: string[] = []): Promise<ManagerResult> {
   const messages = texts.map((text, index) => ({ id: `${index}`, role: "user" as const, text, createdAt: new Date(Date.parse(at) + index * 4000).toISOString() }));
   const inputs: ManagerInputs = {
     at, bots: [], state: { projects: [{ id: "hand", name: "Hand", createdAt: at, page: { version: 0, text: "" } }], memories: [], forgotten: [], gaps: [] },
-    chats: [{ id: "chat", botId: null, messages, runs: [] }], events: messages.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 4000, chosen: null })),
+    chats: [{ id: "chat", botId: null, messages, runs: [] }], events: messages.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 4000, chosen: null, begins: 0 })),
     questions: [{ check: "last", text: texts.at(-1)!, projectId: null, messageId: messages.at(-1)!.id }, ...asked.map((text, index) => ({ check: `asked ${index}`, text, projectId: "hand", botId: null, after: 300_000 }))],
   };
-  const clock = new SimulatedClock(Date.parse(at)), { memory: _, ...result } = await clock.run(sayAgain(inputs, { memoryTools, openMemory }, clock, { reply: (turn) => says(turn, clock.after), complete: async () => '{"memories":[]}' }));
+  const clock = new SimulatedClock(Date.parse(at)), { memory: _, ...result } = await clock.run(sayAgain(inputs, { memoryTools, openMemory }, clock, { reply: async (turn) => ({ text: await says(turn, clock.after) }), complete: async () => ({ text: '{"memories":[]}' }) }));
   return result;
 }
 const save = (project: string, content: string, words: string) => ({ scope: "project", project, key: "housing", content, words });
@@ -101,11 +101,11 @@ test("what a question at the end saves is no part of the result and reaches no o
 });
 
 test("an answer that ran out of words fails alone, and what a replay has no tool for is told", async () => {
-  const { answers, lackedTool } = await again(["Hello.", "Again."], async ({ messageId, state, call }) => {
+  const { answers, lacked } = await again(["Hello.", "Again."], async ({ messageId, state, call }) => {
     state();
     assert.deepEqual(call("app_discover", {}), { error: "This tool is not available now." });
     if (messageId === "1") throw new NoReply();
     return "Yes.";
   });
-  assert.deepEqual([answers[0].text, lackedTool], ["", true]);
+  assert.deepEqual([answers[0].text, lacked], ["", ["tools"]]);
 });

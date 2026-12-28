@@ -18,7 +18,7 @@ export function manager(usable: Usable): Trial<ManagerInputs, ManagerOutcome> {
   return {
     decides: "saving",
     hand: (replay, checks) => replay.lacksManager().length ? undefined : replay.manager(checks),
-    take({ state, questions, events }, { answers, saves, lateMs, lackedTool }) {
+    take({ state, questions, events }, { answers, saves, lateMs, lacked }) {
       const value = valueReader(state), projects = new Set(state.projects.map(({ id }) => id)), messages = new Set(events.map(({ messageId }) => messageId));
       const time = (sent: unknown): number => {
         if (typeof sent !== "number" || !Number.isFinite(sent)) throw invalid("A time is a number of milliseconds.");
@@ -39,7 +39,7 @@ export function manager(usable: Usable): Trial<ManagerInputs, ManagerOutcome> {
           return { check, projectId, compared: listOf(answer.compared, String).filter((id) => projects.has(id)), retrieved: listOf(answer.retrieved, value), given: listOf(answer.given, value),
             inProject, readAt: readAt === null ? null : time(readAt), text, replyMs: time(replyMs), searchedChats: searchedChats === true };
         }),
-        lateMs: time(lateMs), lackedTool: lackedTool === true,
+        lateMs: time(lateMs), lacked: (["tools", "check"] as const).filter((what) => Array.isArray(lacked) && lacked.includes(what)),
       };
       const said = [...result.saves.flatMap(({ value }) => "content" in value ? value : []), ...result.answers.flatMap(({ text }) => text ? { key: "", content: text } : [])];
       return said.length ? { ...result, answers: [...result.answers, { check: "", projectId: null, compared: [], retrieved: said, given: [], inProject: null, readAt: null, text: null, replyMs: 0, searchedChats: false }] } : result;
@@ -73,7 +73,7 @@ export function manager(usable: Usable): Trial<ManagerInputs, ManagerOutcome> {
       if (answer.text === "") unknown.push("reply");
       if (answer.text === null) unknown.push("answer");
       if (answer.searchedChats) unknown.push("chats");
-      if (outcome.lackedTool) unknown.push("tools");
+      unknown.push(...outcome.lacked);
       const known = [...before, ...knownBy(checks)];
       return {
         check: answer.check, usableMs: right.length ? Math.min(...right.map(({ after }) => after)) : null, neededMs: answer.readAt, replyMs: answer.replyMs, lateMs: outcome.lateMs, unknown,

@@ -207,7 +207,7 @@ test("a whole other memory, with tables, tools and stages of its own, takes the 
 
   // The messages said again: the model saves what the first one says in the check after its reply, 2 s later, for which this memory asks in its own words.
   const said = ["The lid is 3 mm.", "How thick is the lid?"].map((text, index) => ({ id: `message ${index}`, role: "user" as const, text, createdAt: at }));
-  const again: ManagerInputs = { at, state: inputs.state, bots: [], events: said.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 5000, chosen: null })), chats: [{ id: "chat", botId: null, messages: said, runs: [] }],
+  const again: ManagerInputs = { at, state: inputs.state, bots: [], events: said.map(({ id }, index) => ({ messageId: id, chatId: "chat", after: index * 5000, chosen: null, begins: 0 })), chats: [{ id: "chat", botId: null, messages: said, runs: [] }],
     questions: [{ check: "lid", text: said[1].text, projectId: null, messageId: said[1].id }] };
   const { saves, answers: [answer], lateMs } = await side.sayAgain(again, async ({ check, text, state }) => !check ? { ms: 100, text: state.includes("lid is 3 mm") ? "3 mm" : "Noted." }
     : { ms: 2000, text: text.includes("The lid") ? JSON.stringify([{ key: "lid", content: "The lid is 3 mm.", words: "3 mm" }]) : "[]" });

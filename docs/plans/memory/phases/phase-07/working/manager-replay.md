@@ -9,7 +9,7 @@ stands in `docs/development.md` and `docs/architecture.md`.
   the matter to the question, with their times, and the state before the first.
   A side says them again on a clock that only counts, and tells what its memory
   recorded as saved and given. Models answer from the command.
-- **Recorded**: the original run's tool calls and their times, played back by the
+- **Recorded** (done): the original run's tool calls and their times, played back by the
   command. Refused before a case is asked for when extraction differs, since
   the calls are what extraction made.
 - **Real**: OpenCode inside the side, through the side's own `Harness`. Its

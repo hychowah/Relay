@@ -62,7 +62,7 @@ const invented: ReplayInputs = {
 
 /** The same said again, with a question after it. */
 const inventedAgain: ManagerInputs = {
-  at: invented.at, state: invented.state, bots: [], events: [{ messageId: "said", chatId: "chat", after: 0, chosen: "lamp" }],
+  at: invented.at, state: invented.state, bots: [], events: [{ messageId: "said", chatId: "chat", after: 0, chosen: "lamp", begins: 0 }],
   chats: [{ id: "chat", botId: null, messages: [{ id: "said", role: "user", text: "The lamp is for the hall.", createdAt: invented.at }], runs: [] }],
   questions: [{ check: "shade", text: invented.questions[0].text, projectId: "lamp", botId: null, after: 60_000 }],
 };

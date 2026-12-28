@@ -10,6 +10,7 @@ import type { Flags } from "./flags.ts";
 import type { EvaluationHost } from "./host.ts";
 import type { CaseInputs } from "./inputs.ts";
 import { manager, type ManagerOutcome } from "./manager.ts";
+import type { Recorded } from "./recording.ts";
 import { type Found, idsOf, type ManagerAnswer, type ManagerInputs, type Missing, type ReplayInputs, replays } from "./replay.ts";
 import { retrieval } from "./retrieval.ts";
 import { rubric } from "./rubric.ts";
@@ -20,6 +21,10 @@ import { blocked } from "./view.ts";
 
 /** How a case is tried again. "retrieval": what an answer looked up, on the state of memory that it had. "manager": the messages from the one that decided the matter, from the state before it. */
 export type Kind = "retrieval" | "manager";
+/** The name of the model that plays back what the original one did. */
+const recorded = "recorded";
+/** What the sides of a comparison try a case with. `recording`: one of them needs what the model did then. */
+interface Way { kind: Kind; recording: boolean }
 
 /** One version of memory on trial. */
 export interface Side {
@@ -222,7 +227,7 @@ export class Comparisons {
   private now = () => new Date(this.host.clock.now()).toISOString();
 
   /** The parts of a case that can be used now, or why it can have no part in a comparison. */
-  private open(row: CaseRow, kind: Kind) {
+  private open(row: CaseRow, { kind, recording }: Way) {
     if (row.status !== "confirmed") return ({ preparing: "incomplete", candidate: "disputed", deferred: "disputed", dismissed: "excluded", withdrawn: "excluded" } as const)[row.status];
     if (blocked(this.host, this.flags, this.cases, row)) return "unavailable";
     const inputs = this.cases.latest(row.id, "inputs")!, expected = this.cases.latest(row.id, "expected")!;
@@ -232,9 +237,9 @@ export class Comparisons {
     // A requirement that came later says nothing of an answer from before it.
     const day = new Date(inputs.data.cutoff.at).toLocaleDateString("sv");
     const checks = expected.data.checks.filter(({ id, verified, from }) => verified && !replay.unusable.includes(id) && (!from || from <= day));
-    const given = this.trials[kind].hand(replay, checks) as Handed | undefined;
-    if (!given?.inputs.questions.length) return "incomplete";
-    const { inputs: handed, ...used } = given;
+    const given = this.trials[kind].hand(replay, checks) as Handed | undefined, played = given && recording ? replay.recording() : undefined;
+    if (!given?.inputs.questions.length || recording && !played) return "incomplete";
+    const { inputs: handed, ...used } = { ...given, ...played ? { recording: played } : {} };
     return { inputs, expected, handed, used, checks: checks.filter(({ id }) => handed.questions.some(({ check }) => check === id)) };
   }
 
@@ -243,10 +248,10 @@ export class Comparisons {
     const id = randomUUID(), leftOut: ComparisonView["leftOut"] = { incomplete: 0, disputed: 0, excluded: 0, unavailable: 0, unseen: 0 }, lacks: ComparisonView["lacks"] = {};
     const rows = caseId === undefined ? this.cases.all() : [this.cases.get(caseId) ?? []].flat();
     if (caseId !== undefined && !rows.length) throw new MemoryError("missing", "Test case not found.");
-    const chosen = rows.filter((row) => {
-      const open = this.open(row, kind), why = typeof open === "string" ? open : caseId === undefined && this.cases.latest(row.id, "membership")?.data.set === "unseen" ? "unseen" : undefined;
+    const way = wayOf(kind, sides), chosen = rows.filter((row) => {
+      const open = this.open(row, way), why = typeof open === "string" ? open : caseId === undefined && this.cases.latest(row.id, "membership")?.data.set === "unseen" ? "unseen" : undefined;
       if (why) leftOut[why]++;
-      if (why === "incomplete" && row.status === "confirmed") for (const missing of this.lacking(row, kind)) lacks[missing] = (lacks[missing] ?? 0) + 1;
+      if (why === "incomplete" && row.status === "confirmed") for (const missing of this.lacking(row, way)) lacks[missing] = (lacks[missing] ?? 0) + 1;
       return !why;
     });
     const attempts = chosen.flatMap((row) => sides.flatMap(({ times }, side) => Array.from({ length: times }, () => ({ id: randomUUID(), side, case: row.id }))));
@@ -258,9 +263,11 @@ export class Comparisons {
     });
   }
 
-  private lacking(row: CaseRow, kind: Kind): Missing[] {
+  private lacking(row: CaseRow, { kind, recording }: Way): Missing[] {
     const replay = replays(this.host, this.usable, row, this.cases.latest(row.id, "inputs")!.data, this.cases.latest(row.id, "expected")?.data);
-    return kind === "retrieval" ? replay.lacksRetrieval() : replay.lacksManager();
+    if (kind === "retrieval") return replay.lacksRetrieval();
+    const lacks = replay.lacksManager();
+    return !lacks.length && recording && !replay.recording() ? ["calls"] : lacks;
   }
 
   private attempt(id: string, status: AttemptStatus) {
@@ -281,27 +288,28 @@ export class Comparisons {
   }
 
   /** Hands out the inputs of an attempt, once. */
-  startAttempt(id: string): ReplayInputs | ManagerInputs {
-    const { caseId, comparisonId } = this.attempt(id, "waiting"), open = this.open(this.cases.get(caseId)!, this.kindOf(comparisonId));
+  startAttempt(id: string): ReplayInputs | ManagerInputs & { recording?: Recorded[] } {
+    const { caseId, comparisonId, side } = this.attempt(id, "waiting"), open = this.open(this.cases.get(caseId)!, this.wayOf(comparisonId));
     if (typeof open === "string") {
       this.setStatus(id, "ended");
       throw conflict(changed);
     }
     this.db.prepare("UPDATE case_attempts SET status = 'running', inputs_revision = ?, expected_revision = ?, handed = ? WHERE id = ?")
       .run(open.inputs.revision, open.expected.revision, this.handedHash(open), id);
-    return open.handed as ReplayInputs | ManagerInputs;
+    const { recording } = open.used;
+    return { ...open.handed as ReplayInputs | ManagerInputs, ...recording && this.comparison(comparisonId).sides[side].model === recorded ? { recording } : {} };
   }
 
   /** Takes the result of an attempt and scores it, unless anything that it was given is not the same any more. Then nothing of it stays. */
   finishAttempt(id: string, sent: unknown) {
-    const { caseId, comparisonId, handed } = this.attempt(id, "running"), kind = this.kindOf(comparisonId), open = this.open(this.cases.get(caseId)!, kind);
+    const { caseId, comparisonId, handed } = this.attempt(id, "running"), way = this.wayOf(comparisonId), open = this.open(this.cases.get(caseId)!, way);
     if (typeof open === "string" || this.handedHash(open) !== handed) {
       this.setStatus(id, "ended");
       throw conflict(changed);
     }
     const body = fields(sent);
     if (body.failed === true) return this.setStatus(id, "failed");
-    const taken = this.trials[kind].take(open.handed, body) as Pick<Outcome, "answers">, there = open.handed.state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId));
+    const taken = this.trials[way.kind].take(open.handed, body) as Pick<Outcome, "answers">, there = open.handed.state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId));
     const { messageIds, quotedIds, otherIds } = open.used, hasOwn = textsOf(taken).length > 0, { source } = open.expected.data;
     const outcome: Outcome = {
       ms: Number.isFinite(body.ms) ? Math.round(body.ms) : 0, there, ...taken,
@@ -320,7 +328,7 @@ export class Comparisons {
 
   /** Scores an attempt against the checks and the rubric as they are now, unless that gives the last judgement again. */
   private judge(attempt: Attempt) {
-    const { id, caseId, comparisonId, outcome } = attempt, row = this.cases.get(caseId)!, kind = this.kindOf(comparisonId), trial = this.trials[kind], open = this.open(row, kind);
+    const { id, caseId, comparisonId, outcome } = attempt, row = this.cases.get(caseId)!, way = this.wayOf(comparisonId), trial = this.trials[way.kind], open = this.open(row, way);
     if (typeof open === "string" || !outcome) return;
     const last = this.judgements(id).findLast(({ by }) => by === "relay"), rules = hash(JSON.stringify(rubric)), { revision, data } = open.expected;
     const tried = trial.tried(outcome, { inputs: open.inputs.data, expected: data, checks: open.checks });
@@ -366,7 +374,10 @@ export class Comparisons {
     return { ...rest as Pick<ComparisonView, "at" | "status"> & { attempts: number }, ...{ kind: "retrieval" as const, lacks: {}, ...JSON.parse(data as string) as { sides: Array<Omit<Side, "times"> & Partial<Side>> } & Pick<ComparisonView, "leftOut"> & Partial<Pick<ComparisonView, "kind" | "lacks">> } };
   }
 
-  private kindOf = (id: string) => this.comparison(id).kind;
+  private wayOf(id: string): Way {
+    const { kind, sides } = this.comparison(id);
+    return wayOf(kind, sides);
+  }
 
   /** What a side was found to do on the checks that count now. Undefined for one that has no result, `outdated` for the checks whose result does not hold. */
   private judged(attempt: Attempt, { checks, handed }: { checks: Check[]; handed: Given }): { checks: ComparedCheck[]; timing?: Timing; outdated: string[]; chatSearch: boolean | null } | undefined {
@@ -390,7 +401,7 @@ export class Comparisons {
     const totals = sides.map((side) => ({ ...side, times: side.times ?? 1, right: 0, wrong: 0, notThere: 0, outOfReach: 0, toReview: 0, better: 0 }));
     let counted = 0, outdated = 0;
     const cases = [...new Set(attempts.map(({ caseId }) => caseId))].map((caseId): ComparisonView["cases"][number] => {
-      const row = this.cases.get(caseId)!, key = `${comparison.kind} ${caseId}`, open = opened.get(key) ?? this.open(row, comparison.kind), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side);
+      const row = this.cases.get(caseId)!, way = wayOf(comparison.kind, sides), key = `${JSON.stringify(way)} ${caseId}`, open = opened.get(key) ?? this.open(row, way), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side);
       opened.set(key, open);
       const found = own.map((attempt) => typeof open === "string" ? undefined : this.judged(attempt, open));
       if (found.length === totals.reduce((sum, { times }) => sum + times, 0) && found.every((tried) => tried !== undefined)) {
@@ -428,7 +439,7 @@ export class Comparisons {
 
   /** What an attempt found, for each check whose result holds. Nothing else of a comparison has text of a case. */
   found(id: string): FoundForCheck[] {
-    const attempt = this.attempt(id, "done"), open = this.open(this.cases.get(attempt.caseId)!, this.kindOf(attempt.comparisonId));
+    const attempt = this.attempt(id, "done"), open = this.open(this.cases.get(attempt.caseId)!, this.wayOf(attempt.comparisonId));
     if (typeof open === "string") throw conflict("This test case cannot be used now.");
     const { usable } = this, judged = this.judged(attempt, open)?.checks ?? [];
     const shown = (list: Array<Fact | Found>) => list.flatMap((item): Shown[] => "content" in item ? [item] : "versionId" in item ? usable.values([item.versionId]) : []);
@@ -475,7 +486,7 @@ export class Comparisons {
       return c.body(null, 204);
     });
     app.post("/api/attempts/:id/verdicts", async (c) => {
-      const attempt = this.attempt(c.req.param("id"), "done"), { check, result: verdict } = fields(await c.req.json()), open = this.open(this.cases.get(attempt.caseId)!, this.kindOf(attempt.comparisonId));
+      const attempt = this.attempt(c.req.param("id"), "done"), { check, result: verdict } = fields(await c.req.json()), open = this.open(this.cases.get(attempt.caseId)!, this.wayOf(attempt.comparisonId));
       if (typeof open === "string") throw conflict("This test case cannot be used now.");
       if (verdict !== "right" && verdict !== "wrong") throw invalid("Choose right or wrong.");
       if (!this.judged(attempt, open)?.checks.some(({ id }) => id === check)) throw invalid("Choose a check that was scored.");
@@ -494,6 +505,8 @@ function readSide(sent: unknown): Side {
     throw invalid("A side has a name and the description of its memory.");
   return { name, ...model === undefined ? {} : { model }, times, memory: { contract, rest, stages: Object.fromEntries(Object.entries<{ id: string; contract: number } | null>(stages).map(([stage, made]) => [stage, made && { id: made.id, contract: made.contract }])) } };
 }
+
+const wayOf = (kind: Kind, sides: Array<Pick<Side, "model">>): Way => ({ kind, recording: sides.some(({ model }) => model === recorded) });
 
 /** What is not the same in every side. A stage that one side does not have differs too. */
 function differing(sides: Array<Side["memory"]>): string[] {

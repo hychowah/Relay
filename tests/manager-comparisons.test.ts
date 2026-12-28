@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ComparisonView, FoundForCheck, ManagerInputs } from "../server/evaluation/index.ts";
+import type { ComparisonView, FoundForCheck, ManagerInputs, Recorded } from "../server/evaluation/index.ts";
 import { answers, made, type Made, manager, saidAgain, sides, start } from "./fixtures/comparisons.ts";
 import { confirm, exception, holds, type open } from "./fixtures/invented-cases.ts";
 
@@ -21,7 +21,7 @@ test("a side is given the messages at their times and the state before the first
   later(1000);
   await confirm(db, id);
   const made = await compare(db), inputs = await start(db, made.attempts[0]) as ManagerInputs, text = JSON.stringify(inputs);
-  assert.deepEqual(inputs.events, [{ messageId: decided.messageId, chatId: said.id, after: 0, chosen: hand }, { messageId: run.messageId, chatId: asked.id, after: 4000, chosen: hand }]);
+  assert.deepEqual(inputs.events, [{ messageId: decided.messageId, chatId: said.id, after: 0, chosen: hand, begins: 0 }, { messageId: run.messageId, chatId: asked.id, after: 4000, chosen: hand, begins: 0 }]);
   assert.deepEqual(inputs.questions.map((question) => ["messageId" in question ? question.messageId : question.after, question.projectId]), [[run.messageId, hand], [304_000, hand], [304_000, hand], [304_000, arm]]);
   assert.deepEqual(inputs.chats.map(({ id, messages }) => [id, messages.map(({ role }) => role)]), [[asked.id, ["user"]], [said.id, ["user", "assistant"]]]);
   assert.ok(text.includes(production.versionId) && inputs.state.memories.length === 2);
@@ -44,7 +44,7 @@ test("a value saved in time wins over a late one, whatever the answers say, and 
   await send(db, silent.attempts[0], saidAgain(inputs[0], [bench(hand, 3000)]));
   // It saved the right number under words that only a person can judge, another value, and something nobody named; it does not tell when it was read, and looked in the chats.
   const other = saidAgain(inputs[1], [{ ...bench(hand, 0), content: "The housing was 20 mm, not 21." }, { projectId: hand, content: "The colour is red.", after: 50 }], "");
-  await send(db, silent.attempts[1], { ...other, lackedTool: true, answers: other.answers.map((answer) => ({ ...answer, readAt: null, searchedChats: true })) });
+  await send(db, silent.attempts[1], { ...other, lacked: ["tools"], answers: other.answers.map((answer) => ({ ...answer, readAt: null, searchedChats: true })) });
   const timings = (await view(db, silent)).cases[0].sides.map(({ timing }) => timing!);
   assert.deepEqual(timings.map(({ usableMs, unknown }) => [usableMs, unknown]), [[3000, ["answer"]], [null, ["usable", "needed", "reply", "chats", "tools"]]]);
   assert.equal(timings[1].alsoSaved, 1);
@@ -152,4 +152,51 @@ test("the times go with the check that they are about, once it expects something
   const { version, expected } = await look();
   await db.request("PUT", `/api/cases/${id}/checks`, { version, checks: expected.data.checks.map((check, index) => index ? check : { ...check, expects: { versionId: production.versionId }, forbids: [] }) });
   assert.equal((await view(db, made)).cases[0].sides[0].timing, undefined);
+});
+
+test("what the model did then goes only to a side that plays it back, whole or not at all", async (t) => {
+  const { db, id, hand, late, decided, run, later } = await exception(t), playing = { kind: "manager", sides: [{ ...made("a"), model: "recorded" }, { ...made("b"), model: "script" }] };
+  await confirm(db, id);
+  const first = await compare(db, playing), [{ recording, ...inputs }, other] = [await start(db, first.attempts[0]), await start(db, first.attempts[1])] as Array<ManagerInputs & { recording: Recorded[] }>;
+  assert.deepEqual(inputs, other);
+  assert.ok(!JSON.stringify(inputs).includes(late.content));
+  assert.deepEqual(recording.map(({ messageId, steps, end }) => [messageId, steps, end]), [[decided.messageId, [], { ms: 1000, text: "Noted." }], [run.messageId, [], { ms: 0, text: "The housing is 18 mm." }]]);
+  assert.deepEqual([recording[0].check!.ms, recording[0].check!.whole, (recording[0].check!.saved![0] as { content: string }).content, recording[1].check], [9000, true, late.content, { ms: 0, saved: [], whole: true }]);
+
+  // A question whose answer took three steps, the first two with calls.
+  const chat = db.chat("steps", hand), asking = db.store.startRun(chat.id, "Which housing, again?", "device", "tab");
+  later(200);
+  const step = db.step("steps");
+  later(300);
+  await db.tool("steps", "memory_search", { query: "housing" }, step);
+  await db.tool("steps", "memory_search", { query: "bench" }, step);
+  later(50);
+  db.step("steps");
+  later(400);
+  db.store.message(chat.id, { id: "third", role: "assistant", text: "It is 20 mm.", createdAt: new Date().toISOString() });
+  db.store.steps.completed(asking.id, "third");
+  db.store.finishRun(asking.id, "completed");
+  await db.flag(chat, "third");
+  db.store.evaluation.prepare();
+  const second = (await db.cases())[1].id, lookAt = () => db.request("GET", `/api/cases/${second}`);
+  const { version } = await db.request("PUT", `/api/cases/${second}/source`, { version: (await lookAt()).version, messageId: asking.messageId });
+  await db.request("PUT", `/api/cases/${second}/checks`, { version, checks: [{ ...(await lookAt()).expected.data.checks[0], id: "one", role: "flagged", question: { messageId: asking.messageId }, expects: { versionId: late.versionId }, forbids: [], source: null, verified: true }] });
+  await db.request("POST", `/api/cases/${second}/review`, { version: (await lookAt()).version, decision: "confirm" });
+  const whole = await compare(db, { ...playing, case: second }), again = await start(db, whole.attempts[0]);
+  assert.equal(again.events[0].begins, 200);
+  assert.deepEqual(again.recording, [{ messageId: asking.messageId, steps: [{ ms: 300, calls: [{ tool: "memory_search", input: { query: "housing" } }, { tool: "memory_search", input: { query: "bench" } }], rest: 50 }], end: { ms: 400, text: "It is 20 mm." }, check: null }]);
+});
+
+test("calls that were not all recorded, or say something forgotten, keep a case from being played back and from nothing else", async (t) => {
+  const { db, id, hand, decided } = await exception(t), playing = { ...manager, sides: manager.sides.map((side) => ({ ...side, model: "recorded" })) };
+  await confirm(db, id);
+  // The model tried to save more than the user had said, which Relay refused.
+  const { db: raw } = db.store as unknown as { db: import("node:sqlite").DatabaseSync }, tool = db.store.startTool(decided.id, "memory_save", { scope: "project", project: "Robot hand", key: "colour", content: "Zinnober", words: "Zinnober" }, 1);
+  raw.prepare("UPDATE tools SET data = json_set(data, '$.createdAt', '2026-12-01T09:01:00.500Z') WHERE id = ?").run(tool.id);
+  db.store.finishTool(tool.id, { error: "The user did not say that." });
+  const lacks = async (body: object) => { const { cases, lacks } = await view(db, await compare(db, body)); return [cases.length, lacks]; };
+  assert.deepEqual(await lacks(playing), [1, {}]);
+  const paint = await db.byHand("paint", "Zinnober", { projectId: hand });
+  await db.request("DELETE", `/api/memories/${paint.id}`);
+  assert.deepEqual([await lacks(playing), await lacks(manager)], [[0, { calls: 1 }], [1, {}]]);
 });

@@ -1,6 +1,7 @@
 import { MemoryError, type MemoryState } from "../memory/index.ts";
 import { type Check, type Expected, fields } from "./checks.ts";
 import type { CaseInputs } from "./inputs.ts";
+import type { Recorded } from "./recording.ts";
 import type { Found, ReplayAnswer, replays } from "./replay.ts";
 import type { Rubric } from "./rubric.ts";
 import type { Outcome as Tried } from "./score.ts";
@@ -20,6 +21,8 @@ export interface Handed<I extends Given = Given> {
   otherIds: string[];
   /** What else must still be so when the result comes. */
   places?: unknown;
+  /** What the model did then, where a side plays that back. */
+  recording?: Recorded[];
 }
 
 /** An answer of a side. `projectId`: where it was asked. `compared`: the other projects that it was to look into, and those that the question was in at a lookup. */
@@ -59,8 +62,9 @@ export interface Timing {
    * not tell when it was read. "reply": none came. "answer": no model answered,
    * so only what it would have been given is known. "chats": the model looked in
    * the chats, so its answer need not come from memory. "tools": it called one that a replay does not have.
+   * "check": a recording does not tell what a check would have said.
    */
-  unknown: Array<"usable" | "needed" | "reply" | "answer" | "chats" | "tools">;
+  unknown: Array<"usable" | "needed" | "reply" | "answer" | "chats" | "tools" | "check">;
 }
 
 /** One way to try a case again. What is the same for each way is in `comparisons.ts`. */

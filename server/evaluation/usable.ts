@@ -29,9 +29,10 @@ const seen = " seen";
 /**
  * What a case may use of the user's records: each answer is the content, or
  * why it must not be used. What says something forgotten stays where it is in
- * Relay, and only its id is kept here: messages, searches, bots, versions of a
- * page, values whose words say more than they hold, and runs under way, whose
- * reply and searches can say what the model was given before. So whatever a
+ * Relay, and only its id is kept here: messages, calls of the tools for memory,
+ * projects and earlier chats, bots, versions of a page, values whose words say
+ * more than they hold, and runs under way, whose reply and calls can say what
+ * the model was given before. So whatever a
  * person is shown or a model is given of a case is read here and not from the
  * host. Two places read text there to choose: `draft.ts` what to propose, whose
  * checks hold ids and a question made of a memory's name, and `review.ts` which
@@ -62,6 +63,12 @@ export class Usable {
     const call = tools.find((tool) => tool.id === id);
     if (!call) return { id, unavailable: "gone" };
     return this.forgottenAt(id) || this.forgottenAt(call.runId) ? { id, unavailable: "forgotten" } : { id, query: String((call.input as { query?: unknown }).query ?? "") };
+  }
+
+  /** Whether one of these calls of a chat can still be used: neither it nor its answer says something forgotten, and a forget has not emptied it. */
+  call(id: string, tools: ToolRecord[]): { id: string } | { id: string; unavailable: Unavailable } {
+    const { runId, name, input, output } = tools.find((tool) => tool.id === id)!, emptied = (output as { forgotten?: true } | null)?.forgotten || name === "memory_save" && (input as { content?: unknown }).content === undefined;
+    return emptied || this.forgottenAt(id) || this.forgottenAt(runId) ? { id, unavailable: "forgotten" } : { id };
   }
 
   /** The values with these ids, in order. One whose words say something forgotten comes without them. */

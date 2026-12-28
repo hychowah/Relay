@@ -5,7 +5,7 @@
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import type { ComparisonView, Kind, ManagerInputs, ReplayInputs } from "../../server/evaluation/index.ts";
+import type { ComparisonView, Kind, ManagerInputs, Recorded, ReplayInputs } from "../../server/evaluation/index.ts";
 import type { Source } from "../../server/releases.ts";
 import type { Script } from "./models.ts";
 import { report } from "./private-report.ts";
@@ -42,7 +42,15 @@ interface Run {
 const scripted = (script: Script) => async (step: Step): Promise<Does> => {
   let ms = 0;
   const answer = await script(step, async (more) => { ms += more; });
-  return typeof answer === "string" ? { ms, text: answer } : { ms, ...answer };
+  return typeof answer === "string" ? { ms, text: answer } : { ms, calls: [answer], rest: 0 };
+};
+
+/** What the model did then, as a model. Only a question that was not asked then gets no answer. */
+const played = (recording: Recorded[]) => async ({ messageId, step, check: checks }: Step): Promise<Does> => {
+  const { steps, end, check } = recording.find((one) => one.messageId === messageId) ?? { steps: [], end: { ms: 0, text: "" }, check: null };
+  if (checks) return { ms: check?.ms ?? 0, text: check?.saved ? JSON.stringify({ memories: check.saved }) : "", lacked: !check?.whole };
+  if (step <= steps.length) return steps[step - 1];
+  return end.text === null ? { ms: end.ms, failed: true } : { ms: end.ms, text: end.text, played: true };
 };
 
 /** Runs every attempt, four at a time, and gives the id of the comparison. */
@@ -51,8 +59,8 @@ async function compare(run: Run, kind: Kind, names: string[], scripts: Record<st
     try { return readSide(name, kind); }
     catch (error) { throw new Refused((error as Error).message); }
   });
-  const unknown = wanted.find(({ model }) => model !== undefined && !Object.hasOwn(scripts, model));
-  if (unknown) throw new Refused(`Unknown model ${unknown.model}. Known: ${Object.keys(scripts).join(", ")}.`);
+  const unknown = wanted.find(({ model }) => model !== undefined && model !== "recorded" && !Object.hasOwn(scripts, model));
+  if (unknown) throw new Refused(`Unknown model ${unknown.model}. Known: recorded, ${Object.keys(scripts).join(", ")}.`);
   const ready: ReadySide[] = [], out: string[] = [];
   for (const side of wanted) {
     try { ready.push(await run.sides.ready(side)); }
@@ -61,6 +69,8 @@ async function compare(run: Run, kind: Kind, names: string[], scripts: Record<st
       out.push(`${side.name} is unavailable: ${error.message}`);
     }
   }
+  const reading = new Set(ready.flatMap(({ memory }, index) => wanted[index].model === "recorded" ? memory.stages.extraction?.id ?? "none" : []));
+  if (!out.length && (reading.size > 1 || reading.has("none"))) out.push("With the recorded model the sides must have the same stage \"extraction\": what the model saved then came of the instructions in it, so nothing here can show what others would do. Name a model that answers.");
   if (out.length) throw new Refused(`${out.join("\n")}\nNo case was asked for.`);
 
   run.asked = ask("POST", "/api/comparisons", { kind, sides: ready.map(({ name, memory }, index) => ({ name, model: wanted[index].model, times: wanted[index].times, memory })), case: caseId }, [404, 409]);
@@ -70,11 +80,13 @@ async function compare(run: Run, kind: Kind, names: string[], scripts: Record<st
   run.comparison = id;
 
   async function attempt({ id, side }: (typeof attempts)[number]) {
-    const { body: inputs } = await ask("POST", `/api/attempts/${id}/start`, undefined, [404, 409]) as { body?: ReplayInputs | ManagerInputs };
+    const { body: inputs } = await ask("POST", `/api/attempts/${id}/start`, undefined, [404, 409]) as { body?: ReplayInputs | ManagerInputs & { recording?: Recorded[] } };
     // What it needs is gone, and Relay has noted that.
     if (!inputs) return;
     const began = performance.now();
-    const tried = "events" in inputs ? ready[side].sayAgain(inputs, scripted(scripts[wanted[side].model!])) : ready[side].lookUp(inputs);
+    const tried = !("events" in inputs) ? ready[side].lookUp(inputs) : (({ recording, ...given }) =>
+      // A side is not given the recording, which holds what the old memory was told.
+      ready[side].sayAgain(given, recording ? played(recording) : scripted(scripts[wanted[side].model!])))(inputs);
     const result = await tried.then((result) => ({ ms: performance.now() - began, ...result, memory: undefined }), () => ({ failed: true }));
     // A stop ends the attempt, which did not fail.
     if (run.sides.closed) return;

@@ -91,3 +91,48 @@ test("nothing private is shown or left when a side fails or is stopped while the
   assert.deepEqual([holds(db, production.versionId).filter((name) => name.startsWith("case_attempts")), (await relay.comparison(shown)).counted], [[], 0]);
   assert.ok(late);
 });
+
+test("with the original calls played back, versions that differ in their schedule, updates or starting project can be told apart", async (t) => {
+  const { db, id } = await exception(t, { chosen: false });
+  await confirm(db, id);
+  const relay = await served(t, db), other = (path: string, change: (text: string) => string) => build(t, { [path]: change });
+  const short = other(schedule, (text) => text.replace("checkTime: 30_000", "checkTime: 5000"));
+  // It takes no exception, and it starts every message in no project.
+  const plain = other("server/memory/stages/updates.ts", (text) => text.replace("standing(versions, today) {", "standing(versions, today) {\n    versions = versions.filter(({ words }) => !words?.includes(\"only\"));"));
+  const none = other("server/memory/stages/routing.ts", (text) => text.replace("{ projectId: last,", "{ projectId: null,"));
+  const { code, shown } = await relay.run("--private", "manager", "recorded", `recorded+schedule=${short}`, `recorded+updates=${plain}`, `recorded+routing=${none}`);
+  assert.equal(code, 0, shown);
+  const view = await relay.comparison(shown), sides = flagged(view);
+  // The first does what Relay did: its check took 9 s after a reply of 1 s.
+  assert.deepEqual([sides[0].timing.usableMs, sides[0].timing.neededMs, sides[0].timing.unknown], [10_000, 4000, ["answer"]]);
+  assert.deepEqual(sides.map(({ timing }) => timing.usableMs), [10_000, null, null, null]);
+  assert.deepEqual(results(view).map(([first]) => first), ["not ready", "wrong", "wrong", "wrong"]);
+  assert.match(shown, /The model's original calls were played back/);
+  assert.match(shown, /not known: what a model would answer/);
+  for (const [name, folder] of [["schedule", short], ["updates", plain], ["routing", none]])
+    assert.equal((await relay.comparison((await relay.run("--private", "manager", "recorded", `recorded+${name}=${folder}`)).shown)).cause, name);
+});
+
+test("each original call comes at its time, and a check that was never made is not known", async (t) => {
+  const { db, id, decided, look } = await exception(t, { inReply: true });
+  // The model was given the value, so nothing tells Relay by itself which message matters.
+  await db.request("PUT", `/api/cases/${id}/source`, { version: (await look()).version, messageId: decided.messageId });
+  await confirm(db, id);
+  const relay = await served(t, db), { code, shown } = await relay.run("--private", "manager", "recorded", "recorded@.");
+  assert.equal(code, 0, shown);
+  const [{ timing }] = flagged(await relay.comparison(shown));
+  // The wait before the first step, both steps up to their calls, and the time between them.
+  assert.deepEqual([timing.usableMs, timing.neededMs, timing.unknown], [200 + 300 + 100 + 200, 4000, ["answer", "check"]]);
+  assert.match(shown, /what the model would have said in a check/);
+});
+
+test("versions that differ in what they tell the model to save cannot be compared by its original calls, and no case is asked for", async (t) => {
+  const { db, id } = await exception(t);
+  await confirm(db, id);
+  const relay = await served(t, db), { code, shown } = await relay.run("--private", "manager", "recorded", `recorded+extraction=${leaves(t)}`);
+  assert.equal(code, 1);
+  assert.match(shown, /must have the same stage "extraction".*\nNo case was asked for\./);
+  assert.deepEqual(relay.asked, []);
+  // One that a model answers can differ there.
+  assert.equal((await relay.run("--private", "manager", "recorded", `script-guided+extraction=${leaves(t)}`)).code, 0);
+});

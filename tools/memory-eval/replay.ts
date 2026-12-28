@@ -15,6 +15,8 @@ import { SimulatedClock } from "./schedule.ts";
 export interface Step {
   /** The message that it answers or checks. */
   messageId: string;
+  /** Which step of the answer, from 1. 0: the check. */
+  step: number;
   check: boolean;
   /** The user's message, or the check's whole prompt. */
   text: string;
@@ -24,8 +26,8 @@ export interface Step {
   results: string[];
 }
 
-/** What it does after `ms` milliseconds: it ends the reply, calls a tool, or fails. */
-export type Does = { ms: number } & ({ text: string } | { tool: string; input: unknown } | { failed: true });
+/** What it does after `ms` milliseconds: it ends the reply, calls tools, of which the next step comes `rest` milliseconds later, or fails. `played`, `lacked`: see `Model`. */
+export type Does = { ms: number } & ({ text: string; played?: boolean; lacked?: boolean } | { calls: Array<{ tool: string; input: unknown }>; rest: number } | { failed: true });
 
 /** What it is given: a lookup to repeat, or messages to say again. */
 export type Given = { retrieval: ReplayInputs } | { manager: ManagerInputs } | { does: Does; of: number };
@@ -72,16 +74,18 @@ async function sayThem(inputs: ManagerInputs): Promise<Sent> {
     return next;
   };
   const model: Model = {
-    async reply({ messageId, text, state, call }) {
+    async reply({ messageId, text, begins, state, call }) {
+      await clock.after(begins);
       for (const results: string[] = [];;) {
-        const { guidance, workspace } = state(), next = await does({ messageId, check: false, text, state: `${guidance}\n${JSON.stringify(workspace)}`, results });
-        if ("text" in next) return next.text;
-        results.push(JSON.stringify(call(next.tool, next.input)));
+        const { step, guidance, workspace } = state(), next = await does({ messageId, step, check: false, text, state: `${guidance}\n${JSON.stringify(workspace)}`, results });
+        if ("text" in next) return next;
+        for (const { tool, input } of next.calls) results.push(JSON.stringify(call(tool, input)));
+        await clock.after(next.rest);
       }
     },
     async complete(messageId, prompt, signal) {
-      const next = await does({ messageId, check: true, text: prompt, state: "", results: [] }, signal);
-      return "text" in next ? next.text : "";
+      const next = await does({ messageId, step: 0, check: true, text: prompt, state: "", results: [] }, signal);
+      return "text" in next ? next : { text: "" };
     },
   };
   return clock.run(sayAgain(inputs, module, clock, model));
