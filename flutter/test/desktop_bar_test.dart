@@ -216,7 +216,7 @@ void main() {
       await tester.pumpAndSettle();
       expect((browser.page! as FakePage).navigated, ['example.org']);
       expect(f.history.where((call) => call.startsWith('POST')), [
-        'POST /api/browser-history/typed {"url":"https://example.com/desk"}',
+        'POST /api/browser-history/typed {"url":"https://example.org"}',
       ]);
       await tester.pumpWidget(const SizedBox());
     },

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -152,5 +153,68 @@ void main() {
     expect(after.navigated, isEmpty, reason: 'only the view loads it');
     expect(after.lastCommand!['intent']['state']['url'], 'example.org/a');
     expect(f.acks.single['status'], 'applied');
+  });
+
+  test('a tab the agent could not move to VPN keeps its address', () async {
+    SharedPreferences.setMockInitialValues({
+      'vpnSites': ['example.org'],
+    });
+    final f = Fixture(vpnPrefs: await SharedPreferences.getInstance())
+      ..current = 'c';
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final tab = await f.w.openApp(f.w.apps[0]);
+    await f.w.openTyped('https://other.test/');
+    final hold = f.holdPages = Completer<void>();
+    f.commands = [
+      {
+        ...f.command('show', 'browser'),
+        'intent': {
+          'viewId': 'browser',
+          'state': {'url': 'example.org/a'},
+        },
+      },
+    ];
+    final asked = f.w.refresh();
+    await pumpEventQueue();
+    (tab.page! as FakePage).url = 'about:blank';
+    expect(tab.address, 'https://other.test/');
+    hold.completeError('No web view');
+    await asked;
+    await pumpEventQueue();
+    expect(f.acks.single['status'], 'failed');
+    expect((tab.page, tab.address), (null, 'https://other.test/'));
+    expect((tab.vpn, tab.reloadFailed), (true, true));
+  });
+
+  test('an agent view does not follow a user who switched VPN off', () async {
+    SharedPreferences.setMockInitialValues({
+      'vpnSites': ['example.org'],
+    });
+    final f = Fixture(vpnPrefs: await SharedPreferences.getInstance())
+      ..current = 'c';
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final tab = await f.w.openApp(f.w.apps[0]);
+    final hold = f.holdPages = Completer<void>();
+    f.commands = [
+      {
+        ...f.command('show', 'browser'),
+        'intent': {
+          'viewId': 'browser',
+          'state': {'url': 'example.org/a'},
+        },
+      },
+    ];
+    final asked = f.w.refresh();
+    await pumpEventQueue();
+    expect(tab.vpn, isTrue);
+    f.holdPages = null;
+    await f.w.toggleVpn();
+    hold.complete();
+    await asked;
+    await pumpEventQueue();
+    expect((tab.vpn, (tab.page! as FakePage).lastCommand), (false, null));
+    expect(f.acks.single['status'], 'stale');
   });
 }

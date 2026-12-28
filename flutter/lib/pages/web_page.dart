@@ -404,6 +404,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   // Until its first document, a web view without a start page is white,
   // which would flash in dark mode.
   late bool _empty = !spec.startPage;
+  @override
+  bool get failedEmpty => loadFailed && _empty;
   // The address this tab last counted as a visit. While a load is under way
   // its address may still pass through redirects; only the finished page counts.
   String? _visited;

@@ -232,7 +232,7 @@ void main() {
       expect(page.keyboardTaken, taken + 1);
       expect(
         f.history.last,
-        'POST /api/browser-history/typed {"url":"https://example.com/desk"}',
+        'POST /api/browser-history/typed {"url":"https://www.google.com/search?q=exa"}',
       );
 
       await type('exa');
@@ -376,7 +376,7 @@ void main() {
       expect(page.navigated, ['http://www.example.com/']);
       expect(
         f.history.last,
-        'POST /api/browser-history/typed {"url":"https://example.com/desk"}',
+        'POST /api/browser-history/typed {"url":"http://www.example.com/"}',
       );
       await editAddress();
       await edit(shown('e'));
@@ -564,7 +564,7 @@ void main() {
 
       Future<void> commandClickTab() async {
         await tester.sendKeyDownEvent(command);
-        await tester.tap(find.byType(TabResultTile));
+        await tester.tap(find.widgetWithText(TabResultTile, 'News today'));
         await tester.sendKeyUpEvent(command);
         await tester.pumpAndSettle();
       }

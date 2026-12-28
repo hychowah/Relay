@@ -503,13 +503,10 @@ void main() {
     expect(f.w.tabs, hasLength(4));
     expect(f.w.active!.isBrowser, isTrue);
     await pumpEventQueue();
-    expect(
-      f.history.where((call) => call.startsWith('POST')),
-      List.filled(
-        3,
-        'POST /api/browser-history/typed {"url":"https://example.com/desk"}',
-      ),
-    );
+    expect(f.history.where((call) => call.startsWith('POST')), [
+      for (final site in ['example.org', 'example.net', 'example.com'])
+        'POST /api/browser-history/typed {"url":"https://$site"}',
+    ]);
   });
 
   test('a request without context presents in the app already open', () async {
@@ -610,16 +607,14 @@ void main() {
     final room = await f.w.openApp(f.w.apps[1]);
     // Each time it is shown while the network is down, so it stays unloaded.
     Future<void> failedWhileShown() async {
+      final address = reading.address;
       f.w.select(room);
       f.w.unload(reading);
       FakePage.navigateError = StateError('No network');
       f.w.select(reading);
       await tester.pump();
       FakePage.navigateError = null;
-      expect(
-        (reading.page, reading.unloaded?.url),
-        (null, 'https://example.com/desk'),
-      );
+      expect((reading.page, reading.unloaded?.url), (null, address));
     }
 
     await failedWhileShown();
@@ -638,7 +633,7 @@ void main() {
     await f.w.refresh();
     expect(f.acks.last['status'], 'applied');
     expect((reading.page as FakePage).navigated, [
-      'restore https://example.com/desk',
+      'restore https://example.org/next',
     ]);
   });
   testWidgets('an unloaded tab keeps its address until it loads again', (

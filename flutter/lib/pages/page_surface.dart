@@ -291,6 +291,11 @@ mixin BrowserSurface {
   bool get loadFailed => _loadFailed;
   bool _loadFailed = false;
 
+  /// Whether [loadFailed] left a new page with nothing to show, as on the Mac.
+  /// Windows and Android show an error page instead, and Windows also reports
+  /// a site's own page as failed when it answers with an error such as 403.
+  bool get failedEmpty => false;
+
   /// Whether the page was closed during its last load.
   bool get loadClosed => _loadClosed;
   bool _loadClosed = false;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
 import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
 
@@ -29,8 +30,9 @@ class FakePage extends PageSurface with BrowserSurface {
   );
   @override
   late String title = spec.name;
+  // A page made to load an address has none until it gets there.
   @override
-  String url = 'https://example.com/desk';
+  late String url = spec.startPage ? 'https://example.com/desk' : 'about:blank';
   Json? transcript;
   StateError? transcriptError;
   int transcriptLoads = 0, timeReads = 0;
@@ -93,11 +95,25 @@ class FakePage extends PageSurface with BrowserSurface {
   }
 
   static Object? navigateError;
+
+  /// Fails a load after the page left for its address, with nothing to show.
+  static Object? answerError;
+  @override
+  bool failedEmpty = false;
+
+  /// Holds the end of a load after the page is at its address.
+  Completer<void>? slow;
   @override
   Future<void> navigate(String text, {bool restoring = false}) async {
     if (navigateError != null) throw navigateError!;
     navigated.add(restoring ? 'restore $text' : text);
+    url = '${browserAddress(text)}';
     changed(true);
+    if (answerError != null) {
+      failedEmpty = true;
+      throw answerError!;
+    }
+    await slow?.future;
   }
 
   final cues = <PageCue?>[];
