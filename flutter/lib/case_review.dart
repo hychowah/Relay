@@ -66,6 +66,13 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
   /// a change since can be the click itself.
   bool? missed = false;
 
+  /// So that the second press of two does not decide about the test that opens
+  /// after the first.
+  final _justCame = JustCame();
+
+  /// The chat is being opened.
+  bool toChat = false;
+
   /// All that others can change, as it was last seen.
   String? _was;
 
@@ -73,6 +80,7 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
   void dispose() {
     draft?.dispose();
     _keep.dispose();
+    _justCame.dispose();
     super.dispose();
   }
 
@@ -109,6 +117,7 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
   /// that was begun before it stays, but can no longer be saved.
   void take(SeenCase next, {bool own = false}) {
     seen = next;
+    _justCame.shows((next.data['unavailable'], next.data['expected'] != null));
     if (next.data['unavailable'] != null) {
       // It can come back, so what the user typed waits.
       choosing = false;
@@ -142,10 +151,11 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
     }
     if (next.data['version'] == draft.version) return;
     if (draft.isGoneIn(next)) {
+      final lost = draft.changed ? ' What you typed is not saved.' : '';
       close();
       notice = (
         'The form is closed.',
-        'Something in this question can no longer be shown.',
+        'Something in this question was changed, or can no longer be shown.$lost',
       );
     } else {
       draft
@@ -219,6 +229,7 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
   /// The version that Relay checks does not tell of a decision made elsewhere,
   /// so the test case is read once more before this one is sent.
   void decide(String decision, String said) {
+    if (!_justCame.counts) return;
     final waited = waits, was = _was;
     unawaited(
       send(
@@ -245,6 +256,19 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
         refused: refused,
       ),
     );
+  }
+
+  /// Opens the chat, and then closes the window, unless that was closed or
+  /// this test was left meanwhile.
+  Future<void> openChat(String id) async {
+    final window = ModalRoute.of(context)!, navigator = window.navigator!;
+    setState(() => toChat = true);
+    try {
+      await widget.onChat(id);
+    } finally {
+      if (mounted) setState(() => toChat = false);
+    }
+    if (mounted && window.isActive) leave(navigator.pop);
   }
 
   static String _changeable(Json data) => jsonEncode([
@@ -367,11 +391,9 @@ class _CaseReviewState extends State<CaseReview> with KeptFresh {
               const StateChip(Icons.visibility_off_outlined, 'Held back'),
             if (data != null && reason == null)
               TextButton(
-                onPressed: () async {
-                  final navigator = Navigator.of(context);
-                  await widget.onChat(data['chatId'] as String);
-                  if (mounted) navigator.pop();
-                },
+                onPressed: toChat
+                    ? null
+                    : () => unawaited(openChat(data['chatId'] as String)),
                 child: const Text('Open chat'),
               ),
             if (data != null)

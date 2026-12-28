@@ -23,7 +23,7 @@ class InventedCases {
   /// Holds back the answers to changes until it is completed.
   Completer<void>? hold;
 
-  /// Holds back the comparison that is read.
+  /// Holds back what is read, which stays as it was when it was asked for.
   Completer<void>? holdsReads;
   int casesRead = 0, comparisonsRead = 0, comparisonReads = 0;
   List<Json> cases = [], comparisons = [];
@@ -39,6 +39,9 @@ class InventedCases {
   /// What was sent, such as `PUT /api/cases/one/checks`, with its fields.
   final sent = <(String, Json?)>[];
   final chats = <String>[];
+
+  /// Holds back a chat that is opened.
+  Completer<void>? holdsChat;
 
   late final api = RelayApi(
     Uri.parse('http://relay'),
@@ -58,50 +61,59 @@ class InventedCases {
         if (losesAnswers) return http.Response('No', 502);
         return reply(data, status);
       }
-      if (path == '/api/cases') {
-        casesRead++;
-        return reply({'off': off, 'cases': cases});
-      }
-      if (path == '/api/projects') {
-        return reply([
-          for (final (id, name) in [('hand', 'Hand'), ('arm', 'Arm')])
-            {
-              'id': id,
-              'name': name,
-              'page': {'version': 0, 'text': ''},
-            },
-        ]);
-      }
-      if (path == '/api/comparisons') {
-        comparisonsRead++;
-        return reply(comparisons);
-      }
-      final [_, _, kind, id, ...rest] = path.split('/');
-      if (kind == 'comparisons') {
-        comparisonReads++;
-        await holdsReads?.future;
-        return compared[id] == null
-            ? reply({'error': 'Comparison not found.'}, 404)
-            : reply(compared[id]);
-      }
-      if (kind == 'attempts') {
-        return found[id] == null
-            ? reply({'error': 'Attempt not found.'}, 404)
-            : reply(found[id]);
-      }
-      if (kind != 'cases') throw StateError(path);
-      if (rest.isNotEmpty) {
-        final words = request.url.queryParameters['q']!;
-        return reply([
-          for (final message in messages)
-            if ((message['text'] as String).contains(words)) message,
-        ]);
-      }
-      return opened[id] == null
-          ? reply({'error': 'Test case not found.'}, 404)
-          : reply(opened[id]);
+      final answer = read(request.url, reply);
+      await holdsReads?.future;
+      return answer;
     }),
   );
+
+  http.Response read(
+    Uri url,
+    http.Response Function(Object? data, [int status]) reply,
+  ) {
+    final path = url.path;
+    if (path == '/api/cases') {
+      casesRead++;
+      return reply({'off': off, 'cases': cases});
+    }
+    if (path == '/api/projects') {
+      return reply([
+        for (final (id, name) in [('hand', 'Hand'), ('arm', 'Arm')])
+          {
+            'id': id,
+            'name': name,
+            'page': {'version': 0, 'text': ''},
+          },
+      ]);
+    }
+    if (path == '/api/comparisons') {
+      comparisonsRead++;
+      return reply(comparisons);
+    }
+    final [_, _, kind, id, ...rest] = path.split('/');
+    if (kind == 'comparisons') {
+      comparisonReads++;
+      return compared[id] == null
+          ? reply({'error': 'Comparison not found.'}, 404)
+          : reply(compared[id]);
+    }
+    if (kind == 'attempts') {
+      return found[id] == null
+          ? reply({'error': 'Attempt not found.'}, 404)
+          : reply(found[id]);
+    }
+    if (kind != 'cases') throw StateError(path);
+    if (rest.isNotEmpty) {
+      final words = url.queryParameters['q']!;
+      return reply([
+        for (final message in messages)
+          if ((message['text'] as String).contains(words)) message,
+      ]);
+    }
+    return opened[id] == null
+        ? reply({'error': 'Test case not found.'}, 404)
+        : reply(opened[id]);
+  }
 
   /// What a change makes of a test case, as Relay does it.
   (int, Object?) change(String method, String path, Json? body) {
@@ -225,7 +237,10 @@ class InventedCases {
               context: context,
               builder: (_) => TestCasesDialog(
                 api: api,
-                onChat: (id) async => chats.add(id),
+                onChat: (id) async {
+                  chats.add(id);
+                  await holdsChat?.future;
+                },
               ),
             ),
             child: const Text('Open'),

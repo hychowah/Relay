@@ -233,6 +233,12 @@ void main() {
       ..hold = null;
     await readAgain(tester);
     expect(said('It is not allowed so far.'), findsOneWidget);
+    expect(
+      said(
+        r'Your last press, with the limit of $0.50, can still arrive. If it arrives before your next one, that limit holds.',
+      ),
+      findsOneWidget,
+    );
     expect(relay.sent, hasLength(1), reason: 'nothing is sent by itself');
 
     relay
@@ -320,6 +326,24 @@ void main() {
     });
     await readAgain(tester);
     expect(said('What would be sent has changed,'), findsNothing);
+    expect(said('You allowed it.'), findsOneWidget);
+  });
+
+  testWidgets('a press that arrives after its time is told as allowed', (
+    tester,
+  ) async {
+    final relay = await open(tester);
+    await limit(tester, '0.5');
+    relay.dropsChanges = true;
+    await tester.tap(button(send));
+    await tester.pumpAndSettle();
+    expect(said('It is not allowed so far.'), findsOneWidget);
+    relay.compared['compared']!['permission'].addAll({
+      'state': 'given',
+      'allowed': {'cases': 3, 'maxUsd': 0.5, 'used': 0},
+    });
+    await readAgain(tester);
+    expect(said('It is not allowed so far.'), findsNothing);
     expect(said('You allowed it.'), findsOneWidget);
   });
 

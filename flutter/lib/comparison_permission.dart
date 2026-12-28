@@ -147,7 +147,7 @@ class _AskPermissionState extends State<AskPermission> {
                   ? limit.text.isEmpty
                         ? 'Type a limit first'
                         : 'Type dollars and cents only'
-                  : 'Send $cases to $provider, for at most ${_dollars(usd)}',
+                  : 'Send $cases to $provider, for at most ${dollars(usd)}',
             ),
           ),
         ),
@@ -157,7 +157,7 @@ class _AskPermissionState extends State<AskPermission> {
 }
 
 /// Such as "$0.50" or "$0.005", with at least two decimals.
-String _dollars(num usd) =>
+String dollars(num usd) =>
     '\$${usd.toStringAsFixed(4).replaceFirst(RegExp(r'0{1,2}$'), '')}';
 
 /// What was sent and spent, and why nothing more is.
@@ -176,7 +176,7 @@ class PermissionLine extends StatelessWidget {
       );
     }
     final why = asked['ended'], holds = asked['state'] == 'given';
-    final most = _dollars(allowed['maxUsd'] as num);
+    final most = dollars(allowed['maxUsd'] as num);
     return Notice(
       holds ? Icons.lock_open : Icons.lock_outline,
       holds ? 'You allowed it.' : _whyEnded(why),

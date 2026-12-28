@@ -19,10 +19,7 @@ const _changed = (
   'What would be sent has changed,',
   'so nothing is allowed. Read it again, and type a limit again.',
 );
-const _notAllowed = (
-  'It is not allowed so far.',
-  'Relay still waits for your permission.',
-);
+const _notAllowed = 'It is not allowed so far.';
 // And this only while it runs.
 const _stopUnknown = (
   'Relay did not answer.',
@@ -66,21 +63,19 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
   int judged = 0;
   bool shown = false;
 
-  /// The result to judge that can be read. While [_justCame] runs it came a
-  /// moment ago, so that a press was still meant for the one before.
-  ToJudge? _readable;
-  Timer? _justCame;
+  /// Hears the result to judge once it can be read.
+  final _justCame = JustCame();
 
-  /// Relay did not answer the press that allows, so it must first say whether
-  /// that counted.
-  bool unsure = false;
+  /// The limit of the press that allows when Relay did not answer it, so that
+  /// Relay must first say whether that counted.
+  double? unsure;
 
   String? done;
   (String, String)? notice;
 
   @override
   void dispose() {
-    _justCame?.cancel();
+    _justCame.dispose();
     super.dispose();
   }
 
@@ -150,11 +145,16 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
         notice = _changed;
       }
       take(next);
-      if (unsure) {
-        unsure = false;
-        notice = next.waits ? _notAllowed : null;
+      if (unsure case final usd?) {
+        unsure = null;
+        notice = next.waits
+            ? (
+                _notAllowed,
+                'Relay still waits for your permission. Your last press, with the limit of ${dollars(usd)}, can still arrive. If it arrives before your next one, that limit holds.',
+              )
+            : null;
       }
-      if (!next.waits && const {_changed, _notAllowed}.contains(notice) ||
+      if (!next.waits && (notice == _changed || notice?.$1 == _notAllowed) ||
           !next.running && notice == _stopUnknown) {
         notice = null;
       }
@@ -164,12 +164,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
   void take(Compared next) {
     seen = next;
     final one = _toJudge(next);
-    final readable = one != null && _found(one) != null ? one : null;
-    if (readable != _readable) {
-      _readable = readable;
-      _justCame?.cancel();
-      _justCame = Timer(const Duration(milliseconds: 400), () {});
-    }
+    _justCame.shows(one != null && _found(one) != null ? one : null);
     if (one == judging) return;
     if (one == null && !shown && judged > 0) {
       done = 'That was the last one. These are the results.';
@@ -184,7 +179,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
   /// A press on the card, which counts only for a result that is there to read.
   void judgeNext(String verdict) {
     final one = judging;
-    if (one == null || one != _readable || _justCame!.isActive) return;
+    if (one == null || !_justCame.counts) return;
     judge(one, verdict, () => judged++);
   }
 
@@ -212,7 +207,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
   /// may have changed in the seconds since.
   void allow(Compared shown, double maxUsd) {
     final dialog = ModalRoute.of(context);
-    if (!shown.waits || unsure || error != null) return;
+    if (!shown.waits || unsure != null || error != null) return;
     var asked = false;
     unawaited(
       send(
@@ -247,8 +242,8 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
                 );
         },
         refused: (error) {
-          unsure = asked && !isRefusal(error);
-          notice = unsure
+          unsure = asked && !isRefusal(error) ? maxUsd : null;
+          notice = unsure != null
               ? (
                   'Relay did not answer.',
                   'It is not known yet whether it is allowed. Relay is asked again.',
@@ -436,7 +431,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
             // second press of two does not allow it.
             key: ValueKey(jsonEncode(seen.permission)),
             seen,
-            known: error == null && !unsure,
+            known: error == null && unsure == null,
             busy: busy,
             onAllow: (usd) => allow(seen, usd),
           )

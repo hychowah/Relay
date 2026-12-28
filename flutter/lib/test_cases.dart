@@ -66,20 +66,18 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
     };
   }
 
-  void showCase(String? id) {
-    setState(() {
-      openCase = id;
-      last = id ?? last;
-      done = null;
-    });
-    unawaited(read());
-  }
+  void showCase(String? id) => show(() => openCase = id, id);
+  void showComparison(String? id) => show(() => openComparison = id, id);
 
-  void showComparison(String? id) {
+  /// Opens [id] or, when it is null, the list. What the list showed is not
+  /// kept behind it, since its questions can be forgotten meanwhile.
+  void show(VoidCallback opens, String? id) {
     setState(() {
-      openComparison = id;
+      opens();
       last = id ?? last;
       done = null;
+      cases = null;
+      dropRead();
     });
     unawaited(read());
   }
@@ -93,11 +91,14 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
       done = said;
     });
     await read();
-    if (!mounted || !next || openCase != null || error != null) return;
+    if (!mounted || !next || covered || cases == null) return;
     final item = having(const {'candidate'})
         .where((item) => item['id'] != before && item['unavailable'] == null)
         .firstOrNull;
-    if (item != null) setState(() => last = openCase = item['id'] as String);
+    if (item != null) {
+      showCase(item['id'] as String);
+      setState(() => done = said);
+    }
   }
 
   /// The test cases in one of these states, the newest first.
@@ -143,7 +144,8 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
       children: [
         ScreenHead(
           'Test cases',
-          focused: !_showsLast,
+          // Not before the row that was opened last can be there.
+          focused: !_showsLast && (loaded || error != null || last == null),
           actions: [
             IconButton(
               tooltip: 'Read again',

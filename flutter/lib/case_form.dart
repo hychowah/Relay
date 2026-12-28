@@ -42,7 +42,10 @@ class CheckDraft {
       _askedText = shown['text'] ?? '';
       question.text = _askedText;
       askedIn = shown['projectId'];
-      if (shown['unavailable'] == null) _asked = asked;
+      if (shown['unavailable'] == null) {
+        _asked = asked;
+        _shown.add(asked);
+      }
     } else {
       askedIn = seen.inputs?['project']?['id'];
     }
@@ -52,6 +55,7 @@ class CheckDraft {
     if (expects != null && seen.fact(expects)['unavailable'] == null) {
       final value = seen.fact(expects);
       _expects = expects;
+      _shown.add(expects);
       right.text = value['content'];
       about.text = value['key'];
       onlyFor.text = value['appliesTo'] ?? '';
@@ -61,11 +65,13 @@ class CheckDraft {
     for (final Json fact in check?['forbids'] ?? const []) {
       final value = seen.fact(fact), was = value['content'] as String? ?? '';
       wrong.add((fact: fact, was: was, text: TextEditingController(text: was)));
-      if (value['unavailable'] == null) _places[wrong.length - 1] = value;
+      if (value['unavailable'] == null) {
+        _places[wrong.length - 1] = value;
+        _shown.add(fact);
+      }
     }
     from.text = check?['from'] ?? '';
     _start = _typed;
-    _holes = holes(seen);
   }
 
   /// The check as it was, or null for a new one.
@@ -78,6 +84,9 @@ class CheckDraft {
   final from = TextEditingController();
   final wrong = <_Wrong>[];
   final _places = <int, Json>{};
+
+  /// The question and the answers that it began with, as the check names them.
+  final _shown = <Json>[];
 
   /// The projects that it is asked in and that the right answer is for. Null:
   /// none, and for everything.
@@ -99,7 +108,6 @@ class CheckDraft {
   Json? _asked, _expects;
   String _askedText = '';
   late final String _start, _expected;
-  late final int _holes;
   late final String _id = check?['id'] ?? const Uuid().v4();
 
   String get _rightAnswer =>
@@ -114,25 +122,27 @@ class CheckDraft {
   bool get asksMessage =>
       _asked?['messageId'] != null && question.text.trim() == _askedText.trim();
 
-  /// How much of what the form shows can no longer be shown in [seen].
-  int holes(SeenCase seen) {
-    final now = check == null
-        ? null
-        : seen.checks.where((item) => item['id'] == check!['id']).firstOrNull;
-    if (check != null && now == null) return 0;
-    return [
-      if (now == null) ...[
-        if (seen.data['question'] != null) seen.data['question'] as Json,
-      ] else ...[
-        seen.question(now),
-        if (now['expects'] != null) seen.fact(now['expects'] as Json),
-        for (final Json fact in now['forbids'] as List) seen.fact(fact),
-      ],
-    ].where((item) => item['unavailable'] != null).length;
+  /// Whether the form shows something that [seen] can no longer show, or does
+  /// not tell of. A text that a person wrote stands only in the checks, so once
+  /// it is out of them nobody can tell whether it was forgotten since.
+  bool isGoneIn(SeenCase seen) {
+    final written = {
+      for (final check in seen.checks)
+        for (final part in [
+          check['question'],
+          check['expects'],
+          ...check['forbids'] as List,
+        ])
+          jsonEncode(part),
+    };
+    return _shown.any(
+      (part) => part.containsKey('messageId')
+          ? seen.message(part['messageId'])['unavailable'] != null
+          : part.containsKey('versionId')
+          ? seen.fact(part)['unavailable'] != null
+          : !written.contains(jsonEncode(part)),
+    );
   }
-
-  /// Whether something that the form shows went since it was opened.
-  bool isGoneIn(SeenCase seen) => holes(seen) > _holes;
 
   /// The check to save, or null with an [error] when something is missing. What
   /// was not changed stays tied to memory's own value.

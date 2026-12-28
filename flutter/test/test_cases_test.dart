@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -173,6 +174,84 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(find.textContaining('may be out of date'), findsOneWidget);
+  });
+
+  testWidgets('a question that is forgotten while a test or a comparison is '
+      'open is not there on the way back, also not from a slow read', (
+    tester,
+  ) async {
+    for (final row in ['Which paint?', 'The version in the command’s folder']) {
+      final relay = InventedCases()
+        ..cases = [testCase('Which paint?'), testCase('Which glue?')]
+        ..comparisons = [
+          comparison([side('@.')])..['id'] = 'compared',
+        ]
+        ..opened['Which paint?'] = openedCase('Which paint?')
+        ..compared['compared'] = openedComparison({});
+      await relay.open(tester);
+      if (row != 'Which paint?') {
+        await tester.tap(button('Comparisons  1'));
+        await tester.pumpAndSettle();
+      }
+      // The list is read while something opens.
+      final slow = relay.holdsReads = Completer();
+      await tester.pump(const Duration(seconds: 5));
+      relay.holdsReads = null;
+      await tester.tap(find.text(row));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back'), findsOneWidget);
+      relay.cases.first['question'] = null;
+      final next = relay.holdsReads = Completer();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      if (row != 'Which paint?') {
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      }
+      for (final read in [slow, next]) {
+        expect(find.text('Which paint?'), findsNothing);
+        read.complete();
+        for (var frame = 0; frame < 5; frame++) {
+          await tester.pump(const Duration(milliseconds: 10));
+          expect(find.text('Which paint?'), findsNothing);
+        }
+      }
+      await tester.pumpAndSettle();
+      // The keyboard is at the row that was opened.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a decision goes on to the next test also when the list was '
+      'being read', (tester) async {
+    final relay = InventedCases()
+      ..cases = [testCase('one'), testCase('two')]
+      ..opened['one'] = openedCase('one')
+      ..opened['two'] = openedCase('two');
+    await relay.open(tester);
+    final slow = relay.holdsReads = Completer();
+    await tester.pump(const Duration(seconds: 5));
+    relay.holdsReads = null;
+    await tester.tap(find.text('one'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(button('Dismiss'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Test case'), findsOneWidget);
+    expect(find.textContaining('Dismissed. That test'), findsOneWidget);
+    // Escape closes, also while the list is not there yet.
+    final last = relay.holdsReads = Completer();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    last.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(TestCasesDialog), findsNothing);
   });
 
   testWidgets('a comparison is listed with its versions, its state and how '

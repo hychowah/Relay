@@ -11,7 +11,7 @@ import 'relay_api.dart';
 /// opens and every few seconds, and sends changes one at a time.
 mixin KeptFresh<W extends StatefulWidget> on State<W> {
   late final Timer _timer;
-  bool _reading = false, _again = false;
+  Future<void>? _reading, _next;
   int _sent = 0;
 
   /// Why the last read failed.
@@ -31,7 +31,7 @@ mixin KeptFresh<W extends StatefulWidget> on State<W> {
     super.initState();
     unawaited(read());
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!_reading) unawaited(read());
+      if (_reading == null) unawaited(read());
     });
   }
 
@@ -41,13 +41,20 @@ mixin KeptFresh<W extends StatefulWidget> on State<W> {
     super.dispose();
   }
 
-  Future<void> read() async {
-    if (busy || covered) return;
-    if (_reading) {
-      _again = true;
-      return;
-    }
-    _reading = true;
+  /// Reads now, or after the read that is under way, since that can have begun
+  /// before what is to be seen.
+  Future<void> read() => _reading == null
+      ? _reading = _read().whenComplete(() => _reading = null)
+      : _next ??= _reading!.then((_) {
+          _next = null;
+          return read();
+        });
+
+  /// Shows nothing of a read that is under way.
+  void dropRead() => _sent++;
+
+  Future<void> _read() async {
+    if (busy || covered || !mounted) return;
     // What was asked before a change was sent does not have it.
     final sent = _sent;
     try {
@@ -60,12 +67,6 @@ mixin KeptFresh<W extends StatefulWidget> on State<W> {
       }
     } catch (e) {
       if (mounted && sent == _sent) setState(() => error = e);
-    } finally {
-      _reading = false;
-      if (_again && mounted) {
-        _again = false;
-        unawaited(read());
-      }
     }
   }
 
@@ -80,7 +81,7 @@ mixin KeptFresh<W extends StatefulWidget> on State<W> {
     if (busy) return;
     setState(() {
       busy = true;
-      _sent++;
+      dropRead();
     });
     Object? failed;
     T? answer;
@@ -111,6 +112,24 @@ mixin KeptFresh<W extends StatefulWidget> on State<W> {
 /// open whether it was done.
 bool isRefusal(Object error) =>
     error is RelayApiException && const {400, 404, 409}.contains(error.status);
+
+/// Whether a press can be meant for what is shown. In the first moment it was
+/// still meant for what stood there before.
+class JustCame {
+  Object? _shown;
+  Timer? _timer;
+
+  /// Hears what is shown now. Null: nothing that a press can be meant for.
+  void shows(Object? what) {
+    if (what == _shown) return;
+    _shown = what;
+    _timer?.cancel();
+    _timer = Timer(const Duration(milliseconds: 400), () {});
+  }
+
+  bool get counts => _shown != null && !_timer!.isActive;
+  void dispose() => _timer?.cancel();
+}
 
 /// The top of a screen: its title, the way back, [actions] and Close.
 class ScreenHead extends StatelessWidget {

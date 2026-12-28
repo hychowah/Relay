@@ -25,6 +25,8 @@ void main() {
     await relay.open(tester, size: size, brightness: brightness);
     await tester.tap(find.text('one'));
     await tester.pumpAndSettle();
+    // A press counts only then.
+    await tester.pump(const Duration(milliseconds: 400));
     return relay;
   }
 
@@ -101,11 +103,143 @@ void main() {
     expect(relay.sent.last.$2, {'version': '2', 'decision': 'confirm'});
     expect(find.textContaining('Confirmed. Comparisons use'), findsOneWidget);
     expect(enabled(tester, 'Confirm'), isFalse, reason: 'this is the next one');
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(button('Dismiss'));
     await tester.pumpAndSettle();
     expect(relay.sent.last.$1, 'POST /api/cases/two/review');
     expect(find.text('Nothing to review'), findsOneWidget);
     expect(find.textContaining('Dismissed. That test'), findsOneWidget);
+  });
+
+  testWidgets('the second press of two does not decide about the next test', (
+    tester,
+  ) async {
+    for (final decide in ['Dismiss', 'Decide later']) {
+      final relay = await review(tester);
+      await tester.tap(button(decide));
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.textContaining('That test'), findsOneWidget);
+      await tester.tap(button(decide));
+      await tester.pumpAndSettle();
+      expect(relay.sent.single.$1, 'POST /api/cases/one/review');
+      expect(relay.opened['two']!['status'], 'candidate');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(button(decide));
+      await tester.pumpAndSettle();
+      expect(relay.sent, hasLength(2));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('the chat opens once and closes only this window', (
+    tester,
+  ) async {
+    final relay = await review(tester);
+    relay.holdsChat = Completer();
+    await tester.tap(button('Open chat'));
+    await tester.pump();
+    await tester.tap(button('Open chat'));
+    await tester.pump();
+    expect(relay.chats, ['print']);
+    relay.holdsChat!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(TestCasesDialog), findsNothing);
+    expect(find.text('Open'), findsOneWidget, reason: 'the app is there');
+
+    // It comes while the window closes.
+    final slow = InventedCases()
+      ..cases = [testCase('one')]
+      ..opened['one'] = openedCase('one')
+      ..holdsChat = Completer();
+    await slow.open(tester);
+    await tester.tap(find.text('one'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('Open chat'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.byType(TestCasesDialog), findsOneWidget);
+    slow.holdsChat!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(TestCasesDialog), findsNothing);
+    expect(find.text('Open'), findsOneWidget, reason: 'the app is there');
+  });
+
+  testWidgets('a chat that opens slowly does not take away what was typed '
+      'meanwhile', (tester) async {
+    final relay = await review(tester);
+    relay.holdsChat = Completer();
+    await tester.tap(button('Open chat'));
+    await tester.pump();
+    await editFirst(tester);
+    await tester.enterText(field('Right answer'), '21 mm');
+    relay.holdsChat!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('21 mm'), findsOneWidget, reason: 'It asks first');
+    await tester.tap(find.text('Give it up'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TestCasesDialog), findsNothing);
+  });
+
+  testWidgets('a question that was removed elsewhere stays in the form only '
+      'while its values can be shown', (tester) async {
+    final relay = await review(tester);
+    await editFirst(tester);
+    await tester.enterText(field('Question'), 'Mine');
+    relay.editChecks('one', (checks) => [checks.last]);
+    await readAgain(tester);
+    expect(find.text('Mine'), findsOneWidget);
+    expect(find.text('20 mm'), findsOneWidget);
+    relay.editChecks('one', (checks) => []);
+    (relay.opened['one']!['values'] as List).removeWhere(
+      (value) => value['versionId'] == 'new',
+    );
+    await readAgain(tester);
+    expect(find.text('Mine'), findsNothing);
+    expect(find.text('20 mm'), findsNothing);
+    expect(find.textContaining('What you typed is not saved'), findsOneWidget);
+  });
+
+  testWidgets('a text that a person wrote leaves the form with its question, '
+      'since nobody can tell whether it is forgotten', (tester) async {
+    final relay = await review(
+      tester,
+      before: (relay) => relay.editChecks(
+        'one',
+        (checks) => [
+          {
+            ...checks.first,
+            'forbids': [
+              {
+                'projectId': 'hand',
+                'key': 'housing',
+                'content': '19 mm',
+                'appliesTo': '',
+              },
+            ],
+          },
+          checks.last,
+        ],
+      ),
+    );
+    await editFirst(tester);
+    // Another part of it changes, so that the text is still there.
+    relay.editChecks(
+      'one',
+      (checks) => [
+        {...checks.first, 'verified': true},
+        checks.last,
+      ],
+    );
+    await readAgain(tester);
+    expect(find.text('19 mm'), findsOneWidget);
+    relay.editChecks('one', (checks) => [checks.last]);
+    await readAgain(tester);
+    expect(find.text('19 mm'), findsNothing);
+    expect(find.text('Edit this question'), findsNothing);
+    expect(find.textContaining('What you typed'), findsNothing);
   });
 
   testWidgets('a case that was decided stays open for another decision', (
@@ -249,6 +383,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isTrue);
     expect(relay.sent, hasLength(1));
+
+    // A read under way comes back with what was there before the click, and
+    // then one fails.
+    bool ticked() =>
+        tester.widget<Checkbox>(find.byType(Checkbox).first).value!;
+    relay.hold = null;
+    for (final fails in [false, true]) {
+      final before = ticked(), slow = relay.holdsReads = Completer();
+      await tester.pump(const Duration(seconds: 5));
+      relay.holdsReads = null;
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pump();
+      await tester.pump();
+      expect(ticked(), !before);
+      fails ? slow.completeError('lost') : slow.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(ticked(), !before);
+      expect(find.textContaining('did not answer'), findsNothing);
+    }
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(relay.casesRead, read + 1);
