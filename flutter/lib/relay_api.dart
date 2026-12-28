@@ -262,6 +262,20 @@ class RelayApi {
     true,
   );
 
+  /// Lets a comparison send [cases] of its test cases to its provider and spend
+  /// at most [maxUsd]. Gives the comparison then.
+  Future<Json> allowComparison(
+    String id, {
+    required String provider,
+    required int cases,
+    required double maxUsd,
+  }) => _request(
+    '/api/comparisons/$id/allow',
+    {'provider': provider, 'cases': cases, 'maxUsd': maxUsd},
+    'POST',
+    true,
+  );
+
   /// Scores the results of a comparison with the checks as they are now.
   Future<Json> scoreAgain(String id) =>
       _request('/api/comparisons/$id/score', null, 'POST', true);

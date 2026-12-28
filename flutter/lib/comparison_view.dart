@@ -7,11 +7,22 @@ import 'package:material_ui/material_ui.dart';
 
 import 'comparison_cases.dart';
 import 'comparison_judging.dart';
+import 'comparison_permission.dart';
 import 'comparison_totals.dart';
 import 'comparison_words.dart';
 import 'relay_api.dart';
 import 'test_case_parts.dart';
 import 'version_names.dart';
+
+// What is true only while the comparison waits.
+const _changed = (
+  'What would be sent has changed,',
+  'so nothing is allowed. Read it again, and type a limit again.',
+);
+const _notAllowed = (
+  'It is not allowed so far.',
+  'Relay still waits for your permission.',
+);
 
 class ComparisonView extends StatefulWidget {
   const ComparisonView({
@@ -54,6 +65,10 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
   /// moment ago, so that a press was still meant for the one before.
   ToJudge? _readable;
   Timer? _justCame;
+
+  /// Relay did not answer the press that allows, so it must first say whether
+  /// that counted.
+  bool unsure = false;
 
   String? done;
   (String, String)? notice;
@@ -123,7 +138,20 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
         };
       }
       found = texts;
+      if (seen case final before?
+          when before.waits &&
+              next.waits &&
+              jsonEncode(before.permission) != jsonEncode(next.permission)) {
+        notice = _changed;
+      }
       take(next);
+      if (unsure) {
+        unsure = false;
+        notice = next.waits ? _notAllowed : null;
+      }
+      if (!next.waits && const {_changed, _notAllowed}.contains(notice)) {
+        notice = null;
+      }
     };
   }
 
@@ -170,6 +198,60 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
                 'Relay did not answer.',
                 'If your last press did not count, press again.',
               ),
+      ),
+    );
+  }
+
+  /// Only what is shown can be allowed. It is read once more first, since it
+  /// may have changed in the seconds since.
+  void allow(Compared shown, double maxUsd) {
+    final dialog = ModalRoute.of(context);
+    if (!shown.waits || unsure || error != null) return;
+    var asked = false;
+    unawaited(
+      send(
+        () async {
+          final now = Compared(await widget.api.comparison(widget.id));
+          if (!mounted ||
+              dialog?.isActive == false ||
+              jsonEncode(now.permission) != jsonEncode(shown.permission)) {
+            return now;
+          }
+          asked = true;
+          return Compared(
+            await widget.api.allowComparison(
+              widget.id,
+              provider:
+                  shown.sides.map((side) => side['provider']).nonNulls.first
+                      as String,
+              cases: shown.permission!['cases'] as int,
+              maxUsd: maxUsd,
+            ),
+          );
+        },
+        (now) {
+          take(now);
+          notice = asked
+              ? null
+              : now.waits
+              ? _changed
+              : (
+                  'This press allowed nothing.',
+                  'This comparison has changed since. This is how it is now.',
+                );
+        },
+        refused: (error) {
+          unsure = asked && !isRefusal(error);
+          notice = unsure
+              ? (
+                  'Relay did not answer.',
+                  'It is not known yet whether it is allowed. Relay is asked again.',
+                )
+              : (
+                  'This press allowed nothing.',
+                  isRefusal(error) ? '$error' : 'Relay did not answer.',
+                );
+        },
       ),
     );
   }
@@ -313,62 +395,70 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
             ),
           ],
         ),
-        if (seen.permission?['state'] == 'waiting')
-          const Notice(
-            Icons.lock_outline,
-            'This comparison waits for your permission.',
-            'Nothing has left this computer yet.',
-          ),
-        if (pending > 0)
-          Notice(
-            Icons.help_outline,
-            '$pending to judge.',
-            'Relay cannot tell by itself whether ${pending == 1 ? 'this result is' : 'these results are'} right.',
-            action: OutlinedButton(
-              onPressed: () {
-                setState(() {
-                  shown = false;
-                  open = null;
-                  take(seen);
-                });
-                unawaited(read());
-              },
-              child: const Text('Judge'),
-            ),
-          ),
-        whatDiffers(seen),
-        ComparisonTotals(seen),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            Text('Each test case', style: theme.textTheme.titleMedium),
-            if (cases.isEmpty)
-              Text(
-                seen.data['removed'] as int > 0
-                    ? 'Nothing of its test cases is left.'
-                    : 'No confirmed test case could be tried.',
-              ),
-            for (final item in cases)
-              ComparedCase(
-                key: ValueKey(item['id']),
-                seen: seen,
-                item: item,
-                title: titles[item['id']],
-                found: found,
-                projects: projects,
-                open: open == item['id'],
-                onToggle: () {
-                  setState(
-                    () =>
-                        open = open == item['id'] ? null : item['id'] as String,
-                  );
-                  if (open != null) unawaited(read());
+        if (seen.waits)
+          AskPermission(
+            // Something else to allow needs a limit of its own, so that the
+            // second press of two does not allow it.
+            key: ValueKey(jsonEncode(seen.permission)),
+            seen,
+            known: error == null && !unsure,
+            busy: busy,
+            onAllow: (usd) => allow(seen, usd),
+          )
+        else ...[
+          if (seen.permission != null) PermissionLine(seen),
+          if (pending > 0)
+            Notice(
+              Icons.help_outline,
+              '$pending to judge.',
+              'Relay cannot tell by itself whether ${pending == 1 ? 'this result is' : 'these results are'} right.',
+              action: OutlinedButton(
+                onPressed: () {
+                  setState(() {
+                    shown = false;
+                    open = null;
+                    take(seen);
+                  });
+                  unawaited(read());
                 },
-                onJudge: judge,
+                child: const Text('Judge'),
               ),
-          ],
-        ),
+            ),
+          whatDiffers(seen),
+          ComparisonTotals(seen),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              Text('Each test case', style: theme.textTheme.titleMedium),
+              if (cases.isEmpty)
+                Text(
+                  seen.data['removed'] as int > 0
+                      ? 'Nothing of its test cases is left.'
+                      : 'No confirmed test case could be tried.',
+                ),
+              for (final item in cases)
+                ComparedCase(
+                  key: ValueKey(item['id']),
+                  seen: seen,
+                  item: item,
+                  title: titles[item['id']],
+                  found: found,
+                  projects: projects,
+                  open: open == item['id'],
+                  onToggle: () {
+                    setState(
+                      () => open = open == item['id']
+                          ? null
+                          : item['id'] as String,
+                    );
+                    if (open != null) unawaited(read());
+                  },
+                  onJudge: judge,
+                ),
+            ],
+          ),
+        ],
         LeftOut(seen),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

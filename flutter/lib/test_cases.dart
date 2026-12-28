@@ -125,6 +125,7 @@ class _TestCasesDialogState extends State<TestCasesDialog> with KeptFresh {
         ),
         null => switch (openComparison) {
           final id? => ComparisonView(
+            key: ValueKey(id),
             api: widget.api,
             id: id,
             onBack: () => showComparison(null),
@@ -529,7 +530,7 @@ class _StartComparison extends StatelessWidget {
           ),
           way(
             'Does it save and answer better with a real model?',
-            'This costs money and sends private text to the company of the model. The command waits until you allow it, with a limit.',
+            'This costs money and sends private text to the company of the model. The command waits until you allow it here, with a limit.',
             'manager deepseek-flash@. deepseek-flash@FOLDER',
           ),
         ],

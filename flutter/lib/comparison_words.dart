@@ -18,6 +18,7 @@ class Compared {
   late final names = versionNames(sides);
   late final cases = (data['cases'] as List).cast<Json>();
   Json? get permission => data['permission'];
+  bool get waits => permission?['state'] == 'waiting';
   bool get running => data['status'] == 'running';
 
   /// Whether messages were said again, and not only looked up again.

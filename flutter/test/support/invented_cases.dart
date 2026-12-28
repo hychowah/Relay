@@ -17,8 +17,14 @@ class InventedCases {
   /// Whether it answers nothing, or takes a change but its answer is lost.
   bool down = false, losesAnswers = false;
 
+  /// Whether changes do not reach it.
+  bool dropsChanges = false;
+
   /// Holds back the answers to changes until it is completed.
   Completer<void>? hold;
+
+  /// Holds back the comparison that is read.
+  Completer<void>? holdsReads;
   int casesRead = 0, comparisonsRead = 0, comparisonReads = 0;
   List<Json> cases = [], comparisons = [];
 
@@ -47,6 +53,7 @@ class InventedCases {
             : jsonDecode(request.body) as Json;
         sent.add(('${request.method} $path', body));
         await hold?.future;
+        if (dropsChanges) return http.Response('No', 502);
         final (status, data) = change(request.method, path, body);
         if (losesAnswers) return http.Response('No', 502);
         return reply(data, status);
@@ -72,6 +79,7 @@ class InventedCases {
       final [_, _, kind, id, ...rest] = path.split('/');
       if (kind == 'comparisons') {
         comparisonReads++;
+        await holdsReads?.future;
         return compared[id] == null
             ? reply({'error': 'Comparison not found.'}, 404)
             : reply(compared[id]);
@@ -99,6 +107,20 @@ class InventedCases {
   (int, Object?) change(String method, String path, Json? body) {
     final [_, _, kind, id, ...rest] = path.split('/');
     if (kind == 'attempts') return judged(id, body!);
+    if (kind == 'comparisons' && rest.single == 'allow') {
+      final view = compared[id]!, asked = view['permission'];
+      if (asked['state'] != 'waiting') {
+        return (409, {'error': 'This comparison does not wait.'});
+      }
+      asked
+        ..['state'] = 'given'
+        ..['allowed'] = {
+          'cases': body!['cases'],
+          'maxUsd': body['maxUsd'],
+          'used': 0,
+        };
+      return (200, view);
+    }
     if (kind == 'comparisons') return (200, compared[id]);
     final data = opened[id];
     if (data == null) return (404, {'error': 'Test case not found.'});
