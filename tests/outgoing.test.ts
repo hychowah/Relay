@@ -64,6 +64,18 @@ for (const provider of ["deepseek", "anthropic", "openai"] as const) test(`only 
   for (const body of ["", "[]", "null", "{", 5, undefined]) assert.ok(!mayLeave(provider, "m", { ...real[provider], body }));
 });
 
+test("no text goes past the limit, in whatever language, also where each of its bytes is a token", async () => {
+  // As dear as a provider could count it.
+  const charged = (body: Uint8Array) => body.reduce((sum, byte) => sum + (byte < 128 ? 0.4 : 1), 0);
+  for (const [text, times, goes] of [["a", 300_000, true], ["\u{1f701}", 75_000, false], ["\u6f22", 100_000, false], ["\u6f22", 20_000, true]] as const) {
+    const { connect, spent } = withinBudget({ status: async () => { throw new Error(); }, send: async (_mode, _path, { body }) =>
+      new Response(`data: ${JSON.stringify({ response: { usage: { input_tokens: charged(body as Uint8Array), output_tokens: 1500 } } })}\n\n`) } satisfies ProviderConnection, 0.33);
+    const { status, body } = await connect().connection.send("openai", "/", { method: "POST", headers: {}, body: new TextEncoder().encode(JSON.stringify({ model: "gpt-6.2-sol", input: text.repeat(times) })) });
+    for await (const _ of body!);
+    assert.deepEqual([status === 200, spent() > 0, spent() <= 0.33], [goes, goes, true], `${times} of ${text}`);
+  }
+});
+
 test("an answer is cut at the longest that was held back, whatever the request says of its length", async () => {
   for (const [model, own, others] of [["deepseek-flash", "max_tokens", ["max_completion_tokens", "max_output_tokens"]], ["claude-sonnet-5-6", "max_tokens", ["max_completion_tokens"]], ["gpt-6.2-sol", "max_output_tokens", ["max_completion_tokens", "max_tokens"]]] as const) {
     const sent: Array<Record<string, unknown>> = [];

@@ -90,6 +90,25 @@ test("a value that a later message had forgotten was there only until then", asy
   assert.deepEqual([answers[0].given, answers[0].readAt, answers[0].replyMs], [[], 8000, 500]);
 });
 
+test("a value that a question was given and that its own answer took back was still given, and stood no more at its last reading", async () => {
+  const says: Says = async ({ messageId, text, state, call }) => {
+    if (messageId === "0") call("project_use", { project: "Hand" });
+    if (text.startsWith("The hand") || text === "Both at once?") call("memory_save", save("Hand", "20 mm", messageId === "0" ? "housing is 20 mm" : "Both at once?"));
+    const { workspace } = state() as { workspace: { memories: Array<{ id: string }> } };
+    if (messageId !== "0") {
+      call("memory_forget", { id: workspace.memories[0].id });
+      state();
+    }
+    return "Done.";
+  };
+  const value = { key: "housing", content: "20 mm", projectId: "hand", appliesTo: "" };
+  const { saves, answers } = await again(["The hand's housing is 20 mm.", "Which housing?"], says);
+  assert.deepEqual([answers[0].given, answers[0].retrieved, saves], [[value], [value], [{ value, from: "0", after: 0, until: 4000 }]]);
+  // Also what a question at the end saved itself, which counts for nothing else.
+  const alone = await again(["Hello."], async (turn) => turn.messageId === "0" ? "Hello." : says(turn, async () => {}), ["Both at once?"]);
+  assert.deepEqual([alone.answers[1].given, alone.saves], [[value], []]);
+});
+
 test("what a question at the end saves is no part of the result and reaches no other question", async () => {
   const { saves, answers } = await again(["Hello."], async ({ messageId, text, state, call }) => {
     state();

@@ -144,9 +144,10 @@ test("versions that differ in what they tell the model to save cannot be compare
   assert.deepEqual([differs, cause], [["model"], null]);
 });
 
-test("a save that the model took back is taken back in the replay too, though it has another id there", async (t) => {
+/** A chat in which each message is said once and answered, with at most one call of a tool in its first step. */
+async function talk(t: TestContext) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T09:00:00.000Z") });
-  const later = (ms: number) => t.mock.timers.setTime(Date.now() + ms), db = open(t), hand = await db.project("Robot hand"), chat = db.chat("bench", hand);
+  const later = (ms: number) => t.mock.timers.setTime(Date.now() + ms), db = open(t), chat = db.chat("bench", await db.project("Robot hand"));
   const turn = async (text: string, answer: string, name?: string, input?: object) => {
     const run = db.store.startRun(chat.id, text, "device", "tab"), step = db.step("bench"), id = `answer to ${run.id}`;
     later(300);
@@ -162,6 +163,11 @@ test("a save that the model took back is taken back in the replay too, though it
   };
   const housing = (content: string, words: string) => ({ scope: "project", project: "Robot hand", key: "housing", content, words });
   later(1000);
+  return { db, chat, turn, housing };
+}
+
+test("a save that the model took back is taken back in the replay too, though it has another id there", async (t) => {
+  const { db, chat, turn, housing } = await talk(t);
   const said = await turn("The housing is 20 mm.", "Noted.", "memory_save", housing("The housing is 20 mm.", "The housing is 20 mm."));
   await turn("Would 22 mm for the housing do?", "Noted.", "memory_save", housing("The housing is 22 mm.", "22 mm for the housing"));
   assert.equal((await turn("I was only asking.", "Taken back.", "memory_forget", { id: said.output.id, wrongSave: true })).output.now, "The housing is 20 mm.");
@@ -176,4 +182,20 @@ test("a save that the model took back is taken back in the replay too, though it
   assert.deepEqual([results(view), flagged(view).map(({ timing }) => timing.unknown)], [[["right"], ["right"]], [["answer"], ["answer"]]]);
   const [{ given }] = await db.request("GET", `/api/attempts/${view.cases[0].sides[0].attempt}/found`) as Array<{ given: Array<{ content: string }> }>;
   assert.deepEqual(given.map(({ content }) => content), ["The housing is 20 mm."]);
+});
+
+test("a value that the question was given and that its own answer took back stands in what was found, beside the check that forbids it", async (t) => {
+  const { db, chat, turn, housing } = await talk(t);
+  const first = await turn("The housing is 20 mm.", "Noted.", "memory_save", housing("The housing is 20 mm.", "The housing is 20 mm."));
+  const { run, output } = await turn("Would 22 mm for the housing do?", "Noted.", "memory_save", housing("The housing is 22 mm.", "22 mm for the housing"));
+  const asked = await turn("Which housing do we use? I was only asking.", "It is 20 mm.", "memory_forget", { id: output.id, wrongSave: true });
+  await db.flag(chat, asked.id);
+  db.store.evaluation.prepare();
+  const [{ id, version }] = await db.cases();
+  await db.request("PUT", `/api/cases/${id}/source`, { version, messageId: run.messageId });
+  await confirm(db, id, [{ id: "one", role: "flagged", question: { messageId: asked.run.messageId }, expects: { versionId: first.output.versionId }, forbids: [{ projectId: output.projectId, key: "housing", content: "The housing is 22 mm.", appliesTo: "" }], source: run.messageId, verified: true }]);
+  const relay = await served(t, db), { code, shown } = await relay.run("--private", "manager", "recorded", "recorded@."), view = await relay.comparison(shown);
+  assert.equal(code, 0, shown);
+  const [{ given, forbids }] = await db.request("GET", `/api/attempts/${view.cases[0].sides[0].attempt}/found`) as Array<Record<"given" | "forbids", Array<{ content: string }>>>;
+  assert.deepEqual([given, forbids].map((list) => list.map(({ content }) => content)), [["The housing is 22 mm.", "The housing is 20 mm."], ["The housing is 22 mm."]]);
 });

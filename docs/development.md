@@ -543,8 +543,8 @@ comparison in Relay, with a limit (`POST /api/comparisons/:id/allow` with
 a coding agent that runs it must not decide that. Relay sends the requests
 itself, over the connection that chats use, so the command and the sides have
 no key. An answer is cut at 1,500 tokens, where chats allow 8,192. Before each
-request it holds back the most that this can cost, with a token for each 2.5
-bytes of what is sent.
+request it holds back the most that this can cost: a token for each 2.5 bytes
+of plain ASCII text, and for each byte of any other, such as Chinese or emoji.
 
 The permission ends when the next request does not fit, when Relay cannot reach
 the provider, when something is forgotten, when Relay starts again, when a side

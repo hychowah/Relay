@@ -65,8 +65,9 @@ export function withinBudget(live: ProviderConnection, maxUsd: number) {
     for (const name of lengths) delete sent[name];
     sent[length] = Math.min(asked, longestAnswer);
     const body = new TextEncoder().encode(JSON.stringify(sent));
-    // At least 2.5 bytes make a token.
-    const rate = rateNow(price), worst = (body.length / 2.5 * price.write1h + longestAnswer * price.output) / 1e6 * rate;
+    // ASCII text has at least 2.5 bytes to a token. Other text can come near a token for each byte.
+    const tokens = body.reduce((sum, byte) => sum + (byte < 128 ? 1 / 2.5 : 1), 0);
+    const rate = rateNow(price), worst = (tokens * price.write1h + longestAnswer * price.output) / 1e6 * rate;
     if (spent + worst > maxUsd) return refuse(overLimit = "The memory evaluation's spending limit is reached.");
     const charge = (usd: number) => { spent += usd; own.spent += usd; };
     charge(worst);

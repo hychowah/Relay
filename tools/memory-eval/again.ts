@@ -42,17 +42,21 @@ export async function sayAgain({ at, state, bots, chats: given, events, question
   const known = new Set(state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId)));
 
   const saves = new Map<string, ManagerResult["saves"][number]>(), checks: Array<Promise<void>> = [], replies = new Map<string, Pick<ManagerAnswer, "text" | "replyMs" | "searchedChats">>();
+  /** What each value saved here said, by the id of its version. */
+  const texts = new Map<string, Found>();
   const lacked = new Set<ManagerResult["lacked"][number]>();
   /** The call here that did what a recorded one did, by the id that Relay gave then. A move changes the id in the record of a call, there and here. */
   const same = new Map<unknown, string>();
   const idHere = (id: unknown) => (chats.flatMap(({ tools }) => tools).find((tool) => tool.id === same.get(id))?.output as { id?: string } | undefined)?.id ?? id;
   let lateMs = 0;
 
-  /** Notes what was saved so far while memory still has it, and when a value was taken out, which may be for a later message. */
-  function note() {
+  /** Notes what was saved so far while memory still has it, and when a value was taken out, which may be for a later message. Without `counts` it is no part of the result. */
+  function note(counts = true) {
     for (const [messageId] of replies) for (const { value, at, ended } of memory.record(`run ${messageId}`).saves) {
+      if ("content" in value) texts.set(value.versionId, ownValue(value));
+      if (!counts) continue;
       const save = saves.get(value.versionId);
-      if (!save && "content" in value) saves.set(value.versionId, { value: ownValue(value) as Found, from: value.sourceMessageId && again.has(value.sourceMessageId) ? value.sourceMessageId : messageId, after: since(at), until: null });
+      if (!save && "content" in value) saves.set(value.versionId, { value: ownValue(value), from: value.sourceMessageId && again.has(value.sourceMessageId) ? value.sourceMessageId : messageId, after: since(at), until: null });
       if (save && ended && save.until === null) save.until = since("at" in ended ? ended.at : now());
     }
   }
@@ -118,7 +122,7 @@ export async function sayAgain({ at, state, bots, chats: given, events, question
               tool.output = { error: (error as Error).message };
               if (gave) lacked.add("refused");
             }
-            if (checked) note();
+            note(checked);
           } else if (name === "history_search" || name === "history_read") {
             reply.searchedChats = true;
             tool.output = searchChats(run, chat, name, input);
@@ -164,8 +168,8 @@ export async function sayAgain({ at, state, bots, chats: given, events, question
 
   /** What memory gave for a message, and what came of it. */
   function answerTo(check: string, messageId: string): ManagerAnswer {
-    const own = memory.record(`run ${messageId}`).reads.filter(({ path }) => path !== "check"), last = own.at(-1);
-    return { check, ...foundIn(own, known), inProject: host.run(`run ${messageId}`)!.projectId ?? null, readAt: last?.at ? since(last.at) : null, compared: [...new Set(own.flatMap(({ projectId }) => projectId ?? []))], ...replies.get(messageId)! };
+    const reads = memory.record(`run ${messageId}`).reads.filter(({ path }) => path !== "check"), last = reads.at(-1);
+    return { check, ...foundIn(reads, known, texts), inProject: host.run(`run ${messageId}`)!.projectId ?? null, readAt: last?.at ? since(last.at) : null, compared: [...new Set(reads.flatMap(({ projectId }) => projectId ?? []))], ...replies.get(messageId)! };
   }
 
   await play(clock, start, events, async ({ messageId, chatId, chosen, begins }, late) => {

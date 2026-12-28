@@ -50,14 +50,13 @@ export function replayHost(chats: HostedChat[], bots: Array<Pick<Bot, "id" | "na
 /** A refusal of a memory, which is an answer of it. */
 export const isRefusal = (error: unknown) => (error as { kind?: unknown } | null)?.kind !== undefined;
 
-/** What the readings of a run found and gave, each value once. `known`: the ids of the state that was loaded. */
-export function foundIn(reads: MemoryRead[], known: Set<string>): { retrieved: Found[]; given: Found[] } {
+/** What the readings of a run found and gave, each value once. `known`: the ids of the state that was loaded. `texts`: what the values saved here said, since memory does not tell it of one that was taken out later. */
+export function foundIn(reads: MemoryRead[], known: Set<string>, texts = new Map<string, Found>()): { retrieved: Found[]; given: Found[] } {
   const given = (read: MemoryRead) => read.memories.map(({ versionId }) => versionId);
   const found = (of: (read: MemoryRead) => string[]): Found[] => [...new Map(reads.flatMap((read) => of(read).flatMap((versionId): Array<[string, Found]> => {
     if (known.has(versionId)) return [[versionId, { versionId }]];
-    // One that only this memory knows says what it is once it was given.
-    const value = read.memories.find((item) => item.versionId === versionId);
-    return value && "content" in value ? [[versionId, ownValue(value)]] : [];
+    const value = read.memories.find((item) => item.versionId === versionId), said = value && "content" in value ? ownValue(value) : texts.get(versionId);
+    return said ? [[versionId, said]] : [];
   }))).values()];
   return { retrieved: found((read) => read.returned ?? given(read)), given: found(given) };
 }
