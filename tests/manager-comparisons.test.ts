@@ -3,6 +3,7 @@ import test from "node:test";
 import type { ComparisonView, FoundForCheck, ManagerInputs, Recorded } from "../server/evaluation/index.ts";
 import { answers, made, type Made, manager, saidAgain, sides, start } from "./fixtures/comparisons.ts";
 import { confirm, exception, holds, type open } from "./fixtures/invented-cases.ts";
+import { inventedProvider } from "./fixtures/invented-provider.ts";
 
 type Relay = ReturnType<typeof open>;
 const compare = (db: Relay, body: object = manager) => db.request("POST", "/api/comparisons", body) as Promise<Made>;
@@ -153,6 +154,27 @@ test("a case whose question compared with another project lacks what was forgott
   assert.deepEqual(await lacks(), {});
   await db.request("DELETE", `/api/memories/${db.store.memory.values().find(({ content }) => content === "The housing is 30 mm.")!.id}`);
   assert.deepEqual(await lacks(), { values: 1 });
+});
+
+test("Relay refuses versions that a comparison cannot tell apart, and makes none of them", async (t) => {
+  const { db, id } = await exception(t, { models: inventedProvider(() => "Noted.").models });
+  await confirm(db, id);
+  const refused = async (why: RegExp, ...sides: object[]) => {
+    const answer = await db.send("POST", "/api/comparisons", { kind: "manager", sides });
+    assert.equal(answer.status, 400);
+    assert.match((await answer.json()).error, why);
+    assert.deepEqual(await db.request("GET", "/api/comparisons"), []);
+  };
+  const reads = (extraction: object | null, model = "recorded") => {
+    const { memory, ...side } = made("a");
+    return { ...side, model, memory: { ...memory, stages: { ...memory.stages, extraction } } };
+  };
+  const one = { id: "1", contract: 1 }, other = { id: "2", contract: 1 }, later = { id: "3", contract: 2 };
+  await refused(/must have the same stage "extraction"/, reads(one), reads(other));
+  await refused(/must have the same stage "extraction"/, reads(null));
+  await refused(/has another contract than this Relay's/, reads(later), reads(later));
+  await refused(/must be of one provider/, reads(one, "deepseek-flash"), reads(one, "gpt-6.2-sol"));
+  await compare(db, { kind: "manager", sides: [reads(one), reads(later, "script")] });
 });
 
 test("a result that is none is refused, and what it holds of a forgotten value is not kept", async (t) => {

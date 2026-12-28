@@ -4,7 +4,7 @@ import type { Chat, Memory, MemoryHost } from "../memory/index.ts";
 
 /** What evaluation needs from Relay. They share a database, but its queries reach Relay's own records only through this. */
 export interface EvaluationHost extends Pick<MemoryHost, "transaction" | "clock" | "erased" | "rewriteTools"> {
-  readonly memory: Pick<Memory, "changes" | "eraseUnneeded" | "pages" | "position" | "projectName" | "record" | "stateAt" | "values">;
+  readonly memory: Pick<Memory, "changes" | "describe" | "eraseUnneeded" | "pages" | "position" | "projectName" | "record" | "stateAt" | "values">;
   /** The model steps of a run: the number of the last change to memory when each began, and the message it wrote, or null when that is not recorded. */
   readonly steps: { of(runId: string): Array<{ step: number; at: string; seq: number; messageId: string | null }> };
   /** Undefined when it is deleted or, without `trashToo`, in Trash. */

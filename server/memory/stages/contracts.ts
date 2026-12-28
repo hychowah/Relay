@@ -61,7 +61,13 @@ export interface Extraction {
   /** How many memories a check may save. */
   checkSaves: number;
   checkPrompt(input: CheckInput): string;
-  /** What to save by the model's `answer` to that prompt, as inputs of memory_save. `saved` is what the run sees by then. Undefined for an answer that cannot be used. */
+  /**
+   * What to save by the model's `answer` to that prompt, as inputs of
+   * memory_save. The prompt asks for `{"memories":[...]}` with those inputs.
+   * A replay of what a model did gives the same form, so another one is
+   * another contract. `saved` is what the run sees by then. Undefined for an
+   * answer that cannot be used.
+   */
   proposals(answer: string, saved: Memory[]): Array<Record<string, unknown>> | undefined;
 }
 

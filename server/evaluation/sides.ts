@@ -31,6 +31,16 @@ export function readSide(sent: unknown): Side {
   return { name, ...model === undefined ? {} : { model }, times, memory: { contract, rest, stages: Object.fromEntries(Object.entries<{ id: string; contract: number } | null>(stages).map(([stage, made]) => [stage, made && { id: made.id, contract: made.contract }])) } };
 }
 
+/** Refuses sides that cannot be compared. `extraction`: the contract of that stage by which this Relay's recordings are played back. */
+export function comparable(kind: Kind, sides: Side[], extraction: number): void {
+  if (sides.some(({ model }) => (model === undefined) !== (kind === "retrieval"))) throw invalid("A side names a model where messages are said again, and nowhere else.");
+  if (new Set(sides.flatMap(({ provider }) => provider ?? [])).size > 1) throw invalid("The models of one comparison must be of one provider, so that one permission says who gets the text.");
+  const reading = sides.flatMap(({ model, memory }) => model === original ? [memory.stages.extraction ?? null] : []);
+  if (reading.includes(null) || new Set(reading.map((made) => made!.id)).size > 1)
+    throw invalid("With the recorded model the sides must have the same stage \"extraction\": what the model saved then came of the instructions in it, so nothing here can show what others would do. Name a model that answers.");
+  if (reading.some((made) => made!.contract !== extraction)) throw invalid("The recorded model cannot answer a side whose stage \"extraction\" has another contract than this Relay's: its check after a reply reads another form of answer. Name a model that answers.");
+}
+
 /** What is not the same in every side. A stage that one side does not have differs too. */
 export function differing(sides: Array<Side["memory"]>): string[] {
   const differ = (of: (side: Side["memory"]) => unknown) => new Set(sides.map((side) => JSON.stringify(of(side) ?? null))).size > 1;

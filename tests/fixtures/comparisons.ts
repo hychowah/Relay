@@ -3,7 +3,7 @@ import type { open } from "./invented-cases.ts";
 
 /** A side as the command tells Relay of it. */
 export const made = (name: string, stages: Record<string, string> = {}, rest = "rest") => ({ name, memory: { contract: 1, rest,
-  stages: { search: { id: stages.search ?? "search 1", contract: 1 }, ranking: { id: stages.ranking ?? "ranking 1", contract: 1 }, consolidation: null } } });
+  stages: { extraction: { id: stages.extraction ?? "extraction 1", contract: 1 }, search: { id: stages.search ?? "search 1", contract: 1 }, ranking: { id: stages.ranking ?? "ranking 1", contract: 1 }, consolidation: null } } });
 export const sides = [made("old"), made("new", { ranking: "ranking 2" })];
 export type Made = { id: string; attempts: Array<{ id: string; side: number; case: string }> };
 /** The same two where messages are said again. */

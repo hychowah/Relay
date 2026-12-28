@@ -190,15 +190,17 @@ test("nothing is left of a side with an agent that is stopped or killed while it
   }
 });
 
-test("one permission is for one provider, and only the user in Relay can give it", async (t) => {
+test("one permission is for one provider, and the command does not give it", async (t) => {
   const { db, id } = await exception(t, { models: inventedProvider(() => "Noted.").models });
   await confirm(db, id);
   const relay = await served(t, db), refused = async (why: RegExp, ...args: string[]) => {
     const { code, shown } = await relay.run("--private", "manager", ...args);
-    assert.deepEqual([code, relay.asked], [1, []]);
+    assert.deepEqual([code, relay.asked.splice(0)], [1, []]);
     assert.match(shown, why);
   };
-  await refused(/must be of one provider/, model, "gpt-6.2-sol");
+  const { code, shown } = await relay.run("--private", "manager", model, "gpt-6.2-sol");
+  assert.match(shown, /must be of one provider.*\nNo case was asked for\./);
+  assert.deepEqual([code, relay.asked.splice(0), await db.request("GET", "/api/comparisons")], [1, ["POST /api/comparisons"], []]);
   for (const limit of [["--max-usd", "1"], ["--max-usd=1"]]) await refused(/takes no --max-usd\. .* you allow each comparison in Relay/, ...limit, model, `${model}@.`);
   await refused(/its agent does not run/, model, `${model}@${build(t, { [harness]: (text) => text.replace("  createSession(", "  created(") })}`);
 });

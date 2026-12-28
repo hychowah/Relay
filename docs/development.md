@@ -486,8 +486,8 @@ Name two to four sides. A side is `[@build][+memory=build][+stage=build]`, and i
 start of the id of a release that Relay kept, and is this checkout when left
 out. So `@. +ranking=../other` tries another
 `server/memory/stages/ranking.ts` with all else the same. Only then can the
-comparison say what helped: when more than one stage or a stage and the model differ, or memory's other
-code (`rest`), it says that it cannot tell.
+comparison say what helped: when more than one stage or a stage and the model
+differ, or memory's other code (`rest`), it says that it cannot tell.
 
 The command asks the Relay on this computer (`PORT`, 3250) for the cases and
 never opens its database. First each side answers an invented question. One
@@ -523,13 +523,14 @@ hours pass at once. The model is one of three kinds:
 - `recorded` plays back what the original model did: its tool calls, what its
   check saved, and how long each took. It shows what another schedule, other
   updates or another starting project would have changed, at no cost. It cannot
-  show what a model would do with other instructions, so sides that differ in
-  the stage `extraction` are refused before a case is asked for. A side is not
-  given the recording, only each call as it comes. A call that names a memory
-  by its id means the one that the same save made here. What this version
-  refuses and Relay did not refuse then is told (`refused` in what is not
-  known), since a model would have gone on in another way. Its answers are not judged,
-  so beside a model that answers no cause is named.
+  show what a model would do with other instructions, so Relay refuses sides
+  that differ in the stage `extraction`, or have it with another contract than
+  its own, before it makes a comparison. A side is not given the recording,
+  only each call as it comes. A call that names a memory by its id means the
+  one that the same save made here. What this version refuses and Relay did not
+  refuse then is told (`refused` in what is not known), since a model would
+  have gone on in another way. Its answers are not judged, so beside a model
+  that answers no cause is named.
 - A script of the made-up suite (`tests/fixtures/memory-eval/scripts.ts`)
   says how long it takes, and knows only the conversations of that suite.
 - A real model, by its name in `server/provider-budget.ts`. The side's own agent
@@ -549,10 +550,11 @@ The permission ends when the next request does not fit, when Relay cannot reach
 the provider, when something is forgotten, when Relay starts again, when a side
 sends what may not leave, and with the comparison. While it holds, it also ends
 the comparison when nothing has come from the command for 20 minutes, as after
-it was killed. What then still runs has no result. Nor has a try in which the provider failed once,
-since the time until another answer would count as the side's own. All models of
-one comparison are of one provider. A single run can differ by chance, so then
-the report names no cause: give each side `:3`.
+it was killed. What then still runs has no result. Nor has a try in which the
+provider failed once, since the time until another answer would count as the
+side's own. Relay refuses a comparison with models of two providers. A single
+run can differ by chance, so then the report names no cause: give each side
+`:3`.
 
 What may leave is in `server/evaluation/outgoing.ts`: what the user is told
 (`sends`), and beside it one address for each provider with each field that

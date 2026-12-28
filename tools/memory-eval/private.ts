@@ -1,7 +1,8 @@
 // Compares versions of memory on the user's own test cases, which a Relay on
 // this computer hands out and whose results it keeps. Cases and results are
-// private, so this prints ids, counts, times and fixed sentences, never what an
-// error or a side says, and writes nothing of them to the disk.
+// private, so this prints ids, counts, times and fixed sentences, also Relay's
+// own on why it makes no comparison, never what another error or a side says,
+// and writes nothing of them to the disk.
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -26,12 +27,12 @@ A real model gets private text and costs money, so it runs only once you allow t
 
 const relay = `http://127.0.0.1:${Number(process.env.PORT ?? 3250)}`;
 
-/** Asks Relay, and gives its answer when that has one of these statuses. */
+/** Asks Relay, and gives its answer when that has one of these statuses, with what it said when it refused. */
 async function ask(method: string, route: string, body?: object, also: number[] = []) {
   const answer = await fetch(relay + route, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) })
     .catch(() => { throw new Refused(`No Relay answers at ${relay}. Set PORT to its port.`); });
   if (!answer.ok && !also.includes(answer.status)) throw new Refused(`Relay refused this with status ${answer.status}.`);
-  return { status: answer.status, body: answer.ok && answer.status !== 204 ? await answer.json() : undefined };
+  return { status: answer.status, body: answer.ok && answer.status !== 204 ? await answer.json() : undefined, refused: answer.ok ? undefined : (await answer.json().catch(() => ({})) as { error?: string }).error };
 }
 
 interface Run {
@@ -69,10 +70,9 @@ async function compare(run: Run, kind: Kind, names: string[], scripts: Record<st
     try { return readSide(name, kind); }
     catch (error) { throw new Refused((error as Error).message); }
   });
-  const real = wanted.map(({ model = "" }) => Object.hasOwn(prices, model) ? prices[model].provider : undefined), providers = [...new Set(real.flatMap((provider) => provider ?? []))];
+  const real = wanted.map(({ model = "" }) => Object.hasOwn(prices, model) ? prices[model].provider : undefined);
   const unknown = wanted.find(({ model }, side) => model !== undefined && model !== "recorded" && !real[side] && !Object.hasOwn(scripts, model));
   if (unknown) throw new Refused(`Unknown model ${unknown.model}. Known: recorded, ${[...Object.keys(scripts), ...Object.keys(prices)].join(", ")}.`);
-  if (providers.length > 1) throw new Refused("The models of one comparison must be of one provider, so that one permission says who gets the text.");
   const ready: ReadySide[] = [], out: string[] = [];
   for (const [index, side] of wanted.entries()) {
     try { ready.push(await run.sides.ready(side, real[index] !== undefined)); }
@@ -81,16 +81,17 @@ async function compare(run: Run, kind: Kind, names: string[], scripts: Record<st
       out.push(`${side.name} is unavailable: ${error.message}`);
     }
   }
-  const reading = new Set(ready.flatMap(({ memory }, index) => wanted[index].model === "recorded" ? memory.stages.extraction?.id ?? "none" : []));
-  if (!out.length && (reading.size > 1 || reading.has("none"))) out.push("With the recorded model the sides must have the same stage \"extraction\": what the model saved then came of the instructions in it, so nothing here can show what others would do. Name a model that answers.");
-  if (out.length) throw new Refused(`${out.join("\n")}\nNo case was asked for.`);
+  const none = "No case was asked for.";
+  if (out.length) throw new Refused(`${out.join("\n")}\n${none}`);
 
-  run.asked = ask("POST", "/api/comparisons", { kind, sides: ready.map(({ name, memory }, index) => ({ name, model: wanted[index].model, times: wanted[index].times, memory })), case: caseId }, [404, 409]);
+  run.asked = ask("POST", "/api/comparisons", { kind, sides: ready.map(({ name, memory }, index) => ({ name, model: wanted[index].model, times: wanted[index].times, memory })), case: caseId }, [400, 404, 409]);
   const made = await run.asked;
+  // Relay says which versions it does not compare, in fixed words.
+  if (made.status === 400) throw new Refused(`${made.refused ?? "Relay refused this."}\n${none}`);
   if (!made.body) throw new Refused(made.status === 409 ? "This Relay keeps no test cases." : caseId === undefined ? "This Relay is older than private comparisons." : "Relay has no such test case.");
   const { id, attempts } = made.body as { id: string; attempts: Array<{ id: string; side: number }> };
   run.comparison = id;
-  if (providers.length && attempts.length) await permitted(id);
+  if (real.some((provider) => provider) && attempts.length) await permitted(id);
 
   /** Who answers an attempt of a side. */
   function answering(side: number, attempt: string, recording?: Recorded[]): Answers {

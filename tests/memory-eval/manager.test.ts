@@ -134,8 +134,9 @@ test("versions that differ in what they tell the model to save cannot be compare
   await confirm(db, id);
   const relay = await served(t, db), { code, shown } = await relay.run("--private", "manager", "recorded", `recorded+extraction=${leaves(t)}`);
   assert.equal(code, 1);
+  // Relay refuses them, before it makes a comparison.
   assert.match(shown, /must have the same stage "extraction".*\nNo case was asked for\./);
-  assert.deepEqual(relay.asked, []);
+  assert.deepEqual([relay.asked, await db.request("GET", "/api/comparisons")], [["POST /api/comparisons"], []]);
   // One that a model answers can differ there.
   assert.equal((await relay.run("--private", "manager", "recorded", `script-guided+extraction=${leaves(t)}`)).code, 0);
   // Only that one's answers are judged, so the two do not tell what the model did.
