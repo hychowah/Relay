@@ -476,7 +476,7 @@ real model and you allow it.
 
 ```sh
 node --import tsx tools/memory-eval.ts --private retrieval [--case <id>] <side> <side> ...
-node --import tsx tools/memory-eval.ts --private manager [--case <id>] [--max-usd 0.50] <model>[:times]<side> <model>[:times]<side> ...
+node --import tsx tools/memory-eval.ts --private manager [--case <id>] <model>[:times]<side> <model>[:times]<side> ...
 node --import tsx tools/memory-eval.ts --open <id>
 node --import tsx tools/memory-eval.ts --rescore <id>
 ```
@@ -533,13 +533,15 @@ hours pass at once. The model is one of three kinds:
   asks it, and the time that it takes counts as it is.
 
 A real model gets private text. So the command first says to which company, for
-how many cases, and what of each, and then waits until you allow that one
-comparison with a limit: in Relay (`POST /api/comparisons/:id/allow` with
-`provider`, `cases` and `maxUsd`), or by `--max-usd` when you start it. Relay
-sends the requests itself, over the connection that chats use, so the command
-and the sides have no key. An answer is cut at 1,500 tokens, where chats allow
-8,192. Before each request it holds back the most that this can cost. The
-permission ends when the next request does not fit, when Relay cannot reach the
+how many cases, and what of each (`sends` in `server/evaluation/permission.ts`:
+a new kind of text for the model needs its words there), and then waits until
+you allow that one comparison in Relay, with a limit (`POST
+/api/comparisons/:id/allow` with `provider`, `cases` and `maxUsd`). The command
+takes no `--max-usd` here, since a coding agent that runs it must not decide
+that. Relay sends the requests itself, over the connection that chats use, so
+the command and the sides have no key. An answer is cut at 1,500 tokens, where
+chats allow 8,192. Before each request it holds back the most that this can
+cost. The permission ends when the next request does not fit, when Relay cannot reach the
 provider, when something is forgotten, when Relay starts again
 and with the comparison; what then still runs has no result. Nor has a try in
 which the provider failed once, since the time until another answer would count

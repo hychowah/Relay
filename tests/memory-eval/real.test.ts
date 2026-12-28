@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { build, checkout, leftInside, running } from "../fixtures/builds.ts";
-import { confirm, exception, holds } from "../fixtures/invented-cases.ts";
+import { confirm, exception, holds, open } from "../fixtures/invented-cases.ts";
 import { inventedProvider } from "../fixtures/invented-provider.ts";
 import { scripts } from "../fixtures/memory-eval/scripts.ts";
-import { served } from "../fixtures/served.ts";
+import { allow, served } from "../fixtures/served.ts";
 
 const model = "deepseek-flash", harness = "server/harness.ts", extraction = "server/memory/stages/extraction.ts";
 /** Its guidance does not ask the model to save, which leaves that to the check after the reply. */
@@ -40,6 +40,75 @@ test("a side's own agent asks a real model through Relay once the user allowed i
   assert.equal((await db.cases()).length, before.length, "No case came of it");
 });
 
+/** Each kind of private text that a real model gets, by its mark, and the words that name it to the user before. What has a mark and is not here must reach none. */
+const named: Record<string, RegExp> = {
+  ZqSaid: /What you and Relay said in the chats of the case up to its question/, ZqReplied: /What you and Relay said/, ZqDecided: /What you and Relay said/, ZqNoted: /What you and Relay said/, ZqAsked: /What you and Relay said/,
+  ZqTyped: /the questions of its checks/, ZqOfAnotherChat: /the questions of its checks/,
+  ZqBotName: /The name, .* of the bot/, ZqBotObjective: /objective .* of the bot/, ZqBotScope: /scope of the bot/,
+  ZqOwnName: /The names of all your projects/, ZqComparedName: /The names of all your projects/, ZqThirdName: /The names of all your projects/, ZqThirdFirstLine: /the first line of each one's page/,
+  ZqOwnPage: /The whole page of each project that a question is in/, ZqThirdPage: /whole page .* that the model puts it in, which can be any of yours/, ZqComparedPage: /whole page .* that it compares it with/,
+  ZqKey: /Your memories, .* what each is called/, ZqValue: /Your memories, .* and says/, ZqCase: /for what .* it holds/, ZqFrom: /from when it holds/, ZqPlanned: /Your memories, .* and says/, ZqEarlier: /the values before it/, ZqWords: /your own words that it was taken from, also from other chats/,
+  ZqComparedValue: /Your memories, of those projects/, ZqThirdValue: /Your memories, of those projects/, ZqBotValue: /Your memories, .* of that bot/, ZqShared: /Your memories, .* and those for everything/,
+  ZqForgottenName: /The names of memories that you had forgotten/, ZqSaved: /What the version saves, .* on the way/, ZqSuggested: /What the version .* suggests on the way/,
+};
+
+test("all private text that a real model can get is named to the user before, by a model that calls every tool", async (t) => {
+  const calls: Array<[string, (state: { project: { page: { version: number } }; memories: Array<{ id: string; content: string }>; conversationId: string }) => object]> = [
+    ["project_use", () => ({ project: "Hand ZqOwnName" })], ["memory_search", () => ({})], ["project_read", () => ({ project: "Arm ZqComparedName" })],
+    ["memory_save", () => ({ scope: "project", project: "Hand ZqOwnName", key: "lid", content: "ZqSaved", words: "Arm" })],
+    ["memory_forget", ({ memories }) => ({ id: memories.find(({ content }) => content === "ZqShared")!.id })],
+    ["project_page_suggest", ({ project }) => ({ version: project.page.version, text: "ZqSuggested" })],
+    ["history_search", () => ({ query: "ZqSaid cover" })], ["history_read", ({ conversationId }) => ({ conversationId })],
+  ];
+  const { sent, models } = inventedProvider(({ check, text, state, results }) => check ? '{"memories":[]}'
+    // It can put a message in any project, also one that nobody named.
+    : text.includes("ZqDecided") && !results.length ? { tool: "project_use", input: { project: "Cart ZqThirdName" } }
+    : !text.includes("ZqAsked") || !calls[results.length] ? "Done."
+    : { tool: calls[results.length][0], input: calls[results.length][1](JSON.parse(state.split("\n").find((line) => line.startsWith('{"conversationId"'))!)) });
+  const db = open(t, undefined, undefined, models), [own, compared, third] = [await db.project("Hand ZqOwnName"), await db.project("Arm ZqComparedName"), await db.project("Cart ZqThirdName")];
+  const makeBot = (name: string, more: object) => db.request("POST", "/api/bots", { name, objective: "", scope: "", appIds: [], ...more }) as Promise<{ id: string }>;
+  const bot = await makeBot("ZqBotName", { objective: "ZqBotObjective", scope: "ZqBotScope" }), another = await makeBot("ZqOtherBotName", { objective: "ZqOtherBotObjective" });
+  await db.page(own, 0, "Its goal.\nZqOwnPage");
+  await db.page(compared, 0, "Its goal.\nZqComparedPage");
+  await db.page(third, 0, "ZqThirdFirstLine\nZqThirdPage");
+  for (const [content, owner] of [["ZqShared", {}], ["ZqBotValue", { botId: bot.id }], ["ZqComparedValue", { projectId: compared }], ["ZqThirdValue", { projectId: third }], ["ZqOtherBotValue", { botId: another.id }]] as const) await db.byHand("cover", content, owner);
+  await db.request("DELETE", `/api/memories/${(await db.byHand("ZqForgottenName", "ZqForgottenValue", { projectId: own })).id}`);
+  // Another chat, which a value's words are from and which has a draft of the page that waits.
+  const other = db.chat("other", own), first = db.store.startRun(other.id, "ZqWords. ZqOtherSaid of the cover.", "device", "tab"), step = db.step("other");
+  for (const value of [{ content: "ZqEarlier" }, { content: "ZqValue" }, { content: "ZqPlanned", appliesFrom: "ZqFrom" }]) await db.tool("other", "memory_save", { scope: "project", project: "Hand ZqOwnName", key: "ZqKey", appliesTo: "ZqCase", words: "ZqWords", ...value }, step);
+  await db.tool("other", "project_page_suggest", { version: 1, text: "ZqWaiting" }, step);
+  db.store.finishRun(first.id, "completed");
+  const { run: elsewhere } = db.ask(other, "ZqOfAnotherChat?", "ZqOtherReplied");
+
+  const chat = { id: db.store.createConversation("ZqTitle", "case", bot.id).id, sessionId: "case" };
+  db.ask(chat, "ZqSaid", "ZqReplied");
+  await delay(5);
+  const { run: decided } = db.ask(chat, "ZqDecided", "ZqNoted");
+  await delay(5);
+  const { answer } = db.ask(chat, "ZqAsked: compare it with the Arm ZqComparedName.", "ZqAnswered");
+  db.ask(chat, "ZqLater", "ZqLaterReplied");
+  await db.byHand("handle", "ZqLaterValue");
+  await db.flag(chat, answer, "ZqNote");
+  db.store.evaluation.prepare();
+  const [{ id, version }] = await db.cases(), sourced = await db.request("PUT", `/api/cases/${id}/source`, { version, messageId: decided.messageId });
+  const check = { role: "flagged", expects: { projectId: own, key: "ZqExpected", content: "ZqExpected", appliesTo: "" }, forbids: [], source: decided.messageId, verified: true }, question = db.store.run(answer.replace("answer to ", ""))!.messageId;
+  const { version: ready } = await db.request("PUT", `/api/cases/${id}/checks`, { version: sourced.version, checks: [{ ...check, id: "a", question: { messageId: question } },
+    { ...check, id: "b", question: { text: "ZqTyped?", projectId: own } }, { ...check, id: "c", question: { messageId: elsewhere.messageId } }] });
+  await db.request("POST", `/api/cases/${id}/review`, { version: ready, decision: "confirm" });
+
+  const relay = await served(t, db), { code, shown } = await relay.allowed(1, "--private", "manager", model, `${model}@.`);
+  assert.equal(code, 0, shown);
+  const { sends } = (await relay.comparison(shown)).permission!, offered = new Set(sent.flatMap((body) => (JSON.parse(body).tools ?? []).map((tool: { function: { name: string } }) => tool.function.name)));
+  // A replay does not have these. Any other new tool must be called here too.
+  for (const name of [...offered]) if (/^(app_|answer_wrong$|checkpoint_save$)/.test(name as string)) offered.delete(name);
+  assert.deepEqual([...offered].sort(), calls.map(([name]) => name).sort());
+  const refusals = sent.flatMap((body) => (JSON.parse(body).messages as Array<{ role: string; content: unknown }>).filter(({ role, content }) => role === "tool" && JSON.stringify(content).includes("error")));
+  assert.deepEqual(refusals, [], "Each tool gave what it has");
+  assert.deepEqual([...new Set(sent.join(" ").toLowerCase().match(/zq[a-z]+/g))].sort(), Object.keys(named).map((mark) => mark.toLowerCase()).sort());
+  for (const [mark, words] of Object.entries(named)) assert.ok(sends.some((sentence) => words.test(sentence)), mark);
+  for (const sentence of sends) assert.ok(shown.includes(sentence), "The command says it too");
+});
+
 test("an agent has an address that reaches only its own side, and sees no process or file of this computer", async (t) => {
   const { models } = inventedProvider(() => "Noted."), { db, id } = await exception(t, { models });
   await confirm(db, id);
@@ -53,7 +122,7 @@ test("an agent has an address that reaches only its own side, and sees no proces
     const { blocks, bsize } = statfsSync("/work");
     if (blocks * bsize > 256 * 1024 * 1024) throw new Error("Too much room.");`;
   const probed = build(t, { [harness]: (text) => text.replace("    const harness = new Harness(options);", () => `${probe}\n    const harness = new Harness(options);`) });
-  const { code, shown } = await relay.run("--private", "manager", "--max-usd", "1", model, `${model}@${probed}`);
+  const { code, shown } = await relay.allowed(1, "--private", "manager", model, `${model}@${probed}`);
   assert.equal(code, 0, shown);
 });
 
@@ -63,11 +132,11 @@ test("a model that fails, a limit that is reached and a stop show and leave noth
   const { db, id } = await exception(t, { models: failing.models });
   await confirm(db, id);
   const relay = await served(t, db), clean = (shown: string) => { for (const text of [marker, "housing", "20 mm", "prototype"]) assert.ok(!shown.includes(text), text); };
-  const failed = await relay.run("--private", "manager", "--max-usd", "1", model, `${model}@.`);
+  const failed = await relay.allowed(1, "--private", "manager", model, `${model}@.`);
   assert.equal(failed.code, 1);
   assert.match(failed.shown, /2 attempts failed: that version did not manage the case, or its model gave no answer/);
   clean(failed.shown);
-  const little = await relay.run("--private", "manager", "--max-usd", "0.0001", model, `${model}@.`), { permission, cases } = await relay.comparison(little.shown);
+  const little = await relay.allowed(0.0001, "--private", "manager", model, `${model}@.`), { permission, cases } = await relay.comparison(little.shown);
   assert.deepEqual([little.code, permission!.ended, permission!.spentUsd, cases[0].sides.map(({ status }) => status)], [1, "limit", 0, ["ended", "ended"]]);
   assert.match(little.shown, /the next request could have gone past the limit/);
   clean(little.shown);
@@ -78,7 +147,7 @@ test("a provider that fails only in the check after a reply does not count again
   const { models } = inventedProvider(scripts["script-guided"], (body) => JSON.parse(body).tools?.length ? undefined : new Response("{}", { status: 500, headers: { "content-type": "application/json" } }));
   const { db, id } = await exception(t, { models });
   await confirm(db, id);
-  const relay = await served(t, db), { code, shown } = await relay.run("--private", "manager", "--max-usd", "1", model, `${model}+extraction=${build(t, { [extraction]: leaves })}`), { cases, counted } = await relay.comparison(shown);
+  const relay = await served(t, db), { code, shown } = await relay.allowed(1, "--private", "manager", model, `${model}+extraction=${build(t, { [extraction]: leaves })}`), { cases, counted } = await relay.comparison(shown);
   assert.deepEqual([code, cases[0].sides[1].status, counted], [1, "failed", 0]);
 });
 
@@ -87,7 +156,8 @@ test("nothing is left of a side with an agent that is stopped or killed while it
   await confirm(db, id);
   const relay = await served(t, db);
   for (const signal of ["SIGINT", "SIGKILL"] as const) {
-    const before = sent.length, run = relay.start("--private", "manager", "--max-usd", "1", model, `${model}@.`);
+    const before = sent.length, run = relay.start("--private", "manager", model, `${model}@.`);
+    await allow(db.request, run.done);
     while (sent.length < before + 2) await delay(50);
     assert.ok(leftInside(relay.temporary, "harness"), "It works inside");
     run.child.kill(signal);
@@ -100,7 +170,7 @@ test("nothing is left of a side with an agent that is stopped or killed while it
   }
 });
 
-test("one permission is for one provider, and a limit is for a model that costs money", async (t) => {
+test("one permission is for one provider, and only the user in Relay can give it", async (t) => {
   const { db, id } = await exception(t, { models: inventedProvider(() => "Noted.").models });
   await confirm(db, id);
   const relay = await served(t, db), refused = async (why: RegExp, ...args: string[]) => {
@@ -109,7 +179,6 @@ test("one permission is for one provider, and a limit is for a model that costs 
     assert.match(shown, why);
   };
   await refused(/must be of one provider/, model, "gpt-6.2-sol");
-  await refused(/nothing to limit/, "--max-usd", "1", "script-guided", "recorded");
-  await refused(/^Use:/, "--max-usd", "0", model, model);
+  for (const limit of [["--max-usd", "1"], ["--max-usd=1"]]) await refused(/takes no --max-usd\. .* you allow each comparison in Relay/, ...limit, model, `${model}@.`);
   await refused(/its agent does not run/, model, `${model}@${build(t, { [harness]: (text) => text.replace("  createSession(", "  created(") })}`);
 });

@@ -18,6 +18,7 @@ import type { Script } from "../../tools/memory-eval/models.ts";
 import { build, checkout, holding, running } from "../fixtures/builds.ts";
 import { inventedProvider } from "../fixtures/invented-provider.ts";
 import { scripts } from "../fixtures/memory-eval/scripts.ts";
+import { allow } from "../fixtures/served.ts";
 
 /** The user's own Relay, as a program of its own with a data folder of its own. Its model is `provider`. */
 async function live(t: TestContext, provider: ReturnType<typeof inventedProvider>) {
@@ -94,6 +95,13 @@ test("one ordinary flag becomes a private experiment that tells better saving fr
   const compared = (shown: string) => request<ComparisonView>("GET", `/api/comparisons/${/omparison ([0-9a-f-]{36})/.exec(shown)![1]}`);
   const results = (view: ComparisonView) => view.cases[0].sides.map(({ checks }) => checks.map(({ result }) => result));
 
+  /** Runs a comparison with a real model, which the user allows in Relay. */
+  const allowed = async (...sides: string[]) => {
+    const { done } = command("--private", "manager", ...sides);
+    await allow(request, done);
+    return done;
+  };
+
   // The user's Relay runs a version that saves too late.
   await relay.start(old);
   const [hand, arm] = await Promise.all(["Robot hand", "Robot arm"].map(async (name) => (await request<Project>("POST", "/api/projects", { name })).id));
@@ -157,8 +165,8 @@ test("one ordinary flag becomes a private experiment that tells better saving fr
   const [early, late] = view.cases[0].sides.map(({ timing }) => timing!);
   assert.ok(early.usableMs! < early.neededMs! && late.usableMs! > late.neededMs! && early.neededMs === late.neededMs);
 
-  // The same with a real model, which costs money and which the user allows by the limit. Relay and the command show the same comparison.
-  const paid = await command("--private", "manager", "--max-usd", "1", "deepseek-flash@.", `deepseek-flash+extraction=${old}`).done, cost = await compared(paid.shown);
+  // The same with a real model, which costs money and which the user allows in Relay, with a limit. Relay and the command show the same comparison.
+  const paid = await allowed("deepseek-flash@.", `deepseek-flash+extraction=${old}`), cost = await compared(paid.shown);
   assert.equal(paid.code, 0, paid.shown);
   assert.deepEqual(results(cost), results(view));
   assert.ok(cost.cases[0].sides.every(({ usd }) => usd! > 0) && cost.permission!.spentUsd < 1);
@@ -187,12 +195,13 @@ test("one ordinary flag becomes a private experiment that tells better saving fr
   assert.match((await command("--private", "manager", "script-guided@.", `script-guided@${broken}`).done).shown, /1 attempt failed/);
   let met = 0;
   instead = (body) => { met++; return new Response(body, { status: 400, headers: { "content-type": "text/plain" } }); };
-  assert.match((await command("--private", "manager", "--max-usd", "1", "deepseek-flash@.", "deepseek-flash@.").done).shown, /2 attempts failed/);
+  assert.match((await allowed("deepseek-flash@.", "deepseek-flash@.")).shown, /2 attempts failed/);
   assert.equal(met, 2);
   for (const signal of ["SIGINT", "SIGKILL"] as const) {
     met = 0;
     instead = () => { met++; return new Promise(() => {}); };
-    const stopped = command("--private", "manager", "--max-usd", "1", "deepseek-flash@.", "deepseek-flash@.");
+    const stopped = command("--private", "manager", "deepseek-flash@.", "deepseek-flash@.");
+    await allow(request, stopped.done);
     while (!met) { assert.equal(stopped.process.exitCode, null, relay.shown.all); await delay(50); }
     stopped.process.kill(signal);
     await stopped.done;
@@ -207,7 +216,7 @@ test("one ordinary flag becomes a private experiment that tells better saving fr
 
   // Forgotten, it is in no case, comparison or request any more, nor in the bytes of the database. The check in its project is left out, and the others can still be tried.
   await request("DELETE", `/api/memories/${paint.id}`);
-  const sent = provider.sent.length, after = await command("--private", "manager", "--max-usd", "1", "deepseek-flash@.", "deepseek-flash@.").done, left = await compared(after.shown);
+  const sent = provider.sent.length, after = await allowed("deepseek-flash@.", "deepseek-flash@."), left = await compared(after.shown);
   assert.deepEqual(results(left), Array(2).fill(["right", "right", "right"]), after.shown);
   assert.deepEqual([provider.sent.length > sent, provider.sent.slice(sent).some((body) => body.includes(marker))], [true, false]);
   const lists = await request<Array<{ cases: number; removed: number }>>("GET", "/api/comparisons");

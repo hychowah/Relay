@@ -31,10 +31,14 @@ export interface Permission {
 }
 
 export const sends = [
-  "What you and Relay said in the chats of the case up to its question, and the questions of its checks.",
+  "What you and Relay said in the chats of the case up to its question, with the times, and the questions of its checks.",
   "The name, objective and scope of the bot of those chats, if they have one.",
-  "From memory as it was before the message that decided the matter: the names of all your projects, the page of the project that a question is in, and the values that the version gives or finds for a message.",
-  "What the version saves on the way, and its own instructions to the model.",
+  "The names of all your projects, and the first line of each one's page.",
+  "The whole page of each project that a question is in, that the model puts it in, which can be any of yours, or that it compares it with.",
+  "Your memories, of those projects, of that bot and those for everything: what each is called and says, for what and from when it holds, the values before it, and your own words that it was taken from, also from other chats.",
+  "The names of memories that you had forgotten.",
+  "What the version saves, forgets and suggests on the way, and its own instructions to the model.",
+  "All that is from memory is as it was just before the message that decided the matter.",
 ];
 
 type Purse = ReturnType<PaidModels["budget"]>;
