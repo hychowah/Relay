@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/pages/vpn_sites.dart';
+import 'package:relay_flutter/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_page.dart';
@@ -81,6 +82,11 @@ void main() {
       final vpn = tab.page as FakePage;
       expect(vpn.spec.vpn && vpn.spec.vpnGate == null, isTrue);
       expect(vpn.navigated, ['news.example.org/a']);
+      await pumpEventQueue();
+      expect(
+        f.history.last,
+        'POST /api/browser-history/typed {"url":"https://news.example.org/a"}',
+      );
       await f.w.openTyped('other.test');
       expect(tab.page, same(vpn));
 
@@ -155,66 +161,120 @@ void main() {
     expect(f.acks.single['status'], 'applied');
   });
 
-  test('a tab the agent could not move to VPN keeps its address', () async {
-    SharedPreferences.setMockInitialValues({
-      'vpnSites': ['example.org'],
+  group('a page the agent opens in place of the tab\'s own', () {
+    const own = 'https://other.test/';
+    late Fixture f;
+    late WorkspaceTab tab;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({
+        'vpnSites': ['example.org'],
+      });
+      f = Fixture(vpnPrefs: await SharedPreferences.getInstance())
+        ..current = 'c';
+      addTearDown(f.w.dispose);
+      addTearDown(() => FakePage.navigateError = null);
+      await f.w.start();
+      await f.w.openApp(f.w.apps[1]);
+      tab = await f.w.openApp(f.w.apps[0]);
+      await f.w.openTyped(own);
     });
-    final f = Fixture(vpnPrefs: await SharedPreferences.getInstance())
-      ..current = 'c';
-    addTearDown(f.w.dispose);
-    await f.w.start();
-    final tab = await f.w.openApp(f.w.apps[0]);
-    await f.w.openTyped('https://other.test/');
-    final hold = f.holdPages = Completer<void>();
-    f.commands = [
-      {
-        ...f.command('show', 'browser'),
-        'intent': {
-          'viewId': 'browser',
-          'state': {'url': 'example.org/a'},
-        },
-      },
-    ];
-    final asked = f.w.refresh();
-    await pumpEventQueue();
-    (tab.page! as FakePage).url = 'about:blank';
-    expect(tab.address, 'https://other.test/');
-    hold.completeError('No web view');
-    await asked;
-    await pumpEventQueue();
-    expect(f.acks.single['status'], 'failed');
-    expect((tab.page, tab.address), (null, 'https://other.test/'));
-    expect((tab.vpn, tab.reloadFailed), (true, true));
-  });
 
-  test('an agent view does not follow a user who switched VPN off', () async {
-    SharedPreferences.setMockInitialValues({
-      'vpnSites': ['example.org'],
-    });
-    final f = Fixture(vpnPrefs: await SharedPreferences.getInstance())
-      ..current = 'c';
-    addTearDown(f.w.dispose);
-    await f.w.start();
-    final tab = await f.w.openApp(f.w.apps[0]);
-    final hold = f.holdPages = Completer<void>();
-    f.commands = [
-      {
-        ...f.command('show', 'browser'),
-        'intent': {
-          'viewId': 'browser',
-          'state': {'url': 'example.org/a'},
+    /// Runs the agent's command to open [url]; [meanwhile] runs while the
+    /// tab's start page, empty as a real one, gets ready.
+    Future<void> show(
+      String url, {
+      required FutureOr<void> Function(Completer<void> ready) meanwhile,
+    }) async {
+      final ready = f.holdPages = Completer<void>();
+      f.commands = [
+        {
+          ...f.command('show', 'browser'),
+          'intent': {
+            'viewId': 'browser',
+            'state': {'url': url},
+          },
         },
-      },
-    ];
-    final asked = f.w.refresh();
-    await pumpEventQueue();
-    expect(tab.vpn, isTrue);
-    f.holdPages = null;
-    await f.w.toggleVpn();
-    hold.complete();
-    await asked;
-    await pumpEventQueue();
-    expect((tab.vpn, (tab.page! as FakePage).lastCommand), (false, null));
-    expect(f.acks.single['status'], 'stale');
+      ];
+      final asked = f.w.refresh();
+      await pumpEventQueue();
+      (tab.page! as FakePage).url = 'about:blank';
+      expect(tab.address, own, reason: 'until the view loads');
+      f.holdPages = null;
+      await meanwhile(ready);
+      if (!ready.isCompleted) ready.complete();
+      await asked;
+      await pumpEventQueue();
+    }
+
+    test('leaves its address when the tab could not move to VPN', () async {
+      await show(
+        'example.org/a',
+        meanwhile: (ready) {
+          f.holdPages = ready;
+          ready.completeError('No web view');
+        },
+      );
+      expect(f.acks.single['status'], 'failed');
+      expect((tab.page, tab.address), (null, own));
+      expect((tab.vpn, tab.reloadFailed), (true, true));
+    });
+
+    test('leaves its address when the view did not load', () async {
+      await show(
+        'example.org/a',
+        meanwhile: (_) => (tab.page! as FakePage).result = {
+          'status': 'failed',
+          'error': 'No answer',
+        },
+      );
+      expect(f.acks.single['status'], 'failed');
+      expect((tab.page! as FakePage).navigated, ['restore $own']);
+      expect((tab.address, tab.vpn), (own, true));
+    });
+
+    test('leaves its address when the user went to another tab', () async {
+      await show('example.org/a', meanwhile: (_) => f.w.select(f.w.tabs[0]));
+      expect(f.acks.single['status'], 'stale');
+      expect((tab.page, tab.address), (null, own));
+      expect(f.w.session()['tabs'][1]['url'], own);
+      f.w.select(tab);
+      await pumpEventQueue();
+      expect((tab.page! as FakePage).navigated, ['restore $own']);
+    });
+
+    test('does not follow a user who switched VPN off', () async {
+      late FakePage switched;
+      await show(
+        'example.org/a',
+        meanwhile: (_) async {
+          expect(tab.vpn, isTrue);
+          await f.w.toggleVpn();
+          switched = tab.page! as FakePage;
+        },
+      );
+      expect((tab.page, tab.vpn), (switched, false));
+      expect(switched.lastCommand, isNull);
+      expect(switched.navigated, [own]);
+      expect(f.acks.single['status'], 'stale');
+    });
+
+    test('does not wait for an address that did not load', () async {
+      f.w.select(f.w.tabs[0]);
+      f.w.unload(tab);
+      FakePage.navigateError = 'No network';
+      f.w.select(tab);
+      await pumpEventQueue();
+      expect(tab.reloadFailed, isTrue);
+      await show('https://third.test/', meanwhile: (_) {});
+      expect(f.acks.single['status'], 'applied');
+      final page = tab.page! as FakePage;
+      expect(
+        page.lastCommand!['intent']['state']['url'],
+        'https://third.test/',
+      );
+      expect(page.navigated, isEmpty, reason: 'only the view loads it');
+      expect(tab.address, 'https://third.test/');
+      expect((tab.unloaded, tab.error), (null, null));
+    });
   });
 }

@@ -40,6 +40,7 @@ void main() {
     await pumpEventQueue();
     expect((tab.page! as FakePage).navigated, ['restore $url']);
     expect((tab.unloaded, tab.error), (null, null));
+    expect(f.w.error, isNull, reason: 'the banner spoke of this load');
   }
 
   // A site's name is looked up before its page leaves for it; a web view that
@@ -93,27 +94,74 @@ void main() {
         expectKept(f, tab, next);
         await expectLoadsAgain(f, tab, next);
       });
+
+      test('an address typed in a new tab keeps it', () async {
+        final (f, first) = await start();
+        fail(f);
+        await f.w.openTyped('example.org/next', newTab: true);
+        final tab = f.w.active!;
+        expect(tab, isNot(first));
+        expectKept(f, tab, next);
+        await expectLoadsAgain(f, tab, next);
+      });
+
+      test('an address typed over the start page keeps it', () async {
+        final (f, tab) = await start();
+        (tab.page! as FakePage).url = 'about:blank';
+        fail(f);
+        await f.w.openTyped('example.org/next');
+        expectKept(f, tab, next);
+        await expectLoadsAgain(f, tab, next);
+      });
     });
   }
 
-  test('a page on its way to an address stays when it is only slow', () async {
-    final (f, opener) = await start();
-    final opened = f.w.openInNewTab(
-      opener.id,
-      next,
-      vpn: false,
-      local: false,
-      show: true,
-    );
-    final tab = f.w.active!, page = tab.page! as FakePage;
-    page.slow = Completer<void>();
-    await pumpEventQueue();
-    page.slow!.completeError(TimeoutException('Slow'));
-    await opened;
-    expect((tab.page, tab.address, tab.error), (page, next, null));
-    expect(tab.unloaded, isNull);
-    expect(f.w.error, contains('Slow'));
-  });
+  test(
+    'a page that failed but shows something, as a site\'s error, stays',
+    () async {
+      final (f, opener) = await start();
+      final opened = f.w.openInNewTab(
+        opener.id,
+        next,
+        vpn: false,
+        local: false,
+        show: true,
+      );
+      final tab = f.w.active!, page = tab.page! as FakePage;
+      page.slow = Completer<void>();
+      await pumpEventQueue();
+      page.slow!.completeError('Answered 403');
+      await opened;
+      expect((tab.page, tab.address, tab.error), (page, next, null));
+      expect(tab.unloaded, isNull);
+      expect(f.w.error, 'Answered 403');
+    },
+  );
+
+  // Windows names a page's address only once the site has answered.
+  test(
+    'a page whose site is slow to answer stays and has its address',
+    () async {
+      final (f, opener) = await start();
+      final opened = f.w.openInNewTab(
+        opener.id,
+        next,
+        vpn: false,
+        local: false,
+        show: true,
+      );
+      final tab = f.w.active!, page = tab.page! as FakePage;
+      page.slow = Completer<void>();
+      await pumpEventQueue();
+      page.url = 'about:blank';
+      page.slow!.completeError(TimeoutException('Slow'));
+      await opened;
+      expect((tab.page, tab.address, tab.error), (page, next, null));
+      expect(f.w.session()['tabs'][1]['url'], next);
+      page.url = '$next/moved';
+      expect(tab.address, '$next/moved');
+    },
+  );
 
   test(
     'a tab saved while its new page is still empty keeps its address',

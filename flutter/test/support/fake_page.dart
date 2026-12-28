@@ -142,9 +142,14 @@ class FakePage extends PageSurface with BrowserSurface {
   @override
   Future<Json> present(Json command) async {
     lastCommand = command;
-    return pending == null
+    final answer = pending == null
         ? result ?? {'status': 'applied', 'context': context}
         : await pending!.future;
+    final shown = command['intent']?['state']?['url'];
+    if (answer['status'] == 'applied' && shown is String) {
+      url = '${browserAddress(shown)}';
+    }
+    return answer;
   }
 
   @override

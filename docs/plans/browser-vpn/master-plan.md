@@ -186,7 +186,8 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   ready, can time out after 20 s. After a tab's first page, a failing link,
   Reload or redirect shows no message, as in normal tabs. A tab that fails to
   load, at start or on a switch, keeps its address with the error and stays on
-  the network the user picked.
+  the network the user picked. A tab the agent moves to VPN loads its own
+  address again there when the agent's page does not start to load.
 - The update feed does not check the macOS 14 minimum.
 - On Windows a page that answers with an HTTP error, such as 404, shows the
   VPN message: WebView2 reports it as it reports a failed route, the proxy's

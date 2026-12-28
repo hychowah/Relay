@@ -493,7 +493,9 @@ void main() {
     await f.w.openTyped('example.org');
     expect((browser.page as FakePage).navigated, ['example.org']);
     final room = await f.w.openApp(f.w.apps[1]);
+    final before = f.pages.length;
     await f.w.openTyped('example.net');
+    expect(f.pages, hasLength(before + 1), reason: 'no start page first');
     expect(f.w.active, isNot(anyOf(browser, room)));
     expect(f.w.active!.isBrowser, isTrue);
     expect((f.w.active!.page as FakePage).navigated, ['example.net']);

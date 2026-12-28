@@ -131,7 +131,7 @@ class WorkspaceTab {
 }
 
 /// A Browser tab's load under way ([Workspace._loadAt]) and what the tab keeps
-/// until its page leaves for the address.
+/// until its page leaves for the address, or a view leaves its start page.
 class _Opening {
   _Opening(this.kept);
   final UnloadedPage kept;
@@ -555,9 +555,12 @@ class Workspace extends ChangeNotifier {
   /// retries.
   Future<void> _reloadPage(WorkspaceTab tab) async {
     final unloaded = tab.unloaded!;
-    tab.error = null;
+    _clearError(tab);
     try {
-      if (tab.isBrowser) return await _loadAt(tab, restoring: true);
+      if (tab.isBrowser) {
+        await _loadAt(tab, restoring: true);
+        return;
+      }
       if (unloaded.source case final source?) {
         tab.report = await api.readSource(source);
       }
@@ -573,14 +576,21 @@ class Workspace extends ChangeNotifier {
     }
   }
 
+  /// [tab] tries again: its error goes, also from the banner.
+  void _clearError(WorkspaceTab tab) {
+    if (tab.error != null && error == tab.error) error = null;
+    tab.error = null;
+  }
+
   /// Loads Browser [tab] in a new page at [url], else at its own address. When
   /// the load fails with the page still empty, as offline, the tab keeps the
   /// address without a page, as a failed reload leaves it. Any other page
-  /// stays: a slow one can still finish. The start page as [url] leaves the
-  /// tab its own address until that page is ready. [prepare] gets the page
-  /// before it leaves. A load that closing, unloading or loading the tab again
-  /// has ended changes and throws nothing.
-  Future<void> _loadAt(
+  /// stays: a slow one can still finish. The start page as [url] only stands
+  /// in for the tab's own address, which it keeps until a view loads there.
+  /// A [restoring] load leaves the tab after a failure to its caller. [prepare]
+  /// gets the page before it leaves. Returns this load; null, without a word,
+  /// when closing, unloading or loading the tab again has ended it.
+  Future<_Opening?> _loadAt(
     WorkspaceTab tab, {
     String? url,
     bool restoring = false,
@@ -595,31 +605,51 @@ class Workspace extends ChangeNotifier {
     final address = _pastStart(url ?? kept.url);
     tab.dropPage();
     final opening = tab._opening = _Opening(kept);
-    tab.error = null;
+    _clearError(tab);
     if (!restoring) tab.unloaded = null;
+    var asked = false;
     try {
       if (!await _loadPage(tab, startPage: address == null) ||
           tab._opening != opening) {
-        return;
+        return null;
       }
       if (address != null) {
         final page = tab.page!.browser!;
         prepare?.call(page);
+        asked = true;
         await page.navigate(address, restoring: restoring);
+        if (tab._opening != opening) return null;
+        tab._opening = null;
       }
-      if (tab._opening == opening) tab._opening = tab.unloaded = null;
+      tab.unloaded = null;
+      return opening;
     } catch (e) {
-      if (tab._opening != opening) return;
-      tab._opening = null;
+      if (tab._opening != opening) return null;
       final page = tab.page;
-      if (_pastStart(kept.url) != null &&
-          (_pastStart(page?.url) == null || page!.browser!.failedEmpty)) {
-        tab.dropPage();
-        tab.unloaded = kept;
-        tab.error = 'Could not load ${kept.url}: $e';
+      if (restoring ||
+          // Only slow: on Windows its url waits for the site's answer.
+          asked && e is TimeoutException ||
+          _pastStart(kept.url) == null ||
+          _pastStart(page?.url) != null && !page!.browser!.failedEmpty) {
+        rethrow;
       }
-      rethrow;
+      tab.dropPage();
+      tab.unloaded = kept;
+      // The banner shows the same words, so that [_clearError] knows them.
+      throw tab.error = 'Could not load ${kept.url}: $e';
     }
+  }
+
+  /// Puts [tab] back at its own address when the view it was to show in the
+  /// start page of [standIn] did not load there.
+  void _endStandIn(WorkspaceTab tab, _Opening? standIn) {
+    if (standIn == null || tab._opening != standIn) return;
+    if (_pastStart(tab.page?.url) != null) {
+      tab._opening = null;
+      return;
+    }
+    _dropKeeping(tab);
+    if (shownTabs.contains(tab)) unawaited(_reload(tab));
   }
 
   /// The address [url] of a Browser tab that has left its start page.
@@ -822,11 +852,15 @@ class Workspace extends ChangeNotifier {
     }
   }
 
+  /// Shows [app] in its open tab, else in a new one, which takes a blank tab's
+  /// place. A Browser tab is always new, on [route], at its start page or at
+  /// [url], the text [openTyped] was given.
   Future<WorkspaceTab> openApp(
     WorkspaceApp app, {
     bool manual = true,
     bool requireAppView = false,
     BrowserRoute route = BrowserRoute.device,
+    String? url,
   }) async {
     final id = app.id;
     if (manual) recorder.action('open app', {'appId': id});
@@ -867,6 +901,10 @@ class Workspace extends ChangeNotifier {
       }
     }
     select(tab, manual: manual, opened: true);
+    if (url != null) {
+      await _loadAt(tab, url: url);
+      return tab;
+    }
     try {
       await _loadPage(tab);
     } catch (e) {
@@ -1085,11 +1123,12 @@ class Workspace extends ChangeNotifier {
   /// selected Browser tab; when another kind of tab is selected, or none, in
   /// a new Browser tab, which takes a blank tab's place ([openApp]). A tab
   /// whose route [text] does not fit, such as a local address in a normal
-  /// tab, gets a new page on the route that does ([BrowserRoute.of]); an
-  /// unloaded tab goes there once a reload under way has ended, and after a
-  /// failed one starts afresh there. The page it lands on counts as typed in
-  /// the Browser history. A refused address or a failed load shows in
-  /// [error]. With [newTab] it opens in a new Browser tab in any case.
+  /// tab, gets a new page on the route that does ([BrowserRoute.of]). An
+  /// unloaded tab, once a reload under way has ended, and one still at its
+  /// start page get a new page too, so that a failed load keeps the address
+  /// ([_loadAt]). The page it lands on counts as typed in the Browser history.
+  /// A refused address or a failed load shows in [error]. With [newTab] it
+  /// opens in a new Browser tab in any case.
   Future<void> openTyped(
     String text, {
     bool newTab = false,
@@ -1101,32 +1140,32 @@ class Workspace extends ChangeNotifier {
     });
     try {
       _manual();
-      var tab = active;
-      if (newTab || tab == null || !tab.isBrowser) {
+      final address = browserAddress(text);
+      var tab = newTab || active?.isBrowser != true ? null : active;
+      final route = newRoute ?? typedRoute(address, tab);
+      PageSurface? page;
+      if (tab == null) {
         tab = await openApp(
           apps.firstWhere((app) => app.isBrowser),
-          route: newRoute ?? BrowserRoute.device,
+          route: route,
+          url: text,
         );
-      }
-      // A loaded tab's page is the one this loads in, even if a network
-      // switch replaces it meanwhile; a tab without its page gets one here.
-      final loaded = tab._keeps == null ? tab.page : null;
-      final address = browserAddress(text);
-      final route = newRoute ?? typedRoute(address, tab);
-      if (route != tab.route) {
+      } else if (route != tab.route) {
         await _reroute(tab, route, text);
       } else {
         if (tab.unloaded != null) await tab.reloading;
-        if (tab._keeps != null) {
+        if (tab.unloaded != null || _pastStart(tab.page?.url) == null) {
           await _loadAt(tab, url: text);
         } else {
-          // A load still under way in this page ends.
+          // A load still under way in this page ends. The page stays the one
+          // this loads in, even if a network switch replaces it meanwhile.
           tab._opening = null;
-          await tab.page?.browser?.navigate(text);
+          page = tab.page;
+          await page?.browser?.navigate(text);
         }
       }
       error = null;
-      if ((loaded ?? tab.page) case final page?) api.browserTyped(page.url);
+      if ((page ?? tab.page) case final page?) api.browserTyped(page.url);
     } catch (e) {
       error = e.toString();
     }
@@ -1173,14 +1212,14 @@ class Workspace extends ChangeNotifier {
   /// Gives Browser [tab] a new page on [route] at [url], else at its own
   /// address ([_loadAt]); its back history is not kept. After a failure it
   /// stays on [route], since a VPN tab never falls back to the normal network.
-  Future<void> _reroute(
+  Future<_Opening?> _reroute(
     WorkspaceTab tab,
     BrowserRoute route, [
     String? url,
   ]) async {
     await tab.reloading;
     tab.route = route;
-    await _loadAt(tab, url: url);
+    return _loadAt(tab, url: url);
   }
 
   /// An unloaded tab loads again, off screen, to answer; a read counts as use.
@@ -1508,15 +1547,18 @@ class Workspace extends ChangeNotifier {
     _commandId = command.id;
     presentations++;
     changed();
+    var target = active;
+    // The start page that waits for the view, in place of the tab's address.
+    _Opening? standIn;
     try {
       if (command.kind == 'navigate') {
-        final target = await openSource(command.source!, manual: false);
+        final opened = await openSource(command.source!, manual: false);
         if (_manualRevision != revision) {
           await _ack(command, 'stale');
           return;
         }
-        if (target.error != null) throw StateError(target.error!);
-        final result = await target.page!.present(command.json);
+        if (opened.error != null) throw StateError(opened.error!);
+        final result = await opened.page!.present(command.json);
         await _ack(
           command,
           _manualRevision == revision ? result['status'] as String : 'stale',
@@ -1524,7 +1566,6 @@ class Workspace extends ChangeNotifier {
         );
         return;
       }
-      var target = active;
       // The agent never moves a local tab: its page goes to a new tab.
       final newSurface =
           target?.appId != command.appId ||
@@ -1535,6 +1576,14 @@ class Workspace extends ChangeNotifier {
         if (app == null) throw StateError('App is unavailable.');
         target = await openApp(app, manual: false, requireAppView: true);
       }
+      final url = (command.intent?['state'] as Map?)?['url'];
+      if (url is String && target!.isBrowser) {
+        await target.reloading;
+        // An address that does not load must not keep the agent from another.
+        if (target.reloadFailed) {
+          standIn = await _reroute(target, target.route, 'about:blank');
+        }
+      }
       if (target != null) await _requireLoaded(target);
       await target?.page?.ready.timeout(const Duration(seconds: 20));
       if (_manualRevision != revision || active != target) {
@@ -1543,11 +1592,10 @@ class Workspace extends ChangeNotifier {
       }
       // A listed VPN site the agent opens moves the tab to VPN first, as a
       // link does; the view then loads it on the new page.
-      final url = (command.intent?['state'] as Map?)?['url'];
       // Asked of the address the page will load, as typed text becomes one.
       if (url is String &&
           target!._vpnGate?.enters('${browserAddress(url)}') == true) {
-        await _reroute(target, BrowserRoute.vpn, 'about:blank');
+        standIn = await _reroute(target, BrowserRoute.vpn, 'about:blank');
         if (_manualRevision != revision || active != target) {
           await _ack(command, 'stale');
           return;
@@ -1580,6 +1628,7 @@ class Workspace extends ChangeNotifier {
       );
     } finally {
       _commandId = null;
+      if (target != null) _endStandIn(target, standIn);
       changed();
     }
   }
