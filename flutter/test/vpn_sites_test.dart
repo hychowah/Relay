@@ -322,6 +322,23 @@ void main() {
       expect((tab.page, tab.address, tab.reloadFailed), (null, own, true));
     });
 
+    test('leaves the error of an address typed meanwhile', () async {
+      await failOwn('No network');
+      late String failure;
+      late int pages;
+      await show(
+        'https://third.test/',
+        meanwhile: (_) async {
+          await f.w.openTyped('example.net');
+          failure = f.w.error!;
+          pages = f.pages.length;
+        },
+      );
+      expect(f.acks.single['status'], 'stale');
+      expect((f.w.error, tab.error), (failure, failure));
+      expect(f.pages, hasLength(pages), reason: 'nothing loads it again');
+    });
+
     test('does not undo a VPN switch made while the tab reloads', () async {
       final ready = f.holdPages = Completer<void>();
       await failOwn(null);

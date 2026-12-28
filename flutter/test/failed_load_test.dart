@@ -236,6 +236,36 @@ void main() {
     expect(f.history.where((call) => call.contains('typed')), isEmpty);
   });
 
+  for (final fails in [true, false]) {
+    for (final typedFirst in [true, false]) {
+      test(
+        'a tab whose reload ${fails ? 'fails' : 'ends'} stays on VPN, with '
+        'an address typed ${typedFirst ? 'before' : 'after'} the switch',
+        () async {
+          final (f, tab) = await start();
+          await f.w.openApp(f.w.apps[1]);
+          f.w.unload(tab);
+          final reload = f.holdPages = Completer<void>();
+          f.w.select(tab);
+          await pumpEventQueue();
+          expect(tab.reloading, isNotNull);
+          f.holdPages = null;
+          final asked = [
+            if (typedFirst) f.w.openTyped('example.net'),
+            f.w.toggleVpn(),
+            if (!typedFirst) f.w.openTyped('example.net'),
+          ];
+          await pumpEventQueue();
+          fails ? reload.completeError('No web view') : reload.complete();
+          await Future.wait(asked);
+          expect((tab.vpn, tab.address), (true, 'https://example.net'));
+          expect((tab.page! as FakePage).spec.vpn, isTrue);
+          expect((tab.error, f.w.error), (null, null));
+        },
+      );
+    }
+  }
+
   test(
     'a network switch that a typed address replaced leaves its error',
     () async {

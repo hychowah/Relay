@@ -1144,6 +1144,8 @@ class Workspace extends ChangeNotifier {
       _manual();
       final address = browserAddress(text);
       var tab = newTab || active?.isBrowser != true ? null : active;
+      // The network may be switched during the wait, so its route comes after.
+      if (tab?.unloaded != null) await tab!.reloading;
       final route = newRoute ?? typedRoute(address, tab);
       tab ??= await openApp(
         apps.firstWhere((app) => app.isBrowser),
@@ -1151,7 +1153,6 @@ class Workspace extends ChangeNotifier {
         startPage: false,
       );
       PageSurface? page;
-      if (tab.unloaded != null) await tab.reloading;
       if (route != tab.route ||
           tab.unloaded != null ||
           _pastStart(tab.page?.url) == null) {
@@ -1217,7 +1218,8 @@ class Workspace extends ChangeNotifier {
     String? url,
     bool standIn = false,
   }) async {
-    await tab.reloading;
+    // Without a reload it goes on at once: a gap would let another switch in.
+    if (tab.reloading case final reload?) await reload;
     tab.route = route;
     return _loadAt(tab, url: url, standIn: standIn);
   }
@@ -1589,6 +1591,7 @@ class Workspace extends ChangeNotifier {
         // An address that does not load must not keep the agent from another.
         if (target.reloadFailed) {
           standIn = await _reroute(target, target.route, standIn: true);
+          if (await overtaken()) return;
         }
       }
       if (target != null) await _requireLoaded(target);
