@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { LiveProvider } from "../server/evaluation/index.ts";
+import { mayLeave } from "../server/evaluation/outgoing.ts";
+import { withinBudget } from "../server/provider-budget.ts";
+import type { ProviderConnection } from "../server/provider-connection.ts";
+
+type Request = { path: string; headers: Record<string, string>; body: Record<string, any> };
+const schema = { type: "object", properties: { query: { type: "string" } } }, headers = { "content-type": "application/json", accept: "*/*" }, ephemeral = { type: "ephemeral" };
+/** What Relay's agent sends for each provider in the step after a tool call, in short. That it is all of it is seen with the agent itself, in memory-eval/real.test.ts. */
+const real: Record<LiveProvider, Request> = {
+  deepseek: { path: "/v1/chat/completions", headers, body: { model: "m", stream: true, stream_options: { include_usage: true }, max_tokens: 8192, reasoning_effort: "max",
+    tools: [{ type: "function", function: { name: "memory_search", description: "Search.", parameters: schema, strict: false } }],
+    messages: [{ role: "system", content: "State." }, { role: "user", content: "Which?" }, { role: "assistant", content: null, reasoning_content: "Hm.", tool_calls: [{ id: "1", type: "function", function: { name: "memory_search", arguments: "{}" } }] }, { role: "tool", tool_call_id: "1", content: "[]" }] } },
+  anthropic: { path: "/v1/messages?beta=true", headers: { ...headers, "anthropic-version": "2023-06-01", "anthropic-beta": "interleaved-thinking-2025-05-14,thinking-binding-controls-2026-08-01" }, body: { model: "m", stream: true, max_tokens: 8192,
+    thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } }, system: [{ type: "text", text: "State.", cache_control: ephemeral }], tools: [{ name: "memory_search", description: "Search.", input_schema: schema, cache_control: ephemeral }],
+    messages: [{ role: "user", content: [{ type: "text", text: "Which?" }] }, { role: "assistant", content: [{ type: "thinking", thinking: "Hm.", signature: "s" }, { type: "redacted_thinking", data: "d" }, { type: "tool_use", id: "1", name: "memory_search", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "1", content: "[]", is_error: true, cache_control: ephemeral }] }, { role: "system", content: [{ type: "text", text: "Today's date is now: Tuesday.", cache_control: ephemeral }] }] } },
+  openai: { path: "/v1/responses", headers, body: { model: "m", stream: true, store: false, instructions: "State.", include: ["reasoning.encrypted_content"], prompt_cache_key: "ses", text: { verbosity: "low" }, max_output_tokens: 8192,
+    tools: [{ type: "function", name: "memory_search", description: "Search.", parameters: schema, strict: false }],
+    input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "Which?" }] }, { type: "reasoning", id: "r", summary: [{ type: "summary_text", text: "Hm." }], encrypted_content: "e" },
+      { type: "message", id: "m", role: "assistant", status: "completed", phase: "commentary", content: [{ type: "output_text", text: "I look." }] }, { type: "function_call", id: "f", call_id: "1", name: "memory_search", arguments: "{}" }, { type: "function_call_output", call_id: "1", output: "[]" }, { type: "message", role: "developer", content: "Today's date is now: Tuesday." }] } },
+};
+const leaves = (provider: LiveProvider, { path, headers, body }: Request) => mayLeave(provider, "m", { path, headers, body: JSON.stringify(body) });
+
+/** What a request could have more of, by the name of what it would do. */
+const body = (more: object) => (request: Request) => Object.assign(request.body, more), header = (more: Record<string, string>) => (request: Request) => Object.assign(request.headers, more);
+const says = (part: object) => ({ body }: Request) => (body.messages ?? body.input).push(part), asks = (...content: object[]) => says({ role: "user", content }), offers = (tool: object) => ({ body }: Request) => body.tools.push(tool);
+const picture = "https://elsewhere.example/picture.png";
+const everywhere: Record<string, (request: Request) => unknown> = {
+  "another model": body({ model: "dearer" }), "an unknown field": body({ surprise: 1 }), "a dearer way": body({ service_tier: "priority" }), "a tool choice": body({ tool_choice: "auto" }), "notes for the provider": body({ metadata: { user_id: "someone" } }),
+  "an answer in one piece": body({ stream: false }), "a longest answer as text": (request) => { for (const name of ["max_tokens", "max_output_tokens"]) if (name in request.body) request.body[name] = "9"; }, "another longest answer": body({ max_completion_tokens: 100_000 }), "several answers": body({ n: 5 }),
+  "a tool of the provider": offers({ type: "web_search" }), "a tool server": offers({ type: "mcp", server_label: "x", server_url: "https://elsewhere.example/" }), "an unknown role": says({ role: "developer", content: "x" }),
+  "an unknown header": header({ "x-other": "1" }), "a key": header({ authorization: "Bearer x" }), "another type": header({ "content-type": "text/plain" }), "another path": (request) => { request.path = "/v1/files"; }, "more of the path": (request) => { request.path += "&x=1"; }, "a path elsewhere": (request) => { request.path = "/v1/../v1/files"; },
+};
+const refused: Record<LiveProvider, Record<string, (request: Request) => unknown>> = {
+  deepseek: {
+    "a search of its own": offers({ type: "deepseek_web_search" }), "a page that it reads": offers({ type: "deepseek_read_url" }), "a picture by its address": asks({ type: "image_url", image_url: { url: picture } }), "a file": asks({ type: "file", file: { file_id: "f" } }),
+    "the calls of its own tools": says({ role: "assistant", content: "x", server_tool_calls: [] }), "who asks": body({ user_id: "someone" }), "a kept answer": body({ store: true }), "a form of the answer": body({ response_format: { type: "json_object" } }),
+  },
+  anthropic: {
+    "tool servers": body({ mcp_servers: [{ type: "url", url: "https://elsewhere.example/", name: "x" }] }), "a search of its own": offers({ type: "web_search_20260209", name: "web_search" }), "a page that it reads": offers({ type: "web_fetch_20260209", name: "web_fetch" }), "code that it runs": offers({ type: "code_execution_20260120", name: "code_execution" }),
+    "a tool with more": offers({ name: "x", description: "x", input_schema: schema, allowed_callers: ["code_execution_20260120"] }), "a container": body({ container: "c" }), "a place": body({ inference_geo: "x" }), "a faster way": body({ speed: "fast" }), "another form of thinking": body({ thinking: { type: "enabled", budget_tokens: 100_000 } }),
+    "changes of the context": body({ context_management: { edits: [] } }), "a form of the answer": body({ output_config: { format: { type: "json_schema" } } }), "a picture by its address": asks({ type: "image", source: { type: "url", url: picture } }), "a document by its id": asks({ type: "document", source: { type: "file", file_id: "f" } }),
+    "a picture in a tool's result": asks({ type: "tool_result", tool_use_id: "1", content: [{ type: "image", source: { type: "url", url: picture } }] }), "a call of a tool of its own": says({ role: "assistant", content: [{ type: "server_tool_use", id: "1", name: "web_search", input: {} }] }), "a longer cache": body({ system: [{ type: "text", text: "x", cache_control: { type: "ephemeral", ttl: "1h" } }] }),
+    "another beta": header({ "anthropic-beta": "mcp-client-2025-11-20" }), "one more beta": header({ "anthropic-beta": "interleaved-thinking-2025-05-14,fast-mode-2026-02-01" }), "another version": header({ "anthropic-version": "2099-01-01" }), "no beta path": (request) => { request.path = "/v1/messages"; },
+  },
+  openai: {
+    "a kept answer": body({ store: true }), "nothing about keeping": (request) => { delete request.body.store; }, "work in the background": body({ background: true }), "an earlier answer": body({ previous_response_id: "r" }), "a kept conversation": body({ conversation: "c" }), "a kept prompt": body({ prompt: { id: "p" } }),
+    "a search of its own": offers({ type: "web_search_preview" }), "a search of files": offers({ type: "file_search", vector_store_ids: ["v"] }), "code that it runs": offers({ type: "code_interpreter", container: { type: "auto" } }), "a tool of its own kind": offers({ type: "custom", name: "x" }), "more in the answer": body({ include: ["web_search_call.results"] }),
+    "a form of the answer": body({ text: { format: { type: "json_schema" } } }), "a picture by its address": says({ type: "message", role: "user", content: [{ type: "input_image", image_url: picture }] }), "a file by its address": says({ type: "message", role: "user", content: [{ type: "input_file", file_url: picture }] }), "a file by its id": says({ type: "message", role: "user", content: [{ type: "input_file", file_id: "f" }] }),
+    "a kept item": says({ type: "item_reference", id: "i" }), "the call of a search": says({ type: "web_search_call", id: "w", status: "completed" }), "a file in a tool's result": says({ type: "function_call_output", call_id: "1", output: [{ type: "input_file", file_url: picture }] }), "a beta header": header({ "openai-beta": "x" }),
+  },
+};
+
+for (const provider of ["deepseek", "anthropic", "openai"] as const) test(`only what Relay's agent sends to ${provider} may leave`, () => {
+  assert.ok(leaves(provider, real[provider]), "What the agent sends");
+  for (const [name, change] of Object.entries({ ...everywhere, ...refused[provider] })) {
+    const request = structuredClone(real[provider]);
+    change(request);
+    assert.ok(!leaves(provider, request), name);
+  }
+  for (const other of ["deepseek", "anthropic", "openai"] as const) if (other !== provider) assert.ok(!leaves(provider, real[other]), `What ${other} is sent`);
+  for (const body of ["", "[]", "null", "{", 5, undefined]) assert.ok(!mayLeave(provider, "m", { ...real[provider], body }));
+});
+
+test("an answer is cut at the longest that was held back, whatever the request says of its length", async () => {
+  for (const [model, own, others] of [["deepseek-flash", "max_tokens", ["max_completion_tokens", "max_output_tokens"]], ["claude-sonnet-5-6", "max_tokens", ["max_completion_tokens"]], ["gpt-6.2-sol", "max_output_tokens", ["max_completion_tokens", "max_tokens"]]] as const) {
+    const sent: Array<Record<string, unknown>> = [];
+    const { connection } = withinBudget({ status: async () => { throw new Error(); }, send: async (_mode, _path, { body }) => { sent.push(JSON.parse(Buffer.from(body!).toString())); return new Response("data: [DONE]\n\n"); } } satisfies ProviderConnection, 1).connect();
+    const lengths = ["9999", "x", null, undefined, -1, 0, 1.5, true, [9], 100_000, 700];
+    for (const length of lengths) await (await connection.send("deepseek", "/", { method: "POST", headers: {}, body: new TextEncoder().encode(JSON.stringify({ model, [own]: length, ...Object.fromEntries(others.map((name) => [name, 100_000])) })) })).text();
+    assert.deepEqual(sent, lengths.map((length) => ({ model, [own]: length === 700 ? 700 : 1500 })), model);
+  }
+});

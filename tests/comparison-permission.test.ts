@@ -22,13 +22,13 @@ test("a comparison with a real model says what would leave, to whom and for how 
   assert.deepEqual({ ...permission, sends: permission!.sends.length > 2 }, { provider: "DeepSeek", models: ["deepseek-flash"], cases: 1, sends: true, state: "waiting", ended: null, allowed: null, spentUsd: 0 });
   assert.equal((await db.send("POST", `/api/attempts/${first.id}/start`)).status, 409);
   assert.equal((await ask()).status, 409);
+  for (const limit of ["1e999", "-1", "true", "[1]"]) assert.equal((await db.fetch(new Request(`http://relay/api/comparisons/${(await view()).id}/allow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: `{"provider":"deepseek","cases":1,"maxUsd":${limit}}` }))).status, 400, limit);
   for (const wrong of [{ provider: "openai" }, { cases: 0 }, { maxUsd: 0 }, { maxUsd: "1" }, { maxUsd: undefined }]) assert.equal((await allow(wrong)).status, 400);
   assert.deepEqual((await Promise.all([allow(), allow({ maxUsd: 5 })])).map(({ status }) => status), [200, 409], "Once only, also at the same time");
   // Not started, it has nothing to ask about.
   assert.equal((await ask()).status, 409);
   assert.deepEqual(sent, []);
   await start(db, first);
-  assert.equal((await ask(first, "Which housing?", "deepseek-other")).status, 400);
   const answer = await (await ask()).json();
   assert.deepEqual([answer.status, /Noted/.test(answer.body), sent.length], [200, true, 1]);
   assert.deepEqual([(await view()).permission!.state, (await view()).permission!.allowed!.used], ["given", 1]);
@@ -91,6 +91,47 @@ test("the most that a request can cost is held back while it is under way, and s
   assert.equal(sent.length, 1);
   release();
   await asking.catch(() => {});
+});
+
+test("what is not on the list of what may leave is not sent, and ends the permission", async (t) => {
+  const { db, view, first, second, ask, allow, sent } = await waiting(t);
+  await allow();
+  for (const attempt of [first, second]) await start(db, attempt);
+  const asked = request("Which housing?"), body = JSON.stringify({ ...JSON.parse(asked.body), tools: [{ type: "web_search" }] });
+  assert.equal((await db.send("POST", `/api/attempts/${first.id}/model`, { ...asked, body })).status, 409);
+  assert.equal((await ask(second)).status, 409);
+  const { permission, cases } = await view();
+  assert.deepEqual([sent, permission!.state, permission!.ended, permission!.spentUsd, cases[0].sides.map(({ status }) => status)], [[], "ended", "unlisted", 0, ["ended", "ended"]]);
+});
+
+test("a permission whose command is gone ends by itself, but not while a side can still be at work", async (t) => {
+  const { db, view, first, second, ask, allow, later, sent } = await waiting(t), minutes = 60_000;
+  const waits = new Set<{ at: number; done(): void }>();
+  // The clock of this Relay runs as the test says.
+  db.store.clock.after = (ms, signal) => new Promise((done, stop) => { const wait = { at: Date.now() + ms, done }; waits.add(wait); signal.addEventListener("abort", () => { waits.delete(wait); stop(new Error("Stopped.")); }); });
+  const pass = async (ms: number) => {
+    later(ms);
+    for (const wait of waits) if (wait.at <= Date.now()) { waits.delete(wait); wait.done(); }
+    await new Promise((done) => setImmediate(done));
+  };
+  const state = async () => { const { status, permission } = await view(); return [status, permission!.state, permission!.ended]; };
+  await allow();
+  await pass(19 * minutes);
+  const inputs = await start(db, first);
+  // The longest that a side takes, then one that asks in the middle of it.
+  await pass(15 * minutes);
+  assert.equal((await db.send("PUT", `/api/attempts/${first.id}`, saidAgain(inputs, [], "20 mm"))).status, 204);
+  await pass(5 * minutes);
+  await start(db, second);
+  await pass(10 * minutes);
+  assert.equal((await ask(second)).status, 200);
+  await pass(19 * minutes);
+  assert.deepEqual(await state(), ["running", "given", null]);
+  await pass(minutes);
+  assert.deepEqual(await state(), ["stopped", "ended", "idle"]);
+  assert.deepEqual((await view()).cases[0].sides.map(({ status }) => status), ["done", "ended"]);
+  assert.equal((await ask(second)).status, 409);
+  assert.equal(sent.length, 1);
 });
 
 test("a permission covers so many cases and no more", async (t) => {

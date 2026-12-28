@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { paidModels } from "../../server/provider-budget.ts";
 import { build, checkout, leftInside, running } from "../fixtures/builds.ts";
 import { confirm, exception, holds, open } from "../fixtures/invented-cases.ts";
 import { inventedProvider } from "../fixtures/invented-provider.ts";
 import { scripts } from "../fixtures/memory-eval/scripts.ts";
 import { allow, served } from "../fixtures/served.ts";
+import { wires } from "../fixtures/wire.ts";
 
 const model = "deepseek-flash", harness = "server/harness.ts", extraction = "server/memory/stages/extraction.ts";
 /** Its guidance does not ask the model to save, which leaves that to the check after the reply. */
@@ -38,6 +40,24 @@ test("a side's own agent asks a real model through Relay once the user allowed i
   const planted = sent.filter((body) => body.includes(late.versionId) || body.includes("The prototype is different"));
   assert.deepEqual([planted.length, sent.length > 10], [0, true]);
   assert.equal((await db.cases()).length, before.length, "No case came of it");
+});
+
+test("all that a side's own agent sends to each of the three providers is on the list of what may leave, and what is not ends the comparison", { timeout: 200_000 }, async (t) => {
+  // It says something and calls two tools at once, of which one fails, then a third, and then answers.
+  const { sent, connection } = wires(({ check, results }) => check ? { text: '{"memories":[]}' } : results === 0 ? { text: "I look.", calls: [{ tool: "memory_search", input: { query: "housing" } }, { tool: "memory_save", input: { wrong: 1 } }] }
+    : results === 2 ? { calls: [{ tool: "project_read", input: { project: "none" } }] } : { text: "20 mm." });
+  const { db, id } = await exception(t, { models: paidModels(connection) });
+  await confirm(db, id);
+  const relay = await served(t, db);
+  for (const [provider, model] of [["deepseek", "deepseek-flash"], ["anthropic", "claude-sonnet-5-6"], ["openai", "gpt-6.2-sol"]] as const) {
+    const before = sent.length, { code, shown } = await relay.allowed(1, "--private", "manager", model, `${model}@.`), { permission, cases } = await relay.comparison(shown), own = sent.slice(before);
+    assert.deepEqual([code, permission!.ended, cases[0].sides.map(({ status }) => status)], [0, "over", ["done", "done"]], `${provider}: ${shown}`);
+    assert.ok(own.every(({ mode }) => mode === provider) && own.some(({ body }) => (JSON.stringify(body).match(/"type":"(tool_result|function_call_output)"|"role":"tool"/g) ?? []).length === 3), provider);
+  }
+  const before = sent.length, { code, shown } = await relay.allowed(1, "--private", "manager", model, `${model}@${build(t, { [harness]: (text) => text.replace("this.options.gateway!.url,", 'this.options.gateway!.url + "/other",') })}`), { permission } = await relay.comparison(shown);
+  assert.deepEqual([code, permission!.ended], [1, "unlisted"], shown);
+  assert.ok(sent.slice(before).every(({ path }) => path === "/v1/chat/completions"));
+  assert.match(shown, /something that is not on Relay's list of what may leave/);
 });
 
 /** Each kind of private text that a real model gets, by its mark, and the words that name it to the user before. What has a mark and is not here must reach none. */

@@ -43,6 +43,8 @@ function cost(price: Price, usage: any): number {
 
 /** No answer may be longer, so that the worst case is a real one. */
 const longestAnswer = 1500;
+/** What the providers call it. Only the one that a provider heeds is sent. */
+const lengths = ["max_tokens", "max_output_tokens", "max_completion_tokens"];
 
 /**
  * `live`, for the models in the price table, within one limit. A request is sent
@@ -59,7 +61,9 @@ export function withinBudget(live: ProviderConnection, maxUsd: number) {
     const price = prices[sent.model];
     if (!price) return refuse(`The memory evaluation has no price for the model ${sent.model}.`);
     const length = price.provider === "openai" ? "max_output_tokens" : "max_tokens";
-    sent[length] = Math.min(sent[length] ?? longestAnswer, longestAnswer);
+    const asked = Number.isInteger(sent[length]) && sent[length] > 0 ? sent[length] : longestAnswer;
+    for (const name of lengths) delete sent[name];
+    sent[length] = Math.min(asked, longestAnswer);
     const body = new TextEncoder().encode(JSON.stringify(sent));
     // At least 2.5 bytes make a token.
     const rate = rateNow(price), worst = (body.length / 2.5 * price.write1h + longestAnswer * price.output) / 1e6 * rate;

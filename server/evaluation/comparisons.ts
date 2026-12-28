@@ -10,7 +10,8 @@ import type { Flags } from "./flags.ts";
 import type { EvaluationHost, LiveProvider, PaidModels } from "./host.ts";
 import type { CaseInputs } from "./inputs.ts";
 import { manager, type ManagerOutcome } from "./manager.ts";
-import { type Paid, type Permission, permissionOf, Permissions } from "./permission.ts";
+import { mayLeave } from "./outgoing.ts";
+import { type Ended, type Paid, type Permission, permissionOf, Permissions } from "./permission.ts";
 import type { Recorded } from "./recording.ts";
 import { type Found, idsOf, type ManagerAnswer, type ManagerInputs, type Missing, type ReplayInputs, replays } from "./replay.ts";
 import { retrieval } from "./retrieval.ts";
@@ -167,10 +168,7 @@ export class Comparisons {
   private cases: Cases;
   private usable: Usable;
   private trials: Record<Kind, Trial>;
-  private permissions = new Permissions((id, change) => {
-    const { paid } = this.comparison(id);
-    if (paid) this.host.transaction(() => { change(paid); this.db.prepare("UPDATE case_comparisons SET data = json_set(data, '$.paid', json(?)) WHERE id = ?").run(JSON.stringify(paid), id); });
-  });
+  private permissions: Permissions;
 
   constructor(db: DatabaseSync, host: EvaluationHost, flags: Flags, cases: Cases, usable: Usable) {
     this.db = db;
@@ -179,6 +177,10 @@ export class Comparisons {
     this.cases = cases;
     this.usable = usable;
     this.trials = { retrieval: retrieval(host, usable), manager: manager(usable) };
+    this.permissions = new Permissions((id, change) => {
+      const { paid } = this.comparison(id);
+      if (paid) host.transaction(() => { change(paid); db.prepare("UPDATE case_comparisons SET data = json_set(data, '$.paid', json(?)) WHERE id = ?").run(JSON.stringify(paid), id); });
+    }, (id) => this.end(id, "idle"), host.clock);
     db.exec(`CREATE TABLE IF NOT EXISTS case_comparisons (
         id TEXT PRIMARY KEY, at TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, data TEXT NOT NULL
       );
@@ -326,9 +328,11 @@ export class Comparisons {
 
   /** Sends one request of an attempt to its real model. One that gets no answer for want of permission says nothing of the side, so it ends. */
   private async ask(id: string, sent: Record<string, any>, signal: AbortSignal) {
-    const { comparisonId, side } = this.underWay(id), { model, provider } = this.comparison(comparisonId).sides[side], { path, headers, body } = sent;
-    if (typeof path !== "string" || !/^\/v1\/[a-z/]+(\?[\w=&]*)?$/.test(path) || typeof body !== "string" || !provider || fields(JSON.parse(body)).model !== model) throw invalid("Ask the model of this side.");
-    const answer = await this.permissions.send(comparisonId, id, provider, { path, headers: fields(headers), body }, signal);
+    const { comparisonId, side } = this.underWay(id), { model, provider } = this.comparison(comparisonId).sides[side];
+    if (!provider) throw invalid("This side has no real model.");
+    let answer: Awaited<ReturnType<Permissions["send"]>>;
+    if (mayLeave(provider, model!, sent)) answer = await this.permissions.send(comparisonId, id, provider, sent, signal);
+    else this.permissions.end(comparisonId, "unlisted");
     // While it answered, a chat can have been deleted.
     this.underWay(id);
     if (answer) return answer;
@@ -338,7 +342,8 @@ export class Comparisons {
 
   /** Takes the result of an attempt and scores it, unless anything that it was given is not the same any more. Then nothing of it stays. */
   finishAttempt(id: string, sent: unknown) {
-    const { caseId, way, open } = this.underWay(id), body = fields(sent);
+    const { caseId, comparisonId, way, open } = this.underWay(id), body = fields(sent);
+    this.permissions.stir(comparisonId);
     if (body.failed === true) return this.setStatus(id, "failed");
     const taken = this.trials[way.kind].take(open.handed, body) as Pick<Outcome, "answers">, there = open.handed.state.memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId));
     const { messageIds, quotedIds, otherIds } = open.used, hasOwn = textsOf(taken).length > 0, { source } = open.expected.data;
@@ -484,6 +489,15 @@ export class Comparisons {
     });
   }
 
+  /** Ends a comparison that still runs, with what is left of it. */
+  private end(id: string, why: Ended) {
+    if (this.comparison(id).status === "running") this.host.transaction(() => {
+      this.permissions.end(id, why);
+      const left = this.db.prepare("UPDATE case_attempts SET status = 'ended', handed = NULL WHERE comparison_id = ? AND status IN ('waiting', 'running')").run(id).changes;
+      this.db.prepare("UPDATE case_comparisons SET status = ? WHERE id = ?").run(left ? "stopped" : "done", id);
+    });
+  }
+
   /** Over HTTP, for the command and the screens. A refusal is thrown. `off`: why there are no test cases here. `models`: the real ones there are. */
   routes(off: () => string | null, models?: PaidModels): Hono {
     const app = new Hono();
@@ -503,17 +517,13 @@ export class Comparisons {
     app.post("/api/comparisons/:id/allow", async (c) => {
       const id = c.req.param("id"), { provider, cases, maxUsd } = fields(await c.req.json()), { status, paid } = this.comparison(id);
       if (status !== "running" || !paid || paid.allowed) throw conflict("This comparison does not wait for a permission.");
-      if (provider !== paid.provider || !Number.isInteger(cases) || cases < 1 || typeof maxUsd !== "number" || !(maxUsd > 0)) throw invalid("Name the provider, the number of cases and the most to spend.");
+      if (provider !== paid.provider || !Number.isInteger(cases) || cases < 1 || !Number.isFinite(maxUsd) || maxUsd <= 0) throw invalid("Name the provider, the number of cases and the most to spend.");
       this.permissions.give(id, models!.budget(maxUsd), { at: this.now(), cases, maxUsd, used: 0 });
       return c.json(this.view(id));
     });
     app.post("/api/comparisons/:id/end", (c) => {
       const id = c.req.param("id");
-      if (this.comparison(id).status === "running") this.host.transaction(() => {
-        this.permissions.end(id, "over");
-        const left = this.db.prepare("UPDATE case_attempts SET status = 'ended', handed = NULL WHERE comparison_id = ? AND status IN ('waiting', 'running')").run(id).changes;
-        this.db.prepare("UPDATE case_comparisons SET status = ? WHERE id = ?").run(left ? "stopped" : "done", id);
-      });
+      this.end(id, "over");
       return c.json(this.view(id));
     });
     app.post("/api/comparisons/:id/score", (c) => {

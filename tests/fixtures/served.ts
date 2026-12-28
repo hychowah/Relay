@@ -19,7 +19,7 @@ export async function allow(request: (method: string, route: string, body?: obje
   void done.then(() => { over = true; });
   while (!over) {
     const [newest] = await request("GET", "/api/comparisons");
-    if (newest?.permission?.state === "waiting") return request("POST", `/api/comparisons/${newest.id}/allow`, { provider: "deepseek", cases: newest.permission.cases, maxUsd });
+    if (newest?.permission?.state === "waiting") return request("POST", `/api/comparisons/${newest.id}/allow`, { provider: newest.sides.find(({ provider }: ComparisonView["sides"][number]) => provider).provider, cases: newest.permission.cases, maxUsd });
     await delay(50);
   }
 }

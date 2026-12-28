@@ -37,9 +37,9 @@ export async function agentModel(clock: SimulatedClock, { provider, model, effor
   const { basePath, auth } = liveProviders[provider], token = randomBytes(32).toString("hex"), turns = new Map<string, Turn>();
   const read = async (request: IncomingMessage) => { const parts: Buffer[] = []; for await (const part of request) parts.push(part); return Buffer.concat(parts).toString(); };
   const server = createServer(async (request, response) => {
-    const { "content-type": type = "application/json", accept, "anthropic-version": version, "anthropic-beta": beta } = request.headers as Record<string, string | undefined>;
     if (request.headers[auth.header] !== auth.prefix + token) return response.writeHead(403).end();
-    const headers = Object.fromEntries(Object.entries({ "content-type": type, accept, "anthropic-version": version, "anthropic-beta": beta }).filter((entry): entry is [string, string] => entry[1] !== undefined));
+    // What a provider reads. The rest is about this connection and the agent's own records, which stay here.
+    const headers = Object.fromEntries(Object.entries(request.headers as Record<string, string>).filter(([name]) => /^(content-type|accept|(anthropic|openai|deepseek)-.*)$/.test(name)));
     const answer = await send({ path: request.url!, headers, body: await read(request) });
     response.writeHead(answer.status, { "content-type": answer.type }).end(answer.body);
   });

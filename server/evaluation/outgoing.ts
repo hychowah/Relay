@@ -1,0 +1,96 @@
+import type { LiveProvider } from "./host.ts";
+
+// What leaves this computer in a comparison with a real model: in the words that
+// the user is asked with, and as the requests that Relay lets through. What is
+// new in one of the two needs its place in the other.
+
+/** What of each case is sent. */
+export const sends = [
+  "What you and Relay said in the chats of the case up to its question, with the times, and the questions of its checks.",
+  "The name, objective and scope of the bot of those chats, if they have one.",
+  "The names of all your projects, and the first line of each one's page.",
+  "The whole page of each project that a question is in, that the model puts it in, which can be any of yours, or that it compares it with.",
+  "Your memories, of those projects, of that bot and those for everything: what each is called and says, for what and from when it holds, the values before it, and your own words that it was taken from, also from other chats.",
+  "The names of memories that you had forgotten.",
+  "What the version saves, forgets and suggests on the way, and its own instructions to the model.",
+  "All that is from memory is as it was just before the message that decided the matter.",
+];
+
+type Form = (value: unknown) => boolean;
+const is = (...values: unknown[]): Form => (value) => values.includes(value);
+const text: Form = (value) => typeof value === "string", count: Form = (value) => typeof value === "number";
+const plain = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const list = (item: Form): Form => (value) => Array.isArray(value) && value.every(item);
+const either = (...forms: Form[]): Form => (value) => forms.some((form) => form(value));
+/** An object with each of these fields, maybe some of the others, and nothing else. */
+const only = (needed: Record<string, Form>, others: Record<string, Form> = {}): Form => (value) => plain(value) && Object.keys(needed).every((name) => Object.hasOwn(value, name)) &&
+  Object.entries(value).every(([name, item]) => [needed, others].some((forms) => Object.hasOwn(forms, name) && forms[name](item)));
+
+const described = { name: text, description: text }, type = (name: string) => ({ type: is(name) });
+const json = { "content-type": is("application/json") }, accept = { accept: is("*/*") };
+const cached = { cache_control: only(type("ephemeral")) }, block = only({ ...type("text"), text }, cached);
+const betas = ["interleaved-thinking-2025-05-14", "thinking-binding-controls-2026-08-01"];
+
+/**
+ * The one address of each provider that Relay's agent asks, and all that it
+ * sends there: recorded from the agent (OpenCode 2.3.0), and each name looked
+ * up on 2026-12-28 in the provider's own reference. So there is no tool that the provider runs
+ * itself, no address or file that it would fetch, no dearer way to be served,
+ * and nothing that it is asked to keep. The beta names of Claude only say how it
+ * treats its own reasoning, and without the second it refuses what the agent sends.
+ */
+const requests: Record<LiveProvider, { path: string; headers: Form; body: Form }> = {
+  // https://api-docs.deepseek.com/api/create-chat-completion
+  deepseek: {
+    path: "/v1/chat/completions", headers: only(json, accept),
+    body: only({ model: text, stream: is(true), messages: list(either(
+      only({ role: is("system", "user"), content: text }),
+      only({ role: is("assistant"), content: either(text, is(null)) }, { reasoning_content: text, tool_calls: list(only({ ...type("function"), id: text, function: only({ name: text, arguments: text }) })) }),
+      only({ role: is("tool"), tool_call_id: text, content: text }),
+    )) }, {
+      stream_options: only({ include_usage: is(true) }), max_tokens: count, reasoning_effort: text,
+      tools: list(only({ ...type("function"), function: only({ ...described, parameters: plain }, { strict: is(false) }) })),
+    }),
+  },
+  // https://platform.claude.com/docs/en/api/messages/create
+  anthropic: {
+    path: "/v1/messages?beta=true", headers: only({ ...json, "anthropic-version": is("2023-06-01") }, { ...accept, "anthropic-beta": (value) => text(value) && (value as string).split(",").every((name) => betas.includes(name)) }),
+    body: only({ model: text, stream: is(true), max_tokens: count, messages: list(either(
+      only({ role: is("user"), content: list(either(block, only({ ...type("tool_result"), tool_use_id: text, content: text }, { ...cached, is_error: is(true) }))) }),
+      only({ role: is("assistant"), content: list(either(block, only({ ...type("thinking"), thinking: text, signature: text }), only({ ...type("redacted_thinking"), data: text }), only({ ...type("tool_use"), id: text, name: text, input: plain }, cached))) }),
+      // When a day begins in the middle of an answer, it tells the date. So it does below.
+      only({ role: is("system"), content: list(block) }),
+    )) }, {
+      system: list(block), tools: list(only({ ...described, input_schema: plain }, cached)),
+      thinking: only({ ...type("adaptive"), block_binding: only({ prefix_mismatch_behavior: is("drop_block") }) }),
+    }),
+  },
+  // https://developers.openai.com/api/reference/resources/responses/methods/create
+  openai: {
+    path: "/v1/responses", headers: only(json, accept),
+    // Without `store` it keeps the answer for 30 days.
+    body: only({ model: text, stream: is(true), store: is(false), input: list(either(
+      only({ ...type("message"), role: is("user"), content: list(only({ ...type("input_text"), text })) }),
+      only({ ...type("message"), role: is("developer"), content: text }),
+      only({ ...type("message"), role: is("assistant"), content: list(only({ ...type("output_text"), text })) }, { id: text, status: is("completed"), phase: is(null, "commentary", "final_answer") }),
+      only({ ...type("reasoning"), summary: list(only({ ...type("summary_text"), text })) }, { id: text, encrypted_content: either(text, is(null)) }),
+      only({ ...type("function_call"), call_id: text, name: text, arguments: text }, { id: text }),
+      only({ ...type("function_call_output"), call_id: text, output: text }),
+    )) }, {
+      instructions: text, include: list(is("reasoning.encrypted_content")), prompt_cache_key: text, text: only({ verbosity: text }), max_output_tokens: count,
+      tools: list(only({ ...type("function"), ...described, parameters: plain }, { strict: is(false) })),
+    }),
+  },
+};
+
+export interface Outgoing { path: string; headers: Record<string, string>; body: string }
+
+/** Whether a side may send this to the model of this name. What is not on the list is refused whole, so that a new version of the agent shows. */
+export function mayLeave(provider: LiveProvider, model: string, sent: Record<string, unknown>): sent is Record<string, unknown> & Outgoing {
+  const { path, headers, body } = requests[provider];
+  if (sent.path !== path || !headers(sent.headers) || typeof sent.body !== "string") return false;
+  try {
+    const asked = JSON.parse(sent.body);
+    return body(asked) && asked.model === model;
+  } catch { return false; }
+}

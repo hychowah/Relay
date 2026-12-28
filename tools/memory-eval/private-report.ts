@@ -45,6 +45,7 @@ function timing({ timing, usd }: Tried): string {
 const ended: Record<NonNullable<NonNullable<ComparisonView["permission"]>["ended"]>, string> = {
   limit: "it ended because the next request could have gone past the limit", refused: "it ended because Relay could not reach the provider", forgotten: "it ended because something was forgotten",
   restart: "it ended because Relay was started again", over: "it ended with the comparison",
+  unlisted: "it ended because a version's agent sent something that is not on Relay's list of what may leave (server/evaluation/outgoing.ts), so that was not sent", idle: "it ended with the comparison, because nothing had come from its command for 20 minutes",
 };
 
 /** What the user is asked to allow. */
