@@ -100,7 +100,9 @@ class WorkspaceTab {
     error = null;
   }
 
-  Future<void> _attachPage(PageSurface next, VoidCallback changed) async {
+  /// Waits until [next], now the tab's page, is ready. False when the tab
+  /// closed or got another page meanwhile: a closed page never gets ready.
+  Future<bool> _attachPage(PageSurface next, VoidCallback changed) async {
     page = next;
     _loading = true;
     changed();
@@ -115,9 +117,12 @@ class WorkspaceTab {
             }
           })
           .timeout(const Duration(seconds: 20));
+    } catch (_) {
+      if (page == next) rethrow;
     } finally {
       if (page == next) _loading = false;
     }
+    return page == next;
   }
 
   /// Closes the tab's page, if it has one, and leaves the tab without it. A
@@ -131,7 +136,7 @@ class WorkspaceTab {
 }
 
 /// A Browser tab's load under way ([Workspace._loadAt]) and what the tab keeps
-/// until its page leaves for the address, or a view leaves its start page.
+/// until its page leaves for the address, or a view shows in it.
 class _Opening {
   _Opening(this.kept);
   final UnloadedPage kept;
@@ -585,8 +590,8 @@ class Workspace extends ChangeNotifier {
   /// Loads Browser [tab] in a new page at [url], else at its own address. When
   /// the load fails with the page still empty, as offline, the tab keeps the
   /// address without a page, as a failed reload leaves it. Any other page
-  /// stays: a slow one can still finish. The start page as [url] only stands
-  /// in for the tab's own address, which it keeps until a view loads there.
+  /// stays: a slow one can still finish. A [standIn] stays empty for a view to
+  /// load in, and the tab keeps its own address until then ([_endStandIn]).
   /// A [restoring] load leaves the tab after a failure to its caller. [prepare]
   /// gets the page before it leaves. Returns this load; null, without a word,
   /// when closing, unloading or loading the tab again has ended it.
@@ -594,25 +599,23 @@ class Workspace extends ChangeNotifier {
     WorkspaceTab tab, {
     String? url,
     bool restoring = false,
+    bool standIn = false,
     void Function(BrowserSurface page)? prepare,
   }) async {
-    final next = _pastStart(url) == null
-        ? tab.address
-        : '${browserAddress(url!)}';
+    final next = url == null ? tab.address : '${browserAddress(url)}';
     final kept = next == tab.address
         ? _kept(tab)
         : UnloadedPage(title: tab.name, url: next);
-    final address = _pastStart(url ?? kept.url);
+    final address = standIn ? null : url ?? _pastStart(kept.url);
     tab.dropPage();
     final opening = tab._opening = _Opening(kept);
     _clearError(tab);
     if (!restoring) tab.unloaded = null;
     var asked = false;
     try {
-      if (!await _loadPage(tab, startPage: address == null) ||
-          tab._opening != opening) {
-        return null;
-      }
+      final startPage = address == null && !standIn;
+      if (!await _loadPage(tab, startPage: startPage)) return null;
+      if (tab._opening != opening) return null;
       if (address != null) {
         final page = tab.page!.browser!;
         prepare?.call(page);
@@ -630,7 +633,8 @@ class Workspace extends ChangeNotifier {
           // Only slow: on Windows its url waits for the site's answer.
           asked && e is TimeoutException ||
           _pastStart(kept.url) == null ||
-          _pastStart(page?.url) != null && !page!.browser!.failedEmpty) {
+          _pastStart(page?.url) != null &&
+              !(page!.browser!.loadFailed && page.browser!.empty)) {
         rethrow;
       }
       tab.dropPage();
@@ -640,15 +644,16 @@ class Workspace extends ChangeNotifier {
     }
   }
 
-  /// Puts [tab] back at its own address when the view it was to show in the
-  /// start page of [standIn] did not load there.
+  /// Puts [tab] back at its own address when the view its page [standIn] was
+  /// for showed nothing there.
   void _endStandIn(WorkspaceTab tab, _Opening? standIn) {
     if (standIn == null || tab._opening != standIn) return;
-    if (_pastStart(tab.page?.url) != null) {
+    if (!tab.page!.browser!.empty) {
       tab._opening = null;
       return;
     }
-    _dropKeeping(tab);
+    tab.dropPage();
+    tab.unloaded = standIn.kept;
     if (shownTabs.contains(tab)) unawaited(_reload(tab));
   }
 
@@ -838,7 +843,7 @@ class Workspace extends ChangeNotifier {
     changed();
     final tab = await openApp(app, requireAppView: true);
     await _requireLoaded(tab);
-    await tab.page!.ready.timeout(const Duration(seconds: 20));
+    await tab.page?.ready.timeout(const Duration(seconds: 20));
     if (tab != active) throw StateError('The selected tab changed.');
     final result = await tab.page!.presentOnCurrentView({
       'id': _uuid.v4(),
@@ -853,14 +858,14 @@ class Workspace extends ChangeNotifier {
   }
 
   /// Shows [app] in its open tab, else in a new one, which takes a blank tab's
-  /// place. A Browser tab is always new, on [route], at its start page or at
-  /// [url], the text [openTyped] was given.
+  /// place. A Browser tab is always new, on [route]; without [startPage] it has
+  /// no page yet, for [openTyped] to load one.
   Future<WorkspaceTab> openApp(
     WorkspaceApp app, {
     bool manual = true,
     bool requireAppView = false,
     BrowserRoute route = BrowserRoute.device,
-    String? url,
+    bool startPage = true,
   }) async {
     final id = app.id;
     if (manual) recorder.action('open app', {'appId': id});
@@ -901,10 +906,7 @@ class Workspace extends ChangeNotifier {
       }
     }
     select(tab, manual: manual, opened: true);
-    if (url != null) {
-      await _loadAt(tab, url: url);
-      return tab;
-    }
+    if (!startPage) return tab;
     try {
       await _loadPage(tab);
     } catch (e) {
@@ -1044,8 +1046,8 @@ class Workspace extends ChangeNotifier {
   }
 
   /// Creates [tab]'s page from its app view and report, and waits for it to
-  /// load. Returns false, without a page, when the tab was closed or the view
-  /// changed after [revision] while the app view was requested. A Browser tab
+  /// load. Returns false when the tab closed or got another page meanwhile, or
+  /// the view changed after [revision] before it had one. A Browser tab
   /// that loads an address ([_loadAt]) has no [startPage].
   Future<bool> _loadPage(
     WorkspaceTab tab, {
@@ -1080,10 +1082,10 @@ class Workspace extends ChangeNotifier {
       ),
       (manualChange) => _pageChanged(tab, manualChange),
     );
-    await tab._attachPage(page, changed);
+    final attached = await tab._attachPage(page, changed);
     // Loaded, it counts toward the tab limits.
     changed();
-    return true;
+    return attached;
   }
 
   /// An unloaded tab loads its address again instead.
@@ -1143,26 +1145,24 @@ class Workspace extends ChangeNotifier {
       final address = browserAddress(text);
       var tab = newTab || active?.isBrowser != true ? null : active;
       final route = newRoute ?? typedRoute(address, tab);
+      tab ??= await openApp(
+        apps.firstWhere((app) => app.isBrowser),
+        route: route,
+        startPage: false,
+      );
       PageSurface? page;
-      if (tab == null) {
-        tab = await openApp(
-          apps.firstWhere((app) => app.isBrowser),
-          route: route,
-          url: text,
-        );
-      } else if (route != tab.route) {
-        await _reroute(tab, route, text);
+      if (tab.unloaded != null) await tab.reloading;
+      if (route != tab.route ||
+          tab.unloaded != null ||
+          _pastStart(tab.page?.url) == null) {
+        // Another load that took the tab over speaks for itself.
+        if (await _reroute(tab, route, url: text) == null) return;
       } else {
-        if (tab.unloaded != null) await tab.reloading;
-        if (tab.unloaded != null || _pastStart(tab.page?.url) == null) {
-          await _loadAt(tab, url: text);
-        } else {
-          // A load still under way in this page ends. The page stays the one
-          // this loads in, even if a network switch replaces it meanwhile.
-          tab._opening = null;
-          page = tab.page;
-          await page?.browser?.navigate(text);
-        }
+        // A load still under way in this page ends. The page stays the one
+        // this loads in, even if a network switch replaces it meanwhile.
+        tab._opening = null;
+        page = tab.page;
+        await page?.browser?.navigate(text);
       }
       error = null;
       if ((page ?? tab.page) case final page?) api.browserTyped(page.url);
@@ -1183,8 +1183,8 @@ class Workspace extends ChangeNotifier {
     recorder.action('browser vpn', {'on': !tab.vpn});
     _manual();
     try {
-      await _reroute(tab, tab.vpn ? BrowserRoute.device : BrowserRoute.vpn);
-      error = null;
+      final route = tab.vpn ? BrowserRoute.device : BrowserRoute.vpn;
+      if (await _reroute(tab, route) != null) error = null;
     } catch (e) {
       error = e.toString();
     } finally {
@@ -1201,8 +1201,7 @@ class Workspace extends ChangeNotifier {
     if (!tabs.contains(tab) || tab.route != BrowserRoute.device) return;
     recorder.action('browser vpn site', {'url': url});
     try {
-      await _reroute(tab, BrowserRoute.vpn, url);
-      error = null;
+      if (await _reroute(tab, BrowserRoute.vpn, url: url) != null) error = null;
     } catch (e) {
       error = e.toString();
     }
@@ -1214,12 +1213,13 @@ class Workspace extends ChangeNotifier {
   /// stays on [route], since a VPN tab never falls back to the normal network.
   Future<_Opening?> _reroute(
     WorkspaceTab tab,
-    BrowserRoute route, [
+    BrowserRoute route, {
     String? url,
-  ]) async {
+    bool standIn = false,
+  }) async {
     await tab.reloading;
     tab.route = route;
-    return _loadAt(tab, url: url);
+    return _loadAt(tab, url: url, standIn: standIn);
   }
 
   /// An unloaded tab loads again, off screen, to answer; a read counts as use.
@@ -1548,8 +1548,14 @@ class Workspace extends ChangeNotifier {
     presentations++;
     changed();
     var target = active;
-    // The start page that waits for the view, in place of the tab's address.
+    // The empty page that waits for the view, in place of the tab's address.
     _Opening? standIn;
+    Future<bool> overtaken() async {
+      if (_manualRevision == revision && active == target) return false;
+      await _ack(command, 'stale');
+      return true;
+    }
+
     try {
       if (command.kind == 'navigate') {
         final opened = await openSource(command.source!, manual: false);
@@ -1579,37 +1585,29 @@ class Workspace extends ChangeNotifier {
       final url = (command.intent?['state'] as Map?)?['url'];
       if (url is String && target!.isBrowser) {
         await target.reloading;
+        if (await overtaken()) return;
         // An address that does not load must not keep the agent from another.
         if (target.reloadFailed) {
-          standIn = await _reroute(target, target.route, 'about:blank');
+          standIn = await _reroute(target, target.route, standIn: true);
         }
       }
       if (target != null) await _requireLoaded(target);
       await target?.page?.ready.timeout(const Duration(seconds: 20));
-      if (_manualRevision != revision || active != target) {
-        await _ack(command, 'stale');
-        return;
-      }
+      if (await overtaken()) return;
       // A listed VPN site the agent opens moves the tab to VPN first, as a
       // link does; the view then loads it on the new page.
       // Asked of the address the page will load, as typed text becomes one.
       if (url is String &&
           target!._vpnGate?.enters('${browserAddress(url)}') == true) {
-        standIn = await _reroute(target, BrowserRoute.vpn, 'about:blank');
-        if (_manualRevision != revision || active != target) {
-          await _ack(command, 'stale');
-          return;
-        }
+        standIn = await _reroute(target, BrowserRoute.vpn, standIn: true);
+        if (await overtaken()) return;
       }
       // The checks above already turn away a view the user changed, so the
       // page's own generation is the baseline: it still catches a change the
       // page made that has not reached the app yet. The server's value is 0
       // for a request sent without context, which an open page has passed.
       final result = await target!.page!.presentOnCurrentView(command.json);
-      if (_manualRevision != revision || active != target) {
-        await _ack(command, 'stale');
-        return;
-      }
+      if (await overtaken()) return;
       if (result['status'] == 'applied' ||
           (result['status'] == 'failed' && result['context'] != null)) {
         target.token = _uuid.v4();

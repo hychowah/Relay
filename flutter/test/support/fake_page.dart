@@ -98,8 +98,10 @@ class FakePage extends PageSurface with BrowserSurface {
 
   /// Fails a load after the page left for its address, with nothing to show.
   static Object? answerError;
+
+  /// As on the Mac, whose failed page shows nothing in its place.
   @override
-  bool failedEmpty = false;
+  late bool empty = !spec.startPage;
 
   /// Holds the end of a load after the page is at its address.
   Completer<void>? slow;
@@ -107,13 +109,18 @@ class FakePage extends PageSurface with BrowserSurface {
   Future<void> navigate(String text, {bool restoring = false}) async {
     if (navigateError != null) throw navigateError!;
     navigated.add(restoring ? 'restore $text' : text);
-    url = '${browserAddress(text)}';
-    changed(true);
-    if (answerError != null) {
-      failedEmpty = true;
-      throw answerError!;
-    }
+    _leave(text);
     await slow?.future;
+    empty = false;
+  }
+
+  // A view the agent shows is not the user's change.
+  void _leave(String text, {bool manual = true}) {
+    startLoad();
+    url = '${browserAddress(text)}';
+    changed(manual);
+    endLoad(failed: answerError != null);
+    if (answerError != null) throw answerError!;
   }
 
   final cues = <PageCue?>[];
@@ -142,12 +149,14 @@ class FakePage extends PageSurface with BrowserSurface {
   @override
   Future<Json> present(Json command) async {
     lastCommand = command;
+    final shown = command['intent']?['state']?['url'];
+    if (shown is String && answerError != null) _leave(shown, manual: false);
     final answer = pending == null
         ? result ?? {'status': 'applied', 'context': context}
         : await pending!.future;
-    final shown = command['intent']?['state']?['url'];
     if (answer['status'] == 'applied' && shown is String) {
-      url = '${browserAddress(shown)}';
+      _leave(shown, manual: false);
+      empty = false;
     }
     return answer;
   }

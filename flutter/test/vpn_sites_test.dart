@@ -172,7 +172,7 @@ void main() {
       f = Fixture(vpnPrefs: await SharedPreferences.getInstance())
         ..current = 'c';
       addTearDown(f.w.dispose);
-      addTearDown(() => FakePage.navigateError = null);
+      addTearDown(() => FakePage.navigateError = FakePage.answerError = null);
       await f.w.start();
       await f.w.openApp(f.w.apps[1]);
       tab = await f.w.openApp(f.w.apps[0]);
@@ -232,6 +232,37 @@ void main() {
       expect((tab.address, tab.vpn), (own, true));
     });
 
+    test('leaves its address when the view failed on its way', () async {
+      await show(
+        'example.org/a',
+        meanwhile: (_) => FakePage.answerError = 'No answer',
+      );
+      expect(f.acks.single['status'], 'failed');
+      expect((tab.page, tab.address), (null, own));
+      expect((tab.vpn, tab.reloadFailed), (true, true));
+      expect(f.w.session()['tabs'][1]['url'], own);
+    });
+
+    test(
+      'leaves its address when the user stops the view on its way',
+      () async {
+        late FakePage page;
+        await show(
+          'example.org/a',
+          meanwhile: (ready) async {
+            page = tab.page! as FakePage..pending = Completer();
+            ready.complete();
+            await pumpEventQueue();
+            page.url = 'https://example.org/a';
+            f.w.select(f.w.tabs[0]);
+            page.pending!.complete({'status': 'stale'});
+          },
+        );
+        expect(page.disposed, isTrue);
+        expect((tab.page, tab.address), (null, own));
+      },
+    );
+
     test('leaves its address when the user went to another tab', () async {
       await show('example.org/a', meanwhile: (_) => f.w.select(f.w.tabs[0]));
       expect(f.acks.single['status'], 'stale');
@@ -258,12 +289,16 @@ void main() {
       expect(f.acks.single['status'], 'stale');
     });
 
-    test('does not wait for an address that did not load', () async {
+    Future<void> failOwn(Object? error) async {
       f.w.select(f.w.tabs[0]);
       f.w.unload(tab);
-      FakePage.navigateError = 'No network';
+      FakePage.navigateError = error;
       f.w.select(tab);
       await pumpEventQueue();
+    }
+
+    test('does not wait for an address that did not load', () async {
+      await failOwn('No network');
       expect(tab.reloadFailed, isTrue);
       await show('https://third.test/', meanwhile: (_) {});
       expect(f.acks.single['status'], 'applied');
@@ -275,6 +310,41 @@ void main() {
       expect(page.navigated, isEmpty, reason: 'only the view loads it');
       expect(tab.address, 'https://third.test/');
       expect((tab.unloaded, tab.error), (null, null));
+    });
+
+    test('leaves the address and error when neither loads', () async {
+      await failOwn('No network');
+      await show(
+        'https://third.test/',
+        meanwhile: (_) => FakePage.answerError = 'No answer',
+      );
+      expect(f.acks.single['status'], 'failed');
+      expect((tab.page, tab.address, tab.reloadFailed), (null, own, true));
+    });
+
+    test('does not undo a VPN switch made while the tab reloads', () async {
+      final ready = f.holdPages = Completer<void>();
+      await failOwn(null);
+      expect(tab.reloading, isNotNull);
+      f.commands = [
+        {
+          ...f.command('show', 'browser'),
+          'intent': {
+            'viewId': 'browser',
+            'state': {'url': 'https://third.test/'},
+          },
+        },
+      ];
+      final asked = f.w.refresh();
+      await pumpEventQueue();
+      final switched = f.w.toggleVpn();
+      f.holdPages = null;
+      ready.completeError('No web view');
+      await switched;
+      await asked;
+      expect(f.acks.single['status'], 'stale');
+      expect((tab.vpn, tab.address), (true, own));
+      expect((tab.page! as FakePage).navigated, [own]);
     });
   });
 }

@@ -182,12 +182,11 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
 - A tunnel tries only the first address of a name, so a dead first address
   gives 502.
 - Cloudflare and Google see the names VPN tabs visit, from the VPN's address.
-- A switch in the first seconds, while a tab's first page is still getting
-  ready, can time out after 20 s. After a tab's first page, a failing link,
-  Reload or redirect shows no message, as in normal tabs. A tab that fails to
-  load, at start or on a switch, keeps its address with the error and stays on
-  the network the user picked. A tab the agent moves to VPN loads its own
-  address again there when the agent's page does not start to load.
+- After a tab's first page, a failing link, Reload or redirect shows no
+  message, as in normal tabs. A tab that fails to load, at start or on a
+  switch, keeps its address with the error and stays on the network the user
+  picked. A tab the agent moves to VPN loads its own address again there when
+  the agent's page fails with nothing to show.
 - The update feed does not check the macOS 14 minimum.
 - On Windows a page that answers with an HTTP error, such as 404, shows the
   VPN message: WebView2 reports it as it reports a failed route, the proxy's

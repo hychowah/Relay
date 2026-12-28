@@ -130,7 +130,11 @@ void main() {
       final tab = f.w.active!, page = tab.page! as FakePage;
       page.slow = Completer<void>();
       await pumpEventQueue();
-      page.slow!.completeError('Answered 403');
+      page
+        ..startLoad()
+        ..endLoad(failed: true)
+        ..empty = false
+        ..slow!.completeError('Answered 403');
       await opened;
       expect((tab.page, tab.address, tab.error), (page, next, null));
       expect(tab.unloaded, isNull);
@@ -196,6 +200,77 @@ void main() {
     await opened;
     expect((tab.page, tab.unloaded?.url, tab.error), (null, next, null));
   });
+
+  test('an address typed before the start page is there is not disturbed by '
+      'it', () async {
+    final (f, _) = await start();
+    final ready = f.holdPages = Completer<void>();
+    final opened = f.w.openApp(f.w.apps[0]);
+    final tab = f.w.active!;
+    (tab.page! as FakePage).url = 'about:blank';
+    f.holdPages = null;
+    await f.w.openTyped('example.org/next');
+    final page = tab.page! as FakePage;
+    expect(page.navigated, ['example.org/next']);
+    // A closed page never gets ready, so its wait runs out.
+    ready.completeError(TimeoutException('Start page'));
+    expect(await opened, tab);
+    expect((tab.page, tab.error, f.w.error), (page, null, null));
+  });
+
+  test('of two addresses typed in a new tab only the last counts', () async {
+    final (f, _) = await start();
+    f.history.clear();
+    final ready = f.holdPages = Completer<void>();
+    final first = f.w.openTyped('example.org/next', newTab: true);
+    await pumpEventQueue();
+    f.holdPages = null;
+    FakePage.navigateError = 'No network';
+    await f.w.openTyped('example.net');
+    final failure = f.w.error;
+    expect(failure, contains('https://example.net'));
+    ready.complete();
+    await first;
+    await pumpEventQueue();
+    expect(f.w.error, failure);
+    expect(f.history.where((call) => call.contains('typed')), isEmpty);
+  });
+
+  test(
+    'a network switch that a typed address replaced leaves its error',
+    () async {
+      final (f, tab) = await start();
+      final ready = f.holdPages = Completer<void>();
+      final switched = f.w.toggleVpn();
+      await pumpEventQueue();
+      f.holdPages = null;
+      FakePage.navigateError = 'No network';
+      await f.w.openTyped('example.org/next');
+      ready.complete();
+      await switched;
+      expect(f.w.error, contains(next));
+      expect((tab.address, tab.reloadFailed), (next, true));
+    },
+  );
+
+  test(
+    'an app tab closed while it opens a report says the tab changed',
+    () async {
+      final (f, _) = await start();
+      final ready = f.holdPages = Completer<void>();
+      final opened = f.w.openReportAttempt({
+        'appId': f.w.apps[1].id,
+        'intent': {'viewId': 'room'},
+      });
+      await pumpEventQueue();
+      f.w.closeTab(f.w.active!);
+      ready.complete();
+      await expectLater(
+        opened,
+        throwsA(predicate((e) => '$e'.contains('The selected tab changed.'))),
+      );
+    },
+  );
 
   test('a load that another one replaced does not end it', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
