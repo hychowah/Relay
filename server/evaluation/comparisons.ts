@@ -469,7 +469,7 @@ export class Comparisons {
   /** Ends a comparison that still runs, with what is left of it. */
   private end(id: string, why: Ended) {
     if (this.comparison(id).status === "running") this.host.transaction(() => {
-      this.permissions.end(id, why);
+      this.permissions.close(id, why);
       const left = this.db.prepare("UPDATE case_attempts SET status = 'ended', handed = NULL WHERE comparison_id = ? AND status IN ('waiting', 'running')").run(id).changes;
       this.db.prepare("UPDATE case_comparisons SET status = ? WHERE id = ?").run(left ? "stopped" : "done", id);
     });

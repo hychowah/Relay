@@ -32,9 +32,9 @@ export interface Permission {
 }
 
 type Purse = ReturnType<PaidModels["budget"]>;
-interface Live { purse: Purse; cases: Set<string>; attempts: Map<string, ReturnType<Purse["connect"]>>; quiet: AbortController }
+interface Live { purse: Purse; cases: Set<string>; attempts: Map<string, ReturnType<Purse["connect"]>> }
 
-/** How long a permission holds in which nothing is started, asked or finished. A side takes 15 minutes at most (`tools/memory-eval/sides.ts`), so then its command is gone. */
+/** How long a comparison that was allowed goes on in which nothing is started, asked or finished. A side takes 15 minutes at most (`tools/memory-eval/sides.ts`), so then its command is gone. */
 const quietFor = 20 * 60_000;
 
 /**
@@ -44,6 +44,8 @@ const quietFor = 20 * 60_000;
  */
 export class Permissions {
   private live = new Map<string, Live>();
+  /** Stops the wait for the next sign of a command. A comparison has one from its permission to its own end, also when the permission ends before that. */
+  private quiet = new Map<string, AbortController>();
   private note: (comparisonId: string, change: (paid: Paid) => void) => void;
   private abandoned: (comparisonId: string) => void;
   private clock: EvaluationHost["clock"];
@@ -56,22 +58,29 @@ export class Permissions {
 
   /** Something was started, asked or finished, or the permission given: its time without that begins anew. */
   stir(comparisonId: string) {
-    const live = this.live.get(comparisonId);
-    if (!live) return;
-    live.quiet.abort();
-    live.quiet = new AbortController();
-    this.clock.after(quietFor, live.quiet.signal).then(() => this.abandoned(comparisonId), () => {});
+    const before = this.quiet.get(comparisonId), quiet = new AbortController();
+    if (!before) return;
+    before.abort();
+    this.quiet.set(comparisonId, quiet);
+    this.clock.after(quietFor, quiet.signal).then(() => this.abandoned(comparisonId), () => {});
   }
 
   give(comparisonId: string, purse: Purse, allowed: Paid["allowed"]) {
-    this.live.set(comparisonId, { purse, cases: new Set(), attempts: new Map(), quiet: new AbortController() });
+    this.live.set(comparisonId, { purse, cases: new Set(), attempts: new Map() });
+    this.quiet.set(comparisonId, new AbortController());
     this.stir(comparisonId);
     this.note(comparisonId, (paid) => { paid.allowed = allowed; });
   }
 
   end(comparisonId: string, why: Ended) {
-    this.live.get(comparisonId)?.quiet.abort();
     if (this.live.delete(comparisonId)) this.note(comparisonId, ({ allowed }) => { allowed!.ended = why; });
+  }
+
+  /** The comparison itself ends. A permission that ended before that keeps its reason. */
+  close(comparisonId: string, why: Ended) {
+    this.end(comparisonId, why);
+    this.quiet.get(comparisonId)?.abort();
+    this.quiet.delete(comparisonId);
   }
 
   endAll(why: Ended) {

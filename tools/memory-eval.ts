@@ -31,7 +31,7 @@ function readCommand() {
   try {
     const { values, positionals } = parseArgs({ options: { "max-usd": { type: "string" } }, allowPositionals: true });
     const limit = values["max-usd"];
-    if (limit !== undefined && !(Number(limit) > 0)) throw new Error("--max-usd must be an amount in US dollars.");
+    if (limit !== undefined && !(Number(limit) > 0 && Number.isFinite(Number(limit)))) throw new Error("--max-usd must be an amount in US dollars.");
     if (!positionals.length) throw new Error("Name at least one side.");
     const models = sideModels(scripts, providerConnection(resolve(process.env.RELAY_DATA_DIR ?? "runtime")), limit === undefined ? undefined : Number(limit));
     const sides = positionals.map((name) => {

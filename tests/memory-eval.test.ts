@@ -20,9 +20,11 @@ const unpaid: ProviderConnection = {
 
 const command = fileURLToPath(new URL("../tools/memory-eval.ts", import.meta.url));
 
-test("the command refuses a paid model without a limit before anything starts", async () => {
+test("the command refuses a paid model without a limit, and a limit that is none, before anything starts", async () => {
   await assert.rejects(promisify(execFile)(process.execPath, [command, "script-sound", "deepseek-flash"], { cwd: tmpdir() }),
     (error: any) => error.code === 1 && /deepseek-flash costs money/.test(error.stderr) && !error.stdout);
+  for (const limit of ["1e999", "Infinity", "0"]) await assert.rejects(promisify(execFile)(process.execPath, [command, "--max-usd", limit], { cwd: tmpdir() }),
+    (error: any) => error.code === 1 && /--max-usd must be an amount/.test(error.stderr) && !error.stdout, limit);
 });
 
 test("a wrong answer's first failure is told from what Relay recorded", () => {

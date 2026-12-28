@@ -104,34 +104,49 @@ test("what is not on the list of what may leave is not sent, and ends the permis
   assert.deepEqual([sent, permission!.state, permission!.ended, permission!.spentUsd, cases[0].sides.map(({ status }) => status)], [[], "ended", "unlisted", 0, ["ended", "ended"]]);
 });
 
-test("a permission whose command is gone ends by itself, but not while a side can still be at work", async (t) => {
-  const { db, view, first, second, ask, allow, later, sent } = await waiting(t), minutes = 60_000;
+/** Lets time pass for a Relay whose waits then end. */
+function passing({ db, later, view }: Pick<Awaited<ReturnType<typeof waiting>>, "db" | "later" | "view">) {
   const waits = new Set<{ at: number; done(): void }>();
-  // The clock of this Relay runs as the test says.
   db.store.clock.after = (ms, signal) => new Promise((done, stop) => { const wait = { at: Date.now() + ms, done }; waits.add(wait); signal.addEventListener("abort", () => { waits.delete(wait); stop(new Error("Stopped.")); }); });
-  const pass = async (ms: number) => {
-    later(ms);
+  const pass = async (minutes: number) => {
+    later(minutes * 60_000);
     for (const wait of waits) if (wait.at <= Date.now()) { waits.delete(wait); wait.done(); }
     await new Promise((done) => setImmediate(done));
   };
-  const state = async () => { const { status, permission } = await view(); return [status, permission!.state, permission!.ended]; };
+  return { waits, pass, state: async () => { const { status, permission } = await view(); return [status, permission!.state, permission!.ended]; } };
+}
+
+test("a permission whose command is gone ends by itself, but not while a side can still be at work", async (t) => {
+  const all = await waiting(t), { db, view, first, second, ask, allow, sent } = all, { waits, pass, state } = passing(all);
   await allow();
-  await pass(19 * minutes);
+  await pass(19);
   const inputs = await start(db, first);
   // The longest that a side takes, then one that asks in the middle of it.
-  await pass(15 * minutes);
+  await pass(15);
   assert.equal((await db.send("PUT", `/api/attempts/${first.id}`, saidAgain(inputs, [], "20 mm"))).status, 204);
-  await pass(5 * minutes);
+  await pass(5);
   await start(db, second);
-  await pass(10 * minutes);
+  await pass(10);
   assert.equal((await ask(second)).status, 200);
-  await pass(19 * minutes);
+  await pass(19);
   assert.deepEqual(await state(), ["running", "given", null]);
-  await pass(minutes);
+  await pass(1);
   assert.deepEqual(await state(), ["stopped", "ended", "idle"]);
   assert.deepEqual((await view()).cases[0].sides.map(({ status }) => status), ["done", "ended"]);
   assert.equal((await ask(second)).status, 409);
-  assert.equal(sent.length, 1);
+  assert.deepEqual([sent.length, waits.size], [1, 0]);
+});
+
+test("a comparison whose command is gone ends by itself also when its permission has ended before that, whose reason stays", async (t) => {
+  const all = await waiting(t), { db, view, first, ask, allow } = all, { waits, pass, state } = passing(all);
+  await allow({ maxUsd: 0.002 });
+  await start(db, first);
+  await pass(10);
+  assert.equal((await ask(first, "Long. ".repeat(20_000))).status, 409);
+  await pass(19);
+  assert.deepEqual([await state(), (await view()).cases[0].sides.map(({ status }) => status)], [["running", "ended", "limit"], ["ended", "waiting"]]);
+  await pass(1);
+  assert.deepEqual([await state(), (await view()).cases[0].sides.map(({ status }) => status), waits.size], [["stopped", "ended", "limit"], ["ended", "ended"], 0]);
 });
 
 test("a permission covers so many cases and no more", async (t) => {

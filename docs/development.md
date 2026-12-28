@@ -543,18 +543,18 @@ comparison in Relay, with a limit (`POST /api/comparisons/:id/allow` with
 a coding agent that runs it must not decide that. Relay sends the requests
 itself, over the connection that chats use, so the command and the sides have
 no key. An answer is cut at 1,500 tokens, where chats allow 8,192. Before each
-request it holds back the most that this can cost: a token for each 2.5 bytes
-of plain ASCII text, and for each byte of any other, such as Chinese or emoji.
+request it holds back the most that this can cost, with a token for each byte
+of what is sent.
 
 The permission ends when the next request does not fit, when Relay cannot reach
 the provider, when something is forgotten, when Relay starts again, when a side
-sends what may not leave, and with the comparison. While it holds, it also ends
-the comparison when nothing has come from the command for 20 minutes, as after
-it was killed. What then still runs has no result. Nor has a try in which the
-provider failed once, since the time until another answer would count as the
-side's own. Relay refuses a comparison with models of two providers. A single
-run can differ by chance, so then the report names no cause: give each side
-`:3`.
+sends what may not leave, and with the comparison. Once you have allowed it,
+the comparison ends when nothing has come from the command for 20 minutes, as
+after it was killed. What then still runs has no result. Nor has a try in which
+the provider failed once, since the time until another answer would count as
+the side's own. Relay refuses a comparison with models of two providers. A
+single run can differ by chance, so then the report names no cause: give each
+side `:3`.
 
 What may leave is in `server/evaluation/outgoing.ts`: what the user is told
 (`sends`), and beside it one address for each provider with each field that
