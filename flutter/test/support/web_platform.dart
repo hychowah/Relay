@@ -78,7 +78,8 @@ class TestController extends PlatformWebViewController {
   String? document;
   // What the page answers about its load; none leaves the ask waiting.
   Json? load;
-  Future<void>? holdRead;
+  Future<void>? holdRead, holdBack;
+  num? timeOrigin;
   @override
   Future<Object> runJavaScriptReturningResult(String javaScript) async {
     resultScripts.add(javaScript);
@@ -93,11 +94,21 @@ class TestController extends PlatformWebViewController {
         ? '${document ?? location}\n${(document ?? location).split('#').first}'
         : javaScript.contains('__relayHighlights?.add(')
         ? highlighted
-        : jsonEncode({'url': location, 'title': 'YouTube', 'selection': ''});
+        : jsonEncode({
+            'url': location,
+            'title': 'YouTube',
+            'selection': '',
+            if (javaScript.contains('performance.timeOrigin'))
+              'timeOrigin': ?timeOrigin,
+          });
   }
 
   @override
-  Future<bool> canGoBack() async => history;
+  Future<bool> canGoBack() async {
+    if (holdBack != null) await holdBack;
+    return history;
+  }
+
   int wentBack = 0;
   @override
   Future<void> goBack() async => wentBack++;

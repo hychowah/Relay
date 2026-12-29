@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:relay_flutter/pages/browser_route.dart';
 import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/pages/web_page.dart';
@@ -17,12 +19,12 @@ void main() {
   late Workspace workspace;
   late WorkspaceTab tab;
 
-  Future<void> restore(WidgetTester tester) async {
+  Future<void> restore(WidgetTester tester, {RelayApi? history}) async {
     WebViewPlatform.instance = platform = TestWebPlatform();
     workspace = Workspace(
       api: RelayApi(Uri.parse('http://relay.test')),
       deviceId: 'device',
-      pages: createWebPage,
+      pages: (spec, changed) => createWebPage(spec, changed, history: history),
       saveConversation: (_) async {},
     );
     addTearDown(workspace.dispose);
@@ -215,6 +217,197 @@ void main() {
       expect(tab.address, address);
     });
   }
+
+  const moved = 'https://example.test/chat/new';
+
+  Future<TestController> released(
+    WidgetTester tester, {
+    RelayApi? history,
+  }) async {
+    await restore(tester, history: history);
+    final controller = platform.controller;
+    controller.load = {
+      'address': address,
+      'state': 'interactive',
+      'title': 'My chat',
+      'timeOrigin': 10,
+    };
+    await tester.pump(const Duration(seconds: 30));
+    return controller;
+  }
+
+  Future<Json> showNext([String target = next]) =>
+      tab.loadedPage!.presentOnCurrentView({
+        'id': 'show',
+        'intent': {
+          'viewId': 'browser',
+          'state': {'url': target},
+        },
+      });
+
+  testWidgets(
+    'after the released page finishes a fragment can finish without a start',
+    (tester) async {
+      final controller = await released(tester);
+      controller.delegate.finished(address);
+      await tester.pump();
+      const fragment = 'https://example.test/chat?view=notes#other';
+      var done = false;
+      final wait = tab.loadedPage!.browser!
+          .navigate(fragment)
+          .then((_) => done = true);
+      await tester.pump();
+      controller
+        ..location = fragment
+        ..delegate.finished(fragment);
+      await tester.pump();
+      expect(done, isTrue);
+      await wait;
+    },
+  );
+
+  testWidgets('a cancelled request leaves the displayed page free to finish', (
+    tester,
+  ) async {
+    final controller = await released(tester);
+    final result = expectLater(showNext(), throwsStateError);
+    await tester.pump();
+    tab.loadedPage!.cancel('show');
+    await result;
+    controller.delegate.finished(address);
+    await tester.pump();
+    expect(tab.loadedPage!.context?['state']['url'], address);
+    expect(tab.loadedPage!.browser!.loadProgress.value, isNull);
+  });
+
+  testWidgets('a first start with a blank document is still stale', (
+    tester,
+  ) async {
+    await restore(tester);
+    platform.controller.location = 'about:blank';
+    await tester.pump();
+    final result = await tab.page!.presentOnCurrentView({
+      'id': 'show',
+      'intent': {'viewId': 'browser'},
+    });
+    expect(result['status'], 'stale');
+    tab.dropPage();
+  });
+
+  for (final name in ['the moved page', 'the new start']) {
+    testWidgets(
+      'a finish naming $name cannot apply a view while the old chat is visible',
+      (tester) async {
+        final controller = await released(tester);
+        controller
+          ..location = moved
+          ..delegate.urlChange(const UrlChange(url: moved));
+        await tester.pump();
+        String? status;
+        final reply = showNext().then((r) => status = r['status']);
+        await tester.pump();
+        controller
+          ..delegate.started(next)
+          ..delegate.finished(name == 'the moved page' ? moved : next);
+        await tester.pump();
+        expect(status, isNull);
+        expect(tab.address, next);
+        controller
+          ..location = next
+          ..delegate.finished(next);
+        await tester.pump();
+        expect(await reply, 'applied');
+      },
+    );
+  }
+
+  testWidgets('a same-address replacement has to be a new document', (
+    tester,
+  ) async {
+    final controller = await released(tester);
+    String? status;
+    final result = showNext(address).then((r) => status = r['status']);
+    await tester.pump();
+    controller
+      ..timeOrigin = 10
+      ..delegate.started(address)
+      ..delegate.finished(address);
+    await tester.pump();
+    expect(status, isNull);
+    controller
+      ..timeOrigin = 20
+      ..delegate.finished(address);
+    await tester.pump();
+    expect(status, 'applied');
+    await result;
+  });
+
+  testWidgets('a chat changing its own address cannot confirm a typed load', (
+    tester,
+  ) async {
+    final controller = await loaded(tester);
+    final typed = workspace.openTyped(next);
+    await tester.pump();
+    controller
+      ..location = moved
+      ..delegate.urlChange(const UrlChange(url: moved))
+      ..load = {'address': moved, 'state': 'complete', 'timeOrigin': 10};
+    await tester.pump(const Duration(seconds: 30));
+    await typed;
+    expect(workspace.error, contains('no answer in 30 s'));
+  });
+
+  testWidgets(
+    'a restored tab keeps the document title while waiting for files',
+    (tester) async {
+      await released(tester);
+      expect(tab.title, 'My chat');
+      expect((workspace.session()['tabs'] as List).single['title'], 'My chat');
+      tab.dropPage();
+    },
+  );
+
+  RelayApi recordingVisits(List<String> visits) => RelayApi(
+    Uri.parse('http://relay.test'),
+    client: MockClient((request) async {
+      if (request.url.pathSegments.last == 'visit') visits.add(request.body);
+      return http.Response('{}', 200);
+    }),
+  );
+
+  testWidgets(
+    'a chat moving during the restored finish back lookup is a visit',
+    (tester) async {
+      final visits = <String>[];
+      await restore(tester, history: recordingVisits(visits));
+      final back = Completer<void>();
+      final controller = platform.controller
+        ..holdBack = back.future
+        ..delegate.finished(address);
+      await tester.pump();
+      expect(visits, isEmpty);
+      controller
+        ..location = moved
+        ..delegate.urlChange(const UrlChange(url: moved));
+      back.complete();
+      await tester.pump();
+      expect(visits, [contains(moved)]);
+    },
+  );
+
+  testWidgets('the first link after an interactive restore is a visit', (
+    tester,
+  ) async {
+    final visits = <String>[];
+    final controller = await released(tester, history: recordingVisits(visits));
+    expect(visits, isEmpty);
+    controller
+      ..location = next
+      ..delegate.started(next)
+      ..delegate.finished(next);
+    await tester.pump();
+    expect(visits, [contains(next)]);
+  });
 
   testWidgets('the agent must still wait for a fresh page to finish', (
     tester,

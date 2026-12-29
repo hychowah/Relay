@@ -151,7 +151,9 @@ started**, then **load finished**, **load failed**, or **load cut off** when
 the page closed first. After 30 seconds on a new or restored page or a
 typed address, Relay gives the document one second to confirm it has
 arrived. An `interactive` or `complete` document at the tab's new address
-can keep loading its files. The original deadline still applies to agent
+can keep loading its files. Relay uses its title and checks the document's
+start time when available so an old page changing its own address cannot
+confirm a typed load. The original deadline still applies to agent
 requests and when the previous document could answer instead, as on a
 reload of the same address or when another load was underway or failed.
 
