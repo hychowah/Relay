@@ -244,7 +244,9 @@ test("whatever happens to a run, every planned answer has its state, and what le
   assert.deepEqual(states(run), { "broken off": 4, unavailable: 1, "timed out": 1, failed: 1, "cut short": 1, "no text": 1, answered: 12 });
   // The app's evidence can be word for word the verified material.
   const rest = run.plan.places.filter(({ id, content }) => content && !killed.includes(id));
-  assert.deepEqual([sent.length, new Set(sent).size], [16, new Set(rest.map(({ content }) => content)).size], "Nothing is asked twice");
+  // The rest of a request has the name of a folder, which each command makes anew.
+  const prompts = sent.map((body) => JSON.stringify(JSON.parse(body).messages.find(({ role }: { role: string }) => role === "user")));
+  assert.deepEqual([sent.length, new Set(prompts).size], [16, new Set(rest.map(({ content }) => content)).size], "Nothing is asked twice");
   for (const id of killed) assert.equal(run.outcomes().get(id)!.state, "broken off");
   assert.ok(spent(run) <= 20);
   const report = studyReport(study, study.runs());
