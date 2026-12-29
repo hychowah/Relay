@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/pages/browser_route.dart';
 import 'package:relay_flutter/pages/page_surface.dart';
@@ -10,6 +12,7 @@ import 'support/web_platform.dart';
 
 void main() {
   const address = 'https://example.test/chat?view=notes#page';
+  const next = 'https://example.test/chat?view=more';
   late TestWebPlatform platform;
   late Workspace workspace;
   late WorkspaceTab tab;
@@ -68,6 +71,122 @@ void main() {
     expect(result['status'], 'applied');
     tab.dropPage();
   });
+
+  for (final timing in ['before start', 'after start', 'during read']) {
+    testWidgets(
+      'the previous finish cannot complete an agent navigation ($timing)',
+      (tester) async {
+        await restore(tester);
+        final controller = platform.controller;
+        controller.load = {'address': address, 'state': 'interactive'};
+        await tester.pump(const Duration(seconds: 30));
+
+        final read = Completer<void>();
+        if (timing == 'during read') {
+          controller.holdRead = read.future;
+          controller.delegate.finished(address);
+          await tester.pump();
+        }
+        String? status;
+        final result = tab.loadedPage!
+            .presentOnCurrentView({
+              'id': 'show',
+              'intent': {
+                'viewId': 'browser',
+                'state': {'url': next},
+              },
+            })
+            .then((reply) => status = reply['status']);
+        await tester.pump();
+        if (timing == 'before start') {
+          controller.delegate.finished(address);
+          await tester.pump();
+          expect(status, isNull);
+        }
+        controller.delegate.started(next);
+        if (timing == 'after start') controller.delegate.finished(address);
+        read.complete();
+        await tester.pump();
+        expect(status, isNull);
+        expect(tab.address, next);
+        expect(tab.loadedPage!.browser!.loadProgress.value, isNotNull);
+
+        controller
+          ..location = next
+          ..delegate.finished(next);
+        await tester.pump();
+        expect(await result, 'applied');
+      },
+    );
+  }
+
+  Future<TestController> loaded(WidgetTester tester) async {
+    await restore(tester);
+    final controller = platform.controller;
+    controller.delegate.finished(address);
+    await tester.pump();
+    expect(tab.loadedPage!.context!['generation'], 1);
+    return controller;
+  }
+
+  testWidgets(
+    'a command is stale after another page starts since the last read',
+    (tester) async {
+      final controller = await loaded(tester);
+      controller
+        ..location = next
+        ..delegate.started(next);
+      await tester.pump();
+      final result = await tab.loadedPage!.presentOnCurrentView({
+        'id': 'show',
+        'intent': {'viewId': 'browser'},
+      });
+      expect(result['status'], 'stale');
+      tab.dropPage();
+    },
+  );
+
+  testWidgets(
+    'a different typed address can be interactive before it finishes',
+    (tester) async {
+      final controller = await loaded(tester);
+      final typed = workspace.openTyped(next);
+      await tester.pump();
+      controller
+        ..location = next
+        ..delegate.started(next)
+        ..load = {'address': next, 'state': 'interactive'};
+      await tester.pump(const Duration(seconds: 30));
+      await typed;
+      expect(workspace.error, isNull);
+      expect(tab.address, next);
+      controller.delegate.finished(next);
+      await tester.pump();
+    },
+  );
+
+  for (final (name, target, failed) in [
+    ('a reload', address, false),
+    ('another address', next, false),
+    ('a reload after a failed link', address, true),
+  ]) {
+    testWidgets('the previous document cannot confirm $name', (tester) async {
+      final controller = await loaded(tester);
+      if (failed) {
+        controller.delegate.started(next);
+        tab.loadedPage!.browser!.endLoad(failed: true);
+      }
+      final typed = workspace.openTyped(target);
+      await tester.pump();
+      controller
+        ..delegate.started(target)
+        ..load = {'address': address, 'state': 'complete'};
+      await tester.pump(const Duration(seconds: 30));
+      await typed;
+      expect(workspace.error, contains('no answer in 30 s'));
+      tab.dropPage();
+    });
+  }
 
   testWidgets('an unresponsive web view cannot hold the retry open', (
     tester,

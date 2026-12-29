@@ -78,9 +78,11 @@ class TestController extends PlatformWebViewController {
   String? document;
   // What the page answers about its load; none leaves the ask waiting.
   Json? load;
+  Future<void>? holdRead;
   @override
   Future<Object> runJavaScriptReturningResult(String javaScript) async {
     resultScripts.add(javaScript);
+    if (holdRead != null && javaScript.contains('capturedAt:')) await holdRead;
     return javaScript.contains('document.readyState')
         ? (load == null ? await Completer<Object>().future : jsonEncode(load))
         : javaScript.endsWith(')(false)')

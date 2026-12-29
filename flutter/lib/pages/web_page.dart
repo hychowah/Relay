@@ -391,6 +391,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       routeReady && await super.screenAllowed();
 
   Completer<void>? _navigation;
+  // A document accepted at the deadline can finish after the next request
+  // but before the web view announces its start.
+  Completer<void>? _released;
+  String? _releasedAddress;
   bool _keptPage = false;
   @override
   String? get typedUrl => _disposed || _keptPage ? null : url;
@@ -601,6 +605,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
         onProgress: moveLoad,
         onPageStarted: (url) {
           if (_disposed) return;
+          _released = null;
           _refused = false;
           _nativeSelection = null;
           _menu = null;
@@ -615,28 +620,50 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             changed(false);
           }
         },
-        onPageFinished: (_) async {
-          if (_disposed) return;
+        onPageFinished: (url) async {
+          final released = _released;
+          // Ignore a finish naming the previous page after a different start.
+          if (released == null &&
+              _releasedAddress != null &&
+              _historyAddress(url) == _releasedAddress &&
+              _historyAddress(_url) != _releasedAddress) {
+            return;
+          }
+          final navigation = released ?? _navigation;
+          bool stale() =>
+              _disposed ||
+              released != null && released != _released ||
+              _ready.isCompleted &&
+                  navigation?.isCompleted == true &&
+                  navigation != _navigation;
+          if (stale()) return;
           try {
             await controller.runJavaScript(_observePage);
+            if (stale()) return;
             unawaited(_icon.watch());
             unawaited(_trace.sync());
             // The page is ready without waiting for the PDF viewer or the
             // highlights. A viewer still open belonged to the page before.
             _newDocument();
             final opening = _pdfOpening = _openPdf();
-            final read = await _readDocument();
+            final read = await _readDocument(stale: stale);
+            if (stale()) return;
             unawaited(opening.then((_) => _showHighlights()));
             endLoad();
             _visit(_title);
-            if (!_disposed) _onRead?.call(spec.id, spec.vpn, read);
-            canGoBack = await controller.canGoBack();
-            canGoForward = await controller.canGoForward();
+            _onRead?.call(spec.id, spec.vpn, read);
+            final back = await controller.canGoBack();
+            final forward = await controller.canGoForward();
+            if (stale()) return;
+            _releasedAddress = null;
+            canGoBack = back;
+            canGoForward = forward;
             unawaited(_list.keep(_url));
             if (!_ready.isCompleted) _ready.complete();
             if (_navigation?.isCompleted == false) _navigation!.complete();
             changed(false);
           } catch (error) {
+            if (stale()) return;
             endLoad();
             _fail(error);
           }
@@ -1204,7 +1231,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     return result;
   }
 
-  Future<Json> _readDocument() async {
+  Future<Json> _readDocument({bool Function()? stale}) async {
     final data = await pageJson(
       controller,
       _readPage(
@@ -1216,6 +1243,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     ).timeout(const Duration(seconds: 20));
     final result = Map<String, dynamic>.from(data as Map);
     await refreshSelection();
+    if (stale?.call() == true) return result;
     if (_nativeSelection != null) result['selection'] = _nativeSelection;
     // WebKit's page for a PDF has no title; the viewer gave the PDF's own.
     if (pdf) result['title'] = _title;
@@ -1347,9 +1375,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     spec.vpnGate?.loading('$target');
     _restoring = restoring;
     _keptPage = false;
-    // Only a fresh web view has no previous site that could answer instead.
-    // The agent still needs a finished page for its presentation.
-    final first = _empty && _navigation == null && _presentationId == null;
+    // During another load the tab's address may already be ahead of its document.
+    final canCheck =
+        _presentationId == null && loadProgress.value == null && !loadFailed;
+    final before = _historyAddress(_url);
     final navigation = _navigation = Completer<void>();
     final reopened = restoring && await _list.reopen(text);
     if (_disposed) return;
@@ -1357,12 +1386,13 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     try {
       await navigation.future.timeout(const Duration(seconds: 30));
     } on TimeoutException {
-      // A file can hold up onPageFinished long after the site has answered.
-      // End only the wait here. The real finish still reads and records it.
-      final arrived = first && await _documentArrived();
+      // End only the wait. The real finish still reads and records the page.
+      final arrived = canCheck && await _documentArrived(before);
       if (navigation.isCompleted) return navigation.future;
       if (arrived && navigation == _navigation) {
         _empty = false;
+        _released = navigation;
+        _releasedAddress = _historyAddress(_url);
         navigation.complete();
         return;
       }
@@ -1371,14 +1401,15 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     }
   }
 
-  Future<bool> _documentArrived() async {
+  Future<bool> _documentArrived(String? before) async {
+    final address = _historyAddress(_url);
+    if (address == null || address == before) return false;
     try {
       final page = await pageJson(
         controller,
         '$_observePage;JSON.stringify({address:location.href,state:document.readyState})',
       ).timeout(const Duration(seconds: 1)) as Map;
-      final address = _historyAddress(_url);
-      return address != null &&
+      return address == _historyAddress(_url) &&
           (page['state'] == 'interactive' || page['state'] == 'complete') &&
           _historyAddress(page['address']) == address;
     } catch (_) {
@@ -1404,8 +1435,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   }
 
   @override
-  Future<Json> presentOnCurrentView(Json command) =>
-      present({...command, 'expectedGeneration': _generation});
+  Future<Json> presentOnCurrentView(Json command) => _context == null
+      ? present({...command, 'expectedGeneration': _generation})
+      : super.presentOnCurrentView(command);
 
   @override
   Future<Json> present(Json command) async {
