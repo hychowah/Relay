@@ -37,7 +37,7 @@ These rules hold for the real study.
    from the source pages themselves, not from what the app's search returned.
 2. An independent checker, who did not draft the question, compares its expected
    facts and C with the printed pages.
-3. The user confirms both on the page, beside the source pages, and freezes.
+3. The user confirms both, beside the source pages, and has the study frozen.
 4. All this comes before the capture that counts, and before any answer.
 
 ## Exits
@@ -56,34 +56,33 @@ These rules hold for the real study.
 | Agents that consult unasked, only when named and never are told apart, a denied app is out of reach, and two versions stand side by side | `tests/memory-eval/chats.test.ts`, with scripted models |
 | One limit holds over the many requests of a chat, and over restarts | `tests/study-chats.test.ts` |
 | Nothing of the app under test stands in Relay's code | A search of the changed code; the tests use an invented app |
-| 30 questions and seven chat checks, confirmed and frozen, with the fingerprint here | Open |
+| 30 questions and seven chat checks, confirmed and frozen, with the fingerprint here | Frozen 2026-12-30: `542d1bb8dc338435835c1a35ff8c15ea08d375cbffb3ab046c75018e624ed8eb` |
 | A report on all 90 planned answers, with each missing one shown | Open: the real run |
 | Chat results apart from that, with the original behaviour recorded first | Open: the real run |
 | A recommendation: when to consult the app, what to fix first, whether more search work is justified | Open |
 
 ## Limits
 
-- 30 questions and seven chat checks are drafted. An independent checker compared
-  them with the printed pages, and its 14 corrections are in. The user has not
-  confirmed them.
-- The real app's longest answer to them has 25,534 characters, so the budget is
-  40,000 characters and two pictures. `capture` has not run on it.
+- An independent checker compared the items with the printed pages; its 14
+  corrections are in. The user read all 37 beside the pages, in a PDF. Three
+  expected facts then changed, unseen by the checker. Asked "confirm all 37
+  items, including the three changed ones, and freeze the study for you?", the
+  user said "Yes". The main agent pressed the buttons.
+- `capture` ran before any answer: 30 found, none missed, 14 cut to 40,000
+  characters and two pictures.
 - Scripted models show that the chats are measured, not how a real one behaves.
 - The app reports no version of its text extraction or its index. The capture
   says so, and holds the app's answers themselves.
 - B is one search with the question's own words, without a second try.
 - Thirty questions show clear failures, not small differences.
-- The user confirms, and allows a paid run, by a button on a local page. A
-  program under the same account could press it too. Agents never do.
+- The user allows a paid run by a button on a local page. A program under the
+  same account could press it. Agents never do.
 - No real provider has seen a study's request, with or without a picture.
 
 ## Next
 
 For the main agent:
 
-1. The user confirms and freezes. Commit the fingerprint here before the first
-   answer.
-2. Run `capture` on the real app.
-3. Run the chat baseline, and after it the 90 answers. The user allows each run
+1. Run the chat baseline, and after it the 90 answers. The user allows each run
    on its page, which says what goes to whom, and types the limit.
-4. The user grades. Then write the recommendation, with nothing private in it.
+2. The user grades. Then write the recommendation, with nothing private in it.
