@@ -2,6 +2,7 @@
 // that shows it to the user, one file that loads nothing.
 import type { Evidence, Reply } from "./relay.ts";
 import { type Kept, parts } from "../../server/evaluation/index.ts";
+import { html, icon as drawn, shapes, style as shared } from "./page.ts";
 import type { Case, Checked, Failure, Kind } from "./suite.ts";
 
 export interface Side {
@@ -86,21 +87,17 @@ const kinds: Array<[Kind, string, string]> = [
 ];
 
 const letter = (side: number) => String.fromCharCode(65 + side);
-const html = (text: string) => text.replace(/[&<>"]/g, (character) => `&#${character.charCodeAt(0)};`);
 const named = (values: string[]) => new Intl.ListFormat("en-GB").format(values);
 const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const usd = (value: number) => value ? `$${value.toFixed(value < 0.1 ? 3 : 2)}` : "free";
 const seconds = (from: string, to: string) => `${((Date.parse(to) - Date.parse(from)) / 1000).toFixed(1)} s`;
 
-const question = '<path class="shape" d="M10 .8 19.2 10 10 19.2.8 10z"/><path d="M7.9 8a2.1 2.1 0 1 1 3 1.9c-.7.3-.9.7-.9 1.5m0 2.3v.1"/>';
-/** Shapes as well as colours: a tick in a circle, a cross in a square, half a disc for some of several, and a question mark in a diamond for what is not known. */
-const icon = (state: State) => `<svg class="icon ${state}" viewBox="0 0 20 20" role="img" aria-label="${states[state]}">${{
-  right: '<circle cx="10" cy="10" r="9"/><path d="m5.8 10.4 2.8 2.8 5.6-6"/>',
-  wrong: '<rect x="1.5" y="1.5" width="17" height="17" rx="2"/><path d="m6.4 6.4 7.2 7.2m0-7.2-7.2 7.2"/>',
-  unknown: question, review: question,
+/** Beside the shared shapes, half a disc for some of several. */
+const icon = (state: State) => drawn(state, states[state], {
+  ...shapes, review: shapes.unknown,
   some: '<circle class="ring" cx="10" cy="10" r="8.2"/><path class="shape" d="M10 1.8a8.2 8.2 0 0 0 0 16.4z"/>',
   none: '<path d="M5 10h10"/>',
-}[state]}</svg>`;
+}[state]);
 const states = { right: "Right", wrong: "Wrong", unknown: "Not finished", review: "Read it to judge", some: "Right in some runs", none: "No finished run" };
 type State = keyof typeof states;
 const stateOf = (checks: Checked[]): State => !checks.length ? "none" : !judged(checks).length ? "review" : rate(checks) === 1 ? "right" : rate(checks) > 0 ? "some" : "wrong";
@@ -251,23 +248,10 @@ ${cases.map((test, index) => `<h3 class="case">${html(test.name)}</h3>
 `;
 }
 
-const style = `
-:root{color-scheme:light dark;--page:light-dark(#f6f6f3,#17181a);--card:light-dark(#fff,#1f2124);--ink:light-dark(#1d1f21,#ececea);--soft:light-dark(#5b5f63,#a7abaf);--line:light-dark(#d9dad6,#383b3f);--right:light-dark(#17693f,#6cc794);--wrong:light-dark(#b3261e,#ff9a8f);--unsure:light-dark(#7a5600,#e6bb5c);--wrong-back:light-dark(#fdf1ef,#2f2020)}
-*,:before,:after{box-sizing:border-box}
-body{margin:0 auto;max-width:max(60rem,calc(var(--sides)*24rem));padding:2rem 1.25rem 3rem;background:var(--page);color:var(--ink);font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
-h1,h2,h3,h4,p,ul,ol,blockquote{margin:0;padding:0}
-h1{font-size:2rem;line-height:1.2;margin:.25rem 0 .5rem;text-wrap:balance}
-h2{font-size:1.3rem;margin:2.5rem 0 .75rem}
-h3{font-size:1rem}
-h4{font-size:.8rem;font-weight:600;color:var(--soft);margin-top:.9rem}
-small{color:var(--soft);font-size:.85rem;font-weight:400}
-a{color:inherit}
-.what,.kind{color:var(--soft);font-size:.9rem}
-.lead{font-size:1.1rem;max-width:44rem}
+const style = `${shared}body{max-width:max(60rem,calc(var(--sides)*24rem))}
+.kind{color:var(--soft);font-size:.9rem}
 .badge{display:inline-grid;place-items:center;width:1.5rem;height:1.5rem;border:1.5px solid var(--ink);border-radius:.3rem;font-size:.85rem;line-height:1;flex:none}
-.icon{width:1.25rem;height:1.25rem;vertical-align:-.25rem;flex:none;fill:none;stroke:var(--card);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.icon.right circle{fill:var(--right);stroke:none}.icon.wrong rect{fill:var(--wrong);stroke:none}
-.icon.unknown .shape,.icon.review .shape{fill:var(--unsure);stroke:none}.icon.some .shape{fill:var(--unsure);stroke:none}.icon.some .ring{stroke:var(--unsure)}.icon.none path{stroke:var(--soft)}
+.icon.review .shape,.icon.some .shape{fill:var(--unsure);stroke:none}.icon.some .ring{stroke:var(--unsure)}.icon.none path{stroke:var(--soft)}
 .versions{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.75rem 1.5rem;margin-top:1.25rem}
 .versions>li{display:flex;gap:.7rem}.versions div>span{display:block;color:var(--soft);font-size:.9rem}.versions div>.unfinished{color:var(--unsure)}.versions div p{margin-top:.5rem}.versions ul{padding-left:1.2rem}
 table{border-collapse:collapse;width:100%}
@@ -277,7 +261,6 @@ tbody th small{display:block}
 td{width:calc(55%/var(--sides))}
 .all th,.all td{border-top:2px solid var(--ink);font-weight:700}
 .bar{display:block;height:.4rem;max-width:12rem;border:1px solid var(--soft);border-radius:.2rem;margin-top:.25rem;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
-article{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1.1rem;margin-bottom:1rem;scroll-margin-top:1rem}
 .judge{margin-top:.5rem;padding-left:.7rem;border-left:3px solid var(--unsure);font-size:.95rem}.message{font-weight:600}.wanted{margin-top:.15rem}
 .cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.9rem;margin-top:.9rem}
 .cell{border:1.5px solid var(--line);border-radius:.45rem;padding:.8rem .9rem}
@@ -296,5 +279,5 @@ details{margin-top:.9rem}summary{cursor:pointer}.result details{grid-column:1/-1
 .result{display:grid;grid-template-columns:minmax(0,1.2fr) repeat(var(--sides),minmax(0,1fr));gap:.25rem 1rem;margin-top:.4rem}
 .result.differs{border-left:3px solid var(--ink);padding-left:.7rem;margin-left:-.85rem}
 footer{margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--soft)}
-@media(max-width:40rem){h1{font-size:1.6rem}body{padding:1.25rem 1rem 2rem}article{padding:.9rem .8rem}.result{grid-template-columns:minmax(0,1fr)}tbody th small{font-size:.8rem}}
+@media(max-width:40rem){.result{grid-template-columns:minmax(0,1fr)}tbody th small{font-size:.8rem}}
 `;

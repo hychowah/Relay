@@ -12,11 +12,9 @@ import type { Source } from "../../server/releases.ts";
 import type { Answer, Request } from "./agent.ts";
 import type { Script } from "./models.ts";
 import { asking, report } from "./private-report.ts";
+import { Refused } from "./refused.ts";
 import type { Does, Step } from "./replay.ts";
 import { type Answers, type ReadySide, readSide, Sides, Unavailable } from "./sides.ts";
-
-/** What went wrong, in a sentence with nothing private in it. Any other error is not shown. */
-class Refused extends Error {}
 
 const use = `Use: node --import tsx tools/memory-eval.ts --private retrieval [--case id] <side> <side> [<side> <side>]
      node --import tsx tools/memory-eval.ts --private manager [--case id] <model>[:times]<side> <model>[:times]<side> ...
