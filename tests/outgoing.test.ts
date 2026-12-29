@@ -121,3 +121,37 @@ test("a picture is held back at the most that it can count as, and a longer answ
   await (await withinBudget(live, 1).connect().connection.send("anthropic", "/", request())).text();
   assert.equal(sent[1].max_tokens, 1500, "Whoever does not say keeps the usual length");
 });
+
+test("a tool's result may be a list of texts and pictures for a study, in the request itself, and never a picture for DeepSeek", () => {
+  const data = "iVBORw0KGgo=", png = { type: "image", source: { type: "base64", media_type: "image/png", data } }, shown = { type: "input_image", image_url: `data:image/png;base64,${data}` };
+  const may = (provider: LiveProvider, change: (request: Request) => unknown, options?: { pictures: boolean }) => {
+    const request = structuredClone(real[provider]);
+    change(request);
+    return mayLeave(provider, "m", { ...request, body: JSON.stringify(request.body) }, options);
+  };
+  const claude = (...content: object[]) => asks({ type: "tool_result", tool_use_id: "1", content }), gpt = (...output: object[]) => says({ type: "function_call_output", call_id: "1", output });
+  const good = [["anthropic", claude({ type: "text", text: "Found" }, png)], ["anthropic", claude({ type: "text", text: "Found" }, { type: "text", text: "cut" })], ["openai", gpt({ type: "input_text", text: "Found" }, shown)], ["openai", gpt({ type: "input_text", text: "Found" }, { type: "input_text", text: "cut" })]] as const;
+  for (const [provider, change] of good) assert.deepEqual([may(provider, change, { pictures: true }), may(provider, change)], [true, false]);
+  const bad = [["anthropic", claude({ type: "image", source: { type: "url", url: picture } })], ["anthropic", claude({ type: "document", source: { type: "text", media_type: "text/plain", data: "x" } })], ["anthropic", claude({ type: "search_result", source: picture, title: "x", content: [] })],
+    ["openai", gpt({ type: "input_image", image_url: picture })], ["openai", gpt({ type: "input_file", file_id: "f" })], ["openai", gpt({ ...shown, detail: "original" })],
+    ["deepseek", says({ role: "tool", tool_call_id: "1", content: [{ type: "image_url", image_url: { url: shown.image_url } }] })]] as const;
+  for (const [provider, change] of bad) assert.equal(may(provider, change, { pictures: true }), false);
+});
+
+test("a picture in a tool's result counts as a picture at Claude, by its bytes at OpenAI, and changes no other worst case", async () => {
+  const data = "A".repeat(400_000), png = { type: "image", source: { type: "base64", media_type: "image/png", data } }, shown = { type: "input_image", image_url: `data:image/png;base64,${data}` }, long = "x".repeat(9000);
+  const claude = (...content: object[]) => ({ model: "claude-sonnet-5-6", max_tokens: 8192, messages: [{ role: "user", content }] }), gpt = (item: object) => ({ model: "gpt-6.2-sol", max_output_tokens: 8192, input: [item] });
+  const result = (...content: object[]) => ({ type: "tool_result", tool_use_id: "1", content });
+  const held = async (provider: LiveProvider, body: object) => {
+    let most = 0;
+    const live = { status: async () => { throw new Error(); }, send: async () => new Response("{}") } satisfies ProviderConnection;
+    await withinBudget(live, 99, 8192).connect((usd) => { most = usd; }).connection.send(provider, "/", { method: "POST", body: new TextEncoder().encode(JSON.stringify(body)) });
+    return Number(most.toFixed(7));
+  };
+  // As they were before a tool's result was looked into.
+  assert.deepEqual([await held("anthropic", claude({ type: "text", text: "Which?" })), await held("anthropic", claude(png)), await held("anthropic", claude(result({ type: "text", text: long }))), await held("openai", gpt({ type: "message", role: "user", content: [shown] })),
+    await held("openai", gpt({ type: "function_call_output", call_id: "1", output: [{ type: "input_text", text: long }] }))], [0.0824, 0.101724, 0.118588, 0.1722725, 0.1047875]);
+  // The longest answer, twice 4,784 tokens at $4 a million, and a few bytes.
+  assert.equal(await held("anthropic", claude(result(png), { ...result(png), tool_use_id: "2" })), 0.1216);
+  assert.ok(await held("openai", gpt({ type: "function_call_output", call_id: "1", output: [shown] })) > 1);
+});

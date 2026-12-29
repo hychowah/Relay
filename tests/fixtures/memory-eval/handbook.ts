@@ -1,7 +1,8 @@
 // An invented app with invented handbooks of a winch, for the study beside it
 // in handbook-study/: a figure, a doubtful item, questions that it cannot
-// answer and an edition that was withdrawn. Started by itself it serves the
-// example in docs/development.md, "Test whether an app's evidence helps".
+// answer, an edition that was withdrawn and notes of its reader. Started by
+// itself it serves the example in docs/development.md, "Test whether an app's
+// evidence helps".
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +41,8 @@ export function handbook() {
     } },
     "handbook.sheet": { description: "See an entry with a drawing as it is printed.", takes: ["edition", "entry"],
       answer: ({ edition, entry }) => ({ data: { edition, entry }, image: { mimeType: "image/png", base64: picture } }) },
+    "handbook.notes": { description: "Read the notes that the user wrote beside the entries.", takes: [],
+      answer: () => ({ data: { notes: [{ edition: "tessel-2", sheet: 16, text: "Ask Tessel about the brake." }] } }) },
   };
   const app = new Hono();
   app.get("/_relay/manifest", (c) => c.json({

@@ -561,7 +561,9 @@ So `deepseek-flash:4@../old deepseek-flash:4` compares two versions, and
 and their prices are in `server/provider-budget.ts`. They need `--max-usd`,
 which holds for the whole command, and `RELAY_DATA_DIR`, where Relay's provider
 pass is read; nothing else there is. Look up the prices before a paid run. The
-command prints what it spent, however it ends.
+command prints what it spent, however it ends. The agent program tells each
+model the path of its temporary folder, so for a paid run `TMPDIR` must not
+point under your home folder, whose path holds the name of your account.
 
 Each conversation gets an empty Relay of its own, four at a time (about 1.5 GB
 in all), that can reach neither the live data nor any address off this
@@ -762,8 +764,9 @@ A study asks whether a model answers better with what a connected app finds,
 and whether Relay's agent consults that app by itself. Its questions are
 reviewed by a person and frozen before any answer exists. Then the same model
 answers each question three times: without a source (A), with what the app found
-(B) and with material that a person verified (C). A person grades the answers
-without seeing which is which. So far the command does not try the chat checks.
+(B) and with material that a person verified (C). The chat checks go to Relay's
+agent in ordinary chats. A person grades all answers without seeing where each
+comes from.
 
 A study is a folder of your own with a `study.json`, outside any Git checkout
 and open to your account only (`chmod 700`). The example in
@@ -776,12 +779,14 @@ node --import tsx tools/memory-eval.ts --study ~/handbook-study            # wha
 node --import tsx tools/memory-eval.ts --study ~/handbook-study confirm    # review and freeze
 node --import tsx tools/memory-eval.ts --study ~/handbook-study capture    # get the app's evidence
 node --import tsx tools/memory-eval.ts --study ~/handbook-study answer script-text=4 script-picture=3
-node --import tsx tools/memory-eval.ts --study ~/handbook-study grade      # judge the answers
+node --import tsx tools/memory-eval.ts --study ~/handbook-study chats script-unasked script-named script-never
+node --import tsx tools/memory-eval.ts --study ~/handbook-study grade      # judge the newest run, then again for the other
 node --import tsx tools/memory-eval.ts --study ~/handbook-study report     # write report.html
 ```
 
-`script-text` and `script-picture` are scripted, so the example is free and
-sends nothing.
+These models are scripted, so the example is free and sends nothing. In the
+chats `script-unasked` always asks the handbook, `script-named` only when the
+message names it, and `script-never` never.
 
 - **`confirm`** prints the address of a page. It shows each question with what a
   right answer says, the accepted range worked out, the source pages and the
@@ -808,15 +813,34 @@ sends nothing.
   `answer` goes on with the newest run and asks only for what never left, or was
   turned away for the whole account (below). Nothing else is asked twice, also
   when it failed or took over five minutes.
+- **`chats <model>[:times][@checkout] ...`** says every chat check to Relay's own
+  agent, each in an empty Relay with Browser, Files and the app of the study, or
+  without that app when the check does not allow it. With `@` and the folder of
+  another version of Relay, which needs its own `npm ci`, two versions stand
+  side by side. The empty Relay reaches its model, itself and that app, and no
+  other address, so a web search fails there and is recorded as tried. A chat is
+  stopped after ten minutes. Without a model, `chats` goes on with its newest
+  run. A chat that began and did not end is "broken off", keeps its cost and is
+  not asked again.
 - **`grade`** shows each answer without its sources, in a random order, for a
-  verdict that then stays. Only when all have one does it show what each answer
-  cites and was given, to judge the page, the conditions and the claims.
+  verdict that then stays, one run at a time and the newest first. Only when all
+  have one does it show what each answer cites and was given, to judge the page,
+  the conditions and the claims. Chats are graded the same way, without model or
+  version.
 - **`report`** writes `report.html` into the study's folder and prints counts.
-  The file holds private text.
+  The file holds private text. The chats stand apart from the paired answers: for
+  each kind of check in how many the app was consulted, and for each chat every
+  call of the agent, what came back and how much of it reached the model. That
+  comes from Relay's own record, not from the person. A call that failed counts
+  as "only tried". A chat check may name its `sources`, as a question does. The
+  report then says which checks and questions rest on the same page.
 
-**The permission for a paid run** is given on the page whose address `answer`
-prints. The page shows each company and model with its number of answers, what is
-sent and what is not, and the most that the run can cost. The user types a limit
+**The permission for a paid run** is given on the page whose address `answer` or
+`chats` prints. The page shows each company and model with its number of answers
+or chats, what is sent and what is not, and the most that the run can cost. For chats it
+shows the versions, every operation of the app that the agent can use, and a
+guess of the cost with what it assumes, since nobody knows how many requests an
+agent makes. The user types a limit
 there and presses **Allow**; the command takes no `--max-usd` for a study. An
 agent never presses Allow for the user, and never types the limit. **Agents:
 give the user the address and wait.**
@@ -824,17 +848,21 @@ give the user the address and wait.**
 - The permission belongs to that one run. When the questions, the evidence, the
   instructions, the models or Relay's code in `server/`, `shared/` or
   `package-lock.json` change, it holds no more and a new run is needed. Changes
-  there that are not committed stop a paid run.
+  there that are not committed stop a paid run. For chats the same holds for the
+  code of each checkout and for what the app offers.
 - The limit is for the whole run, over all restarts. Each request counts at the
   most that it can cost until its real cost is known, so one that a kill broke
   off stays counted like that. When the next request does not fit, the run
-  stops. `answer` then asks for a higher limit and goes on.
+  stops. The same step then asks for a higher limit and goes on. A chat takes
+  many requests, and up to two chats under way break off when that happens.
 - **Stop** on the page ends the permission. Requests under way still finish,
-  since they are paid for.
+  since they are paid for. A chat under way then breaks off.
+- A paid run does not start while `TMPDIR` points under your home folder.
 - When Relay cannot reach a provider, the command stops and the permission stays.
   So it does when a provider turns a request away for the whole account, with
   401, 402, 403 or 429. The command names the company and the status. That answer
-  cost nothing and is asked for again by the next `answer`. After any other error
+  cost nothing and is asked for again by the next `answer`. A chat is asked again
+  only when none of its requests was answered. After any other error
   of a provider, such as 400 or 500, it counts as failed. OpenAI also says 429 to
   one request that is over the account's limit per minute by itself: if a run
   stops at that again and again, raise that limit.

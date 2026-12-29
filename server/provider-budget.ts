@@ -55,10 +55,16 @@ function counted({ provider }: Price, usage: any): { input: number; output: numb
   return { input: usage.input_tokens + (provider === "anthropic" ? (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) : 0), output: usage.output_tokens };
 }
 
-/** The length of each picture that the user's messages hold as base64, which counts by its size in pixels and not by its bytes. */
+/**
+ * The length of each picture that the user's messages hold as base64, which counts by its size in pixels and not by its bytes.
+ * So does one in a tool's result for Claude, as its guides said on 2026-12-30:
+ * https://platform.claude.com/docs/en/build-with-claude/vision and .../agents-and-tools/tool-use/overview#pricing.
+ * OpenAI's guides did not say how one in a tool's result counts, so there its bytes do.
+ */
 function picturesIn(sent: any): number[] {
   const messages: any[] = [sent.messages, sent.input].find(Array.isArray) ?? [];
-  return messages.flatMap((message) => message?.role === "user" && Array.isArray(message.content) ? message.content : []).flatMap((part: any) =>
+  return messages.flatMap((message) => message?.role === "user" && Array.isArray(message.content) ? message.content : [])
+    .flatMap((part: any) => part?.type === "tool_result" && Array.isArray(part.content) ? part.content : [part]).flatMap((part: any) =>
     part?.type === "image" && typeof part.source?.data === "string" ? [part.source.data.length]
       : part?.type === "input_image" && typeof part.image_url === "string" && part.image_url.startsWith("data:") ? [part.image_url.length] : []);
 }

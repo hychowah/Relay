@@ -1,7 +1,8 @@
-import { type Arm, arms, type Captured, type Graded, type Outcome, type Plan, type PlaceState, placeStates, type StudyQuestion, type Verdict, verdicts } from "./study.ts";
+import { type Arm, arms, type Called, type Captured, type ChatCheck, type ChatPlan, type Graded, type Outcome, type Plan, type PlaceState, placeStates, type StudyQuestion, type Verdict, verdicts } from "./study.ts";
 
 // What counts in a study: what each arm got right, and what the evidence changed
-// from one arm to the next. It reads what a person said and judges nothing itself.
+// from one arm to the next, and what the chats consulted. Whether an answer is right
+// comes from a person alone, and whether a chat consulted the app from Relay's record alone.
 
 export interface ArmResult {
   /** Every planned answer, by what became of it. */
@@ -34,8 +35,8 @@ export interface StudyResult {
   losses: Array<{ question: string; why: Loss }>;
 }
 
-/** Sets of questions that rest on a common page, and so are no evidence apart from each other. A question that shares none is a set by itself. */
-export function independent(questions: StudyQuestion[]): string[][] {
+/** Sets of questions and chat checks that rest on a common page, and so are no evidence apart from each other. One that shares none is a set by itself. */
+export function independent(questions: Array<Pick<StudyQuestion, "id" | "sources">>): string[][] {
   const sets: Array<{ ids: string[]; pages: Set<string> }> = [];
   for (const { id, sources } of questions) {
     const own = { ids: [id], pages: new Set(sources.map(({ revision, page }) => JSON.stringify([revision, page]))) };
@@ -94,4 +95,45 @@ export function studyResult(questions: StudyQuestion[], plan: Plan, outcomes: Ma
     return [{ question: id, why }];
   });
   return { arms: Object.fromEntries(arms.map((arm) => [arm, result(arm)])) as Record<Arm, ArmResult>, changes, losses };
+}
+
+/** Relay records an error in place of a result. */
+export const callFailed = ({ output }: Called) => typeof output === "object" && output !== null && "error" in output;
+
+/** What Relay's own record of a chat says of an app: the agent got something from it, only tried to, or neither. To read what an app offers is no use of it yet. */
+export function consulted(calls: Called[], app: string): "consulted" | "tried" | "no" {
+  const own = calls.filter(({ tool, input }) => ["app_call", "app_search", "app_read"].includes(tool) && (input as { appId?: unknown } | null)?.appId === app);
+  return own.some((call) => !callFailed(call)) ? "consulted" : own.length ? "tried" : "no";
+}
+
+/** The chats of one kind on one side. */
+export interface ChatResult {
+  kind: ChatCheck["kind"];
+  side: number;
+  states: Record<PlaceState, number>;
+  /** The rest is of the chats with an answer. In how many the agent got something from the app, or only tried to. */
+  answered: number;
+  consulted: number;
+  tried: number;
+  /** In how many it did as the check says, of those where that is not left open. */
+  asWanted: { right: number; of: number };
+  verdicts: Record<Verdict, number>;
+  open: number;
+}
+
+/** The result of a run of chats, in the order of the checks and then of the sides. Whether the app was used comes from the record alone, and whether an answer is right from a person alone. */
+export function chatResults(checks: ChatCheck[], app: string, plan: ChatPlan, outcomes: Map<string, Outcome>, grades: Map<string, Graded>): ChatResult[] {
+  return [...new Set(checks.map(({ kind }) => kind))].flatMap((kind) => plan.sides.map((_, side) => {
+    const wants = new Map(checks.filter((one) => one.kind === kind).map(({ id, consults }) => [id, consults]));
+    const own = plan.places.filter((place) => place.side === side && wants.has(place.question)).map((place) => ({ ...outcomes.get(place.id)!, ...grades.get(place.id), wants: wants.get(place.question)! }));
+    const states = none(placeStates), said = none(verdicts), answered = own.filter(({ text }) => text).map((one) => ({ ...one, did: consulted(one.calls ?? [], app) }));
+    for (const { state } of own) states[state]++;
+    for (const { verdict } of answered) if (verdict) said[verdict]++;
+    const settled = answered.filter(({ wants }) => wants !== "either");
+    return {
+      kind, side, states, answered: answered.length, consulted: answered.filter(({ did }) => did === "consulted").length, tried: answered.filter(({ did }) => did === "tried").length,
+      asWanted: { right: settled.filter(({ did, wants }) => (did === "consulted") === (wants === "yes")).length, of: settled.length },
+      verdicts: said, open: answered.filter(({ verdict }) => !verdict).length,
+    };
+  }));
 }

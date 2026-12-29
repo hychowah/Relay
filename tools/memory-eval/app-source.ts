@@ -1,8 +1,9 @@
 // Gets the evidence for a study's questions from the app under test, by the
 // operations that the study names. What an app calls its operations and fields
 // stands in the study alone.
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { type AppState, charactersOf, type EvidenceSource, type Frozen, type StudyQuestion, type Taken } from "../../server/evaluation/index.ts";
+import { type AppState, charactersOf, type EvidenceSource, type Frozen, type Offered, type StudyQuestion, type Taken } from "../../server/evaluation/index.ts";
 import { AppRequestError, HttpIntegration } from "../../server/integrations/http.ts";
 import type { OperationResult } from "../../shared/types.ts";
 import { Refused } from "./refused.ts";
@@ -27,11 +28,17 @@ const filled = (given: Fields, from: Fields, name: string): Fields => Object.fro
 
 const failed = { unavailable: "The app did not answer", protocol: "The app's answer does not follow Relay's app protocol", app: "The app refused" };
 /** An error of the app can quote what it was asked, so only its kind is told. */
-async function told<T>(about: string, asked: Promise<T>): Promise<T> {
+async function told<T>(about: string, asked: Promise<T>, left = "Nothing was kept."): Promise<T> {
   try { return await asked; }
   catch (error) {
-    throw error instanceof AppRequestError ? new Refused(`${failed[error.kind]} when it was asked for ${about}. Nothing was kept.`) : error;
+    throw error instanceof AppRequestError ? new Refused(`${failed[error.kind]} when it was asked for ${about}. ${left}`) : error;
   }
+}
+
+/** What the app offers an agent now. */
+export async function offeredBy({ app }: EvidenceSource): Promise<Offered> {
+  const asked = new HttpIntegration(app), [manifest, { operations }] = await told("its operations", Promise.all([asked.manifest(), asked.discover()]), "No further chat was started.");
+  return { hash: createHash("sha256").update(JSON.stringify([manifest, operations])).digest("hex"), reads: operations.map(({ name, description }) => ({ name, description })) };
 }
 
 async function stateOf(app: HttpIntegration, { revisions }: EvidenceSource): Promise<AppState> {

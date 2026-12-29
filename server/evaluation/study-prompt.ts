@@ -28,6 +28,17 @@ export const sends = (app: string) => [
   "Not sent: what a right answer says, where it stands, your grades, the names A, B and C, and anything of your chats and memories.",
 ];
 
+/** What the requests of the chats hold, in the same way. A chat's prompt is Relay's own, so what Relay adds to it needs its place here. */
+export const chatSends = (app: string) => [
+  "The message of the chat check, and which app is on the screen.",
+  "For a check with an earlier decision: its project and what was decided there, as the check gives them.",
+  `Relay's own instructions and tools, and the list of apps with what each says of itself: Browser, Files and ${app}. A check that does not allow ${app} has it neither in the list nor in reach.`,
+  `What the agent asks an app for, and what the app answers. Pictures go only to a model that takes them. Each request holds the whole chat so far.`,
+  "After the reply, Relay's usual check for something to remember, with the message and the reply.",
+  "What the agent program adds by itself, which is the model's name, the date, the kind of computer and the path of a folder that was empty before the chat.",
+  "Not sent: what a right answer says, where it stands, whether the agent should ask the app, your grades, and anything of your chats, memories and shared folders. Each chat starts in a Relay of its own that has none of them and cannot reach the web, so a web search fails there.",
+];
+
 /** An answer as it is judged first: without what tells that it had a source. A bracket that is no mark, such as a range, stays. */
 export function withoutSources(answer: string): string {
   const heading = [...answer.matchAll(/^[\s#*_]*sources[\s*_]*(:|$)/gim)].at(-1), list = heading ? answer.slice(heading.index) : "";

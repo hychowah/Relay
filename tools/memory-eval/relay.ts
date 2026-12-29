@@ -1,10 +1,11 @@
 // One empty Relay of one checkout, in a process and a data folder of its own,
 // used over the HTTP API as the clients use it. Its model is whatever
-// `connection` answers; it holds no real pass and opens no real data.
-import { fork } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// `connection` answers; it holds no real pass and nothing of the user's Relay. An
+// app that it is given answers with what that app holds.
+import { execFileSync, fork } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { ReadableStream } from "node:stream/web";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,7 @@ import { type LiveMode, type ProviderConnection, refusal } from "../../server/pr
 import { startProviderGateway } from "../../server/provider-gateway.ts";
 import type { AnswerReview } from "../../server/wrong-answers.ts";
 import { liveProviders } from "../../shared/provider.ts";
-import type { Conversation, Memory, Message, Project, Run } from "../../shared/types.ts";
+import type { Bot, Conversation, Memory, Message, Project, Run, ToolRecord } from "../../shared/types.ts";
 
 export interface RelayOptions {
   /** The folder of the version to run, with `npm ci` done. */
@@ -22,6 +23,22 @@ export interface RelayOptions {
   connection: ProviderConnection;
   /** The names of the projects it starts with. */
   projects: string[];
+  /** The apps that its agent has beside the built-in Browser and Files. Without this it has no app at all. */
+  apps?: Array<{ id: string; name: string; serverUrl: string }>;
+  /** A reply that takes longer is stopped. */
+  longestReplyMs?: number;
+}
+
+/** What stands when a chat begins. */
+export interface Opening {
+  /** One of the projects that the Relay started with. */
+  project?: string;
+  /** What the user has set by hand in that project. */
+  decided?: { name: string; content: string };
+  /** The app that the user looks at. */
+  screen?: string;
+  /** The only apps that the chat may use. */
+  apps?: string[];
 }
 
 export interface Reply {
@@ -29,7 +46,7 @@ export interface Reply {
   questionId: string;
   /** The answer's message, which its review names as `messageId`. Missing when there was no answer. */
   answerId?: string;
-  /** "cancelled" or "interrupted" only when it took longer than two minutes. */
+  /** "cancelled" or "interrupted" only when it took too long. */
   status: Run["status"];
   error?: string;
   text: string;
@@ -44,13 +61,20 @@ export interface Evidence {
   memories: Array<{ project: string | null; memories: Memory[] }>;
 }
 
+/** The version of Relay in a folder, or this one. Throws for a folder that holds none. */
+export function versionIn(folder = fileURLToPath(new URL("../..", import.meta.url))) {
+  const checkout = resolve(folder);
+  if (!existsSync(join(checkout, "server/runtime.ts"))) throw new Error(`${checkout} is no checkout of Relay.`);
+  const git = (...args: string[]) => execFileSync("git", ["--no-optional-locks", "-C", checkout, ...args], { encoding: "utf8" }).trim();
+  return { checkout, commit: git("rev-parse", "--short", "HEAD"), uncommitted: git("status", "--porcelain") !== "" };
+}
+
 /** How long after the last provider request and the last reply Relay counts as quiet. A check after a reply starts well within it. */
 const quietMs = 1000;
 /** How long after a failed request it may be sent again: a check after a reply ends after 30 s, by `checkTime` of server/memory/stages/schedule.ts. */
 const retryMs = 35_000;
-const longestReplyMs = 120_000;
 
-export async function startRelay({ checkout, provider, model, connection, projects }: RelayOptions) {
+export async function startRelay({ checkout, provider, model, connection, projects, apps, longestReplyMs = 120_000 }: RelayOptions) {
   let open = 0, lastChange = 0;
   /** When and why each request failed, by its body, until the same one is answered whole. */
   const failed = new Map<string, { at: number; reason: string }>();
@@ -90,12 +114,17 @@ export async function startRelay({ checkout, provider, model, connection, projec
       return new Response(ReadableStream.from(whole()) as BodyInit, { headers: answer.headers });
     },
   });
-  const dataDir = mkdtempSync(join(tmpdir(), "relay-memory-eval-"));
+  // The agent tells the model the path of its folder, which must not say to a chat with apps that it is a test.
+  const dataDir = mkdtempSync(join(tmpdir(), apps ? "relay-" : "relay-memory-eval-")), appsFile = join(dataDir, "apps.json");
   mkdirSync(join(dataDir, "key-gate"));
   writeFileSync(join(dataDir, "key-gate", provider), gateway.token, { mode: 0o600 });
+  if (apps) writeFileSync(appsFile, JSON.stringify(apps));
   const child = fork(fileURLToPath(new URL("serve.ts", import.meta.url)), [checkout, dataDir, new URL(gateway.url).origin], {
-    env: { PATH: process.env.PATH, RELAY_PROVIDER: provider, [`${liveProviders[provider].envPrefix}_MODEL`]: model },
-    execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"],
+    env: { PATH: process.env.PATH, RELAY_PROVIDER: provider, [`${liveProviders[provider].envPrefix}_MODEL`]: model,
+      // Whether NordVPN is connected here says nothing about a version, and no search leaves this computer.
+      ...apps ? { RELAY_APPS_FILE: appsFile, RELAY_VPN_CHECK: "off" } : {} },
+    // What a version logs of an app can hold what a private study says.
+    execArgv: [], stdio: ["ignore", "ignore", apps ? "ignore" : "inherit", "ipc"],
     // A process group of its own, so that what it started can be stopped with it.
     detached: true,
   });
@@ -140,11 +169,11 @@ export async function startRelay({ checkout, provider, model, connection, projec
     throw error;
   }
 
-  const chats = new Map<string, string>();
+  const chats = new Map<string, string>(), screens = new Map<string, string>();
   const answers: Array<{ chatId: string; answerId: string }> = [];
   let lastReplyEnded = 0;
 
-  /** Throws when the provider or the connection failed for good: what Relay did then says nothing about the version. */
+  /** Waits until neither the agent nor a check after a reply asks its model anything. Throws when the provider or the connection failed for good: what Relay did then says nothing about the version. */
   async function quiet() {
     while (!refused && (open || Date.now() - Math.max(lastChange, lastReplyEnded) < quietMs || [...failed.values()].some(({ at }) => Date.now() - at < retryMs))) await delay(50);
     const reason = refused ?? [...failed.values()][0]?.reason;
@@ -152,6 +181,16 @@ export async function startRelay({ checkout, provider, model, connection, projec
   }
 
   return {
+    /** Opens the chat called `chat` as this says, before anything is sent in it. */
+    async open(chat: string, { project, decided, screen, apps }: Opening) {
+      const projectId = projectIds.find(([name]) => name === project)?.[1];
+      if (decided) await call("/api/memories", "POST", { projectId, key: decided.name, content: decided.content });
+      // A bot is Relay's only way to keep an app from a chat. The model reads its words.
+      const bot = apps && await call<Bot>("/api/bots", "POST", { name: "Assistant", objective: "Help the user with what they ask.", scope: "", appIds: apps });
+      chats.set(chat, (await call<Conversation>("/api/conversations", "POST", { projectId, botId: bot?.id })).id);
+      if (screen) screens.set(chat, screen);
+    },
+
     /**
      * Sends `text` in the chat called `chat`, new the first time it is named,
      * and waits for the reply, not for the check after it. It is sent `after`
@@ -163,7 +202,7 @@ export async function startRelay({ checkout, provider, model, connection, projec
       const chatId = chats.get(chat)!;
       if (after === undefined) await quiet();
       else await delay(Math.max(0, lastReplyEnded + after * 1000 - Date.now()));
-      const { id } = await call<Run>(`/api/conversations/${chatId}/messages`, "POST", { text, deviceId: "memory-eval", tabId: "memory-eval" });
+      const { id } = await call<Run>(`/api/conversations/${chatId}/messages`, "POST", { text, deviceId: "memory-eval", tabId: "memory-eval", ...screens.has(chat) ? { appContext: { appId: screens.get(chat) } } : {} });
       const giveUp = Date.now() + longestReplyMs;
       while (true) {
         const { messages, runs } = await call<{ messages: Message[]; runs: Run[] }>(`/api/conversations/${chatId}`);
@@ -185,6 +224,15 @@ export async function startRelay({ checkout, provider, model, connection, projec
           text: reply.map((message) => message.text).join("\n"), startedAt: run.startedAt, endedAt: run.finishedAt!,
         };
       }
+    },
+
+    quiet,
+
+    /** Relay's own record of the chat called `chat` so far: its runs, its messages, and each tool that the agent called, in order, with the picture that came back. */
+    async record(chat: string) {
+      const at = `/api/conversations/${chats.get(chat)}`, { runs, messages, tools } = await call<{ runs: Run[]; messages: Message[]; tools: ToolRecord[] }>(at);
+      const picture = async ({ id, output }: ToolRecord) => (output as { image?: unknown } | null)?.image ? { picture: Buffer.from(await (await fetch(`${address}${at}/tools/${id}/file`)).arrayBuffer()) } : {};
+      return { runs, messages, tools: await Promise.all(tools.map(async (tool) => ({ ...tool, ...await picture(tool) }))) };
     },
 
     /** Once Relay is quiet: marks every answer as wrong, which changes no memory, and gives what Relay recorded. */

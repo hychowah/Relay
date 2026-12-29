@@ -6,8 +6,8 @@ import type { OperationResult } from "../../shared/types.ts";
 import { MemoryError } from "../memory/index.ts";
 import type { LiveProvider } from "./host.ts";
 import { unsafeFolderOf } from "./private-folder.ts";
-import { effort, longestAnswer, permissionFor, type StudyPermission } from "./study-permission.ts";
-import { promptOf, sends } from "./study-prompt.ts";
+import { effort, exactly, longestAnswer, permissionFor, type Rough, roughly, type StudyPermission } from "./study-permission.ts";
+import { chatSends, promptOf, sends } from "./study-prompt.ts";
 
 /** Material for a model. `data` has the shape in which the app itself answers, so that what the app chose and what a person verified look alike. */
 export interface Evidence<Picture = string> { data: unknown; pictures: Picture[] }
@@ -50,6 +50,8 @@ export interface ChatCheck {
   decided?: { project: string; name: string; content: string };
   consults: "yes" | "no" | "either";
   expects: ExpectedFact[];
+  /** As those of a question. Without them nothing is known of what else rests on the same page. */
+  sources?: StudyQuestion["sources"];
 }
 
 type Values = Record<string, string | number | boolean | null>;
@@ -125,21 +127,38 @@ export const arms: readonly Arm[] = ["A", "B", "C"];
 
 /** One planned answer. `id` says nothing of the rest. `content` is the hash of what the model gets, or null where the app no longer has the question's source. */
 export interface Place { id: string; question: string; arm: Arm; model: string; content: string | null }
+/** One planned chat. `question` is its chat check, and `side` its number in the plan's sides. */
+export interface ChatPlace { id: string; question: string; side: number; model: string; content?: undefined }
 
 /** A planned run, which never changes. */
-export interface Plan {
+interface Planned {
   id: string;
-  /** What each place is. Chats are to be another kind. */
-  kind: "answers";
   /** Of the frozen study that it asks from. */
   fingerprint: string;
   plannedAt: string;
-  code: string;
   longestAnswer: number;
   effort: string;
   models: Record<string, { provider: LiveProvider; free?: true }>;
+  /** Of the checkout that asks, which counts the cost and checks what leaves. */
+  code: string;
+}
+export interface Plan extends Planned {
+  kind: "answers";
   /** In the order in which they are asked. */
   places: Place[];
+}
+/** A model on a version of Relay. */
+export interface ChatSide { model: string; checkout: string; commit: string; code: string }
+/** Something that the app under test can be asked for, in its own words. */
+export interface AppOperation { name: string; description: string }
+/** What the app under test lets an agent do. `hash` is that of its manifest and its operations. */
+export interface Offered { hash: string; reads: AppOperation[] }
+export interface ChatPlan extends Planned {
+  kind: "chats";
+  sides: ChatSide[];
+  /** When the run was planned. */
+  offered: Offered;
+  places: ChatPlace[];
 }
 
 /** "cut short": at the longest answer. "broken off": the command ended while it was asked. "unavailable": the app no longer has the question's source. */
@@ -149,9 +168,19 @@ export type PlaceState = typeof placeStates[number];
 /** What stood in the request that left: the evidence whole, or how many of its passages, and its pictures as they were or made smaller by the agent. */
 export interface Delivered { text: "whole" | "partly" | "not"; passages: { sent: number; of: number }; pictures: { same: number; changed: number; of: number } }
 
+/** One call of a tool in a chat, from Relay's own record. */
+export interface Called<Picture = string> {
+  tool: string;
+  input: unknown;
+  output: unknown;
+  picture?: Picture;
+  /** Whether its result stood in a request that was answered. */
+  reached: Delivered;
+}
+
 export interface Outcome {
   state: PlaceState;
-  /** When its request left. */
+  /** When its first request left. */
   at?: string;
   /** What it cost, or the most that it can have cost where that is not known. */
   usd: number;
@@ -159,7 +188,11 @@ export interface Outcome {
   ms?: number;
   text?: string;
   delivered?: Delivered;
+  /** All that the agent called in a chat, in order. */
+  calls?: Called[];
 }
+/** What ends a place. */
+export type Ending = Pick<Outcome, "text" | "delivered" | "ms"> & { state: PlaceState; calls?: Called<Buffer>[] };
 
 export const verdicts = ["right", "partly", "wrong", "abstained"] as const;
 export type Verdict = typeof verdicts[number];
@@ -173,22 +206,28 @@ export interface Support {
 export interface Graded { verdict?: Verdict; support?: Support }
 
 /** A planned run with what became of it. */
-export interface StudyRun extends StudyPermission {
-  readonly plan: Plan;
+interface PlannedRun<Its extends Plan | ChatPlan> {
+  readonly plan: Its;
   /** Every place, in the order of the plan. */
   outcomes(): Map<string, Outcome>;
   /** The places that this process is asking now. */
   readonly underWay: ReadonlySet<string>;
   /** Why it cannot go on, whoever allows it: what it was planned with is no longer so. */
   obstacle(): string | undefined;
-  /** What the model gets for a place, with the evidence in it. */
-  given(place: Place): { prompt: string; pictures: Buffer[]; evidence?: Evidence };
   /** Ends a place that was asked, once. One whose request never left, or was turned away for the whole account, stays "not run". */
-  finish(place: string, how: Pick<Outcome, "text" | "delivered"> & { state: PlaceState }): void;
+  finish(place: string, how: Ending): void;
   /** Keeps a verdict or, once every answer has one, what a person says of its support. Each once for the expected facts as they are now. */
   grade(place: string, given: { verdict: Verdict } | { support: Support }): void;
   /** By place, for the expected facts of a frozen version, the newest when left out. Places without text are not in it. */
   grades(version?: number): Map<string, Graded>;
+}
+export interface StudyRun extends PlannedRun<Plan>, StudyPermission {
+  /** What the model gets for a place, with the evidence in it. */
+  given(place: Place): { prompt: string; pictures: Buffer[]; evidence?: Evidence };
+}
+export interface ChatRun extends PlannedRun<ChatPlan>, StudyPermission<Rough> {
+  /** Tells the run what the app offers now, before the user is asked and before each chat. It goes on only while that is what it was planned with. */
+  offers(now: Offered): void;
 }
 
 /** A private study in a folder of its own. A refusal is a MemoryError, with nothing in it that the study says. */
@@ -216,8 +255,12 @@ export interface Study {
   picture(name: string): Buffer;
   /** Plans a run, before anything of it is sent. */
   plan(models: Plan["models"], places: Array<Pick<Place, "question" | "arm" | "model">>): StudyRun;
-  /** Every run, the first one first. */
+  /** The same for chats. */
+  planChats(models: ChatPlan["models"], sides: Array<Omit<ChatSide, "code">>, offered: Offered, places: Array<Pick<ChatPlace, "question" | "side">>): ChatRun;
+  /** Every run of paired answers, the first one first. Runs of both kinds are numbered in one row. */
   runs(): StudyRun[];
+  /** Every run of chats, the first one first. */
+  chatRuns(): ChatRun[];
 }
 
 const refuse = (kind: MemoryError["kind"], message: string): never => { throw new MemoryError(kind, message); };
@@ -229,10 +272,11 @@ export const charactersOf = (data: unknown): number => JSON.stringify(data).leng
 /** The state of Relay's code that a permission names. */
 interface Code { trees: string; uncommitted: boolean }
 
-/** The code of this checkout, by the ids that Git has for all that a run uses of it. */
-function codeHere(): Code {
+/** The code of a checkout, by the ids that Git has for all that a run uses of it. None once the checkout is gone. */
+function codeOf(checkout = import.meta.dirname): Code {
+  if (!existsSync(checkout)) return { trees: "", uncommitted: false };
   const paths = ["server", "shared", "package-lock.json"];
-  const git = (...args: string[]) => execFileSync("git", ["--no-optional-locks", "-C", import.meta.dirname, ...args], { encoding: "utf8" }).trim();
+  const git = (...args: string[]) => execFileSync("git", ["--no-optional-locks", "-C", checkout, ...args], { encoding: "utf8" }).trim();
   return { trees: git("rev-parse", ...paths.map((path) => `HEAD:${path}`)).split("\n").join(" "), uncommitted: git("status", "--porcelain", "--", ...paths.map((path) => `:/${path}`)) !== "" };
 }
 
@@ -281,14 +325,16 @@ const source = fields<EvidenceSource>({
   pictures: fields({ ...call, when: values }),
   budget: fields({ characters: count, pictures: count }),
 });
-const chat = identified("chat check", fields<ChatCheck>({
+const sources = (picture: Read<string>) => list(fields<StudyQuestion["sources"][number]>({ revision: text, title: text, page: text, picture: maybe(picture) }));
+const chat = (picture: Read<string>) => identified("chat check", fields<ChatCheck>({
   id, kind: oneOf("unnamed", "named", "rewrite", "denied", "decision", "editions", "note"), text, screen: text, without: maybe(oneOf(true)),
   decided: maybe(fields({ project: text, name: text, content: text })), consults: oneOf("yes", "no", "either"), expects: list(expected, 1),
+  sources: maybe(sources(picture)),
 }));
 const question = (picture: Read<string>) => identified("question", (value, at) => {
   const one = fields<StudyQuestion>({
     id, kind: oneOf("lookup", "calculation", "table", "figure", "premise", "missing"), heldOut: flag, text, expects: list(expected, 1),
-    sources: list(fields({ revision: text, title: text, page: text, picture: maybe(picture) })), verified: fields({ data: json, pictures: list(picture) }),
+    sources: sources(picture), verified: fields({ data: json, pictures: list(picture) }),
   })(value, at);
   return one.kind !== "missing" && !one.sources.length ? wrong(`${at}, sources`, "needs at least one entry") : one;
 });
@@ -297,9 +343,9 @@ const question = (picture: Read<string>) => identified("question", (value, at) =
  * Opens the private study in a folder that holds its study.json. Refuses a
  * folder that lies in a checkout or that other accounts can open. What is
  * frozen, captured, planned, allowed, answered or graded is written once.
- * `code` tells which code of Relay a paid run uses.
+ * `code` tells which code of Relay a paid run uses: this one, or that of a checkout.
  */
-export function openStudy(folder: string, code: () => Code = codeHere): Study {
+export function openStudy(folder: string, code: (checkout?: string) => Code = codeOf): Study {
   const file = (...name: string[]) => join(folder, ...name);
   if (!existsSync(file("study.json"))) refuse("missing", "There is no study.json in that folder.");
   const unsafe = unsafeFolderOf(file("study.json"), "the study's folder");
@@ -342,9 +388,11 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
       const [place] = /line \d+ column \d+/.exec((error as Error).message) ?? [];
       return refuse("invalid", `study.json is not valid JSON${place ? `: look at ${place}` : ""}.`);
     }
-    const content = fields<StudyContent>({ questions: list(question(picture), 1), chats: list(chat), source })(written, "");
+    const content = fields<StudyContent>({ questions: list(question(picture), 1), chats: list(chat(picture)), source })(written, "");
     const items = [...content.questions, ...content.chats], twice = items.find((one, index) => items.findIndex((other) => other.id === one.id) !== index);
     if (twice) return refuse("invalid", `study.json has the id ${twice.id} twice.`);
+    const { id: evidence } = content.source.app, unseen = content.chats.find(({ screen, without }) => !["browser", "files", ...without ? [] : [evidence]].includes(screen));
+    if (unseen) return refuse("invalid", `study.json, chat check ${unseen.id}, screen: needs browser, files or, where the chat may use it, the id of the app in source.`);
     const decided = load<Record<string, { stamp: string; decision: Decision }>>(files.reviews) ?? {}, { budget } = content.source, kept = frozen();
     return {
       ...content, pictures, ...kept ? { differs: differing(content, kept) } : {}, fingerprint: hash(JSON.stringify(content)),
@@ -412,11 +460,12 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
     return all && hash(JSON.stringify([all.prompt, all.evidence?.pictures ?? []]));
   }
 
-  function open(id: string): StudyRun {
-    const at = (...name: string[]) => file("runs", id, ...name), plan = load<Plan>(at("run.json"))!, underWay = new Set<string>();
+  /** All that a run of either kind does alike. `number` is the name of its folder. */
+  function planned<Its extends Plan | ChatPlan>(plan: Its, number: string) {
+    const at = (...name: string[]) => file("runs", number, ...name), underWay = new Set<string>();
     const place = (name: string) => at("places", `${name}.json`);
     type Noted = Omit<Outcome, "state"> & { state?: PlaceState };
-    const outcome = ({ id, content }: Place): Outcome => {
+    const outcome = ({ id, content }: Place | ChatPlace): Outcome => {
       const noted = load<Noted>(place(id));
       return noted ? { ...noted, state: noted.state ?? "broken off" } : { state: content === null ? "unavailable" : "not run", usd: 0 };
     };
@@ -424,47 +473,48 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
 
     /** The version from which the expected facts of a question are as they are in this one. Its grades belong to that. */
     function since(question: string, all: Frozen[]): number {
-      const facts = all.map(({ questions }) => JSON.stringify(questions.find(({ id }) => id === question)!.expects));
+      const facts = all.map(({ questions, chats }) => JSON.stringify([...questions, ...chats].find(({ id }) => id === question)!.expects));
       while (facts.length > 1 && facts.at(-2) === facts.at(-1)) facts.pop();
       return facts.length;
     }
-    const gradeFile = ({ id, question }: Place, all: Frozen[], what: string) => at("grades", `${id}-${since(question, all)}-${what}.json`);
+    const gradeFile = ({ id, question }: Place | ChatPlace, all: Frozen[], what: string) => at("grades", `${id}-${since(question, all)}-${what}.json`);
     function grades(version?: number) {
       const all = versions().slice(0, version);
       return new Map<string, Graded>(plan.places.filter((one) => outcome(one).text).map((one) =>
         [one.id, { ...load<Graded>(gradeFile(one, all, "verdict")), ...load<Graded>(gradeFile(one, all, "support")) }]));
     }
 
-    function obstacle(): string | undefined {
-      const from = material(), now = Object.values(plan.models).some(({ free }) => !free) ? code() : undefined;
-      const changed = plan.fingerprint !== frozen()!.fingerprint ? "what a right answer says" : plan.places.some((one) => contentOf(one, from) !== one.content) ? "what a model gets"
-        : now && now.trees !== plan.code ? "Relay's code" : undefined;
-      return changed ? `Run ${plan.id} cannot go on, because ${changed} changed since it was planned. Plan a new run by naming the models.` : now?.uncommitted ? uncommitted : undefined;
+    /** Why the run cannot go on. `changed` names what else of it is no longer as planned. `codes`: each checkout that it uses, with its code when it was planned. */
+    function blocked(changed: () => string | undefined, codes: Array<{ checkout?: string; code: string }>): string | undefined {
+      const now = Object.values(plan.models).some(({ free }) => !free) ? codes.map((one) => ({ ...code(one.checkout), planned: one.code })) : [];
+      const what = plan.fingerprint !== frozen()!.fingerprint ? "what a right answer says" : changed() ?? (now.some(({ trees, planned }) => trees !== planned) ? "Relay's code" : undefined);
+      return what ? `Run ${plan.id} cannot go on, because ${what} changed since it was planned. Plan a new run by naming the models.` : now.some((one) => one.uncommitted) ? uncommitted : undefined;
     }
 
-    return {
-      plan, outcomes, underWay, grades, obstacle, given: (place) => given(place)!,
-      finish(name, { state, text, delivered }) {
+    const run = {
+      plan, outcomes, underWay, grades,
+      finish(name: string, { calls, ...how }: Ending) {
         underWay.delete(name);
         const noted = load<Noted>(place(name));
         if (!noted) return;
         if (noted.state) refuse("conflict", "This place has a result already.");
-        write(place(name), pretty({ ...noted, state, text, delivered } satisfies Noted));
+        if (calls) keepPictures(calls.flatMap(({ picture }) => picture ?? []));
+        write(place(name), pretty({ ...noted, ...how, ...calls ? { calls: calls.map(({ picture, ...call }) => ({ ...call, ...picture ? { picture: nameOf(picture) } : {} })) } : {} } satisfies Noted));
       },
-      grade(name, grade) {
+      grade(name: string, grade: { verdict: Verdict } | { support: Support }) {
         const now = grades(), one = plan.places.find(({ id }) => id === name), before = now.get(name);
         if (!one || !before) return refuse("missing", "There is no such answer.");
         if ("support" in grade && [...now.values()].some(({ verdict }) => !verdict)) refuse("conflict", "Every answer needs its verdict first.");
         if ("support" in grade ? before.support : before.verdict) refuse("conflict", "This was graded already, and a grade does not change.");
         once(gradeFile(one, versions(), "support" in grade ? "support" : "verdict"), grade);
       },
-      ...permissionFor({
-        plan, sends: sends(frozen()!.source.app.name), obstacle, outcomes,
-        prompts() {
-          const from = material();
-          return new Map(plan.places.map((one) => [one.id, given(one, from)]));
-        },
-        note(name, known) {
+    };
+    return {
+      run, blocked,
+      /** Where the run keeps its permissions and what its requests cost. */
+      kept: {
+        plan, outcomes, underWay,
+        note(name: string, known: Pick<Outcome, "usd" | "tokens" | "ms"> | null) {
           if (!known) {
             underWay.delete(name);
             return rmSync(place(name));
@@ -473,15 +523,55 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
           if (!before) underWay.add(name);
           write(place(name), pretty({ at: new Date().toISOString(), ...before, ...known } satisfies Noted));
         },
-        load: (name) => load(at(name)), once: (name, data) => once(at(name), data),
-      }),
+        load: <T>(name: string) => load<T>(at(name)), once: (name: string, data: unknown) => once(at(name), data),
+      },
     };
   }
-  function runs(): StudyRun[] {
-    const all: StudyRun[] = [];
-    while (existsSync(file("runs", String(all.length + 1), "run.json"))) all.push(open(String(all.length + 1)));
+
+  function openAnswers(plan: Plan, number = plan.id): StudyRun {
+    const { run, kept, blocked } = planned(plan, number), obstacle = () => {
+      const from = material();
+      return blocked(() => plan.places.some((one) => contentOf(one, from) !== one.content) ? "what a model gets" : undefined, [plan]);
+    };
+    return { ...run, obstacle, given: (place) => given(place)!, ...permissionFor({
+      ...kept, obstacle, sends: sends(frozen()!.source.app.name),
+      estimate(models, paid) {
+        const from = material();
+        return exactly(models, paid.map((place) => ({ model: place.model, ...given(place as Place, from)! })));
+      },
+    }) };
+  }
+
+  function openChats(plan: ChatPlan, number = plan.id): ChatRun {
+    let offered = plan.offered.hash;
+    const { run, kept, blocked } = planned(plan, number), obstacle = () => blocked(() => offered === plan.offered.hash ? undefined : "what the app offers", [plan, ...plan.sides]);
+    // A later run changes nothing of what this one is asked with.
+    const before = plans().slice(0, Number(number) - 1).flatMap((one, index) => {
+      const outcomes = one.kind === "chats" ? planned(one, String(index + 1)).run.outcomes() : new Map<string, Outcome>();
+      return one.places.flatMap(({ id, model }) => outcomes.has(id) ? [{ model, ...outcomes.get(id)! }] : []);
+    });
+    return { ...run, obstacle, offers(now) { offered = now.hash; }, ...permissionFor({
+      ...kept, obstacle, sends: chatSends(frozen()!.source.app.name), reads: plan.offered.reads,
+      estimate: (models, paid) => roughly(models, paid.map(({ model }) => model), before),
+    }) };
+  }
+
+  /** Of every run, the first one first, which is the one in folder 1. */
+  function plans(): Array<Plan | ChatPlan> {
+    const all: Array<Plan | ChatPlan> = [];
+    for (let kept: Plan | ChatPlan | undefined; (kept = load(file("runs", String(all.length + 1), "run.json"))); all.push(kept));
     return all;
   }
+  /** Writes a plan, which has the next number of all runs. */
+  function keepPlan<Its extends Plan | ChatPlan>(models: Planned["models"], others: Code[], whole: (planned: Planned) => Its): Its {
+    const now = code(), codes = [now, ...others];
+    if (codes.some((one) => one.uncommitted) && Object.values(models).some(({ free }) => !free)) refuse("conflict", uncommitted);
+    const id = String(plans().length + 1), plan = whole({ id, fingerprint: frozen()!.fingerprint, plannedAt: new Date().toISOString(), longestAnswer, effort, models, code: now.trees });
+    for (const name of ["places", "permissions", "grades"]) mkdirSync(file("runs", id, name), { recursive: true, mode: 0o700 });
+    once(file("runs", id, "run.json"), plan);
+    return plan;
+  }
+  const newId = () => randomBytes(8).toString("hex");
 
   /** The other process that a lock names, unless it has ended. */
   function holder(lock = files.lock): number | undefined {
@@ -492,7 +582,9 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
   }
 
   return {
-    draft, frozen, versions, captured, picture, runs,
+    draft, frozen, versions, captured, picture,
+    runs: () => plans().flatMap((plan, index) => plan.kind === "answers" ? openAnswers(plan, String(index + 1)) : []),
+    chatRuns: () => plans().flatMap((plan, index) => plan.kind === "chats" ? openChats(plan, String(index + 1)) : []),
     held: () => holder() !== undefined,
     hold() {
       const busy = (pid: unknown) => refuse("conflict", `Another command (process ${pid}) is at work on this study. If there is none, delete the file named lock in the study's folder.`);
@@ -512,15 +604,12 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
       return () => { process.off("exit", release); release(); };
     },
     plan(models, places) {
-      const now = code();
-      if (now.uncommitted && Object.values(models).some(({ free }) => !free)) refuse("conflict", uncommitted);
-      const id = String(runs().length + 1), from = material(), plan: Plan = {
-        id, kind: "answers", fingerprint: frozen()!.fingerprint, plannedAt: new Date().toISOString(), code: now.trees, longestAnswer, effort, models,
-        places: places.map(({ question, arm, model }) => ({ id: randomBytes(8).toString("hex"), question, arm, model, content: contentOf({ question, arm }, from) })),
-      };
-      for (const name of ["places", "permissions", "grades"]) mkdirSync(file("runs", id, name), { recursive: true, mode: 0o700 });
-      once(file("runs", id, "run.json"), plan);
-      return open(id);
+      const from = material();
+      return openAnswers(keepPlan(models, [], (planned) => ({ ...planned, kind: "answers", places: places.map(({ question, arm, model }) => ({ id: newId(), question, arm, model, content: contentOf({ question, arm }, from) })) })));
+    },
+    planChats(models, sides, offered, places) {
+      const codes = sides.map(({ checkout }) => code(checkout));
+      return openChats(keepPlan(models, codes, (planned) => ({ ...planned, kind: "chats", sides: sides.map((side, index) => ({ ...side, code: codes[index].trees })), offered, places: places.map(({ question, side }) => ({ id: newId(), question, side, model: sides[side].model })) })));
     },
     review(id, stamp, decision) {
       const all = draft(), now = all.reviews.get(id);

@@ -27,7 +27,7 @@ coding sessions.
 
 Relay could compare versions of memory on private test cases, but not test the
 evidence of an app. The app's keyword search is the baseline and stays as it is.
-No run has recorded what Relay's agent does when nobody names the app.
+Nothing recorded what Relay's agent does when nobody names the app.
 
 ## Who verifies what
 
@@ -51,18 +51,24 @@ These rules hold for the real study.
 | Every planned answer has a state, also after a failure, a kill and a reached limit | `tests/memory-eval/study.test.ts` |
 | Nothing leaves before the user allows that run, within a limit that holds over restarts | `tests/study-run.test.ts` |
 | Grading tells neither arm nor model, and a verdict stays | `tests/study-run.test.ts` |
-| Nothing private is printed, also when a step fails | `tests/memory-eval/study.test.ts`, with a planted word |
-| The documented example runs from review to report | `tests/memory-eval/study.test.ts` |
+| Nothing private is printed, also when a step fails | `tests/memory-eval/study.test.ts` and `chats.test.ts`, with a planted word |
+| The documented example runs from review to report | The same two |
+| Agents that consult unasked, only when named and never are told apart, a denied app is out of reach, and two versions stand side by side | `tests/memory-eval/chats.test.ts`, with scripted models |
+| One limit holds over the many requests of a chat, and over restarts | `tests/study-chats.test.ts` |
 | Nothing of the app under test stands in Relay's code | A search of the changed code; the tests use an invented app |
 | 30 questions and seven chat checks, confirmed and frozen, with the fingerprint here | Open |
 | A report on all 90 planned answers, with each missing one shown | Open: the real run |
-| Chat results apart from that, with the original behaviour recorded first | Open: slice 3 and the real run |
+| Chat results apart from that, with the original behaviour recorded first | Open: the real run |
 | A recommendation: when to consult the app, what to fix first, whether more search work is justified | Open |
 
 ## Limits
 
-- No question is drafted or confirmed, and no real model was run. The real app
-  was only probed for the length of its answers; the command has not run on it.
+- 30 questions and seven chat checks are drafted. An independent checker compared
+  them with the printed pages, and its 14 corrections are in. The user has not
+  confirmed them.
+- The real app's longest answer to them has 25,534 characters, so the budget is
+  40,000 characters and two pictures. `capture` has not run on it.
+- Scripted models show that the chats are measured, not how a real one behaves.
 - The app reports no version of its text extraction or its index. The capture
   says so, and holds the app's answers themselves.
 - B is one search with the question's own words, without a second try.
@@ -75,16 +81,9 @@ These rules hold for the real study.
 
 For the main agent:
 
-1. Draft 30 questions, 25 with an answer in the books and five without, among
-   them a calculation, a table or figure, a wrong assumption and a chapter kept
-   out of tuning. Draft seven chat checks, one of each kind.
-2. Measure how long the real app's answers to them are, with a throwaway script
-   in `tmp/` that prints lengths only, and set the budget once. Start from
-   40,000 characters and two pictures.
-3. Have the independent checker compare them with the printed pages.
-4. The user confirms and freezes. Commit the fingerprint here before the first
+1. The user confirms and freezes. Commit the fingerprint here before the first
    answer.
-5. Run `capture` on the real app.
-6. Slice 3. Then the chat baseline, and after it the 90 answers. The user allows
-   each run on its page, which says what goes to whom, and types the limit.
-7. The user grades. Then write the recommendation, with nothing private in it.
+2. Run `capture` on the real app.
+3. Run the chat baseline, and after it the 90 answers. The user allows each run
+   on its page, which says what goes to whom, and types the limit.
+4. The user grades. Then write the recommendation, with nothing private in it.

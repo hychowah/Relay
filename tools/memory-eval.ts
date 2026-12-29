@@ -3,10 +3,8 @@
 // them. See docs/development.md, "Memory evaluation". With --private, --open or
 // --rescore, `memory-eval/private.ts` takes over, on the user's own test cases,
 // and with --study `memory-eval/study.ts`, on a private study in a folder.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { paidModels } from "../server/provider-budget.ts";
 import { providerConnection } from "../server/runtime.ts";
@@ -15,7 +13,7 @@ import { handbookModels } from "../tests/fixtures/memory-eval/handbook-models.ts
 import { scripts } from "../tests/fixtures/memory-eval/scripts.ts";
 import { sideModels } from "./memory-eval/models.ts";
 import { runPrivate } from "./memory-eval/private.ts";
-import { type Evidence, type Reply, startRelay } from "./memory-eval/relay.ts";
+import { type Evidence, type Reply, startRelay, versionIn } from "./memory-eval/relay.ts";
 import { compare, failures, page, type Result, type Side, total } from "./memory-eval/report.ts";
 import { runStudy } from "./memory-eval/study.ts";
 import { judge } from "./memory-eval/suite.ts";
@@ -42,10 +40,7 @@ function readCommand() {
     const models = sideModels(scripts, connection(), limit === undefined ? undefined : Number(limit));
     const sides = positionals.map((name) => {
       const [, model, times = "1", folder] = /^([^:@]+)(?::([1-9]\d*))?(?:@(.+))?$/.exec(name) ?? stop(`${name} is not a side.`);
-      const checkout = folder ? resolve(folder) : fileURLToPath(new URL("..", import.meta.url));
-      if (!existsSync(join(checkout, "server/runtime.ts"))) throw new Error(`${checkout} is no checkout of Relay.`);
-      const git = (...args: string[]) => execFileSync("git", ["--no-optional-locks", "-C", checkout, ...args], { encoding: "utf8" }).trim();
-      return { name, checkout, times: Number(times), commit: git("rev-parse", "--short", "HEAD"), uncommitted: git("status", "--porcelain") !== "",
+      return { name, times: Number(times), ...versionIn(folder),
         paid: !Object.hasOwn(scripts, model), model: models.model(model).model, runs: [] as Run[], costs: [] as Array<() => number> };
     });
     return { models, sides };

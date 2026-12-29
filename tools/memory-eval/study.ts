@@ -1,21 +1,24 @@
 // The steps of a private study: a person confirms and freezes its questions, the
 // evidence of the app under test is captured once, models answer with and without
-// it, and a person grades the answers. A study is private, so this prints ids,
+// it, Relay's agent is tried in ordinary chats that have the app, and a person
+// grades the answers. A study is private, so this prints ids,
 // counts, states and fixed sentences, and never what another error says, which
 // can quote it.
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { realpathSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { type Captured, charactersOf, openStudy, type Study, type StudyModels, type StudyRun } from "../../server/evaluation/index.ts";
+import { type Captured, charactersOf, type ChatRun, openStudy, type Study, type StudyModels, type StudyRun } from "../../server/evaluation/index.ts";
 import { MemoryError } from "../../server/memory/index.ts";
 import { answerAll, planAnswers, shares } from "./answers.ts";
-import { takeEvidence } from "./app-source.ts";
+import { offeredBy, takeEvidence } from "./app-source.ts";
+import { chatAll, planChats } from "./chats.ts";
 import { Refused } from "./refused.ts";
 import { confirmPage, gradePage, permissionPage } from "./study-page.ts";
-import { resultCounts, runCounts, studyReport } from "./study-report.ts";
+import { chatCounts, resultCounts, runCounts, studyReport } from "./study-report.ts";
 
-const use = `Use: node --import tsx tools/memory-eval.ts --study <folder> [confirm | capture | answer [<model>=<questions> ...] | grade | report]
-Without a step it says what stands and what comes next. "answer" plans a run on the models that it names, and without a model goes on with the newest run.`;
+const use = `Use: node --import tsx tools/memory-eval.ts --study <folder> [confirm | capture | answer [<model>=<questions> ...] | chats [<model>[:times][@checkout] ...] | grade | report]
+Without a step it says what stands and what comes next. "answer" plans a run on the models that it names, and "chats" one of ordinary chats. Without a model each goes on with its newest run.`;
 
 const count = (n: number, one: string) => `${n.toLocaleString("en-GB")} ${one}${n === 1 ? "" : "s"}`;
 const which = (ids: string[]) => ids.length ? ` (${ids.join(", ")})` : "";
@@ -42,14 +45,17 @@ function standing(study: Study): string {
 
 /** Every run, and what comes next for the newest. */
 function answered(study: Study): string {
-  const runs = study.runs(), held = study.held(), last = runs.at(-1);
-  const next = !last ? "answer, with each model and its number of questions, such as deepseek-flash=15"
-    : left(last) && !last.obstacle() ? "answer, which goes on with the newest run, or grade" : toGrade(study) ? "grade" : "report";
-  return [...runs.map((run) => runCounts(run, held)), `Next: ${next}.`].join("\n");
+  const runs = everyRun(study), held = study.held(), open = [study.runs().at(-1), study.chatRuns().at(-1)].find((run) => run && left(run) && !run.obstacle());
+  const next = open ? `${stepOf(open)}, which goes on with the newest run, or grade` : toGrade(study) ? "grade"
+    : study.runs().length ? "report" : "answer, with each model and its number of questions, such as deepseek-flash=15";
+  return [...runs.map((run) => runCounts(run, held)), ...study.frozen()!.chats.length && !study.chatRuns().length ? ["The chat checks wait for the step chats, with each model, such as deepseek-flash:2."] : [], `Next: ${next}.`].join("\n");
 }
+/** Of both kinds, the first one first. */
+const everyRun = (study: Study): Array<StudyRun | ChatRun> => [...study.runs(), ...study.chatRuns()].sort((one, other) => Number(one.plan.id) - Number(other.plan.id));
+const stepOf = ({ plan }: StudyRun | ChatRun) => plan.kind === "chats" ? "chats" : "answer";
 /** The newest run with an answer that waits for a grade. */
-const toGrade = (study: Study) => study.runs().findLast((run) => [...run.grades().values()].some(({ verdict, support }) => !verdict || !support));
-const left = (run: StudyRun) => [...run.outcomes().values()].filter(({ state }) => state === "not run").length;
+const toGrade = (study: Study) => everyRun(study).findLast((run) => [...run.grades().values()].some(({ verdict, support }) => !verdict || !support));
+const left = (run: StudyRun | ChatRun) => [...run.outcomes().values()].filter(({ state }) => state === "not run").length;
 
 const shown = (what: string, address: string, stays: string) => `${what} on this computer at ${address}\nThe address holds a key: do not pass it on. It works until this command ends. Ctrl+C ends it, and ${stays}.`;
 
@@ -82,7 +88,27 @@ async function answer(study: Study, wanted: string[], models: StudyModels) {
   const run = wanted.length ? planAnswers(study, wanted, models) : study.runs().at(-1);
   if (!run) throw new Refused("Plan a run first: name each model with its number of questions, such as deepseek-flash=15.");
   console.log(`${wanted.length ? "Planned" : "Going on with"} run ${run.plan.id}: ${shares(study, run).map(({ model, questions, pictured }) => `${model} gets ${count(questions, "question")}${pictured ? `, ${pictured} with pictures` : ""}`).join("; ")}. Each is answered three times.`);
-  if (!left(run)) throw new Refused("Every answer of this run has a state already. Next: grade.");
+  await carryOut(run, models, () => answerAll(study, run, models));
+}
+
+async function chats(study: Study, wanted: string[], models: StudyModels) {
+  if (!study.captured()) throw new Refused("Freeze the study and capture the evidence first.");
+  const offered = await offeredBy(study.frozen()!.source), run = wanted.length ? planChats(study, wanted, offered, models) : study.chatRuns().at(-1);
+  if (!run) throw new Refused("Plan a run first: name each model, such as deepseek-flash:2, and with @ the folder of another version of Relay.");
+  run.offers(offered);
+  const { id, sides, places } = run.plan;
+  console.log(`${wanted.length ? "Planned" : "Going on with"} run ${id}: ${sides.map(({ model, commit }, side) => `${model} on commit ${commit} gets ${count(places.filter((place) => place.side === side).length, "chat")}`).join("; ")}.`);
+  await carryOut(run, models, () => chatAll(study, run, models));
+}
+
+/** Whether the agent's folder, whose path every model is told, tells the name of the account. */
+const underHome = () => `${realpathSync(tmpdir())}${sep}`.startsWith(`${realpathSync(homedir())}${sep}`);
+
+/** Asks the user for what a planned run needs, does it, and says what came of it. */
+async function carryOut(run: StudyRun | ChatRun, models: StudyModels, doIt: () => Promise<void>) {
+  const step = stepOf(run);
+  if (!left(run)) throw new Refused(`Every ${step === "chats" ? "chat" : "answer"} of this run has a state already. Next: grade.`);
+  if (Object.values(run.plan.models).some(({ free }) => !free) && underHome()) throw new Refused("The agent program tells every model the path of its temporary folder. That is now under your home folder, whose path holds the name of your account. Set TMPDIR to a folder outside it, such as /tmp.");
   const obstacle = run.obstacle();
   if (obstacle) throw new Refused(obstacle);
   // However this ends, the user must know what is left of their limit.
@@ -90,17 +116,17 @@ async function answer(study: Study, wanted: string[], models: StudyModels) {
   const page = run.permission(models).state === "none needed" ? undefined : await permissionPage(run, models);
   if (page) console.log(shown(run.permission(models).state === "given" ? "Allowed already. See how far it is, or stop it," : "Nothing is sent yet. See what would be sent, and allow it with a limit,", page.address, "the permission stays"));
   await page?.allowed;
-  await answerAll(study, run, models);
+  try { await doIt(); }
+  finally { console.log(runCounts(run)); }
   page?.close();
-  console.log(runCounts(run));
   const since = left(run) ? run.obstacle() : undefined;
   if (since) throw new Refused(since);
   const halted = run.halted();
   if (halted) console.log(halted);
   const open = left(run) > 0 && ["none needed", "given"].includes(run.permission(models).state);
-  if (halted && open) console.log("The run stopped. When that is put right, the step answer goes on with it, without another permission.");
-  else if (open) throw new Refused("The agent program sent no request, so the run stopped. The step answer goes on with it.");
-  else console.log(`Next: ${left(run) ? "answer again, which asks for another permission, or grade" : "grade"}.`);
+  if (halted && open) console.log(`The run stopped. When that is put right, the step ${step} goes on with it, without another permission.`);
+  else if (open) throw new Refused(`The agent program sent no request, so the run stopped. The step ${step} goes on with it.`);
+  else console.log(`Next: ${left(run) ? `${step} again, which asks for another permission, or grade` : "grade"}.`);
 }
 
 async function grade(study: Study) {
@@ -115,10 +141,10 @@ async function grade(study: Study) {
 }
 
 function report(study: Study, folder: string) {
-  const runs = study.runs();
-  if (!runs.length) throw new Refused("There is no run to report yet.");
-  writeFileSync(join(folder, "report.html"), studyReport(study, runs), { mode: 0o600 });
-  console.log(`${runs.map((run) => runCounts(run)).join("\n")}\nThe newest run:\n${resultCounts(study, runs.at(-1)!)}\nThe report is report.html in the study's folder. It holds private text.`);
+  const runs = study.runs(), held = study.chatRuns(), answers = runs.at(-1), newest = held.at(-1);
+  if (!answers && !newest) throw new Refused("There is no run to report yet.");
+  writeFileSync(join(folder, "report.html"), studyReport(study, runs, held), { mode: 0o600 });
+  console.log(`${everyRun(study).map((run) => runCounts(run)).join("\n")}${answers ? `\nThe newest run of answers:\n${resultCounts(study, answers)}` : ""}${newest ? `\nThe newest run of chats:\n${chatCounts(study, newest)}` : ""}\nThe report is report.html in the study's folder. It holds private text.`);
 }
 
 /** Runs the command, and gives its exit code. `models` is asked for only by the step that needs them. */
@@ -132,11 +158,12 @@ export async function runStudy(args: string[], models: () => StudyModels): Promi
       try { return parseArgs({ args, options: { study: { type: "string" } }, allowPositionals: true }); }
       catch { throw new Refused(use); }
     })();
-    if (!folder || more.length && step !== "answer" || step !== undefined && !["confirm", "capture", "answer", "grade", "report"].includes(step)) throw new Refused(use);
+    if (!folder || more.length && step !== "answer" && step !== "chats" || step !== undefined && !["confirm", "capture", "answer", "chats", "grade", "report"].includes(step)) throw new Refused(use);
     const study = openStudy(folder), release = step === undefined ? undefined : study.hold();
     if (step === "confirm") await confirm(study);
     else if (step === "capture") await capture(study);
     else if (step === "answer") await answer(study, more, models());
+    else if (step === "chats") await chats(study, more, models());
     else if (step === "grade") await grade(study);
     else if (step === "report") report(study, folder);
     else console.log(standing(study));

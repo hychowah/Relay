@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { serve } from "@hono/node-server";
-import { openStudy, type Study, type StudyModels, type StudyRun } from "../../server/evaluation/index.ts";
+import { type ChatRun, openStudy, type Study, type StudyModels, type StudyRun } from "../../server/evaluation/index.ts";
 import { paidModels } from "../../server/provider-budget.ts";
 import type { ProviderConnection } from "../../server/provider-connection.ts";
-import { takeEvidence } from "../../tools/memory-eval/app-source.ts";
+import { offeredBy, takeEvidence } from "../../tools/memory-eval/app-source.ts";
 import { planAnswers } from "../../tools/memory-eval/answers.ts";
+import { planChats } from "../../tools/memory-eval/chats.ts";
 import { handbook, handbookStudy } from "./memory-eval/handbook.ts";
 
 /** The example study in a private folder, with its invented app on a port of its own. `state.answer` can stand in for the app. */
@@ -51,7 +52,13 @@ export async function capturedStudy(t: TestContext, change: (study: any) => void
 export const paidAt = (connection: ProviderConnection): StudyModels => ({ paid: paidModels(connection), free: {} });
 /** A run of the example, whose seven questions two models share. Only the second takes pictures. */
 export const planned = (study: Study, models: StudyModels, wanted = ["deepseek-flash=5", "claude-sonnet-5-6=2"]) => planAnswers(study, wanted, models);
-export const allow = (run: StudyRun, models: StudyModels, maxUsd: number) => run.allow(models, { stamp: run.asking(models).stamp, maxUsd });
+/** A run of the example's seven chat checks on each side, which knows what the app offers now. */
+export async function plannedChats(study: Study, models: StudyModels, wanted: string[]) {
+  const offered = await offeredBy(study.frozen()!.source), run = planChats(study, wanted, offered, models);
+  run.offers(offered);
+  return run;
+}
+export const allow = (run: StudyRun | ChatRun, models: StudyModels, maxUsd: number) => run.allow(models, { stamp: run.asking(models).stamp, maxUsd });
 
 /** Asks for one place as Relay's agent does, but without starting it. `more` goes into the request. */
 export async function askFor(run: StudyRun, models: StudyModels, id: string, more: object = {}) {
@@ -65,3 +72,9 @@ export async function askFor(run: StudyRun, models: StudyModels, id: string, mor
   }[provider]();
   return run.connect(models, id).send(provider, path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: new TextEncoder().encode(JSON.stringify({ ...body, ...more })), signal: AbortSignal.timeout(5000) });
 }
+
+/** Asks once for a chat, on the way that all its requests go, as Relay's agent does at Claude. `more` goes into the request. */
+export const askInChat = (way: ReturnType<ChatRun["connect"]>, model: string, text: string, more: object = {}) => way.send("anthropic", "/v1/messages?beta=true", {
+  method: "POST", headers: { "content-type": "application/json", "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(5000),
+  body: new TextEncoder().encode(JSON.stringify({ model, stream: true, max_tokens: 8192, messages: [{ role: "user", content: [{ type: "text", text }] }], ...more })),
+});

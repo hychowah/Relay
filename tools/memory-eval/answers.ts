@@ -16,13 +16,20 @@ const lanes = 4;
 /** An answer that takes longer is given up. After five minutes without a word the agent program would ask a second time. */
 const longestMs = 5 * 60_000;
 
-function shuffled<T>(list: T[]): T[] {
+export function shuffled<T>(list: T[]): T[] {
   const all = [...list];
   for (let index = all.length - 1; index > 0; index--) {
     const other = randomInt(index + 1);
     [all[index], all[other]] = [all[other], all[index]];
   }
   return all;
+}
+
+/** What a plan says of a model that the command names. */
+export function modelNamed(name: string, { paid, free }: StudyModels): Plan["models"][string] {
+  const scripted = Object.hasOwn(free, name), provider = scripted ? free[name].provider : paid.providerOf(name);
+  if (!provider) throw new Refused("One of these models is not known. The paid models and their prices are in server/provider-budget.ts, the scripted ones in tests/fixtures/memory-eval/handbook-models.ts.");
+  return { provider, ...scripted ? { free: true } : {} };
 }
 
 /** The questions whose verified material or captured evidence has pictures. */
@@ -32,14 +39,13 @@ function pictured(study: Study): Set<string> {
 }
 
 /** Plans a run from `<model>=<questions>` for each model. The questions with pictures go first, to the models that take pictures. */
-export function planAnswers(study: Study, wanted: string[], { paid, free }: StudyModels): StudyRun {
+export function planAnswers(study: Study, wanted: string[], known: StudyModels): StudyRun {
   const { questions } = study.frozen()!, withPictures = [...pictured(study)];
   const models: Plan["models"] = {}, room = new Map<string, number>();
   for (const one of wanted) {
-    const [, model, count] = /^([^=]+)=([1-9]\d*)$/.exec(one) ?? [], provider = model && (Object.hasOwn(free, model) ? free[model].provider : paid.providerOf(model));
+    const [, model, count] = /^([^=]+)=([1-9]\d*)$/.exec(one) ?? [];
     if (!model || room.has(model)) throw new Refused("Name each model once, as <model>=<questions>, such as deepseek-flash=15.");
-    if (!provider) throw new Refused("One of these models is not known. The paid models and their prices are in server/provider-budget.ts, the scripted ones in tests/fixtures/memory-eval/handbook-models.ts.");
-    models[model] = { provider, ...Object.hasOwn(free, model) ? { free: true } : {} };
+    models[model] = modelNamed(model, known);
     room.set(model, Number(count));
   }
   const total = [...room.values()].reduce((sum, count) => sum + count, 0);

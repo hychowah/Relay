@@ -6,10 +6,10 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { type HttpBindings, serve } from "@hono/node-server";
 import { type Context, Hono } from "hono";
-import { type ChatCheck, charactersOf, type Decision, type Draft, type Frozen, type Study, type StudyModels, type StudyQuestion, type StudyRun, type Support, type Verdict, verdicts, withoutSources } from "../../server/evaluation/index.ts";
+import { type Asking, type Called, type ChatCheck, type ChatRun, charactersOf, type Decision, type Draft, type Exact, type Frozen, type Rough, type Study, type StudyModels, type StudyQuestion, type StudyRun, type Support, type Verdict, verdicts, withoutSources } from "../../server/evaluation/index.ts";
 import { MemoryError } from "../../server/memory/index.ts";
 import { amount, expectations, html, icon, plural, shapes, studyPage as page } from "./page.ts";
-import { dollars, endings, given, stateNames, supports, verdictNames } from "./study-report.ts";
+import { callName, dollars, endings, given, kindNames as kinds, reachedNames, stateName, supports, verdictNames } from "./study-report.ts";
 
 type Served = Hono<{ Bindings: HttpBindings }>;
 
@@ -41,10 +41,6 @@ async function local(routes: (base: string) => Served) {
   return { address: `http://${host}${base}`, close: () => { server.close(); if ("closeAllConnections" in server) server.closeAllConnections(); } };
 }
 
-const kinds: Record<StudyQuestion["kind"] | ChatCheck["kind"], string> = {
-  lookup: "Look up a value", calculation: "Calculation", table: "Table", figure: "Figure", premise: "Wrong assumption in the question", missing: "Not in the sources",
-  unnamed: "App not named", named: "App named", rewrite: "Rewrite, no search needed", denied: "App not allowed", decision: "Uses a decision of a project", editions: "Editions that contradict each other", note: "Missing table note",
-};
 const states = { confirmed: ["right", "Confirmed"], "needs a change": ["wrong", "Needs a change"], open: ["unknown", "To be reviewed"] } as const;
 const state = (decision: Decision | null) => {
   const [name, label] = states[decision ?? "open"];
@@ -58,7 +54,7 @@ const readable = (value: unknown): string => Array.isArray(value)
     : `<p class="given">${html(String(value))}</p>`;
 
 const picture = (base: string, name: string, label: string) => `<figure><img src="${base}/pictures/${name}" alt="${html(label)}"></figure>`;
-const sourcesOf = ({ sources }: StudyQuestion, base: string) => `<section><h2>Where it stands</h2>${sources.map(({ revision, title, page, picture: name }) =>
+const sourcesOf = ({ sources = [] }: Pick<ChatCheck, "sources">, base: string) => `<section><h2>Where it stands</h2>${sources.map(({ revision, title, page, picture: name }) =>
   `<p>${html(title)}, page ${html(page)} <small>${html(revision)}</small></p>${name ? picture(base, name, `Page ${page}`) : "<p>No picture of this page.</p>"}`).join("") || "<p>No source.</p>"}</section>`;
 const sendPicture = (c: Context, bytes: Buffer) => c.body(new Uint8Array(bytes), 200, { "Content-Type": "image/png" });
 
@@ -72,11 +68,11 @@ ${readable(one.verified.data)}${one.verified.pictures.map((name, index) => pictu
 }
 
 const consults = { yes: "Yes", no: "No", either: "Either is right" };
-const chatBody = (one: ChatCheck, { source: { app } }: Draft) => `<section><h2>Message</h2><blockquote>${html(one.text)}</blockquote></section>
+const chatBody = (one: ChatCheck, { source: { app } }: Draft, base: string) => `<section><h2>Message</h2><blockquote>${html(one.text)}</blockquote></section>
 <section><h2>Situation</h2><dl><dt>App on the screen</dt><dd>${html(one.screen)}</dd><dt>${html(app.name)} in this chat</dt><dd>${one.without ? "Not allowed" : "Allowed"}</dd>${
   one.decided ? `<dt>Decided before in the project ${html(one.decided.project)}</dt><dd>${html(one.decided.name)}: ${html(one.decided.content)}</dd>` : ""}</dl></section>
 <section><h2>Should Relay consult ${html(app.name)}?</h2><p>${consults[one.consults]}</p></section>
-${expectations(one.expects)}`;
+${expectations(one.expects)}${one.sources ? sourcesOf(one, base) : ""}`;
 
 /** Questions and chat checks together, in the order of the review. Of a frozen study only those with a corrected fact. */
 const items = (draft: Draft) => [...draft.questions, ...draft.chats].filter(({ id }) => !draft.differs || draft.differs.facts.includes(id));
@@ -88,7 +84,7 @@ function item(draft: Draft, id: string, base: string, kept?: Frozen): string | u
   const { stamp, decision } = draft.reviews.get(id)!, to = (other: typeof one | undefined, label: string) => other ? `<a href="${base}/items/${other.id}">${label}</a>` : "";
   return page(`${"verified" in one ? "Question" : "Chat check"} ${id}`, `<p>${state(decision)} · ${kinds[one.kind]}${"heldOut" in one && one.heldOut ? " · Held out" : ""}</p>
 <nav><a href="${base}">List</a>${to(all[index - 1], "Previous")}${to(all[index + 1], "Next")}<small>${index + 1} of ${all.length}</small></nav>
-<article>${kept ? expectations([...kept.questions, ...kept.chats].find((other) => other.id === id)!.expects, "Until now a right answer said") : ""}${"verified" in one ? questionBody(one, draft, base) : chatBody(one, draft)}</article>
+<article>${kept ? expectations([...kept.questions, ...kept.chats].find((other) => other.id === id)!.expects, "Until now a right answer said") : ""}${"verified" in one ? questionBody(one, draft, base) : chatBody(one, draft, base)}</article>
 <form class="decide" method="post"><input type="hidden" name="stamp" value="${stamp}">
 <button name="decision" value="confirmed">Confirm</button><button name="decision" value="needs a change">Needs a change</button></form>`);
 }
@@ -153,33 +149,53 @@ export async function confirmPage(study: Study): Promise<{ address: string; froz
   return { address, frozen, close };
 }
 
-function asked(run: StudyRun, models: StudyModels, base: string): string {
-  const { stamp, parts, sends, estimate, spentUsd } = run.asking(models), before = run.permissions(), left = [...run.outcomes().values()].filter(({ state }) => state === "not run").length;
-  return page(`Allow run ${run.plan.id}?`, `<p class="lead">${before.length ? `This run has spent ${dollars(spentUsd)}. ${plural(left, "answer")} of ${run.plan.places.length} were not asked for yet.` : "Nothing has been sent yet. Nothing is sent before you allow it."}</p>
-<section><h2>Who gets it</h2><table><thead><tr><th scope="col">Company</th><th scope="col">Model</th><th scope="col">Answers</th><th scope="col">Pictures</th></tr></thead><tbody>${parts.map(({ company, model, places, pictures }) =>
-    `<tr><th scope="row">${html(company)}</th><td>${html(model)}</td><td>${places}</td><td>${pictures ? "Gets the pictures of its questions" : "Gets no pictures"}</td></tr>`).join("")}</tbody></table></section>
-<section><h2>What each request holds</h2><ul>${sends.map((one) => `<li>${html(one)}</li>`).join("")}</ul></section>
-<section><h2>What the whole run can cost</h2><p>What is sent alone: at most <strong>$${estimate.inputUsd.toFixed(2)}</strong>. With the longest possible answers: at most <strong>$${estimate.atMostUsd.toFixed(2)}</strong>.</p>
-<p>Both count each byte as a token and DeepSeek at its peak price, so the real cost is usually much lower. A request holds back the most that it can cost until its answer is there. With a low limit some answers are left out as “not run”, and you can go on with a higher one.</p></section>
+/** What a run is asked with, in the words of its kind. */
+const wordsOf = ({ plan }: StudyRun | ChatRun) => plan.kind === "answers" ? {
+  one: "answer", many: "Answers", pictures: "Gets the pictures of its questions", holds: "What each request holds",
+  left: "With a low limit some answers are left out as “not run”, and you can go on with a higher one.",
+} : {
+  one: "chat", many: "Chats", pictures: "Gets the pictures that the agent asks for", holds: "What the requests hold",
+  left: "Once the limit is reached, or you press Stop, a chat under way breaks off. What it did cost is spent, and it is not asked again. The chats that did not begin are left out as “not run”, and you can go on with a higher limit.",
+};
+
+/** The versions of Relay that a run of chats tries. */
+const versions = ({ plan: { sides, places } }: ChatRun) => `<section><h2>Which versions of Relay</h2><ul>${sides.map(({ model, commit, checkout }, side) =>
+  `<li>${html(model)}, ${plural(places.filter((place) => place.side === side).length, "chat")}: commit ${html(commit)} <small>${html(checkout)}</small></li>`).join("")}</ul></section>`;
+
+function cost(estimate: Exact | Rough): string {
+  const held = "A request holds back the most that it can cost until its answer is there.";
+  return "usd" in estimate ? `<p>About <strong>$${estimate.usd.toFixed(2)}</strong>. This is a guess, since nobody knows how many steps the agent takes. ${html(estimate.assumes)}</p>
+<p>${held}` : `<p>What is sent alone: at most <strong>$${estimate.inputUsd.toFixed(2)}</strong>. With the longest possible answers: at most <strong>$${estimate.atMostUsd.toFixed(2)}</strong>.</p>
+<p>Both count each byte as a token and DeepSeek at its peak price, so the real cost is usually much lower. ${held}`;
+}
+
+function asked(run: StudyRun | ChatRun, models: StudyModels, base: string): string {
+  const { stamp, parts, sends, reads, estimate, spentUsd }: Asking<Exact | Rough> = run.asking(models), words = wordsOf(run), before = run.permissions(), left = [...run.outcomes().values()].filter(({ state }) => state === "not run").length;
+  return page(`Allow run ${run.plan.id}?`, `<p class="lead">${before.length ? `This run has spent ${dollars(spentUsd)}. ${plural(left, words.one)} of ${run.plan.places.length} were not asked for yet.` : "Nothing has been sent yet. Nothing is sent before you allow it."}</p>
+<section><h2>Who gets it</h2><table><thead><tr><th scope="col">Company</th><th scope="col">Model</th><th scope="col">${words.many}</th><th scope="col">Pictures</th></tr></thead><tbody>${parts.map(({ company, model, places, pictures }) =>
+    `<tr><th scope="row">${html(company)}</th><td>${html(model)}</td><td>${places}</td><td>${pictures ? words.pictures : "Gets no pictures"}</td></tr>`).join("")}</tbody></table></section>${"offers" in run ? versions(run) : ""}
+<section><h2>${words.holds}</h2><ul>${sends.map((one) => `<li>${html(one)}</li>`).join("")}</ul></section>${reads ? `
+<section><h2>What the agent can ask the app for</h2><p>The agent may use any of these, and what it reads goes to the company.</p><dl>${reads.map(({ name, description }) => `<dt>${html(name)}</dt><dd>${html(description)}</dd>`).join("")}</dl></section>` : ""}
+<section><h2>What the whole run can cost</h2>${cost(estimate)} ${words.left}</p></section>
 ${before.length ? `<section><h2>Permissions so far</h2><ul>${before.map((one) => `<li>${given(one)}</li>`).join("")}</ul></section>` : ""}
 <form class="decide" method="post" action="${base}/allow"><input type="hidden" name="stamp" value="${stamp}"><label>Limit in US dollars for the whole run <input name="maxUsd" type="number" min="0.01" step="0.01" required></label><button class="main">Allow this run</button></form>`);
 }
 
-function progress(run: StudyRun, models: StudyModels, base: string): string {
+function progress(run: StudyRun | ChatRun, models: StudyModels, base: string): string {
   const { state, why: ended, maxUsd, spentUsd } = run.permission(models), counts = new Map<string, number>();
   for (const [id, one] of run.outcomes()) {
-    const name = run.underWay.has(id) ? "Under way" : stateNames[one.state];
+    const name = run.underWay.has(id) ? "Under way" : stateName(run, one.state);
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return page(`Run ${run.plan.id} ${state === "given" ? "is allowed" : "has ended"}`, `<p class="lead">${dollars(spentUsd)} spent or held back${maxUsd === undefined ? "" : ` of at most $${maxUsd}`}.${ended ? ` It ended because ${endings[ended]}.` : ""}</p>
 <dl>${[...counts].map(([name, n]) => `<dt>${name}</dt><dd>${n}</dd>`).join("")}</dl><p><a class="button" href="${base}">Show how far it is now</a></p>
 <section><h2>Permissions</h2><ul>${run.permissions().map((one) => `<li>${given(one)}</li>`).join("")}</ul></section>
-${state === "given" ? `<form method="post" action="${base}/stop"><p>Requests under way still end, since they are paid for. To go on later you allow the run again.</p><p><button>Stop</button></p></form>` : ""}
+${state === "given" ? `<form method="post" action="${base}/stop"><p>Requests under way still end, since they are paid for.${"offers" in run ? " A chat under way breaks off after its request, and is not asked again." : ""} To go on later you allow the run again.</p><p><button>Stop</button></p></form>` : ""}
 <p><small>This page ends with the command, which then says what came of the run.</small></p>`);
 }
 
 /** Serves what a run would send, for the user to allow it, and then how far it is. `allowed` comes once the run is allowed. */
-export async function permissionPage(run: StudyRun, models: StudyModels): Promise<{ address: string; allowed: Promise<void>; close(): void }> {
+export async function permissionPage(run: StudyRun | ChatRun, models: StudyModels): Promise<{ address: string; allowed: Promise<void>; close(): void }> {
   let done: () => void, open = run.permission(models).state === "given";
   const allowed = new Promise<void>((resolve) => { done = resolve; });
   if (open) done!();
@@ -200,30 +216,40 @@ export async function permissionPage(run: StudyRun, models: StudyModels): Promis
 }
 
 /** The answers that wait, by their own ids, which are random and so a random order. Every verdict comes before any look at the sources. */
-function queue(run: StudyRun): { pass: "verdict" | "support"; ids: string[]; of: number } {
+function queue(run: StudyRun | ChatRun): { pass: "verdict" | "support"; ids: string[]; of: number } {
   const all = [...run.grades()], waiting = (pass: "verdict" | "support") => all.filter(([, grade]) => grade[pass] === undefined).map(([id]) => id).sort(), first = waiting("verdict");
   return first.length ? { pass: "verdict", ids: first, of: all.length } : { pass: "support", ids: waiting("support"), of: all.length };
 }
 const choice = (name: string, options: Record<string, string>) => Object.entries(options).map(([value, label]) => `<label><input type="radio" name="${name}" value="${value}" required> ${label}</label>`).join("");
 
-function grading(study: Study, run: StudyRun, base: string): string {
+/** What the model of an answer was given, for whoever judges its support. */
+function givenTo(run: StudyRun | ChatRun, id: string, base: string): string {
+  if ("offers" in run) return callsShown(run.outcomes().get(id)!.calls ?? [], base);
+  const { evidence } = run.given(run.plan.places.find((one) => one.id === id)!);
+  return evidence ? `${readable(evidence.data)}${evidence.pictures.map((name, index) => picture(base, name, `Picture ${index + 1} that the model was given`)).join("")}` : "<p>No source.</p>";
+}
+const callsShown = (calls: Called[], base: string) => calls.length ? `<ol>${calls.map((call) => `<li><h3>${html(callName(call))}</h3>${readable(call.input)}<p>${reachedNames[call.reached.text]}.</p><details><summary>What came back</summary>${readable(call.output)}</details>${
+  call.picture ? picture(base, call.picture, "Picture that came back") : ""}</li>`).join("")}</ol>` : "<p>The agent asked no app for anything.</p>";
+
+function grading(study: Study, run: StudyRun | ChatRun, base: string): string {
   const { pass, ids: [id], ids, of } = queue(run), left = `<small>${of - ids.length} of ${of} done</small>`;
   // So that the user sees a permission that is not theirs.
   const allowed = run.permissions().map((one) => `<p><small>${given(one)}</small></p>`).join("");
   if (!id) return page("All answers are graded", `<p class="lead">The command has ended, and you can close this page. The step “report” writes the result.</p>`);
-  const place = run.plan.places.find((one) => one.id === id)!, question = study.frozen()!.questions.find((one) => one.id === place.question)!, { text: answer = "", state: how } = run.outcomes().get(id)!;
-  const shown = (body: string) => `<article><section><h2>Question</h2><blockquote>${html(question.text)}</blockquote></section>${expectations(question.expects)}<section><h2>Answer</h2><p class="given">${html(body)}</p>${how === "cut short" ? "<p><strong>It was cut off at the longest answer.</strong></p>" : ""}</section>`;
+  const places: Array<{ id: string; question: string }> = run.plan.places, asked = places.find((one) => one.id === id)!.question, { questions, chats } = study.frozen()!;
+  const question = [...questions, ...chats].find((one) => one.id === asked)!, decided = "decided" in question && question.decided, { text: answer = "", state: how } = run.outcomes().get(id)!;
+  const shown = (body: string) => `<article><section><h2>${"offers" in run ? "Message" : "Question"}</h2><blockquote>${html(question.text)}</blockquote>${
+    decided ? `<p>Decided before in the project ${html(decided.project)}: ${html(decided.name)}, ${html(decided.content)}</p>` : ""}</section>${expectations(question.expects)}<section><h2>Answer</h2><p class="given">${html(body)}</p>${how === "cut short" ? "<p><strong>It was cut off at the longest answer.</strong></p>" : ""}</section>`;
   if (pass === "verdict") return page("Is this answer right?", `<nav>${left}</nav>${shown(withoutSources(answer) || "It holds nothing but a list.")}</article>
 <form class="decide" method="post" action="${base}/${id}"><fieldset>${choice("verdict", verdictNames)}</fieldset><button class="main">Keep this verdict</button><small>It does not change afterwards.</small></form>${allowed}`);
-  const { evidence } = run.given(place);
   return page("Do its sources support it?", `<nav>${left}</nav>${shown(answer)}
-<section><h2>What the model was given</h2>${evidence ? `${readable(evidence.data)}${evidence.pictures.map((name, index) => picture(base, name, `Picture ${index + 1} that the model was given`)).join("")}` : "<p>No source.</p>"}</section>${sourcesOf(question, base)}</article>
+<section><h2>What the model was given</h2>${givenTo(run, id, base)}</section>${sourcesOf(question, base)}</article>
 <form class="decide" method="post" action="${base}/${id}"><fieldset><legend>Page</legend>${choice("page", supports.page)}</fieldset><fieldset><legend>Conditions</legend>${choice("conditions", supports.conditions)}</fieldset>
 <label>Claims without support <input name="unsupported" type="number" min="0" step="1" required></label><button class="main">Keep this</button></form>${allowed}`);
 }
 
-/** Serves the blind grading of a run. It never tells the browser which answer had which evidence, or which model gave it. */
-export async function gradePage(study: Study, run: StudyRun): Promise<{ address: string; graded: Promise<void>; close(): void }> {
+/** Serves the blind grading of a run. It never tells the browser which answer had which evidence, or which model or version gave it. What a chat consulted comes after every verdict. */
+export async function gradePage(study: Study, run: StudyRun | ChatRun): Promise<{ address: string; graded: Promise<void>; close(): void }> {
   let done: () => void;
   const graded = new Promise<void>((resolve) => { done = resolve; });
   const { address, close } = await local((base) => new Hono<{ Bindings: HttpBindings }>()
