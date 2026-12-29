@@ -2,7 +2,7 @@ import { type Check, fields, messagesOf } from "./checks.ts";
 import type { InputRead } from "./inputs.ts";
 import { type Found, lacksIn, type Lookup, type Missing, type Past, type ReplayInputs, type ReplayQuestion } from "./replay.ts";
 import type { Known } from "./score.ts";
-import { type Answer, type Handed, invalid, listOf, type Outcome, type Trial, valueReader } from "./trial.ts";
+import { type Answer, hadOf, type Handed, invalid, listOf, type Outcome, type Trial, valueReader } from "./trial.ts";
 
 /** Asks again what was asked, on the state of memory that the answer had: could it have found better evidence? */
 export const retrieval: Trial<ReplayInputs, Outcome> = {
@@ -17,7 +17,8 @@ export const retrieval: Trial<ReplayInputs, Outcome> = {
       const answer = Array.isArray(answers) && answers.map(fields).find((item) => item.check === check);
       if (!answer) throw invalid("Answer each question.");
       const compared = lookups.flatMap(({ tool, input, projectId }) => tool === "project_read" ? state.projects.filter(({ name }) => name === input.project).map(({ id }) => id) : projectId ?? []);
-      return { check, projectId, compared, retrieved: listOf(answer.retrieved, value), given: listOf(answer.given, value) };
+      const given = listOf(answer.given, value);
+      return { check, projectId, compared, retrieved: listOf(answer.retrieved, value), given, ...answer.had === undefined ? {} : { had: hadOf(answer.had, given.length) } };
     }) };
   },
   tried(outcome, { host, usable, inputs }) {
@@ -25,9 +26,10 @@ export const retrieval: Trial<ReplayInputs, Outcome> = {
     const { memories } = usable.state(inputs.cutoff!.position, host.memory.values()), handed = new Set(outcome.there);
     const there = usable.kept([...new Set([...handed, ...memories.flatMap(({ versions }) => versions.map(({ versionId }) => versionId))])]);
     const whole = (list: Found[]): Known[] => list.flatMap((item) => "content" in item ? item : there.filter(({ versionId }) => versionId === item.versionId));
-    return ({ projectId: asked, compared, retrieved, given }) => {
+    return ({ projectId: asked, compared, retrieved, given, had }) => {
       const within = [null, asked, ...compared];
-      return { saved: null, there, retrieved: whole(retrieved), given: whole(given), answer: null, inReach: ({ versionId, projectId }) => handed.has(versionId!) && within.includes(projectId) };
+      return { saved: null, there, retrieved: whole(retrieved), given: whole(given), answer: null,
+        ...had ? { had: { ...had, readings: had.readings.map((reading) => ({ ...reading, given: whole(reading.given.map((place) => given[place])) })) } } : {}, inReach: ({ versionId, projectId }) => handed.has(versionId!) && within.includes(projectId) };
     };
   },
 };

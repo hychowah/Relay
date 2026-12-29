@@ -71,12 +71,27 @@ export interface ManagerInputs {
 /** A value that a side found: by its id or, when the state had none of that id, as the side has it. What is left out of that is not known. */
 export type Found = { versionId: string } | { key: string; content: string; projectId?: string | null; appliesTo?: string };
 
+/**
+ * What the model would have had of memory for a question: each reading, in
+ * order, with what it gave. It holds no text: a value is told by its place in
+ * the `given` of the answer, from 0.
+ */
+export interface Had<Value = number> {
+  readings: Array<{ by: "context" | Lookup["tool"]; given: Value[] }>;
+  /** The length of all of it. What was given twice counts twice. */
+  characters: number;
+  /** How long memory really took to give it, though the time of a replay stands still. */
+  ms: number;
+}
+
 /** What a side sends back for one question. */
 export interface ReplayAnswer {
   check: string;
   retrieved: Found[];
   /** Of that, what the model would have been given. */
   given: Found[];
+  /** Only where lookups are repeated, and not in a result from before 2026-12-29. */
+  had?: Had;
 }
 
 /** What a side sends back for one question of the messages that it went through again. */

@@ -9,7 +9,7 @@ import type { ManagerInputs, ManagerResult, RecordedCall, ReplayAnswer, ReplayIn
 import type { ManagerDescription, ManagerModule } from "../../server/memory/index.ts";
 import { type Answer, agentModel, type Named, type Request } from "./agent.ts";
 import { type Model, NoReply, sayAgain } from "./again.ts";
-import { foundIn, type HostedChat, isRefusal, replayHost } from "./replay-host.ts";
+import { foundIn, hadIn, type HostedChat, isRefusal, replayHost } from "./replay-host.ts";
 import { SimulatedClock } from "./schedule.ts";
 
 /** What a model that is no real one is asked: one step of a reply, or the check after one. */
@@ -52,15 +52,21 @@ async function lookUp({ at, botId, state, questions }: ReplayInputs): Promise<Se
 
   function answer({ check, lookups }: ReplayQuestion, index: number): ReplayAnswer {
     const runId = `run ${index}`;
-    memory.context({ runId, step: 1 });
+    let ms = 0;
+    const timed = (work: () => unknown) => {
+      const began = performance.now();
+      try { work(); } finally { ms += performance.now() - began; }
+    };
+    timed(() => memory.context({ runId, step: 1 }));
     const [run] = chats[index].runs;
     for (const [n, { tool, input, projectId }] of lookups.entries()) {
       run.projectId = projectId;
-      try { memory.call({ runId, step: 1, toolId: `lookup ${n}` }, tool, input); }
+      try { timed(() => memory.call({ runId, step: 1, toolId: `lookup ${n}` }, tool, input)); }
       // It found nothing.
       catch (error) { if (!isRefusal(error)) throw error; }
     }
-    return { check, ...foundIn(memory.record(runId).reads, known) };
+    const { reads } = memory.record(runId), found = foundIn(reads, known);
+    return { check, ...found, had: hadIn(reads, found.given, ms) };
   }
   return { memory: memory.describe(), answers: questions.map(answer) };
 }

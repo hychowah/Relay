@@ -43,6 +43,21 @@ test("a side is given only what there was, and a value that came later is told f
   assert.deepEqual(await db.request("GET", `/api/comparisons/${view.id}`), view);
 });
 
+test("what a side says that the model had stands beside the same verdicts, and a place that is not in the answer is refused", async (t) => {
+  const { db } = await confirmed(t), plain = await compare(db), { id, attempts } = await db.request("POST", "/api/comparisons", { sides }) as Made;
+  for (const attempt of attempts) {
+    const inputs = await db.request("POST", `/api/attempts/${attempt.id}/start`) as ReplayInputs, sent = answers(inputs), route = `/api/attempts/${attempt.id}`;
+    const having = (given: (count: number) => number[]) => ({ ...sent, answers: sent.answers.map((answer) => ({ ...answer, had: { characters: 126, ms: 0.5, readings: [{ by: "context", given: given(answer.given.length) }] } })) });
+    assert.equal((await db.send("PUT", route, having((count) => [count]))).status, 400);
+    await db.request("PUT", route, having((count) => [...Array(count).keys()].reverse()));
+  }
+  const view = await db.request("POST", `/api/comparisons/${id}/end`) as ComparisonView;
+  assert.deepEqual(judged(view), judged(plain));
+  assert.ok(plain.cases[0].sides.every(({ checks }) => checks.every(({ measured }) => !measured)), "One that does not say it has none");
+  const { checks } = view.cases[0].sides[0], general = checks[2].measured!;
+  assert.deepEqual([general.memories, general.characters, general.ms, general.places], [2, 126, 0.5, [{ by: "context", at: 2, of: 2 }]]);
+});
+
 test("a value that memory had where the question could not see it is told from one that came later, and the side learns nothing of either", async (t) => {
   const { db, hand, arm, late, look } = await housing(t), { expected } = await look();
   const bot = await db.request("POST", "/api/bots", { name: "Helper", objective: "Help.", scope: "", appIds: [] });

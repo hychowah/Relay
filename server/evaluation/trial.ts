@@ -1,6 +1,6 @@
 import { MemoryError, type MemoryState } from "../memory/index.ts";
 import { type Check, type Expected, fields } from "./checks.ts";
-import type { Found, Missing, Past, ReplayAnswer } from "./replay.ts";
+import type { Found, Had, Missing, Past, ReplayAnswer } from "./replay.ts";
 import type { Rubric } from "./rubric.ts";
 import type { Outcome as Tried } from "./score.ts";
 
@@ -105,6 +105,22 @@ export function valueReader({ memories }: MemoryState): (item: unknown) => Found
     return there.has(versionId) ? { versionId } : { key: text(key, 1000), content: text(content, 100_000),
       ...projectId === undefined ? {} : { projectId: projectId === null ? null : text(projectId, 100) }, ...appliesTo === undefined ? {} : { appliesTo: text(appliesTo, 1000) } };
   };
+}
+
+/** Reads what a side sent of what the model had, beside an answer with so many values. */
+export function hadOf(sent: unknown, values: number): Had {
+  const { readings, characters, ms } = fields(sent), size = (value: unknown): number => {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw invalid("A size or a time is a number from 0.");
+    return value;
+  };
+  return { characters: size(characters), ms: size(ms), readings: listOf(readings, (item) => {
+    const { by, given } = fields(item);
+    if (by !== "context" && by !== "memory_search" && by !== "project_read") throw invalid("A reading is of the context or a lookup.");
+    return { by, given: listOf(given, (place) => {
+      if (!Number.isInteger(place) || (place as number) < 0 || (place as number) >= values) throw invalid("A reading names what was given by its place.");
+      return place as number;
+    }) };
+  }) };
 }
 
 /** Reads a list that a side sent. */

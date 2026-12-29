@@ -590,6 +590,17 @@ itself, and the side is told nothing of it. Whether a search of the chats finds
 the message that decided the matter stands beside it. The rest of the cases is
 counted by why it was left out. One kept for a first use runs only by `--case`.
 
+In `retrieval` each check also says what it took, since a "right" does not: how
+many memories the model would have had, the length of all that it was given (what came
+twice counts twice), the place of the needed one
+in the context and in each search, how many conflicting values came with it,
+and how long memory took. These decide nothing. A conflicting value is called
+the same as the needed one, or the check forbids it; an earlier value that a
+search shows counts too. That need be no fault, since a general value and an exception to
+it can both belong there. The time is of one run in a new process, in which the first
+check of a case takes longest, so compare the same check of two sides, and
+only a large difference says anything. A page of a project is not in the length.
+
 A side is better at a check that it got right where another was wrong, too late or
 had the value out of reach. Where `recorded` stands beside a model, a check that
 only the model's answer was judged for makes no side better. After

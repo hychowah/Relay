@@ -19,6 +19,14 @@ const lacking: Record<keyof ComparisonView["lacks"], string> = {
   messages: "a message in between", search: "the words of a search", values: "values forgotten since", page: "a project page as it was", changed: "a project as it was", calls: "what the model did then",
 };
 
+const whereGiven: Record<NonNullable<Tried["checks"][number]["measured"]>["places"][number]["by"], string> = { context: "in the context", memory_search: "in a search", project_read: "in another project that was read" };
+
+/** What it took to give the model what each check needs, a line for each. `ids`: the checks of the case, so that a number means the same one on each side. */
+const taken = (name: string, { checks }: Tried, ids: string[]): string[] => checks.flatMap(({ id, measured }) => measured ? `    ${name}, check ${ids.indexOf(id) + 1}: ${[
+  `${plural(measured.memories, "memory", "memories")}, ${plural(measured.characters, "character")}`,
+  measured.places.length ? `the needed one is ${measured.places.map(({ by, at, of }) => `number ${at} of ${of} ${whereGiven[by]}`).join(" and ")}` : "",
+  plural(measured.conflicting, "conflicting value"), `found in ${measured.ms.toFixed(1)} ms`].filter(Boolean).join("; ")}` : []);
+
 /** The results of one side of a case: each check in a word or, when it was tried more than once, how often it was right. */
 function results(tried: Tried[]): string {
   const [first, ...more] = tried.filter(({ status }) => status === "done");
@@ -83,12 +91,15 @@ export function report({ id, status, kind, sides, differs, cause, chance, permis
     if (unavailable) { lines.push(`  case ${id}: cannot be used now (${unavailable})`); continue; }
     const own = sides.map((_, index) => tried.filter(({ side }) => side === index));
     lines.push(again ? `  case ${id}: ${found}` : `  case ${id}: ${own.flatMap((tried, index) => tried.length ? `${sides[index].name}: ${results(tried)}` : []).join("; ")}; ${found}`);
+    const ids = [...new Set(tried.toSorted((a, b) => b.checks.length - a.checks.length).flatMap(({ checks }) => checks.map(({ id }) => id)))];
+    own.forEach((all, index) => { for (const one of all) lines.push(...taken(sides[index].name, one, ids)); });
     if (again) own.forEach((tried, index) => { if (tried.length) lines.push(`    ${sides[index].name}: ${results(tried)}${tried.length === 1 ? timing(tried[0]) : tried.map((one, n) => one.timing ? `\n      time ${n + 1}${timing(one).replace(";", ":")}` : "").join("")}`); });
   }
   const left = [[leftOut.incomplete, "incomplete"], [leftOut.disputed, "not confirmed"], [leftOut.excluded, "taken out"], [leftOut.unavailable, "unavailable"], [leftOut.unseen, "kept for a first use"]] as const;
   lines.push(`Cases left out: ${left.map(([count, why]) => `${count} ${why}`).join(", ")}.`);
   const missing = Object.entries(lacks) as Array<[keyof typeof lacks, number]>;
   if (missing.length) lines.push(`What the incomplete ones lack: ${missing.map(([what, count]) => `${lacking[what]} (${count})`).join(", ")}.`);
+  if (cases.some(({ sides }) => sides.some(({ checks }) => checks.some(({ measured }) => measured?.conflicting)))) lines.push("A conflicting value is called the same as the needed one, or the check forbids it. That need be no fault: a general value and an exception to it can both belong there.");
   if (unjudged) lines.push(`Judged by nobody yet: ${unjudged}.`);
   if (outdated) lines.push(`Results that no longer hold: ${plural(outdated, "check")}. The check has changed since, or how Relay scores. Score them again with --rescore ${id}, which costs nothing, or compare again where the question has changed.`);
   if (count("failed")) lines.push(`${plural(count("failed"), "attempt")} failed: that version did not manage the case${permission ? ", or its model gave no answer" : ""}.`);

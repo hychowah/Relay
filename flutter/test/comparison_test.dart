@@ -79,6 +79,7 @@ void main() {
     view['leftOut'] = {'disputed': 1, 'incomplete': 2, 'unseen': 0};
     view['lacks'] = {'tools': 2, 'calls': 1, 'invented': 1};
     view['removed'] = 1;
+    view['cases'][1]['sides'][0]['checks'][0]['measured'] = measured();
     final relay = await open(tester, view);
     expect(find.text('Totals: 3 checks on 2 test cases'), findsOneWidget);
     for (final label in [
@@ -120,6 +121,12 @@ void main() {
       find.textContaining('Given in Another-order1', findRichText: true),
       findsNWidgets(2),
     );
+    expect(
+      find.textContaining(
+        'It gave 102 memories, 8892 characters in all, in 3.2 ms. The needed one was number 102 of 102 in what every answer gets and number 1 of 20 in a search. 1 value beside it says something else',
+      ),
+      findsOneWidget,
+    );
     expect(button('It is right'), findsNothing, reason: 'Relay could tell');
     final lists = relay.casesRead, reads = relay.comparisonReads;
     await readAgain(tester);
@@ -142,6 +149,7 @@ void main() {
       ],
     );
     for (final (index, tried) in (view['cases'][0]['sides'] as List).indexed) {
+      tried['checks'][0]['measured'] = measured();
       tried['usd'] = 0.0123;
       tried['ms'] = 4567;
       tried['timing'] = {
@@ -164,7 +172,16 @@ void main() {
       expect(all, contains('20 mm'));
       for (final tell in [
         ...['deepseek', 'gpt', 'quick', 'folder', 'recorded', 'Totals'],
-        ...[r'$', '0.0123', '4.6', '3.0 s', '6.0 s', 'Reply time', 'Cost'],
+        ...[
+          r'$',
+          '0.0123',
+          '4.6',
+          '3.0 s',
+          '6.0 s',
+          'Reply time',
+          'Cost',
+          '8892',
+        ],
       ]) {
         expect(all, isNot(contains(tell)));
       }

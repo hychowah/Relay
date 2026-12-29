@@ -204,8 +204,16 @@ test("a side looks up again in the project that the question was in then, and sa
   const ready = opened(t), { lookUp } = await ready("");
   const found = async (projectId: string | null) => (await lookUp(search(projectId))).answers[0].retrieved;
   assert.deepEqual([await found(null), await found("arm")], [[{ versionId: "value of Hand" }], [{ versionId: "value of Hand" }, { versionId: "value of Arm" }]]);
+  // The question is asked in Hand and its search was made in Arm, so each reading has a value of its own.
+  const { given: all, had } = (await lookUp(search("arm"))).answers[0];
+  assert.deepEqual(had!.readings.map(({ by, given }) => [by, given.map((place) => all[place])]), [["context", [{ versionId: "value of Hand" }]], ["memory_search", [{ versionId: "value of Arm" }]]]);
+  assert.ok(had!.characters > 0 && had!.ms > 0, "Its time is real, though the replay's stands still");
   const own = build(t, { "server/memory/state.ts": (text) => text.replace("history.save(memory.id, version)", "history.save(memory.id, memory.projectId === \"lamp\" ? version : { ...version, versionId: \"own \" + version.versionId })") });
-  const given = async () => (await (await ready(`@${own}`)).lookUp(search(null))).answers[0].given, store = join(own, "server/memory/memory-store.ts");
+  const given = async () => {
+    const { given, had } = (await (await ready(`@${own}`)).lookUp(search(null))).answers[0];
+    assert.deepEqual(had!.readings[0].given, [0], "Told also of one that Relay does not know");
+    return given;
+  }, store = join(own, "server/memory/memory-store.ts");
   assert.deepEqual(await given(), [{ key: "housing", content: "18 mm", projectId: "hand", appliesTo: "" }]);
   // One from before memory told that.
   writeFileSync(store, readFileSync(store, "utf8").replace("SELECT memories.project_id AS projectId, memories.key, memories.applies_to AS appliesTo,", "SELECT memories.key,"));

@@ -1,11 +1,13 @@
 import type { SavedMemory } from "../../shared/types.ts";
 import { bare, filler, plain, sharedWords, tellingWords } from "../word-search.ts";
 import type { Check, Fact } from "./checks.ts";
+import type { Had } from "./replay.ts";
 import type { Rubric } from "./rubric.ts";
 
 // Pure: how one side did on one check, in six parts that stand each by itself.
 // What it cannot tell for certain goes to a person: a correct answer must not
-// hide a late save, nor a mention of the right number a wrong answer.
+// hide a late save, nor a mention of the right number a wrong answer. Apart from
+// that, `measured` tells what it took to give the model what a check needs.
 
 export const parts = ["write", "scope", "ready in time", "retrieved", "in context", "answer"] as const;
 export type Part = (typeof parts)[number];
@@ -40,6 +42,8 @@ export interface Outcome {
   /** What was found for the question, and of that what the model was given. */
   retrieved: Known[] | null;
   given: Known[] | null;
+  /** What of that came by which reading. Only where that is recorded. */
+  had?: Had<Known>;
   /** Whether the project and bot of the question could see a value. */
   inReach?: (value: Kept) => boolean;
   /** Empty: none came. */
@@ -161,11 +165,17 @@ function placed(value: Known, fact: Kept, rubric: Rubric): { said: Says; why?: W
 const verdict = (said: Says, why: Why): Score => said === "yes" ? { verdict: "right" } : { verdict: said === "no" ? "wrong" : "to review", why };
 const untested: Score = { verdict: "not tested" };
 
+/** A check's own facts as values. `values`: those that it names by their id. */
+const among = (values: Kept[]) => (fact: Fact): Kept => "content" in fact ? fact : values.find(({ versionId }) => "versionId" in fact && versionId === fact.versionId)!;
+/** Whether a value is the one of a fact: what it says, of what, and where it holds. */
+const matches = (value: Known, fact: Kept, rubric: Rubric): Says =>
+  value.versionId && value.versionId === fact.versionId ? "yes" : otherThing(value, fact) ? "no" : all([isOf(value, fact, rubric), placed(value, fact, rubric).said]);
+
 /** `values`: those that the check names by their id. All of them must be there. */
 export function score(check: Pick<Check, "expects" | "forbids">, outcome: Outcome, rubric: Rubric, values: Kept[] = []): Scores {
-  const resolve = (fact: Fact): Kept => "content" in fact ? fact : values.find(({ versionId }) => "versionId" in fact && versionId === fact.versionId)!;
+  const resolve = among(values);
   const expects = check.expects && resolve(check.expects), { saved, there, retrieved, given, answer } = outcome;
-  const states = (value: Known, fact: Kept): Says => value.versionId && value.versionId === fact.versionId ? "yes" : otherThing(value, fact) ? "no" : all([isOf(value, fact, rubric), placed(value, fact, rubric).said]);
+  const states = (value: Known, fact: Kept) => matches(value, fact, rubric);
   /** Whether a value had been decided before. Only a doubt leaves that open, and not where it gives another number. */
   const wasKnown = (value: Kept): Says => best((outcome.known ?? []).map(resolve).map((fact) => {
     const said = states(value, fact), wanted = measure(fact.content, rubric) ?? [];
@@ -198,6 +208,40 @@ export function score(check: Pick<Check, "expects" | "forbids">, outcome: Outcom
     retrieved: part(retrieved, "not found"),
     "in context": part(given, retrieved && held(retrieved) !== "no" ? "left out" : "not found"),
     answer: answered(answer, expects, check.forbids.filter((fact) => !("forgotten" in fact)).map(resolve), rubric),
+  };
+}
+
+/** What it took to give the model what a check needs. It decides nothing. */
+export interface Measured {
+  /** How many memories the model had, each once. An earlier or planned value is part of its memory. */
+  memories: number;
+  characters: number;
+  /** How long memory took to give them. */
+  ms: number;
+  /** How many other values it had that are called the same as the needed one, or that the check forbids. That need be no fault: a general value and an exception to it can both belong there. */
+  conflicting: number;
+  /** Each reading that has the needed value for certain: the place of its memory, from 1, among so many. */
+  places: Array<{ by: Had["readings"][number]["by"]; at: number; of: number }>;
+}
+
+/** Undefined where it is not recorded what the model had. `values`: as for `score`. */
+export function measured(check: Pick<Check, "expects" | "forbids">, { had }: Pick<Outcome, "had">, rubric: Rubric, values: Kept[] = []): Measured | undefined {
+  if (!had) return undefined;
+  const resolve = among(values), expects = check.expects && resolve(check.expects), forbids = check.forbids.filter((fact) => !("forgotten" in fact)).map(resolve);
+  const memoryOf = ({ projectId, key, appliesTo }: Known) => JSON.stringify([projectId, plain(key), appliesTo && plain(appliesTo)]);
+  const memories = (list: Known[]) => [...new Set(list.map(memoryOf))], name = (value: Known) => tellingWords(value.key).toSorted().join(" ");
+  const isNeeded = (value: Known) => expects !== null && matches(value, expects, rubric) === "yes";
+  /** Whether a value for certain is not what is expected: it says so, or both are known by their ids. */
+  const isOther = (value: Known, fact: Kept) => { const said = isOf(value, fact, rubric); return said === "no" || said === "perhaps" && !!value.versionId && !!fact.versionId && value.versionId !== fact.versionId; };
+  const conflicts = (value: Known) => expects !== null && name(value) === name(expects) && isOther(value, expects) || !isNeeded(value) && forbids.some((fact) => matches(value, fact, rubric) === "yes");
+  const given = had.readings.flatMap((reading) => reading.given);
+  return {
+    memories: memories(given).length, characters: had.characters, ms: had.ms,
+    conflicting: new Set(given.filter(conflicts).map((value) => value.versionId ?? JSON.stringify([memoryOf(value), value.content]))).size,
+    places: had.readings.flatMap(({ by, given }) => {
+      const needed = given.find(isNeeded), all = memories(given);
+      return needed ? { by, at: all.indexOf(memoryOf(needed)) + 1, of: all.length } : [];
+    }),
   };
 }
 

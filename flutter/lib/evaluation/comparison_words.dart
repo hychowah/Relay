@@ -88,6 +88,29 @@ List<String> tryTimes(Json tried) {
   ];
 }
 
+/// What it took to give the model what a check needs. Null where Relay did not
+/// record it.
+String? whatItTook(Json check) {
+  final Json? measured = check['measured'];
+  if (measured == null) return null;
+  final places = [
+    for (final place in (measured['places'] as List).cast<Json>())
+      'number ${place['at']} of ${place['of']} ${switch (place['by']) {
+        'context' => 'in what every answer gets',
+        'memory_search' => 'in a search',
+        'project_read' => 'in another project that was read',
+        _ => 'in a place that this app does not know',
+      }}',
+  ];
+  final conflicting = measured['conflicting'] as int;
+  return [
+    'It gave ${plural(measured['memories'] as int, 'memory', 'memories')}, ${plural(measured['characters'] as int, 'character')} in all, in ${(measured['ms'] as num).toStringAsFixed(1)} ms.',
+    if (places.isNotEmpty) 'The needed one was ${places.join(' and ')}.',
+    if (conflicting > 0)
+      '${plural(conflicting, 'value')} beside it ${conflicting == 1 ? 'says' : 'say'} something else of the same thing, or ${conflicting == 1 ? 'is' : 'are'} not to be used here. That can be right, as with an exception to a general value.',
+  ].join(' ');
+}
+
 /// What nobody can tell of a try.
 String notKnown(Object? word) => switch (word) {
   'usable' => 'whether it saved the value, which you must judge',

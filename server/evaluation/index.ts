@@ -20,12 +20,12 @@ import { type CaseView, valuesIn } from "./view.ts";
 // It stands beside memory, which it judges, so that it outlives every way of
 // remembering. The rest of Relay imports only this file.
 export { exchange };
-export { type Kept, parts, result, score, type Scores } from "./score.ts";
+export { type Kept, measured, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
 export { inCheckout } from "./private-folder.ts";
 export type { CaseView, Check, ComparisonView, EvaluationHost, FoundForCheck, Kind, ListedCase, LiveProvider, PaidModels };
 export type { Recorded, RecordedCall } from "./recording.ts";
-export type { Found, ManagerAnswer, ManagerInputs, ManagerResult, ReplayAnswer, ReplayInputs, ReplayQuestion } from "./replay.ts";
+export type { Found, Had, ManagerAnswer, ManagerInputs, ManagerResult, ReplayAnswer, ReplayInputs, ReplayQuestion } from "./replay.ts";
 
 export interface Evaluation {
   /**

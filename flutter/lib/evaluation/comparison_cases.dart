@@ -272,6 +272,8 @@ class ComparedCase extends StatelessWidget {
                           (word) =>
                               '${time(one.tried)}$word${one.check['by'] == 'user' ? ', you said' : ''}',
                         ),
+                        if (whatItTook(one.check) case final took?)
+                          Text(took, style: small),
                         if (counts &&
                             (one.check['by'] == 'user' ||
                                 one.check['result'] == 'to review'))

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { type Kept, result, rubric, score } from "../server/evaluation/index.ts";
+import { type Kept, measured, result, rubric, score } from "../server/evaluation/index.ts";
 
 const general: Kept = { projectId: "hand", key: "housing", content: "18 mm", appliesTo: "" };
 const exception: Kept = { ...general, content: "20 mm", appliesTo: "bench prototype" };
@@ -84,4 +84,21 @@ test("a doubt in one of two values, or in its condition, is not overlooked", () 
   const bench = { appliesTo: "bench prototype" };
   assert.deepEqual([came("20 mm", "20 mm", bench, bench), came("20 mm", "20 mm", { appliesTo: "not the bench prototype" }, bench), came("20 mm", "20 mm", { appliesTo: "Except the bench prototype" }, bench),
     came("20 mm", "20 mm", { key: "housing except the bench prototype" }, bench), came("20 mm", "20 mm", { appliesTo: "if not printed" }, { appliesTo: "if printed" })], ["right", ...Array(4).fill("to review")]);
+});
+
+test("what the model had beside the needed value is measured for each reading, and is no verdict", () => {
+  const took = (context: Kept[], search: Kept[] = [], expects: Kept | null = general, forbids: Kept[] = []) => {
+    const { memories, conflicting, places } = measured({ expects, forbids }, { had: { characters: 9, ms: 1, readings: [{ by: "context", given: context }, { by: "memory_search", given: search }] } }, rubric)!;
+    return [memories, conflicting, places.map(({ at, of }) => [at, of])];
+  };
+  const others = Array.from({ length: 101 }, (_, n) => ({ ...general, key: `part ${n}`, content: `${n + 30} mm` }));
+  assert.deepEqual(took([...others, general], [general, others[0]]), [102, 0, [[102, 102], [1, 2]]], "Last in the context, first in the search, and each memory once");
+  assert.deepEqual(took([exception, general]), [2, 1, [[2, 2]]], "A general value and its exception");
+  assert.deepEqual(took([others[0], { ...general, content: "16 mm" }, general]), [2, 1, [[2, 2]]], "An earlier value is part of its memory");
+  assert.deepEqual(took([others[0], others[1], general], [], general, [others[0]]), [3, 1, [[3, 3]]], "Another name counts only when the check forbids it");
+  const paint = { ...general, key: "paint", content: "a black paint" }, black = { ...paint, content: "Black, matt" };
+  assert.deepEqual(took([black], [], paint), [1, 0, []], "What may be the needed one is no conflict");
+  assert.deepEqual(took([{ ...black, versionId: "v1" }, { ...black, content: "White, matt", versionId: "v2" }], [], { ...black, versionId: "v1" }), [1, 1, [[1, 1]]], "Unless their ids tell them apart");
+  assert.deepEqual([took([others[0]]), took([general], [], null, [general])], [[1, 0, []], [1, 1, []]]);
+  assert.equal(measured({ expects: general, forbids: [] }, {}, rubric), undefined);
 });

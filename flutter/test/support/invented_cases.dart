@@ -418,6 +418,18 @@ Json side(String name, {int right = 0, int times = 1, String? model}) => {
   'model': ?model,
 };
 
+/// What it took to find a value that stood last in the context.
+Json measured() => {
+  'memories': 102,
+  'characters': 8892,
+  'ms': 3.21,
+  'conflicting': 1,
+  'places': [
+    <String, dynamic>{'by': 'context', 'at': 102, 'of': 102},
+    <String, dynamic>{'by': 'memory_search', 'at': 1, 'of': 20},
+  ],
+};
+
 /// A comparison as it opens, of what each side did on each test case: one word
 /// for each check, or how the try ended.
 Json openedComparison(

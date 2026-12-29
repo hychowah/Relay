@@ -2,7 +2,7 @@
 // alone. A side runs this from a copy beside its own source.
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { Found } from "../../server/evaluation/index.ts";
+import type { Found, Had } from "../../server/evaluation/index.ts";
 import type { Chat, MemoryHost, MemoryRead } from "../../server/memory/index.ts";
 import type { Bot, ToolRecord } from "../../shared/types.ts";
 
@@ -59,6 +59,16 @@ export function foundIn(reads: MemoryRead[], known: Set<string>, texts = new Map
     return said ? [[versionId, said]] : [];
   }))).values()];
   return { retrieved: found((read) => read.returned ?? given(read)), given: found(given) };
+}
+
+/** What the model had by these readings, whose values `foundIn` found as `given`. */
+export function hadIn(reads: MemoryRead[], given: Found[], ms: number): Had {
+  // One of the side's own has no id there, so it is told by what it says.
+  const places = new Map(given.map((value, place) => ["versionId" in value ? value.versionId : JSON.stringify(value), place]));
+  return { ms, characters: reads.reduce((sum, { characters }) => sum + characters, 0), readings: reads.map(({ path, memories }) => ({
+    by: path as Had["readings"][number]["by"],
+    given: memories.flatMap((value) => places.get(value.versionId) ?? ("content" in value ? places.get(JSON.stringify(ownValue(value))) : undefined) ?? []),
+  })) };
 }
 
 /** A value of a side's own. A version of memory from before 2026-12-28 does not tell its project and the case it is for. */

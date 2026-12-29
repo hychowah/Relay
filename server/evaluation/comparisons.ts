@@ -15,7 +15,7 @@ import { type Ended, type Paid, type Permission, permissionOf, Permissions } fro
 import { type Found, idsOf, type Missing, pastOf } from "./replay.ts";
 import { retrieval } from "./retrieval.ts";
 import { rubric } from "./rubric.ts";
-import { result, score, type Scores, type Verdict } from "./score.ts";
+import { type Measured, measured, result, score, type Scores, type Verdict } from "./score.ts";
 import { comparable, differing, type Kind, original, readSide, type Side } from "./sides.ts";
 import { type Given, type Handed, invalid, type Outcome, textsOf, type Timing, type Trial } from "./trial.ts";
 import type { SeenValue, Unavailable, Usable } from "./usable.ts";
@@ -54,7 +54,7 @@ interface Judgement {
   scorer: string;
   rubric: string;
   data: {
-    checks: Record<string, { result: Verdict; scores?: Scores }>;
+    checks: Record<string, { result: Verdict; scores?: Scores; measured?: Measured }>;
     timing?: Timing;
     /** Whether a search of the chats, as they were then, finds the message that decided the matter by the words of the question. Null: nobody has named it. */
     chatSearch?: boolean | null;
@@ -68,6 +68,8 @@ export interface ComparedCheck {
   /** Who said so: a person's verdict stands over the scorer's until the check changes. */
   by: Judgement["by"];
   scores: Scores;
+  /** What it took to give the model what the check needs, where that was recorded. */
+  measured?: Measured;
 }
 
 export interface ComparisonView {
@@ -353,8 +355,8 @@ export class Comparisons {
     for (const check of open.tested.checks) {
       const answer = this.answerTo(attempt, check, open.handed);
       if (!answer) continue;
-      const scores = score(check, tried(answer, check), rubric, this.usable.kept(idsOf([check])));
-      checks[check.id] = { result: result(scores, rubric.decides[trial.decides]), scores };
+      const did = tried(answer, check), values = this.usable.kept(idsOf([check])), scores = score(check, did, rubric, values), took = measured(check, did, rubric, values);
+      checks[check.id] = { result: result(scores, rubric.decides[trial.decides]), scores, ...took ? { measured: took } : {} };
     }
     const timing = trial.timing?.(outcome, open.tested);
     const judged = { checks, ...timing ? { timing } : {}, chatSearch: this.chatSearch(row, data) };
@@ -407,7 +409,7 @@ export class Comparisons {
       outdated: checks.filter((check) => !current.includes(check)).map((check) => check.id), timing: current.some(({ id }) => id === last.data.timing?.check) ? last.data.timing : undefined, chatSearch: last.data.chatSearch ?? null,
       checks: current.map((check) => {
         const scored = last.data.checks[check.id], person = said(check);
-        return { id: check.id, role: check.role, result: person?.data.checks[check.id].result ?? scored.result, by: person ? "user" : "relay", scores: scored.scores! };
+        return { id: check.id, role: check.role, result: person?.data.checks[check.id].result ?? scored.result, by: person ? "user" : "relay", scores: scored.scores!, ...scored.measured ? { measured: scored.measured } : {} };
       }),
     };
   }

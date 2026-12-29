@@ -65,6 +65,7 @@ test("another ranking, or a search by meaning in place of that stage alone, give
   for (const [stage, from] of [["ranking", oldest], ["search", meaning]]) {
     const { code, shown } = await relay.run("--private", "retrieval", "@.", `+${stage}=${from}`), { sides, cause, differs } = await relay.comparison(shown);
     assert.equal(code, 0, shown);
+    assert.match(shown, /, check 1: \d+ memories, \d+ characters; the needed one is number \d+ of \d+ in a search; 0 conflicting values; found in \d+\.\d ms$/m);
     assert.deepEqual([sides.map(({ right, wrong, better }) => [right, wrong, better]), cause, differs], [[[0, 1, 0], [1, 0, 1]], stage, [stage]]);
   }
   const both = await relay.run("--private", "retrieval", "@.", `+ranking=${oldest}+search=${meaning}`);
