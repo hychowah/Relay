@@ -9,8 +9,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import '../relay_records.dart';
 import 'android_downloads.dart';
 import 'browser_route.dart';
+import 'page_script.dart';
 import 'routed_web_view.dart';
 import 'windows_web_view.dart';
 
@@ -53,16 +55,30 @@ class BrowserDownloads {
   }
 
   /// Android only. WebView reports downloads through the browser channel.
-  Future<void> saveAndroid(Map event, BrowserRoute route, Uri backend) async {
+  /// [ask] asks the page about one that a `link` started; a frame's or a
+  /// form's, which the page did not start, saves nothing.
+  Future<void> saveAndroid(
+    Map event,
+    BrowserRoute route,
+    Uri backend,
+    PageAsk ask,
+  ) async {
+    Json? link;
+    if (event['link'] == true) {
+      link = await takePageDownload(event['url'] as String, ask);
+      if (link == null) return;
+    }
     if (event['unsupported'] == true) {
       _notice(
         const SnackBar(content: Text('Downloads need Android 10 or later.')),
       );
       return;
     }
-    final name = _cleanName(androidDownloadName(event));
+    final name = _cleanName(androidDownloadName(event, link?['name']));
     _downloading(name);
-    final saved = await downloadOnAndroid(event, name, route, backend);
+    final saved = (event['url'] as String).startsWith('blob:')
+        ? await savePageFileOnAndroid(link, name, event['mime'], ask)
+        : await downloadOnAndroid(event, name, route, backend);
     _notice(
       saved == null
           ? _failed(name)

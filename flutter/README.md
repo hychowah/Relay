@@ -463,9 +463,11 @@ the file and leaves the current page in place. The agent sees that page.
 
 On macOS and Windows, **Show** opens the folder with the file selected.
 On Android 10 and later, you can save attachments and files the Browser
-cannot display, including PDFs. Relay asks the site for the file again, so
-single-use links may fail. Files generated inside a page and downloads
-that require resubmitting a form aren't supported on Android.
+cannot display, including PDFs, and files that a page makes itself. Keep
+the tab open until such a file is saved. For other files Relay asks the site
+again, so single-use links may fail. Downloads that require resubmitting a
+form, and files a page packs into the link's address (`data:`), aren't
+supported on Android.
 
 ### Ad blocking
 

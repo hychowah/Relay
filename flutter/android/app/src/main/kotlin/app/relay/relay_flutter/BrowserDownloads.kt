@@ -16,26 +16,31 @@ import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
 import java.io.File
 import kotlin.concurrent.thread
 
-// Android only. WebView's download listener has no frame or method. Only a
-// pending GET of this Browser tab's main document may become a download.
+// Android only. WebView's download listener has no frame or method. A pending
+// GET of this Browser tab's main document may become a download. Any other is
+// sent as a `link` one: a link with a `download` attribute loads no document,
+// so only the page can say whether it started it (page_downloads.js).
 // Install after the plugin, whose listener loads the URL as a page again.
 class BrowserDownloads(webView: WebView, view: Long, channel: MethodChannel) {
     private var pending: String? = null
 
     init {
+        addPageScript(webView, "page_downloads.js")
         val cookies = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             WebViewCompat.getProfile(webView).cookieManager
         } else {
             CookieManager.getInstance()
         }
         webView.setDownloadListener { url, agent, disposition, mime, _ ->
-            if (!take(url)) return@setDownloadListener
+            val link = !take(url)
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                channel.invokeMethod("download", mapOf("view" to view, "url" to url, "unsupported" to true))
+                channel.invokeMethod(
+                    "download", mapOf("view" to view, "url" to url, "link" to link, "unsupported" to true),
+                )
                 return@setDownloadListener
             }
             channel.invokeMethod("download", mapOf(
-                "view" to view, "url" to url, "agent" to agent, "cookie" to cookies.getCookie(url),
+                "view" to view, "url" to url, "link" to link, "agent" to agent, "cookie" to cookies.getCookie(url),
                 "disposition" to disposition, "mime" to mime,
                 "name" to URLUtil.guessFileName(url, disposition, mime),
             ))

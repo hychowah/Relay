@@ -20,7 +20,7 @@ adds, moves or removes an area.
 | Page scripts | `flutter/assets/` | JavaScript run inside web pages (`page_*.js`), the update script | nothing |
 | Mac runner | `flutter/macos/Runner/` | macOS-only Swift: PDF viewer, new tabs and popup windows a page opens, downloads, ad blocking, a tab's cookieless fetches (site icons, copied images), a tab's kept back-forward list, the window | Flutter |
 | Windows runner | `flutter/windows/runner/` | Flutter's template runner, and `screen_fill.cpp`: the window covers the screen for a fullscreen page or for F11 | Flutter |
-| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `BrowserDownloads.kt`, Browser downloads and their publication to Downloads; `VideoPreviews.kt`, Browser video posters and first frames; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `BackForwardList.kt`, a tab's kept back-forward list; `PageTouches.kt`, the touches pages' web views receive, for bug reports; `ExitReasons.kt`, Android's record of how Relay last closed, for crash reports; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
+| Android runner | `flutter/android/app/src/` | Flutter's template host; `MainActivity.kt`, which answers the channel and holds the file picker for pages' file inputs; `VpnTabs.kt`, VPN tabs' web view settings; `BrowserPopups.kt`, sign-in popups a page opens; `BrowserDownloads.kt`, Browser downloads and their publication to Downloads; `PageScripts.kt`, how a page script is added at the start of every document; `VideoPreviews.kt`, Browser video posters and first frames; `StatusBar.kt`, Full screen's hidden status bar; `PageSnapshot.kt`, page images for reports and the agent; `BackForwardList.kt`, a tab's kept back-forward list; `PageTouches.kt`, the touches pages' web views receive, for bug reports; `ExitReasons.kt`, Android's record of how Relay last closed, for crash reports; `LinkTabs.kt`, link taps that address switching takes ([Android test build](plans/flutter/android.md)) | Flutter |
 | Room example | `examples/` | A sample app that joins by the protocol | nothing from Relay |
 | Tools | `tools/` | Developer tools; `test-flutter` runs the Flutter tests under the machine's shared test limits; `memory-eval.ts` compares versions and models on made-up conversations, its parts in `tools/memory-eval/` and its conversations in `tests/fixtures/memory-eval/`. With `--private` it compares versions of memory on the user's own test cases, through the routes of a running Relay (`private.ts`), each version cut off in a process of its own (`sides.ts`; inside it `replay.ts`, with `again.ts` and `schedule.ts` to say messages again at their pace and `agent.ts` for a real model, on a stand-in for Relay in `replay-host.ts`), and written by `private-report.ts` | `server/`, `shared/`, `tests/fixtures/` |
 | Tests | `tests/`, `flutter/test/`, `flutter/integration_test/`, `flutter/test_driver/` | Node, Flutter and Mac tests | what they test |
@@ -283,8 +283,10 @@ client and the web page from the same records.
   the app's tab proxy (`android_vpn.dart`), which sends a load to the backend's
   proxy only when its page answers the proxy login as a VPN tab.
   WebView hands off a download without its body. `android_downloads.dart`
-  repeats a main-frame GET with the tab profile's cookies on the same route
-  (direct or through the backend's proxy), refusing further redirects.
+  repeats the GET of a main-frame load, or of a `download` link that the
+  tab's page says it followed (`page_downloads.js`), with the tab profile's
+  cookies on the same route (direct or through the backend's proxy), refusing
+  further redirects. It reads a `blob:` file from the page instead.
 
 ## Large files
 

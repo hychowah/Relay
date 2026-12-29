@@ -41,7 +41,7 @@ class BrowserPopups(
     private val channel: MethodChannel,
     private val vpnTabs: VpnTabs,
 ) {
-    private val videoPreviews = VideoPreviews(activity.assets)
+    private val videoPreviews = VideoPreviews()
 
     // Makes the web view [view] show video previews and open sized windows
     // as popups. Call it once the plugin has set the web view's clients.

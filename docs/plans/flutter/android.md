@@ -11,13 +11,12 @@ is a sheet over the page (R01).
 
 - **Build on WSL**, beside the running services, under memory and CPU caps
   and with a small Gradle heap ([development guide](../../development.md#android-test-build)).
-  The JDK and Android SDK are in the user's home, outside the repository.
 - **One test APK**: a release build for 64-bit ARM, signed with this PC's
   debug key and installed by hand. A release key, an app store and an
   Android updater wait until a phone build is worth keeping.
 - **Android code only where a page needs it.** The client checks for macOS
   or Windows before each desktop feature, and every plugin it uses has an
-  Android version. Android-only files came with later features.
+  Android version.
 
 ### The bar and the layout
 
@@ -132,6 +131,10 @@ lists, reload and Tools. Here is who chose what, and why.
   Relay (`LinkTabs.kt`): Android says only that a gesture led to a load, so
   the tapped element must be a link to the loading address, and a form's
   button, the page's script and redirects stay in the tab.
+- **Downloads a page starts itself** (2026-12-29, after the user's report
+  that ChatGPT said "Download started" and no file came). WebView does not
+  name the frame that followed a `download` link, so Relay asks the tab's
+  page (`page_downloads.js`), which also hands over a `blob:` file.
 - **Browser history as on the desktop** (the user's choice, 2026-12-06,
   after finding the phone had none).
   Browser tabs add their pages to the history the server keeps for every
@@ -149,8 +152,7 @@ lists, reload and Tools. Here is who chose what, and why.
   that the coding app's tab stopped scrolling until it was reopened). Each
   page's web view notes every touch sequence it receives
   (`PageTouches.kt`), to tell a touch Relay broke off from a swipe the page
-  got and did not scroll. In the next report (2026-12-19 08:50 UTC, "swipe
-  to right didn't trigger side bar") the tab's web view got eight full
+  got and did not scroll. In the next report the tab's web view got eight full
   swipes, but its app reported no press. So each note also says how fast
   the page's script answered and how many presses an app tab's host page
   got outside the app's frame. The
@@ -182,10 +184,8 @@ Found by reading the code; none is tested on a phone.
 ## What the user has tried
 
 - The first APK (2026-11-30) installed and ran ("ran it"); the user
-  reported only the idle bar. Whether the progress line was seen is not
-  recorded.
-- The second, with no bar while idle: "seems good" (2026-12-01). Which
-  checks of Next that covered is not recorded.
+  reported only the idle bar.
+- The second, with no bar while idle: "seems good" (2026-12-01).
 - A trial with pages as native layers (2026-12-02), on the latest Android
   (the user's word): "it is smoother". That build had no VPN tabs; the two
   together are unchecked on a phone.
@@ -293,7 +293,7 @@ checked them.
     page is as it was afterwards.
 25. On Android 10+, [download an attachment](../../../flutter/README.md#downloads)
     twice while signed in, then through VPN. Check names, contents, notices,
-    redirects, `download` links and closing the tab mid-transfer. Typing
+    redirects, ChatGPT's file card and closing the tab mid-transfer. Typing
     the address keeps the page and history unchanged. The agent opening it
     saves the file and gets the current view. Frames, apps and POSTs save
     nothing. No POST repeats as a GET.

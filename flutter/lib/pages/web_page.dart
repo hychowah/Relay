@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -129,8 +130,8 @@ Future<void> setLinksOpenTabs(bool on) async {
 /// (`leftScreen`, no arguments). Its PDF viewer reports selected text
 /// (`pdfSelection` {view, text}) and where to show the highlight menu
 /// (`pdfMenu` {view, menu}). Android's WebView hands off an attachment
-/// (`download` {view, url, agent, cookie, disposition, name, mime}, or
-/// {view, url, unsupported} before Android 10).
+/// (`download` {view, url, link, agent, cookie, disposition, name, mime}, or
+/// {view, url, link, unsupported} before Android 10).
 Future<Object?> browserChannelCall(MethodCall call) async {
   final event = call.arguments as Map? ?? const {};
   final page = _pages[event['view']];
@@ -423,8 +424,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   int _generation = 0;
   String? _comment, _presentationId;
   // What scripts post later as `reply:` {id, data} or {id, error}, since
-  // WebKit does not return a script's promise: transcripts and image copies.
-  int _pageRequests = 0;
+  // WebKit does not return a script's promise: transcripts, image copies and
+  // Android's page downloads. A frame can post one too, so ids are random.
   final _pageReplies = <String, Completer<Json>>{};
   // Desktop only. The Mac runner lays its PDF viewer over a page that is a
   // PDF. [_pdfOpening] ends once the viewer shows or the page keeps WebKit's
@@ -716,11 +717,14 @@ class _BrowserPage extends _WebPage with BrowserSurface {
 
   /// Android only. Saving repeats the GET. While WebView waited for
   /// the first response the site could have joined the VPN list, or this
-  /// tab could have started switching to VPN.
+  /// tab could have started switching to VPN. A download `link` loads
+  /// nothing in the tab, and never leaves the site the page is on.
   Future<void> _download(Map event) async {
-    if (spec.vpnGate?.leaves(event['url'] as String) == true) return;
-    unawaited(_keepPage());
-    await _downloads?.saveAndroid(event, _route, spec.relayOrigin);
+    if (event['link'] != true) {
+      if (spec.vpnGate?.leaves(event['url'] as String) == true) return;
+      unawaited(_keepPage());
+    }
+    await _downloads?.saveAndroid(event, _route, spec.relayOrigin, _askPage);
   }
 
   /// A [link] click that address switching sends to a tab is the person's
@@ -1257,7 +1261,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     String late,
   ) async {
     _requireRoute();
-    final id = '${++_pageRequests}';
+    final id = '${Random.secure().nextInt(1 << 32)}';
     final reply = _pageReplies[id] = Completer<Json>();
     try {
       await controller.runJavaScript(script(id));

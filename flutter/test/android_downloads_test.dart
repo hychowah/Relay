@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/pages/page_script.dart';
 import 'package:relay_flutter/pages/pages.dart';
 import 'package:relay_flutter/pages/web_page.dart';
+import 'package:relay_flutter/relay_records.dart';
 import 'package:relay_flutter/workspace.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
@@ -83,6 +87,7 @@ void main() {
     String url, {
     String name = 'notes.pdf',
     String? disposition,
+    PageAsk? link,
   }) async {
     await tester.runAsync(
       () => HttpOverrides.runWithHttpOverrides(
@@ -94,9 +99,11 @@ void main() {
             'mime': 'application/pdf',
             'agent': 'Test browser',
             'cookie': 'session=fixture',
+            'link': link != null,
           },
           BrowserRoute.vpn,
           Uri.parse('http://127.0.0.1:${proxy.port}'),
+          link ?? _noAsk,
         ),
         _RealHttp(),
       ),
@@ -160,6 +167,25 @@ void main() {
       final opened = workspace.openTyped(url);
       await controller.loaded.future;
       controller.delegate.started(url);
+
+      // The page did not follow this link, so a frame did: the load goes on.
+      final framed = browserChannelCall(
+        const MethodCall('download', {
+          'view': 7,
+          'url': 'http://192.0.2.1/ad.pdf',
+          'name': 'ad.pdf',
+          'link': true,
+        }),
+      );
+      await pumpEventQueue();
+      final asked = RegExp(r'take\("(\d+)"')
+          .firstMatch(controller.scripts.last)!;
+      controller.channel.onMessageReceived(
+        JavaScriptMessage(message: 'reply:{"id":"${asked[1]}","data":{}}'),
+      );
+      await framed;
+      expect(tab.page!.browser!.loadProgress.value, isNotNull);
+
       await HttpOverrides.runWithHttpOverrides(() async {
         final transfer = browserChannelCall(event);
         final response = await direct.future;
@@ -215,6 +241,73 @@ void main() {
     }
   });
 
+  testWidgets("a page's download link names the file it starts", (
+    tester,
+  ) async {
+    await showApp(tester);
+    final asked = <String>[];
+    await save(
+      tester,
+      'http://files.invalid/document',
+      link: (script, _, _) async {
+        asked.add(script('1'));
+        return {'name': 'README.md'};
+      },
+    );
+    expect(asked.single, contains('take("1","http://files.invalid/document")'));
+    expect(requests.single.headers.value('Cookie'), 'session=fixture');
+    expect(published.single['name'], 'README.md');
+    expect(find.textContaining('Saved'), findsOneWidget);
+  });
+
+  testWidgets('a file the page made is read from it in pieces', (tester) async {
+    await showApp(tester);
+    final file = List.generate(1024 * 1024 + 3, (i) => i % 251);
+    final read = RegExp(r'read\("1","f1",(\d+),(\d+)\)');
+    await save(
+      tester,
+      'blob:https://chat.invalid/1',
+      link: (script, _, _) async {
+        final range = read.firstMatch(script('1'));
+        if (range == null) {
+          return {'name': 'README.md', 'file': 'f1', 'size': file.length};
+        }
+        final part = file.sublist(int.parse(range[1]!), int.parse(range[2]!));
+        return {'base64': base64Encode(part)};
+      },
+    );
+    expect(requests, isEmpty);
+    expect(published.single['name'], 'README.md');
+    expect(listEquals(copies.single, file), isTrue);
+  });
+
+  testWidgets('a page that loses its file publishes nothing', (tester) async {
+    await showApp(tester);
+    await save(
+      tester,
+      'blob:https://chat.invalid/1',
+      link: (script, _, _) async => script('1').contains('take')
+          ? {'name': 'README.md', 'file': 'f1', 'size': 3}
+          : throw StateError('The page no longer has the file.'),
+    );
+    expect(published, isEmpty);
+    expect(find.text("Couldn't download README.md"), findsOneWidget);
+  });
+
+  testWidgets("a download the page did not start saves nothing", (
+    tester,
+  ) async {
+    await showApp(tester);
+    await save(
+      tester,
+      'http://files.invalid/document',
+      link: (_, _, _) async => {},
+    );
+    expect(requests, isEmpty);
+    expect(published, isEmpty);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
   for (final (reason, url, path) in [
     ('private address', 'http://127.0.0.1/file', null),
     ('local file', 'file:///private', null),
@@ -245,6 +338,7 @@ void main() {
       {'unsupported': true, 'url': 'http://files.invalid/document'},
       BrowserRoute.vpn,
       Uri.parse('http://127.0.0.1:${proxy.port}'),
+      _noAsk,
     );
     await tester.pumpAndSettle();
     expect(find.text('Downloads need Android 10 or later.'), findsOneWidget);
@@ -259,6 +353,8 @@ void main() {
     expect(find.text("Couldn't download full.pdf"), findsOneWidget);
   });
 }
+
+Future<Json> _noAsk(_, _, _) => throw StateError('No link to ask about.');
 
 // The widget test binding's default client refuses loopback too.
 class _RealHttp extends HttpOverrides {}

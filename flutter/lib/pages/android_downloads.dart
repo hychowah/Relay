@@ -1,11 +1,15 @@
 // Android only. A Browser tab's downloads, from BrowserDownloads.kt.
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../relay_records.dart';
 import 'browser_route.dart';
+import 'page_script.dart';
 
 const _browserChannel = MethodChannel('app.relay/browser');
 
@@ -20,9 +24,12 @@ Future<void> ignoreDownloadsOnAndroid(WebViewController controller) =>
 
 /// Android's guess can lose the name when Content-Disposition has more
 /// parameters after filename. Prefer the site's UTF-8 name, then its plain
-/// name, before falling back to Android's guess from the URL and MIME type.
-String androidDownloadName(Map event) {
-  final guess = event['name'] as String;
+/// name, then the one its download [link] gives, before falling back to
+/// Android's guess from the URL and MIME type.
+String androidDownloadName(Map event, [String? link]) {
+  final guess = link == null || link.trim().isEmpty
+      ? event['name'] as String
+      : link;
   final header = event['disposition'] as String?;
   if (header == null) return guess;
   final Map<String, String?> parameters;
@@ -47,10 +54,91 @@ String androidDownloadName(Map event) {
 bool _isJson(String? mime) =>
     mime == 'application/json' || (mime?.endsWith('+json') ?? false);
 
+const _pageWait = Duration(seconds: 30);
+const _pageLate = 'The page did not answer about its download.';
+
+String _pageCall(String method, List<Object?> arguments) =>
+    'window[Symbol.for("relay.downloads")].$method'
+    '(${arguments.map(jsonEncode).join(',')})';
+
+/// What the tab's page says about the link that started the download of
+/// [url] (`take` in assets/page_downloads.js); null when it started none.
+Future<Json?> takePageDownload(String url, PageAsk ask) async {
+  try {
+    final link = await ask(
+      (reply) => _pageCall('take', [reply, url]),
+      _pageWait,
+      _pageLate,
+    );
+    return link.isEmpty ? null : link;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Saves the file the page made itself, a blob: address, from the page:
+/// nothing else can read it. The tab must stay open until then. Answers as
+/// [downloadOnAndroid].
+Future<String?> savePageFileOnAndroid(
+  Json? link,
+  String name,
+  String? mime,
+  PageAsk ask,
+) async {
+  // One message to Relay holds one piece.
+  const piece = 1024 * 1024;
+  final size = link?['size'] as int?;
+  if (size == null) return null;
+  return _publish(name, mime, (file) async {
+    final out = await file.open(mode: FileMode.writeOnly);
+    try {
+      for (var start = 0; start < size; start += piece) {
+        final end = min(start + piece, size);
+        final part = await ask(
+          (reply) => _pageCall('read', [reply, link!['file'], start, end]),
+          _pageWait,
+          _pageLate,
+        );
+        await out.writeFrom(base64Decode(part['base64'] as String));
+      }
+    } finally {
+      await out.close();
+    }
+  });
+}
+
+/// Android publishes the finished file that [write] fills and returns its
+/// actual name in Downloads; null if either failed.
+Future<String?> _publish(
+  String name,
+  String? mime,
+  Future<void> Function(File file) write,
+) async {
+  Directory? scratch;
+  try {
+    scratch = await Directory.systemTemp.createTemp('relay-download-');
+    final file = File('${scratch.path}/file');
+    await write(file);
+    return await _browserChannel.invokeMethod<String>('publishDownload', {
+      'path': file.path,
+      'name': name,
+      'mime': mime,
+    });
+  } catch (_) {
+    return null;
+  } finally {
+    try {
+      await scratch?.delete(recursive: true);
+    } on FileSystemException {
+      // Android can reclaim the cache even if the download succeeded.
+    }
+  }
+}
+
 /// WebView gives the final address and headers, without the response body.
 /// Repeat that GET on the tab's route. Never follow another redirect with
-/// the site's cookies. Android publishes the finished file and returns its
-/// actual name in Downloads, or null if the download failed.
+/// the site's cookies. Returns the file's actual name in Downloads, or null
+/// if the download failed.
 Future<String?> downloadOnAndroid(
   Map event,
   String name,
@@ -64,7 +152,6 @@ Future<String?> downloadOnAndroid(
   if (route == BrowserRoute.vpn) {
     client.findProxy = (_) => 'PROXY ${backend.host}:${backend.port}';
   }
-  Directory? scratch;
   try {
     final request = await client.getUrl(Uri.parse(url)).timeout(wait);
     request.followRedirects = false;
@@ -88,22 +175,14 @@ Future<String?> downloadOnAndroid(
         (_isJson(received) && !_isJson(original))) {
       return null;
     }
-    scratch = await Directory.systemTemp.createTemp('relay-download-');
-    final file = File('${scratch.path}/file');
-    await response.timeout(wait).pipe(file.openWrite());
-    return await _browserChannel.invokeMethod<String>('publishDownload', {
-      'path': file.path,
-      'name': name,
-      'mime': event['mime'],
-    });
+    return await _publish(
+      name,
+      event['mime'],
+      (file) => response.timeout(wait).pipe(file.openWrite()),
+    );
   } catch (_) {
     return null;
   } finally {
     client.close(force: true);
-    try {
-      await scratch?.delete(recursive: true);
-    } on FileSystemException {
-      // Android can reclaim the cache even if the download succeeded.
-    }
   }
 }

@@ -7,17 +7,9 @@ import 'package:flutter/services.dart';
 
 import 'browser_route.dart';
 import 'model_png.dart';
+import 'page_script.dart';
 import '../relay_records.dart';
 import 'tab_fetch.dart';
-
-/// Runs in the page the script that [script] makes from a reply id, and
-/// waits up to [within] for the answer it posts. A page's `{error}` throws a
-/// StateError, and so does no answer in time, saying [late].
-typedef PageAsk = Future<Json> Function(
-  String Function(String reply) script,
-  Duration within,
-  String late,
-);
 
 String? _script;
 
