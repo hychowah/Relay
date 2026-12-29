@@ -1,9 +1,11 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import type { OperationResult } from "../../shared/types.ts";
 import { MemoryError } from "../memory/index.ts";
+import type { LiveProvider } from "./host.ts";
 import { unsafeFolderOf } from "./private-folder.ts";
+import { type Code, codeHere, committed, effort, longestAnswer, permissionFor, promptOf, type StudyPermission } from "./study-permission.ts";
 
 /** Material for a model. `data` has the shape in which the app itself answers, so that what the app chose and what a person verified look alike. */
 export interface Evidence<Picture = string> { data: unknown; pictures: Picture[] }
@@ -81,6 +83,8 @@ export interface Draft extends StudyContent {
   /** Questions whose verified material is more than a model gets. */
   overBudget: string[];
   pictures: Map<string, Buffer>;
+  /** Once the study is frozen: whose expected facts differ from it, and why that is no correction that it can take. */
+  differs?: { facts: string[]; refusal?: string };
 }
 
 export interface Frozen extends StudyContent { fingerprint: string; frozenAt: string }
@@ -113,16 +117,92 @@ export interface Captured {
   questions: Array<Taken<string> & { hash?: string }>;
 }
 
+/** What a question is answered with: A nothing, B what the app chose, C what a person verified. */
+export type Arm = "A" | "B" | "C";
+export const arms: readonly Arm[] = ["A", "B", "C"];
+
+/** One planned answer. `id` says nothing of the rest. `content` is the hash of what the model gets, or null where the app no longer has the question's source. */
+export interface Place { id: string; question: string; arm: Arm; model: string; content: string | null }
+
+/** A planned run, which never changes. */
+export interface Plan {
+  id: string;
+  /** What each place is. Chats are to be another kind. */
+  kind: "answers";
+  /** Of the frozen study that it asks from. */
+  fingerprint: string;
+  plannedAt: string;
+  code: string;
+  longestAnswer: number;
+  effort: string;
+  models: Record<string, { provider: LiveProvider; free?: true }>;
+  /** In the order in which they are asked. */
+  places: Place[];
+}
+
+/** "cut short": at the longest answer. "broken off": the command ended while it was asked. "unavailable": the app no longer has the question's source. */
+export const placeStates = ["not run", "answered", "cut short", "no text", "timed out", "failed", "broken off", "unavailable"] as const;
+export type PlaceState = typeof placeStates[number];
+
+/** What stood in the request that left: the evidence whole, or how many of its passages, and its pictures as they were or made smaller by the agent. */
+export interface Delivered { text: "whole" | "partly" | "not"; passages: { sent: number; of: number }; pictures: { same: number; changed: number; of: number } }
+
+export interface Outcome {
+  state: PlaceState;
+  /** When its request left. */
+  at?: string;
+  /** What it cost, or the most that it can have cost where that is not known. */
+  usd: number;
+  tokens?: { input: number; output: number };
+  ms?: number;
+  text?: string;
+  delivered?: Delivered;
+}
+
+export const verdicts = ["right", "partly", "wrong", "abstained"] as const;
+export type Verdict = typeof verdicts[number];
+/** What a person says of an answer once they see what it cites and what the model was given. */
+export interface Support {
+  page: "right" | "wrong" | "none";
+  conditions: "stated" | "missing" | "none";
+  /** How many claims nothing supports. */
+  unsupported: number;
+}
+export interface Graded { verdict?: Verdict; support?: Support }
+
+/** A planned run with what became of it. */
+export interface StudyRun extends StudyPermission {
+  readonly plan: Plan;
+  /** Every place, in the order of the plan. */
+  outcomes(): Map<string, Outcome>;
+  /** The places that this process is asking now. */
+  readonly underWay: ReadonlySet<string>;
+  /** What the model gets for a place, with the evidence in it. */
+  given(place: Place): { prompt: string; pictures: Buffer[]; evidence?: Evidence };
+  /** Ends a place that was asked, once. One whose request never left stays "not run". */
+  finish(place: string, how: Pick<Outcome, "text" | "delivered"> & { state: PlaceState }): void;
+  /** Keeps a verdict or, once every answer has one, what a person says of its support. Each once for the expected facts as they are now. */
+  grade(place: string, given: { verdict: Verdict } | { support: Support }): void;
+  /** By place, for the expected facts of a frozen version, the newest when left out. Places without text are not in it. */
+  grades(version?: number): Map<string, Graded>;
+}
+
 /** A private study in a folder of its own. A refusal is a MemoryError, with nothing in it that the study says. */
 export interface Study {
+  /** Lets no other command work on the study until it is let go, which the end of the process also does. */
+  hold(): () => void;
+  /** Whether another command holds it. */
+  held(): boolean;
   /** Reads and checks study.json. */
   draft(): Draft;
   /** Keeps what the user decided on what has this stamp. A change to it makes the decision void, and no other. */
   review(id: string, stamp: string, decision: Decision): void;
-  /** Freezes the draft with this fingerprint, once. All must be confirmed. */
+  /** Freezes the draft with this fingerprint. All must be confirmed. A frozen study takes a new version in which only expected facts differ, and keeps the old one. */
   freeze(fingerprint: string): Frozen;
-  /** What every later step works with. Nothing that happens to study.json afterwards changes it. */
+  /** What every later step works with. Nothing that happens to study.json afterwards changes it. The newest version. */
   frozen(): Frozen | undefined;
+  /** All of them, the first one first. */
+  versions(): Frozen[];
   /** Keeps the evidence for all questions, once. */
   keep(app: AppState, taken: Taken[]): void;
   captured(): Captured | undefined;
@@ -130,6 +210,10 @@ export interface Study {
   differing(taken: Taken[]): string[];
   /** A picture of the frozen study or of the captured evidence, by its name there. */
   picture(name: string): Buffer;
+  /** Plans a run, before anything of it is sent. */
+  plan(models: Plan["models"], places: Array<Pick<Place, "question" | "arm" | "model">>): StudyRun;
+  /** Every run, the first one first. */
+  runs(): StudyRun[];
 }
 
 const refuse = (kind: MemoryError["kind"], message: string): never => { throw new MemoryError(kind, message); };
@@ -196,14 +280,15 @@ const question = (picture: Read<string>) => identified("question", (value, at) =
 /**
  * Opens the private study in a folder that holds its study.json. Refuses a
  * folder that lies in a checkout or that other accounts can open. What is
- * frozen or captured is written once.
+ * frozen, captured, planned, allowed, answered or graded is written once.
+ * `code` tells which code of Relay a paid run uses.
  */
-export function openStudy(folder: string): Study {
+export function openStudy(folder: string, code: () => Code = codeHere): Study {
   const file = (...name: string[]) => join(folder, ...name);
   if (!existsSync(file("study.json"))) refuse("missing", "There is no study.json in that folder.");
   const unsafe = unsafeFolderOf(file("study.json"), "the study's folder");
   if (unsafe) refuse("conflict", `${unsafe[0].toUpperCase()}${unsafe.slice(1)}`);
-  const files = { reviews: file("reviews.json"), frozen: file("frozen", "1.json"), captured: file("captured.json") };
+  const files = { reviews: file("reviews.json"), captured: file("captured.json"), lock: file("lock") };
 
   const load = <T>(name: string): T | undefined => existsSync(name) ? JSON.parse(readFileSync(name, "utf8")) as T : undefined;
   /** Writes a file whole or not at all. */
@@ -244,9 +329,9 @@ export function openStudy(folder: string): Study {
     const content = fields<StudyContent>({ questions: list(question(picture), 1), chats: list(chat), source })(written, "");
     const items = [...content.questions, ...content.chats], twice = items.find((one, index) => items.findIndex((other) => other.id === one.id) !== index);
     if (twice) return refuse("invalid", `study.json has the id ${twice.id} twice.`);
-    const decided = load<Record<string, { stamp: string; decision: Decision }>>(files.reviews) ?? {}, { budget } = content.source;
+    const decided = load<Record<string, { stamp: string; decision: Decision }>>(files.reviews) ?? {}, { budget } = content.source, kept = frozen();
     return {
-      ...content, pictures, fingerprint: hash(JSON.stringify(content)),
+      ...content, pictures, ...kept ? { differs: differing(content, kept) } : {}, fingerprint: hash(JSON.stringify(content)),
       reviews: new Map(items.map((one) => {
         const stamp = hash(JSON.stringify(one));
         return [one.id, { stamp, decision: decided[one.id]?.stamp === stamp ? decided[one.id].decision : null }];
@@ -255,39 +340,186 @@ export function openStudy(folder: string): Study {
     };
   }
 
-  function frozen(): Frozen | undefined {
-    const kept = load<Frozen>(files.frozen);
-    if (!kept) return undefined;
-    const { fingerprint, frozenAt: _, ...content } = kept;
-    return hash(JSON.stringify(content)) === fingerprint ? kept : refuse("conflict", "The frozen study has been changed since the freeze, so nothing can use it.");
+  function versions(): Frozen[] {
+    const all: Frozen[] = [];
+    for (let kept: Frozen | undefined; (kept = load<Frozen>(file("frozen", `${all.length + 1}.json`))); all.push(kept)) {
+      const { fingerprint, frozenAt: _, ...content } = kept;
+      if (hash(JSON.stringify(content)) !== fingerprint) refuse("conflict", "The frozen study has been changed since the freeze, so nothing can use it.");
+    }
+    return all;
+  }
+  const frozen = () => versions().at(-1);
+
+  /** Where a draft differs from what is frozen. */
+  function differing(draft: StudyContent, kept: StudyContent): NonNullable<Draft["differs"]> {
+    const facts: string[] = [], more = JSON.stringify(draft.source) === JSON.stringify(kept.source) ? [] : ["source"];
+    const now = [...draft.questions, ...draft.chats], before = [...kept.questions, ...kept.chats], same = (one: object, other: object) => JSON.stringify(one) === JSON.stringify(other);
+    if (!same(now.map(({ id }) => id), before.map(({ id }) => id))) more.push("which questions and chat checks there are");
+    else now.forEach((one, index) => {
+      if (!same({ ...one, expects: [] }, { ...before[index], expects: [] })) more.push(one.id);
+      else if (!same(one.expects, before[index].expects)) facts.push(one.id);
+    });
+    const refusal = more.length ? `The study is frozen. Only what a right answer says can still be corrected, and study.json also differs in: ${more.join(", ")}. That needs a new study.`
+      : facts.length ? undefined : "The study is frozen. To correct what a right answer says, change that in study.json first. Any other change needs a new study.";
+    return { facts, ...refusal ? { refusal } : {} };
+  }
+  /** Once the study is frozen, a draft must be a correction. */
+  function correctable({ differs }: Draft) {
+    if (differs?.refusal) refuse("conflict", differs.refusal);
   }
 
   function captured(): Captured | undefined {
     const kept = load<Captured>(files.captured);
-    return kept && kept.fingerprint !== frozen()?.fingerprint ? refuse("conflict", "The captured evidence belongs to another frozen study.") : kept;
+    return kept && !versions().some(({ fingerprint }) => fingerprint === kept.fingerprint) ? refuse("conflict", "The captured evidence belongs to another frozen study.") : kept;
   }
 
   const stored = (taken: Taken): Captured["questions"][number] => taken.state === "unavailable" ? taken
     : { ...taken, hash: hash(JSON.stringify(taken.answer)), evidence: { data: taken.evidence.data, pictures: taken.evidence.pictures.map(nameOf) } };
 
+  function picture(name: string): Buffer {
+    const kept = readFileSync(file("pictures-kept", name));
+    return nameOf(kept) === name ? kept : refuse("conflict", "A kept picture has been changed, so nothing can use it.");
+  }
+
+  /** What the places are filled from, read once for as many as need it. */
+  const material = () => ({ questions: new Map(frozen()!.questions.map((one) => [one.id, one])), taken: new Map(captured()!.questions.map((one) => [one.id, one])) });
+  /** What the model gets for a place, or null where the app no longer has the question's source. */
+  function given({ question: id, arm }: Pick<Place, "question" | "arm">, { questions, taken } = material()) {
+    const question = questions.get(id)!, found = taken.get(id)!;
+    if (arm === "B" && found.state === "unavailable") return null;
+    const evidence = arm === "A" ? undefined : arm === "C" || found.state === "unavailable" ? question.verified : found.evidence;
+    return { prompt: promptOf(question, evidence), pictures: (evidence?.pictures ?? []).map(picture), ...evidence ? { evidence } : {} };
+  }
+  /** Of its pictures the names, which are their hashes. */
+  function contentOf(place: Pick<Place, "question" | "arm">, from: ReturnType<typeof material>) {
+    const all = given(place, from);
+    return all && hash(JSON.stringify([all.prompt, all.evidence?.pictures ?? []]));
+  }
+
+  function open(id: string): StudyRun {
+    const at = (...name: string[]) => file("runs", id, ...name), plan = load<Plan>(at("run.json"))!, underWay = new Set<string>();
+    const place = (name: string) => at("places", `${name}.json`);
+    type Noted = Omit<Outcome, "state"> & { state?: PlaceState };
+    const outcome = ({ id, content }: Place): Outcome => {
+      const noted = load<Noted>(place(id));
+      return noted ? { ...noted, state: noted.state ?? "broken off" } : { state: content === null ? "unavailable" : "not run", usd: 0 };
+    };
+    const outcomes = () => new Map(plan.places.map((one) => [one.id, outcome(one)]));
+
+    /** The version from which the expected facts of a question are as they are in this one. Its grades belong to that. */
+    function since(question: string, all: Frozen[]): number {
+      const facts = all.map(({ questions }) => JSON.stringify(questions.find(({ id }) => id === question)!.expects));
+      while (facts.length > 1 && facts.at(-2) === facts.at(-1)) facts.pop();
+      return facts.length;
+    }
+    const gradeFile = ({ id, question }: Place, all: Frozen[], what: string) => at("grades", `${id}-${since(question, all)}-${what}.json`);
+    function grades(version?: number) {
+      const all = versions().slice(0, version);
+      return new Map<string, Graded>(plan.places.filter((one) => outcome(one).text).map((one) =>
+        [one.id, { ...load<Graded>(gradeFile(one, all, "verdict")), ...load<Graded>(gradeFile(one, all, "support")) }]));
+    }
+
+    return {
+      plan, outcomes, underWay, grades, given: (place) => given(place)!,
+      finish(name, { state, text, delivered }) {
+        underWay.delete(name);
+        const noted = load<Noted>(place(name));
+        if (!noted) return;
+        if (noted.state) refuse("conflict", "This place has a result already.");
+        write(place(name), pretty({ ...noted, state, text, delivered } satisfies Noted));
+      },
+      grade(name, grade) {
+        const now = grades(), one = plan.places.find(({ id }) => id === name), before = now.get(name);
+        if (!one || !before) return refuse("missing", "There is no such answer.");
+        if ("support" in grade && [...now.values()].some(({ verdict }) => !verdict)) refuse("conflict", "Every answer needs its verdict first.");
+        if ("support" in grade ? before.support : before.verdict) refuse("conflict", "This was graded already, and a grade does not change.");
+        once(gradeFile(one, versions(), "support" in grade ? "support" : "verdict"), grade);
+      },
+      ...permissionFor({
+        plan, app: frozen()!.source.app.name, outcomes,
+        prompts() {
+          const from = material();
+          return new Map(plan.places.map((one) => [one.id, given(one, from)]));
+        },
+        changed(code) {
+          const from = material();
+          return plan.fingerprint !== frozen()!.fingerprint ? "what a right answer says" : plan.places.some((one) => contentOf(one, from) !== one.content) ? "what a model gets"
+            : code && code.trees !== plan.code ? "Relay's code" : plan.longestAnswer !== longestAnswer || plan.effort !== effort ? "how the models are asked" : undefined;
+        },
+        note(name, known) {
+          if (!known) {
+            underWay.delete(name);
+            return rmSync(place(name));
+          }
+          const before = load<Noted>(place(name));
+          if (!before) underWay.add(name);
+          write(place(name), pretty({ at: new Date().toISOString(), ...before, ...known } satisfies Noted));
+        },
+        load: (name) => load(at(name)), once: (name, data) => once(at(name), data),
+      }, code),
+    };
+  }
+  function runs(): StudyRun[] {
+    const all: StudyRun[] = [];
+    while (existsSync(file("runs", String(all.length + 1), "run.json"))) all.push(open(String(all.length + 1)));
+    return all;
+  }
+
+  /** The other process that a lock names, unless it has ended. */
+  function holder(lock = files.lock): number | undefined {
+    const pid = load<number>(lock);
+    if (!pid || pid === process.pid) return undefined;
+    try { process.kill(pid, 0); return pid; }
+    catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM" ? pid : undefined; }
+  }
+
   return {
-    draft, frozen, captured,
+    draft, frozen, versions, captured, picture, runs,
+    held: () => holder() !== undefined,
+    hold() {
+      const busy = (pid: unknown) => refuse("conflict", `Another command (process ${pid}) is at work on this study. If there is none, delete the file named lock in the study's folder.`);
+      const other = holder(), old = `${files.lock}.${randomUUID()}.new`;
+      if (other) busy(other);
+      if (existsSync(files.lock)) {
+        // What an ended command left. Another command can have put its own there just now, which then goes back.
+        renameSync(files.lock, old);
+        const now = holder(old);
+        if (now) linkSync(old, files.lock);
+        rmSync(old);
+        if (now) busy(now);
+      }
+      try { once(files.lock, process.pid); } catch { busy(load(files.lock)); }
+      const release = () => { if (load(files.lock) === process.pid) rmSync(files.lock); };
+      process.once("exit", release);
+      return () => { process.off("exit", release); release(); };
+    },
+    plan(models, places) {
+      const now = code();
+      if (Object.values(models).some(({ free }) => !free)) committed(now);
+      const id = String(runs().length + 1), from = material(), plan: Plan = {
+        id, kind: "answers", fingerprint: frozen()!.fingerprint, plannedAt: new Date().toISOString(), code: now.trees, longestAnswer, effort, models,
+        places: places.map(({ question, arm, model }) => ({ id: randomBytes(8).toString("hex"), question, arm, model, content: contentOf({ question, arm }, from) })),
+      };
+      for (const name of ["places", "permissions", "grades"]) mkdirSync(file("runs", id, name), { recursive: true, mode: 0o700 });
+      once(file("runs", id, "run.json"), plan);
+      return open(id);
+    },
     review(id, stamp, decision) {
-      if (frozen()) refuse("conflict", "The study is frozen.");
-      const now = draft().reviews.get(id);
+      const all = draft(), now = all.reviews.get(id);
+      correctable(all);
       if (now?.stamp !== stamp) refuse("conflict", "study.json has changed since this page was loaded. Look at it again.");
       write(files.reviews, pretty({ ...load<object>(files.reviews), [id]: { stamp, decision } }));
     },
     freeze(fingerprint) {
-      const { reviews, overBudget, pictures, questions, chats, source, fingerprint: now } = draft();
+      const all = draft(), { reviews, overBudget, pictures, questions, chats, source, fingerprint: now } = all;
+      correctable(all);
       if (now !== fingerprint) refuse("conflict", "study.json has changed since this page was loaded. Look at it again.");
       if ([...reviews.values()].some(({ decision }) => decision !== "confirmed")) refuse("conflict", "Not everything is confirmed yet.");
       if (overBudget.length) refuse("conflict", `The verified material is over the budget in: ${overBudget.join(", ")}.`);
-      if (existsSync(files.frozen)) refuse("conflict", "The study is frozen already.");
       keepPictures(pictures.values());
       mkdirSync(file("frozen"), { recursive: true, mode: 0o700 });
       const kept: Frozen = { fingerprint, frozenAt: new Date().toISOString(), questions, chats, source };
-      once(files.frozen, kept);
+      once(file("frozen", `${versions().length + 1}.json`), kept);
       return kept;
     },
     keep(app, taken) {
@@ -304,10 +536,6 @@ export function openStudy(folder: string): Study {
     differing(taken) {
       const before = new Map(captured()!.questions.map((one) => [one.id, JSON.stringify(one)]));
       return taken.filter((one) => JSON.stringify(stored(one)) !== before.get(one.id)).map((one) => one.id);
-    },
-    picture(name) {
-      const kept = readFileSync(file("pictures-kept", name));
-      return nameOf(kept) === name ? kept : refuse("conflict", "A kept picture has been changed, so nothing can use it.");
     },
   };
 }

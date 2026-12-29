@@ -8,8 +8,10 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { paidModels } from "../server/provider-budget.ts";
 import { providerConnection } from "../server/runtime.ts";
 import { cases } from "../tests/fixtures/memory-eval/cases.ts";
+import { handbookModels } from "../tests/fixtures/memory-eval/handbook-models.ts";
 import { scripts } from "../tests/fixtures/memory-eval/scripts.ts";
 import { sideModels } from "./memory-eval/models.ts";
 import { runPrivate } from "./memory-eval/private.ts";
@@ -23,8 +25,9 @@ function stop(reason: unknown): never {
   process.exit(1);
 }
 
+const connection = () => providerConnection(resolve(process.env.RELAY_DATA_DIR ?? "runtime"));
 // The user's own test cases and studies are another matter: nothing of them is written here.
-if (process.argv.some((arg) => /^--study(=|$)/.test(arg))) process.exit(await runStudy(process.argv.slice(2)));
+if (process.argv.some((arg) => /^--study(=|$)/.test(arg))) process.exit(await runStudy(process.argv.slice(2), () => ({ paid: paidModels(connection()), free: handbookModels })));
 if (process.argv.some((arg) => /^--(private|open|rescore)(=|$)/.test(arg))) process.exit(await runPrivate(process.argv.slice(2), scripts));
 
 type Run = Side["runs"][number];
@@ -36,7 +39,7 @@ function readCommand() {
     const limit = values["max-usd"];
     if (limit !== undefined && !(Number(limit) > 0 && Number.isFinite(Number(limit)))) throw new Error("--max-usd must be an amount in US dollars.");
     if (!positionals.length) throw new Error("Name at least one side.");
-    const models = sideModels(scripts, providerConnection(resolve(process.env.RELAY_DATA_DIR ?? "runtime")), limit === undefined ? undefined : Number(limit));
+    const models = sideModels(scripts, connection(), limit === undefined ? undefined : Number(limit));
     const sides = positionals.map((name) => {
       const [, model, times = "1", folder] = /^([^:@]+)(?::([1-9]\d*))?(?:@(.+))?$/.exec(name) ?? stop(`${name} is not a side.`);
       const checkout = folder ? resolve(folder) : fileURLToPath(new URL("..", import.meta.url));

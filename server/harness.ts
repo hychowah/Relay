@@ -344,6 +344,8 @@ export class Harness {
     appContext?: AppContext,
     reasoningEffort?: ReasoningEffort | null,
     image?: Screenshot,
+    /** PNG pictures for the model alone, not as a file that an app can be given. Not together with `image`. */
+    pictures: Buffer[] = [],
   ): Promise<void> {
     this.sessionEfforts.set(sessionId, this.effectiveEffort(reasoningEffort));
     this.pending.set(sessionId, "admitting");
@@ -375,6 +377,7 @@ export class Harness {
             ...(image ? [`<relay_screenshot>${JSON.stringify({ relayFile: image.relayFile })}</relay_screenshot>`] : []),
           ].join("\n\n"),
           ...(image ? {files: [{uri: `data:image/png;base64,${image.png}`, name: "selection.png"}]} : {}),
+          ...(pictures.length ? {files: pictures.map((png, index) => ({uri: `data:image/png;base64,${png.toString("base64")}`, name: `picture-${index + 1}.png`}))} : {}),
           metadata: {
             originalText: text,
             ...(context ? { context } : {}),
@@ -471,15 +474,16 @@ export class Harness {
   }
 
   /**
-   * Runs `prompt` once on the chat's provider and model, with no tools and no
-   * workspace state, in a session made for it and deleted afterwards. Returns
+   * Runs `prompt`, with these PNG pictures, once on the chat's provider and
+   * model, with no tools and no workspace state, in a session made for it and
+   * deleted afterwards. Returns
    * the reply text, or "" when there is none. Throws when OpenCode or the
    * provider fails or `signal` aborts.
    */
-  async complete(prompt: string, signal: AbortSignal): Promise<string> {
+  async complete(prompt: string, signal: AbortSignal, pictures: Buffer[] = []): Promise<string> {
     const sessionId = await this.openSession("Relay check", "relay-complete");
     try {
-      await this.prompt(sessionId, prompt);
+      await this.prompt(sessionId, prompt, undefined, undefined, undefined, undefined, pictures);
       while (true) {
         signal.throwIfAborted();
         const state = await this.inspect(sessionId, "turn");

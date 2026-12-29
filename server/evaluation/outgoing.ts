@@ -2,7 +2,8 @@ import type { LiveProvider } from "./host.ts";
 
 // What leaves this computer in a comparison with a real model: in the words that
 // the user is asked with, and as the requests that Relay lets through. What is
-// new in one of the two needs its place in the other.
+// new in one of the two needs its place in the other. A study's requests pass
+// here too, and its words are in `study-permission.ts`.
 
 /** What of each case is sent. */
 export const sends = [
@@ -28,6 +29,7 @@ const only = (needed: Record<string, Form>, others: Record<string, Form> = {}): 
 
 const described = { name: text, description: text }, type = (name: string) => ({ type: is(name) });
 const json = { "content-type": is("application/json") }, accept = { accept: is("*/*") };
+const matches = (pattern: RegExp): Form => (value) => typeof value === "string" && pattern.test(value);
 const cached = { cache_control: only(type("ephemeral")) }, block = only({ ...type("text"), text }, cached);
 const betas = ["interleaved-thinking-2025-05-14", "thinking-binding-controls-2026-08-01"];
 
@@ -39,7 +41,7 @@ const betas = ["interleaved-thinking-2025-05-14", "thinking-binding-controls-202
  * and nothing that it is asked to keep. The beta names of Claude only say how it
  * treats its own reasoning, and without the second it refuses what the agent sends.
  */
-const requests: Record<LiveProvider, { path: string; headers: Form; body: Form }> = {
+const requests = (pictures: { anthropic: Form[]; openai: Form[] }): Record<LiveProvider, { path: string; headers: Form; body: Form }> => ({
   // https://api-docs.deepseek.com/api/create-chat-completion
   deepseek: {
     path: "/v1/chat/completions", headers: only(json, accept),
@@ -56,7 +58,7 @@ const requests: Record<LiveProvider, { path: string; headers: Form; body: Form }
   anthropic: {
     path: "/v1/messages?beta=true", headers: only({ ...json, "anthropic-version": is("2023-06-01") }, { ...accept, "anthropic-beta": (value) => text(value) && (value as string).split(",").every((name) => betas.includes(name)) }),
     body: only({ model: text, stream: is(true), max_tokens: count, messages: list(either(
-      only({ role: is("user"), content: list(either(block, only({ ...type("tool_result"), tool_use_id: text, content: text }, { ...cached, is_error: is(true) }))) }),
+      only({ role: is("user"), content: list(either(block, ...pictures.anthropic, only({ ...type("tool_result"), tool_use_id: text, content: text }, { ...cached, is_error: is(true) }))) }),
       only({ role: is("assistant"), content: list(either(block, only({ ...type("thinking"), thinking: text, signature: text }), only({ ...type("redacted_thinking"), data: text }), only({ ...type("tool_use"), id: text, name: text, input: plain }, cached))) }),
       // When a day begins in the middle of an answer, it tells the date. So it does below.
       only({ role: is("system"), content: list(block) }),
@@ -70,7 +72,7 @@ const requests: Record<LiveProvider, { path: string; headers: Form; body: Form }
     path: "/v1/responses", headers: only(json, accept),
     // Without `store` it keeps the answer for 30 days.
     body: only({ model: text, stream: is(true), store: is(false), input: list(either(
-      only({ ...type("message"), role: is("user"), content: list(only({ ...type("input_text"), text })) }),
+      only({ ...type("message"), role: is("user"), content: list(either(only({ ...type("input_text"), text }), ...pictures.openai)) }),
       only({ ...type("message"), role: is("developer"), content: text }),
       only({ ...type("message"), role: is("assistant"), content: list(only({ ...type("output_text"), text })) }, { id: text, status: is("completed"), phase: is(null, "commentary", "final_answer") }),
       only({ ...type("reasoning"), summary: list(only({ ...type("summary_text"), text })) }, { id: text, encrypted_content: either(text, is(null)) }),
@@ -81,13 +83,26 @@ const requests: Record<LiveProvider, { path: string; headers: Form; body: Form }
       tools: list(only({ ...type("function"), ...described, parameters: plain }, { strict: is(false) })),
     }),
   },
-};
+});
+
+const textAlone = requests({ anthropic: [], openai: [] });
+/**
+ * A picture in the user's message, in the request itself and not by its address:
+ * whole, or made into a smaller JPEG by the agent when it is large. Recorded and
+ * looked up as above, on 2026-12-29. DeepSeek is sent none.
+ */
+const withPictures = requests({
+  // https://platform.claude.com/docs/en/build-with-claude/vision
+  anthropic: [only({ ...type("image"), source: only({ ...type("base64"), media_type: is("image/png", "image/jpeg"), data: matches(/^[A-Za-z0-9+/]+={0,2}$/) }) })],
+  // https://developers.openai.com/api/docs/guides/images-vision
+  openai: [only({ ...type("input_image"), image_url: matches(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/) })],
+});
 
 export interface Outgoing { path: string; headers: Record<string, string>; body: string }
 
-/** Whether a side may send this to the model of this name. What is not on the list is refused whole, so that a new version of the agent shows. */
-export function mayLeave(provider: LiveProvider, model: string, sent: Record<string, unknown>): sent is Record<string, unknown> & Outgoing {
-  const { path, headers, body } = requests[provider];
+/** Whether a side may send this to the model of this name, `pictures`: also with pictures. What is not on the list is refused whole, so that a new version of the agent shows. */
+export function mayLeave(provider: LiveProvider, model: string, sent: Record<string, unknown>, { pictures = false } = {}): sent is Record<string, unknown> & Outgoing {
+  const { path, headers, body } = (pictures ? withPictures : textAlone)[provider];
   if (sent.path !== path || !headers(sent.headers) || typeof sent.body !== "string") return false;
   try {
     const asked = JSON.parse(sent.body);

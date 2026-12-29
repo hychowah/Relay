@@ -25,11 +25,9 @@ coding sessions.
 
 ## Entry state
 
-- Relay could compare versions of memory on private test cases. It could not
-  test the evidence of an app.
-- The app's keyword search is the baseline and stays as it is.
-- How Relay's agent behaves when nobody names the app has only been read in its
-  prompt. No run has recorded it.
+Relay could compare versions of memory on private test cases, but not test the
+evidence of an app. The app's keyword search is the baseline and stays as it is.
+No run has recorded what Relay's agent does when nobody names the app.
 
 ## Who verifies what
 
@@ -46,14 +44,18 @@ These rules hold for the real study.
 
 | Exit | Evidence |
 | --- | --- |
-| An edit after confirming undoes only that confirmation; one after the freeze changes nothing that later steps read | `tests/study.test.ts` |
-| A folder in a checkout, or open to other accounts, is refused | `tests/study.test.ts` |
-| Capture keeps misses, whole passages within the budget and pictures, keeps nothing when the app changes midway, and marks a missing revision unavailable | `tests/study.test.ts`, on an invented app |
-| The command's output holds nothing private, also when a step fails | `tests/memory-eval/study.test.ts`, with a planted word |
-| The documented example runs up to the capture | `tests/memory-eval/study.test.ts`, and once by hand in a browser |
+| An edit undoes only its own confirmation, and none after the freeze counts | `tests/study.test.ts` |
+| The folder is private; capture keeps misses, and nothing when the app changes midway | `tests/study.test.ts`, on an invented app |
+| A corrected fact is a second version, and both results are shown | `tests/study-run.test.ts` |
+| A, B and C differ in the sources alone, in all three wire formats | `tests/memory-eval/answers.test.ts`, with made-up providers |
+| Every planned answer has a state, also after a failure, a kill and a reached limit | `tests/memory-eval/answers.test.ts` |
+| Nothing leaves before the user allows that run, within a limit that holds over restarts | `tests/study-run.test.ts` |
+| Grading tells neither arm nor model, and a verdict stays | `tests/study-run.test.ts` |
+| Nothing private is printed, also when a step fails | `tests/memory-eval/study.test.ts`, with a planted word |
+| The documented example runs from review to report | `tests/memory-eval/study.test.ts` |
 | Nothing of the app under test stands in Relay's code | A search of the changed code; the tests use an invented app |
 | 30 questions and seven chat checks, confirmed and frozen, with the fingerprint here | Open |
-| A report on all 90 planned answers, with each missing one shown | Open: slice 2 and the real run |
+| A report on all 90 planned answers, with each missing one shown | Open: the real run |
 | Chat results apart from that, with the original behaviour recorded first | Open: slice 3 and the real run |
 | A recommendation: when to consult the app, what to fix first, whether more search work is justified | Open |
 
@@ -65,12 +67,13 @@ These rules hold for the real study.
   says so, and holds the app's answers themselves.
 - B is one search with the question's own words, without a second try.
 - Thirty questions show clear failures, not small differences.
-- The user confirms by a button on a local page. A program under the same
-  account could press it too.
+- The user confirms, and allows a paid run, by a button on a local page. A
+  program under the same account could press it too. Agents never do.
+- No real provider has seen a study's request, with or without a picture.
 
 ## Next
 
-For the main agent, beside slice 2:
+For the main agent:
 
 1. Draft 30 questions, 25 with an answer in the books and five without, among
    them a calculation, a table or figure, a wrong assumption and a chapter kept
@@ -82,6 +85,6 @@ For the main agent, beside slice 2:
 4. The user confirms and freezes. Commit the fingerprint here before the first
    answer.
 5. Run `capture` on the real app.
-6. Slices 2 and 3. Before any paid run, the user allows it with a limit, after
-   being told what goes to whom. The chat baseline runs before the 90 answers.
+6. Slice 3. Then the chat baseline, and after it the 90 answers. The user allows
+   each run on its page, which says what goes to whom, and types the limit.
 7. The user grades. Then write the recommendation, with nothing private in it.

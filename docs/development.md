@@ -759,8 +759,10 @@ attempt was given, such as Trash or another project for the question, ends it.
 
 A study asks whether a model answers better with what a connected app finds,
 and whether Relay's agent consults that app by itself. Its questions are
-reviewed by a person and frozen before any answer exists. So far the command
-goes as far as the app's evidence; it asks no model and costs nothing.
+reviewed by a person and frozen before any answer exists. Then the same model
+answers each question three times: without a source (A), with what the app found
+(B) and with material that a person verified (C). A person grades the answers
+without seeing which is which. So far the command does not try the chat checks.
 
 A study is a folder of your own with a `study.json`, outside any Git checkout
 and open to your account only (`chmod 700`). The example in
@@ -772,7 +774,13 @@ node --import tsx tests/fixtures/memory-eval/handbook.ts    # keep it running, a
 node --import tsx tools/memory-eval.ts --study ~/handbook-study            # what stands, and what is next
 node --import tsx tools/memory-eval.ts --study ~/handbook-study confirm    # review and freeze
 node --import tsx tools/memory-eval.ts --study ~/handbook-study capture    # get the app's evidence
+node --import tsx tools/memory-eval.ts --study ~/handbook-study answer script-text=4 script-picture=3
+node --import tsx tools/memory-eval.ts --study ~/handbook-study grade      # judge the answers
+node --import tsx tools/memory-eval.ts --study ~/handbook-study report     # write report.html
 ```
+
+`script-text` and `script-picture` are scripted, so the example is free and
+sends nothing.
 
 - **`confirm`** prints the address of a page. It shows each question with what a
   right answer says, the accepted range worked out, the source pages and the
@@ -781,7 +789,10 @@ node --import tsx tools/memory-eval.ts --study ~/handbook-study capture    # get
   other. **Freeze** needs everything confirmed and all verified material within
   the budget. It prints a fingerprint of questions, chat checks, source and
   pictures. Note that down outside the study before the first answer, since it
-  shows any later change. From then on `study.json` is no longer read.
+  shows any later change. From then on no step reads `study.json`, but for one
+  correction: change what a right answer says there and `confirm` again. That
+  freezes a second version beside the first. Answers and grades stay, only the
+  corrected questions need new verdicts, and the report shows both results.
 - **`capture`** asks the app each question once, in the question's own words, and
   then all again. It keeps the whole answer, and as evidence the first passages
   that fit the budget whole, with the pictures of those that have one. No
@@ -789,9 +800,39 @@ node --import tsx tools/memory-eval.ts --study ~/handbook-study capture    # get
   no longer has is unavailable. When an answer, a revision or an operation
   changed in between, or the app failed, nothing is kept. Run again, `capture`
   changes nothing and says to how many questions the app gives another answer today.
+- **`answer <model>=<questions> ...`** plans a run, such as `deepseek-flash=15
+  gpt-6.2-sol=8 claude-sonnet-5-6=7`. The numbers must add up to all questions.
+  Those with pictures go to models that take pictures, which DeepSeek does not.
+  A run with a real model waits for a permission (below). Without a model,
+  `answer` goes on with the newest run and asks only for what never left:
+  nothing is asked twice, also when it failed or took over five minutes.
+- **`grade`** shows each answer without its sources, in a random order, for a
+  verdict that then stays. Only when all have one does it show what each answer
+  cites and was given, to judge the page, the conditions and the claims.
+- **`report`** writes `report.html` into the study's folder and prints counts.
+  The file holds private text.
 
-The command prints ids, counts and states, so put nothing private in an id. The page is
-served on 127.0.0.1 only, under a random key that holds until the command ends.
+**The permission for a paid run** is given on the page whose address `answer`
+prints. The page shows each company and model with its number of answers, what is
+sent and what is not, and the most that the run can cost. The user types a limit
+there and presses **Allow**; the command takes no `--max-usd` for a study. An
+agent never presses Allow for the user, and never types the limit. **Agents:
+give the user the address and wait.**
+
+- The permission belongs to that one run. When the questions, the evidence, the
+  instructions, the models or Relay's code in `server/`, `shared/` or
+  `package-lock.json` change, it holds no more and a new run is needed. Changes
+  there that are not committed stop a paid run.
+- The limit is for the whole run, over all restarts. Each request counts at the
+  most that it can cost until its real cost is known, so one that a kill broke
+  off stays counted like that. When the next request does not fit, the run
+  stops. `answer` then asks for a higher limit and goes on.
+- **Stop** on the page ends the permission. Requests under way still finish,
+  since they are paid for.
+- When Relay cannot reach a provider, the command stops and the permission stays.
+
+One command at a time works on a study. It prints ids, counts and states, so put
+nothing private in an id. Its pages are served on 127.0.0.1 only, under a random key that holds until the command ends.
 With Relay in WSL, open the same address in a browser on Windows. Who has the
 address can read the study and decide on it, and so can any program under your
 account, which can open the folder itself.
@@ -800,8 +841,9 @@ What `study.json` holds is typed and explained in `server/evaluation/study.ts`
 (`StudyQuestion`, `ChatCheck`, `EvidenceSource`), and an entry with a fault is
 named by its place. `source` says how to ask the app: its address, the operation
 that lists its revisions, its search, its pictures and the budget. The rest of
-the folder is Relay's: `reviews.json`, `frozen/1.json`, `captured.json` and
-`pictures-kept/`, where a picture is called by its hash.
+the folder is Relay's: `reviews.json`, `frozen/`, `captured.json`, `runs/`, `lock`
+and `pictures-kept/`, where a picture is called by its hash. A run's folder holds
+its plan, places, permissions and grades.
 
 ## Flutter client
 

@@ -87,3 +87,37 @@ test("an answer is cut at the longest that was held back, whatever the request s
     assert.deepEqual(sent, lengths.map((length) => ({ model, [own]: length === 700 ? 700 : 1500 })), model);
   }
 });
+
+test("a picture may leave only for a study, in the request itself, and to a model that takes pictures", () => {
+  const data = "iVBORw0KGgo=", claude = (source: object) => asks({ type: "text", text: "Which?" }, { type: "image", source }), gpt = (more: object) => says({ type: "message", role: "user", content: [{ type: "input_image", ...more }] });
+  const may = (provider: LiveProvider, change: (request: Request) => unknown, options?: { pictures: boolean }) => {
+    const request = structuredClone(real[provider]);
+    change(request);
+    return mayLeave(provider, "m", { ...request, body: JSON.stringify(request.body) }, options);
+  };
+  const good = [["anthropic", claude({ type: "base64", media_type: "image/png", data })], ["anthropic", claude({ type: "base64", media_type: "image/jpeg", data })],
+    ["openai", gpt({ image_url: `data:image/png;base64,${data}` })], ["openai", gpt({ image_url: `data:image/jpeg;base64,${data}` })]] as const;
+  for (const [provider, change] of good) assert.deepEqual([may(provider, change, { pictures: true }), may(provider, change)], [true, false]);
+  const bad = [["anthropic", claude({ type: "url", url: picture })], ["anthropic", claude({ type: "file", file_id: "f" })], ["anthropic", claude({ type: "base64", media_type: "image/svg+xml", data })], ["anthropic", claude({ type: "base64", media_type: "image/png", data: picture })],
+    ["openai", gpt({ image_url: picture })], ["openai", gpt({ file_id: "f" })], ["openai", gpt({ image_url: `data:image/png;base64,${data}`, detail: "original" })], ["deepseek", asks({ type: "image_url", image_url: { url: `data:image/png;base64,${data}` } })]] as const;
+  for (const [provider, change] of bad) assert.equal(may(provider, change, { pictures: true }), false);
+});
+
+test("a picture is held back at the most that it can count as, and a longer answer and its tokens when a study asks for them", async () => {
+  const data = "A".repeat(400_000), text = { model: "claude-sonnet-5-6", max_tokens: 8192, messages: [{ role: "user", content: [{ type: "text", text: "Which?" }, { type: "image", source: { type: "base64", media_type: "image/png", data } }] }] };
+  const sent: any[] = [], live = { status: async () => { throw new Error(); }, send: async (_mode, _path, { body }) => {
+    sent.push(JSON.parse(Buffer.from(body!).toString()));
+    return new Response(`data: ${JSON.stringify({ message: { usage: { input_tokens: 5000, cache_read_input_tokens: 100, output_tokens: 1 } } })}\n\ndata: ${JSON.stringify({ usage: { output_tokens: 300 } })}\n\n`);
+  } } satisfies ProviderConnection;
+  const request = () => ({ method: "POST", headers: {}, body: new TextEncoder().encode(JSON.stringify(text)) }), held: number[] = [], budget = withinBudget(live, 1, 8192), way = budget.connect((usd) => { held.push(usd); });
+  await (await way.connection.send("anthropic", "/", request())).text();
+  // 8,192 tokens of answer at $10 a million, and at $4 the picture's 4,784 and fewer than 250 bytes.
+  assert.ok(held[0] > 0.08192 + 0.019 && held[0] < 0.08192 + 0.0202, String(held[0]));
+  assert.deepEqual([sent[0].max_tokens, way.used(), way.spent() < held[0]], [8192, { input: 5100, output: 300 }, true]);
+
+  const stopped = budget.connect(() => { throw new Error("Not now."); });
+  await assert.rejects(stopped.connection.send("anthropic", "/", request()), /Not now/);
+  assert.deepEqual([sent.length, stopped.spent()], [1, 0], "Nothing goes and nothing is charged");
+  await (await withinBudget(live, 1).connect().connection.send("anthropic", "/", request())).text();
+  assert.equal(sent[1].max_tokens, 1500, "Whoever does not say keeps the usual length");
+});

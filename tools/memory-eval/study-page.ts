@@ -1,14 +1,15 @@
-// The page on which the user reviews a study. It shows private text, so it is
-// served to this computer alone, answers only the address it was given, and
-// lets the browser keep nothing.
+// The pages on which the user reviews a study, allows a paid run and grades the
+// answers. They show private text, so they are served to this computer alone,
+// answer only the address they were given, and let the browser keep nothing.
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { type HttpBindings, serve } from "@hono/node-server";
 import { type Context, Hono } from "hono";
-import { type ChatCheck, charactersOf, type Decision, type Draft, type ExpectedFact, type Frozen, type Study, type StudyQuestion } from "../../server/evaluation/index.ts";
+import { type ChatCheck, charactersOf, type Decision, type Draft, type Frozen, type Study, type StudyModels, type StudyQuestion, type StudyRun, type Support, type Verdict, verdicts } from "../../server/evaluation/index.ts";
 import { MemoryError } from "../../server/memory/index.ts";
-import { html, icon, shapes, style as shared } from "./page.ts";
+import { amount, expectations, html, icon, plural, shapes, studyPage as page } from "./page.ts";
+import { dollars, endings, given, stateNames, supports, verdictNames } from "./study-report.ts";
 
 type Served = Hono<{ Bindings: HttpBindings }>;
 
@@ -49,27 +50,6 @@ const state = (decision: Decision | null) => {
   const [name, label] = states[decision ?? "open"];
   return `<span class="state">${icon(name, "", shapes[name])} ${label}</span>`;
 };
-/** Without the digits that only the sum of two fractions brings. */
-const amount = (n: number) => n.toLocaleString("en-GB", { maximumSignificantDigits: 12 });
-const plural = (n: number, one: string) => `${amount(n)} ${one}${n === 1 ? "" : "s"}`;
-
-/** The title says nothing of the study, since the browser's history keeps it. */
-const page = (heading: string, body: string) => `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,">
-<title>Relay study</title>
-<style>${style}</style>
-</head>
-<body>
-<header><p class="what">Relay study</p><h1>${heading}</h1></header>
-<main>${body}</main>
-</body>
-</html>
-`;
-
 /** Any JSON for reading: names with what they hold, and lists as lists. */
 const readable = (value: unknown): string => Array.isArray(value)
   ? value.length ? `<ol>${value.map((one) => `<li>${readable(one)}</li>`).join("")}</ol>` : "<p>Empty list</p>"
@@ -77,22 +57,18 @@ const readable = (value: unknown): string => Array.isArray(value)
     ? `<dl>${Object.entries(value).map(([name, one]) => `<dt>${html(name)}</dt><dd>${readable(one)}</dd>`).join("")}</dl>`
     : `<p class="given">${html(String(value))}</p>`;
 
-function expectation({ fact, value, unit = "", tolerance, also }: ExpectedFact): string {
-  const shown = (n: number) => `${amount(n)} ${html(unit)}`.trim();
-  return `<li><p class="given">${html(fact)}</p>${value === undefined ? "" : `<p>Right: <strong>${tolerance ? `${shown(value - tolerance)} to ${shown(value + tolerance)}` : `exactly ${shown(value)}`}</strong>${
-    tolerance ? ` <small>${shown(value)} ± ${shown(tolerance)}</small>` : ""}</p>`}${also?.length ? `<p>Also right:</p><ul>${also.map((one) => `<li>${html(one)}</li>`).join("")}</ul>` : ""}</li>`;
-}
-const expectations = (expects: ExpectedFact[]) => `<section><h2>A right answer says</h2><ul class="plain">${expects.map(expectation).join("")}</ul></section>`;
+const picture = (base: string, name: string, label: string) => `<figure><img src="${base}/pictures/${name}" alt="${html(label)}"></figure>`;
+const sourcesOf = ({ sources }: StudyQuestion, base: string) => `<section><h2>Where it stands</h2>${sources.map(({ revision, title, page, picture: name }) =>
+  `<p>${html(title)}, page ${html(page)} <small>${html(revision)}</small></p>${name ? picture(base, name, `Page ${page}`) : "<p>No picture of this page.</p>"}`).join("") || "<p>No source.</p>"}</section>`;
+const sendPicture = (c: Context, bytes: Buffer) => c.body(new Uint8Array(bytes), 200, { "Content-Type": "image/png" });
 
 function questionBody(one: StudyQuestion, { source: { budget }, overBudget }: Draft, base: string): string {
-  const picture = (name: string, label: string) => `<img src="${base}/pictures/${name}" alt="${html(label)}">`;
   return `<section><h2>Question, as every model gets it</h2><blockquote>${html(one.text)}</blockquote></section>
 ${expectations(one.expects)}
-<section><h2>Where it stands</h2>${one.sources.map(({ revision, title, page, picture: name }) =>
-    `<figure><figcaption>${html(title)}, page ${html(page)} <small>${html(revision)}</small></figcaption>${name ? picture(name, `Page ${page}`) : "<p>No picture of this page.</p>"}</figure>`).join("") || "<p>No source.</p>"}</section>
+${sourcesOf(one, base)}
 <section><h2>Verified material</h2><p>In one of three runs the model gets this in place of what the app finds. It must be right, and say no more than the sources do.</p>
 <p${overBudget.includes(one.id) ? ' class="over"' : ""}><small>${plural(charactersOf(one.verified.data), "character")} of at most ${amount(budget.characters)}, ${plural(one.verified.pictures.length, "picture")} of at most ${amount(budget.pictures)}</small></p>
-${readable(one.verified.data)}${one.verified.pictures.map((name, index) => `<figure>${picture(name, `Picture ${index + 1} of the verified material`)}</figure>`).join("")}</section>`;
+${readable(one.verified.data)}${one.verified.pictures.map((name, index) => picture(base, name, `Picture ${index + 1} of the verified material`)).join("")}</section>`;
 }
 
 const consults = { yes: "Yes", no: "No", either: "Either is right" };
@@ -102,22 +78,32 @@ const chatBody = (one: ChatCheck, { source: { app } }: Draft) => `<section><h2>M
 <section><h2>Should Relay consult ${html(app.name)}?</h2><p>${consults[one.consults]}</p></section>
 ${expectations(one.expects)}`;
 
-/** Questions and chat checks together, in the order of the review. */
-const items = (draft: Draft) => [...draft.questions, ...draft.chats];
+/** Questions and chat checks together, in the order of the review. Of a frozen study only those with a corrected fact. */
+const items = (draft: Draft) => [...draft.questions, ...draft.chats].filter(({ id }) => !draft.differs || draft.differs.facts.includes(id));
 const open = (draft: Draft) => items(draft).filter(({ id }) => draft.reviews.get(id)!.decision === null);
 
-function item(draft: Draft, id: string, base: string): string | undefined {
+function item(draft: Draft, id: string, base: string, kept?: Frozen): string | undefined {
   const all = items(draft), index = all.findIndex((one) => one.id === id), one = all[index];
   if (!one) return undefined;
   const { stamp, decision } = draft.reviews.get(id)!, to = (other: typeof one | undefined, label: string) => other ? `<a href="${base}/items/${other.id}">${label}</a>` : "";
   return page(`${"verified" in one ? "Question" : "Chat check"} ${id}`, `<p>${state(decision)} · ${kinds[one.kind]}${"heldOut" in one && one.heldOut ? " · Held out" : ""}</p>
 <nav><a href="${base}">List</a>${to(all[index - 1], "Previous")}${to(all[index + 1], "Next")}<small>${index + 1} of ${all.length}</small></nav>
-<article>${"verified" in one ? questionBody(one, draft, base) : chatBody(one, draft)}</article>
+<article>${kept ? expectations([...kept.questions, ...kept.chats].find((other) => other.id === id)!.expects, "Until now a right answer said") : ""}${"verified" in one ? questionBody(one, draft, base) : chatBody(one, draft)}</article>
 <form class="decide" method="post"><input type="hidden" name="stamp" value="${stamp}">
 <button name="decision" value="confirmed">Confirm</button><button name="decision" value="needs a change">Needs a change</button></form>`);
 }
 
+/** A frozen study with corrected facts. */
+function corrections(draft: Draft, base: string): string {
+  const all = items(draft), waiting = open(draft), blocked = all.some(({ id }) => draft.reviews.get(id)!.decision !== "confirmed");
+  return page("Correct what a right answer says", `<p class="lead">In a frozen study only this can change. The questions, the answers and the grades so far stay, and the report shows the result by the old facts and by the new.</p>
+<ul>${all.map(({ id }) => `<li><a href="${base}/items/${id}">${id}</a> ${state(draft.reviews.get(id)!.decision)}</li>`).join("")}</ul>${waiting.length ? `<p><a class="button" href="${base}/items/${waiting[0].id}">Review ${waiting[0].id}</a></p>` : ""}
+<section><h2>Freeze the correction</h2><p>The answers to these questions then need a new verdict. A run that is not over cannot go on after this.</p>${blocked ? "<p><strong>You can freeze it once each correction is confirmed.</strong></p>"
+    : `<form method="post" action="${base}/freeze"><button name="fingerprint" value="${draft.fingerprint}">Freeze the correction</button></form>`}</section>`);
+}
+
 function overview(draft: Draft, base: string): string {
+  if (draft.differs) return corrections(draft, base);
   const { questions, chats, reviews, source, overBudget, fingerprint } = draft, waiting = open(draft), of = (wanted: Decision) => [...reviews.values()].filter(({ decision }) => decision === wanted).length;
   const table = (name: string, rows: Array<StudyQuestion | ChatCheck>) => rows.length ? `<section><h2>${name}</h2><table><thead><tr><th scope="col">Id</th><th scope="col">Kind</th><th scope="col">Review</th></tr></thead><tbody>${rows.map((one) =>
     `<tr><th scope="row"><a href="${base}/items/${one.id}">${one.id}</a></th><td>${kinds[one.kind]}${"heldOut" in one && one.heldOut ? " <small>Held out</small>" : ""}</td><td>${state(reviews.get(one.id)!.decision)}${
@@ -131,24 +117,25 @@ ${waiting.length ? `<p><a class="button" href="${base}/items/${waiting[0].id}">R
 ${table("Questions", questions)}${table("Chat checks", chats)}
 <section><h2>Where the evidence comes from</h2><dl><dt>App</dt><dd>${html(source.app.name)} at ${html(source.app.serverUrl)}</dd>${calls.map(([name, { operation, arguments: given }]) =>
     `<dt>${name}</dt><dd>${html(operation)} <small>${html(JSON.stringify(given))}</small></dd>`).join("")}<dt>Most that a model gets with a question</dt><dd>${plural(source.budget.characters, "character")} and ${plural(source.budget.pictures, "picture")}</dd></dl></section>
-<section><h2>Freeze</h2><p>After the freeze these questions, the verified material and the source stay as they are. A change then needs a new study.</p>${blocked ? `<p><strong>${blocked}</strong></p>`
+<section><h2>Freeze</h2><p>After the freeze these questions, the verified material and the source stay as they are. Only what a right answer says can still be corrected. Any other change needs a new study.</p>${blocked ? `<p><strong>${blocked}</strong></p>`
     : `<form method="post" action="${base}/freeze"><button name="fingerprint" value="${fingerprint}">Freeze the study</button></form>`}</section>`);
 }
 
-/** Serves the review of a study that is not frozen. `frozen` comes when the user has frozen it there and has the answer. */
+const text = async (c: Context, name: string) => String((await c.req.parseBody())[name]);
+
+/** Serves the review of a study that is not frozen, or of a correction to one that is. `frozen` comes when the user has frozen it there and has the answer. */
 export async function confirmPage(study: Study): Promise<{ address: string; frozen: Promise<Frozen>; close(): void }> {
   let done: (frozen: Frozen) => void;
   const frozen = new Promise<Frozen>((resolve) => { done = resolve; });
-  const text = async (c: Context, name: string) => String((await c.req.parseBody())[name]);
   const { address, close } = await local((base) => new Hono<{ Bindings: HttpBindings }>()
     .get("/", (c) => c.html(overview(study.draft(), base)))
     .get("/items/:id", (c) => {
-      const shown = item(study.draft(), c.req.param("id"), base);
+      const shown = item(study.draft(), c.req.param("id"), base, study.frozen());
       return shown ? c.html(shown) : c.notFound();
     })
     .get("/pictures/:name", (c) => {
-      const picture = study.draft().pictures.get(c.req.param("name"));
-      return picture ? c.body(new Uint8Array(picture), 200, { "Content-Type": "image/png" }) : c.notFound();
+      const bytes = study.draft().pictures.get(c.req.param("name"));
+      return bytes ? sendPicture(c, bytes) : c.notFound();
     })
     .post("/items/:id", async (c) => {
       const decision = await text(c, "decision"), id = c.req.param("id");
@@ -166,18 +153,103 @@ export async function confirmPage(study: Study): Promise<{ address: string; froz
   return { address, frozen, close };
 }
 
-const style = `${shared}body{max-width:60rem}
-nav{display:flex;flex-wrap:wrap;gap:1rem;margin:.75rem 0 1rem}nav small{margin-left:auto}
-article section:first-child h2{margin-top:0}article h2{font-size:1.05rem;margin:1.75rem 0 .5rem}
-blockquote,.given{white-space:pre-wrap}blockquote{border-left:3px solid var(--line);padding-left:.8rem;font-size:1.1rem}
-.plain{list-style:none}.plain>li+li{margin-top:.75rem}ul:not(.plain),ol{padding-left:1.5rem}
-dl{margin:0}dt{color:var(--soft);font-size:.85rem;margin-top:.5rem}dd{margin:0}dd dl,dd ol{border-left:1px solid var(--line);padding-left:.9rem}dd ol{padding-left:2rem}
-figure{margin:.75rem 0}img{display:block;max-width:100%;height:auto;margin-top:.4rem;border:1px solid var(--line);background:#fff}
-table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.5rem .75rem .5rem 0;border-top:1px solid var(--line)}thead th{border:0;font-size:.85rem;color:var(--soft);font-weight:400}
-.state{white-space:nowrap}.over{color:var(--wrong);font-weight:600}.over small{color:inherit}
-button,.button{display:inline-block;font:inherit;font-weight:600;padding:.55rem 1.1rem;border:1.5px solid var(--ink);border-radius:.45rem;background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}
-button[value=confirmed],.button,button[name=fingerprint]{background:var(--ink);color:var(--page)}
-:focus-visible{outline:3px solid var(--right);outline-offset:2px}
-.decide{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:.75rem;padding:.8rem 0;background:var(--page);border-top:1px solid var(--line)}
-code{font-size:1rem}main>p+p,main>section{margin-top:.75rem}
-`;
+function asked(run: StudyRun, models: StudyModels, base: string): string {
+  const { stamp, parts, sends, estimate, spentUsd } = run.asking(models), before = run.permissions(), left = [...run.outcomes().values()].filter(({ state }) => state === "not run").length;
+  return page(`Allow run ${run.plan.id}?`, `<p class="lead">${before.length ? `This run has spent ${dollars(spentUsd)}. ${plural(left, "answer")} of ${run.plan.places.length} were not asked for yet.` : "Nothing has been sent yet. Nothing is sent before you allow it."}</p>
+<section><h2>Who gets it</h2><table><thead><tr><th scope="col">Company</th><th scope="col">Model</th><th scope="col">Answers</th><th scope="col">Pictures</th></tr></thead><tbody>${parts.map(({ company, model, places, pictures }) =>
+    `<tr><th scope="row">${html(company)}</th><td>${html(model)}</td><td>${places}</td><td>${pictures ? "Gets the pictures of its questions" : "Gets no pictures"}</td></tr>`).join("")}</tbody></table></section>
+<section><h2>What each request holds</h2><ul>${sends.map((one) => `<li>${html(one)}</li>`).join("")}</ul></section>
+<section><h2>What the whole run can cost</h2><p>What is sent alone: at most <strong>$${estimate.inputUsd.toFixed(2)}</strong>. With the longest possible answers: at most <strong>$${estimate.atMostUsd.toFixed(2)}</strong>.</p>
+<p>Both count each byte as a token and DeepSeek at its peak price, so the real cost is usually much lower. A request holds back the most that it can cost until its answer is there. With a low limit some answers are left out as “not run”, and you can go on with a higher one.</p></section>
+${before.length ? `<section><h2>Permissions so far</h2><ul>${before.map((one) => `<li>${given(one)}</li>`).join("")}</ul></section>` : ""}
+<form class="decide" method="post" action="${base}/allow"><input type="hidden" name="stamp" value="${stamp}"><label>Limit in US dollars for the whole run <input name="maxUsd" type="number" min="0.01" step="0.01" required></label><button class="main">Allow this run</button></form>`);
+}
+
+function progress(run: StudyRun, models: StudyModels, base: string): string {
+  const { state, why: ended, maxUsd, spentUsd } = run.permission(models), counts = new Map<string, number>();
+  for (const [id, one] of run.outcomes()) {
+    const name = run.underWay.has(id) ? "Under way" : stateNames[one.state];
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return page(`Run ${run.plan.id} ${state === "given" ? "is allowed" : "has ended"}`, `<p class="lead">${dollars(spentUsd)} spent or held back${maxUsd === undefined ? "" : ` of at most $${maxUsd}`}.${ended ? ` It ended because ${endings[ended]}.` : ""}</p>
+<dl>${[...counts].map(([name, n]) => `<dt>${name}</dt><dd>${n}</dd>`).join("")}</dl><p><a class="button" href="${base}">Show how far it is now</a></p>
+<section><h2>Permissions</h2><ul>${run.permissions().map((one) => `<li>${given(one)}</li>`).join("")}</ul></section>
+${state === "given" ? `<form method="post" action="${base}/stop"><p>Requests under way still end, since they are paid for. To go on later you allow the run again.</p><p><button>Stop</button></p></form>` : ""}
+<p><small>This page ends with the command, which then says what came of the run.</small></p>`);
+}
+
+/** Serves what a run would send, for the user to allow it, and then how far it is. `allowed` comes once the run is allowed. */
+export async function permissionPage(run: StudyRun, models: StudyModels): Promise<{ address: string; allowed: Promise<void>; close(): void }> {
+  let done: () => void, open = run.permission(models).state === "given";
+  const allowed = new Promise<void>((resolve) => { done = resolve; });
+  if (open) done!();
+  const { address, close } = await local((base) => new Hono<{ Bindings: HttpBindings }>()
+    .get("/", (c) => c.html(open ? progress(run, models, base) : asked(run, models, base)))
+    .post("/allow", async (c) => {
+      const form = await c.req.parseBody();
+      run.allow(models, { stamp: String(form.stamp), maxUsd: Number(form.maxUsd || Number.NaN) });
+      open = true;
+      done();
+      return c.redirect(base, 303);
+    })
+    .post("/stop", (c) => {
+      run.stop();
+      return c.redirect(base, 303);
+    }));
+  return { address, allowed, close };
+}
+
+/** An answer as it is judged first: without what tells that it had a source. A bracket that is no mark, such as a range, stays. */
+export function withoutSources(answer: string): string {
+  const heading = [...answer.matchAll(/^[\s#*_]*sources[\s*_]*(:|$)/gim)].at(-1), list = heading ? answer.slice(heading.index) : "";
+  const listed = new Set([...list.matchAll(/\[(\d+)\]|^[\s*-]*(\d+)[.):]/gm)].map(([, marked, counted]) => marked ?? counted));
+  return (heading ? answer.slice(0, heading.index) : answer).replace(/ ?\[(\d+(?:\s*[,;–-]\s*\d+)*)\]/g, (mark, inside: string) => {
+    const numbers = inside.match(/\d+/g)!;
+    return (listed.size ? numbers.every((one) => listed.has(one)) : numbers.length === 1) ? "" : mark;
+  }).trim();
+}
+
+/** The answers that wait, by their own ids, which are random and so a random order. Every verdict comes before any look at the sources. */
+function queue(run: StudyRun): { pass: "verdict" | "support"; ids: string[]; of: number } {
+  const all = [...run.grades()], waiting = (pass: "verdict" | "support") => all.filter(([, grade]) => grade[pass] === undefined).map(([id]) => id).sort(), first = waiting("verdict");
+  return first.length ? { pass: "verdict", ids: first, of: all.length } : { pass: "support", ids: waiting("support"), of: all.length };
+}
+const choice = (name: string, options: Record<string, string>) => Object.entries(options).map(([value, label]) => `<label><input type="radio" name="${name}" value="${value}" required> ${label}</label>`).join("");
+
+function grading(study: Study, run: StudyRun, base: string): string {
+  const { pass, ids: [id], ids, of } = queue(run), left = `<small>${of - ids.length} of ${of} done</small>`;
+  // So that the user sees a permission that is not theirs.
+  const allowed = run.permissions().map((one) => `<p><small>${given(one)}</small></p>`).join("");
+  if (!id) return page("All answers are graded", `<p class="lead">The command has ended, and you can close this page. The step “report” writes the result.</p>`);
+  const place = run.plan.places.find((one) => one.id === id)!, question = study.frozen()!.questions.find((one) => one.id === place.question)!, { text: answer = "", state: how } = run.outcomes().get(id)!;
+  const shown = (body: string) => `<article><section><h2>Question</h2><blockquote>${html(question.text)}</blockquote></section>${expectations(question.expects)}<section><h2>Answer</h2><p class="given">${html(body)}</p>${how === "cut short" ? "<p><strong>It was cut off at the longest answer.</strong></p>" : ""}</section>`;
+  if (pass === "verdict") return page("Is this answer right?", `<nav>${left}</nav>${shown(withoutSources(answer) || "It holds nothing but a list.")}</article>
+<form class="decide" method="post" action="${base}/${id}"><fieldset>${choice("verdict", verdictNames)}</fieldset><button class="main">Keep this verdict</button><small>It does not change afterwards.</small></form>${allowed}`);
+  const { evidence } = run.given(place);
+  return page("Do its sources support it?", `<nav>${left}</nav>${shown(answer)}
+<section><h2>What the model was given</h2>${evidence ? `${readable(evidence.data)}${evidence.pictures.map((name, index) => picture(base, name, `Picture ${index + 1} that the model was given`)).join("")}` : "<p>No source.</p>"}</section>${sourcesOf(question, base)}</article>
+<form class="decide" method="post" action="${base}/${id}"><fieldset><legend>Page</legend>${choice("page", supports.page)}</fieldset><fieldset><legend>Conditions</legend>${choice("conditions", supports.conditions)}</fieldset>
+<label>Claims without support <input name="unsupported" type="number" min="0" step="1" required></label><button class="main">Keep this</button></form>${allowed}`);
+}
+
+/** Serves the blind grading of a run. It never tells the browser which answer had which evidence, or which model gave it. */
+export async function gradePage(study: Study, run: StudyRun): Promise<{ address: string; graded: Promise<void>; close(): void }> {
+  let done: () => void;
+  const graded = new Promise<void>((resolve) => { done = resolve; });
+  const { address, close } = await local((base) => new Hono<{ Bindings: HttpBindings }>()
+    .get("/", (c) => {
+      if (!queue(run).ids.length) c.env.outgoing.once("close", () => done());
+      return c.html(grading(study, run, base));
+    })
+    .get("/pictures/:name", (c) => /^[0-9a-f]{64}\.png$/.test(c.req.param("name")) ? sendPicture(c, study.picture(c.req.param("name"))) : c.notFound())
+    .post("/:place", async (c) => {
+      const form = await c.req.parseBody(), { verdict, page: cited, conditions } = form, unsupported = Number(form.unsupported || Number.NaN);
+      const one = verdicts.includes(verdict as Verdict) ? { verdict: verdict as Verdict }
+        : typeof cited === "string" && typeof conditions === "string" && Object.hasOwn(supports.page, cited) && Object.hasOwn(supports.conditions, conditions) && Number.isInteger(unsupported) && unsupported >= 0
+          ? { support: { page: cited, conditions, unsupported } as Support } : undefined;
+      if (!one) return c.body(null, 400);
+      run.grade(c.req.param("place"), one);
+      return c.redirect(base, 303);
+    }));
+  return { address, graded, close };
+}

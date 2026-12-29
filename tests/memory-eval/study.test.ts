@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { openStudy } from "../../server/evaluation/index.ts";
 import { checkout } from "../fixtures/builds.ts";
-import { confirmAll, inventedStudy } from "../fixtures/invented-study.ts";
+import { capturedStudy, confirmAll, inventedStudy } from "../fixtures/invented-study.ts";
 
 /** Starts the command on a study, and gives what it has shown so far. */
 function start(folder: string, ...step: string[]) {
@@ -100,4 +100,42 @@ test("nothing that the study or the app says is shown, whichever step fails, and
   copyFileSync(join(folder, "whole.json"), join(folder, "captured.json"));
   close();
   await quiet(["capture"], 1, /^The app did not answer/);
+});
+
+test("scripted models answer the example without a permission, and the answers are graded and reported, with nothing private shown", async (t) => {
+  const word = `planted-${randomUUID()}`, { folder, study } = await capturedStudy(t, ({ questions, source }) => {
+    for (const one of questions) { one.text += ` ${word}`; one.expects[0].fact += word; one.verified.data.note = word; }
+    source.app.name += word;
+    source.budget.characters = 2000;
+  });
+  const quiet = async (code: number, says: RegExp, ...step: string[]) => {
+    const { shown, ...ended } = await run(folder, ...step);
+    assert.deepEqual([ended.code, shown.includes("planted")], [code, false], shown);
+    assert.match(shown, says);
+  };
+  for (const step of [["answer", "script-text=4", "script-picture=3", "--max-usd", "5"], ["--max-usd=5"], ["answer", "--max-usd", "5"]]) await quiet(1, /^A study takes no --max-usd\. The user allows/, ...step);
+  await quiet(1, /^Name each model once/, "answer", word);
+  await quiet(1, /^One of these models is not known/, "answer", `${word}=7`);
+  await quiet(1, /^Questions with pictures: 1\./, "answer", "script-text=7");
+  await quiet(1, /^Plan a run first/, "answer");
+  await quiet(1, /^There is no answer that waits/, "grade");
+  await quiet(1, /^There is no run to report/, "report");
+  assert.equal(study.runs().length, 0);
+  await quiet(0, /^Next: answer, with each model/m);
+
+  await quiet(0, /^Planned run 1: script-text gets 4 questions; script-picture gets 3 questions, 1 with pictures\.[\s\S]*21 answers\. Answered: 20\. Unavailable: 1\. Spent \$0\.0000\.\nGraded: 0 of 20 .*\nNext: grade\.\n$/, "answer", "script-text=4", "script-picture=3");
+  await quiet(1, /has a state already/, "answer");
+  await quiet(0, /^Next: grade\.$/m);
+
+  const grading = start(folder, "grade"), address = await addressOf(grading), [graded] = openStudy(folder).runs();
+  await quiet(1, /^Another command \(process \d+\) is at work on this study/, "report");
+  const post = (id: string, form: Record<string, string>) => fetch(`${address}/${id}`, { method: "POST", headers: { Origin: new URL(address).origin }, body: new URLSearchParams(form) });
+  for (const id of graded.grades().keys()) await post(id, { verdict: graded.plan.places.find((place) => place.id === id)!.arm === "A" ? "wrong" : "right" });
+  for (const id of graded.grades().keys()) await (await post(id, { page: "right", conditions: "stated", unsupported: "0" })).text();
+  const { code, shown } = await grading.done;
+  assert.deepEqual([code, shown.includes("planted")], [0, false], shown);
+  assert.match(shown, /Graded: 20 of 20 answers have a verdict, and 20 were checked against their sources\.\nNext: report\.\n$/);
+  await quiet(0, /A, without a source: 0 good of 7 graded\.\nB, with what the app found: 6 good of 6 graded\.[\s\S]*From A to C: 7 gains, 0 regressions\./, "report");
+  assert.match(readFileSync(join(folder, "report.html"), "utf8"), /planted/, "The report is for the user alone");
+  await quiet(0, /^Next: report\.$/m);
 });

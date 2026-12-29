@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { serve } from "@hono/node-server";
-import type { Study } from "../../server/evaluation/index.ts";
+import { openStudy, type Study, type StudyModels, type StudyRun } from "../../server/evaluation/index.ts";
+import { paidModels } from "../../server/provider-budget.ts";
+import type { ProviderConnection } from "../../server/provider-connection.ts";
+import { takeEvidence } from "../../tools/memory-eval/app-source.ts";
+import { planAnswers } from "../../tools/memory-eval/answers.ts";
 import { handbook, handbookStudy } from "./memory-eval/handbook.ts";
 
 /** The example study in a private folder, with its invented app on a port of its own. `state.answer` can stand in for the app. */
@@ -30,4 +34,34 @@ export async function inventedStudy(t: TestContext) {
 
 export function confirmAll(study: Study) {
   for (const [id, { stamp }] of study.draft().reviews) study.review(id, stamp, "confirmed");
+}
+
+/** The example study with its evidence captured. A test may change `code`, which stands in for the checkout. */
+export async function capturedStudy(t: TestContext, change: (study: any) => void = () => {}) {
+  const invented = await inventedStudy(t), code = { trees: "made up", uncommitted: false };
+  invented.edit(change);
+  const reopen = () => openStudy(invented.folder, () => code), study = reopen();
+  confirmAll(study);
+  const { app, taken } = await takeEvidence(study.freeze(study.draft().fingerprint));
+  study.keep(app, taken);
+  return { ...invented, code, study, reopen };
+}
+
+/** The real models by name and price, at a made-up provider. */
+export const paidAt = (connection: ProviderConnection): StudyModels => ({ paid: paidModels(connection), free: {} });
+/** A run of the example, whose seven questions two models share. Only the second takes pictures. */
+export const planned = (study: Study, models: StudyModels, wanted = ["deepseek-flash=5", "claude-sonnet-5-6=2"]) => planAnswers(study, wanted, models);
+export const allow = (run: StudyRun, models: StudyModels, maxUsd: number) => run.allow(models, { stamp: run.asking(models).stamp, maxUsd });
+
+/** Asks for one place as Relay's agent does, but without starting it. `more` goes into the request. */
+export async function askFor(run: StudyRun, models: StudyModels, id: string, more: object = {}) {
+  const place = run.plan.places.find((one) => one.id === id)!, { prompt, pictures } = run.given(place), { provider } = run.plan.models[place.model], shown = pictures.map((picture) => picture.toString("base64"));
+  const [path, headers, body] = {
+    deepseek: () => ["/v1/chat/completions", {}, { model: place.model, stream: true, max_tokens: 8192, messages: [{ role: "user", content: prompt }] }] as const,
+    anthropic: () => ["/v1/messages?beta=true", { "anthropic-version": "2023-06-01" }, { model: place.model, stream: true, max_tokens: 8192,
+      messages: [{ role: "user", content: [{ type: "text", text: prompt }, ...shown.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/png", data } }))] }] }] as const,
+    openai: () => ["/v1/responses", {}, { model: place.model, stream: true, store: false,
+      input: [{ type: "message", role: "user", content: [{ type: "input_text", text: prompt }, ...shown.map((data) => ({ type: "input_image", image_url: `data:image/png;base64,${data}` }))] }] }] as const,
+  }[provider]();
+  return run.connect(models, id).send(provider, path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: new TextEncoder().encode(JSON.stringify({ ...body, ...more })), signal: AbortSignal.timeout(5000) });
 }
