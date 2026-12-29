@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/app_library.dart';
 import 'package:relay_flutter/app_updates.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/relay_records.dart';
 import 'package:relay_flutter/shown_page_traces.dart';
 import 'package:relay_flutter/workspace_dialogs.dart';
 
@@ -172,6 +173,30 @@ void main() {
       await tester.tap(notice);
       await tester.pumpAndSettle();
       expect(copied, '(request id: report)');
+
+      // With an app that starts sessions, saving alone says that none started.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      f.w.apps = [
+        WorkspaceApp.fromJson({
+          'id': 'helper',
+          'name': 'Helper',
+          'reportHandler': true,
+        }),
+      ];
+      await tester.tap(find.byTooltip('Record a bug or request'));
+      await tester.pump();
+      await stop();
+      expect(find.widgetWithText(OutlinedButton, 'Save only'), findsOneWidget);
+      await tester.tap(find.text('Save only'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'No session started · Report saved: bug-reports/report.json · '
+          'Click to copy its id',
+        ),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );

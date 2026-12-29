@@ -206,7 +206,8 @@ class ShellActions {
       if (saved case final result?) {
         _startNoting(w.recorder.keepRecent);
         if (_context.mounted) {
-          _showSavedReport(category, result.id, result.file);
+          final unstarted = discard == false && w.reportHandler != null;
+          _showSavedReport(category, result.id, result.file, unstarted);
         }
       } else if (discard == true) {
         _startNoting(w.recorder.keepRecent);
@@ -219,7 +220,13 @@ class ShellActions {
   }
 
   // A click on the notice copies the id in a form to paste into a request.
-  void _showSavedReport(String category, String id, String file) {
+  // [unstarted]: Save only was chosen where a session could have been started.
+  void _showSavedReport(
+    String category,
+    String id,
+    String file,
+    bool unstarted,
+  ) {
     final messenger = ScaffoldMessenger.of(_context);
     final copy = '($category id: $id)';
     messenger.showSnackBar(
@@ -234,7 +241,10 @@ class ShellActions {
                 ..hideCurrentSnackBar()
                 ..showSnackBar(SnackBar(content: Text('Copied $copy')));
             },
-            child: Text('Report saved: $file · Click to copy its id'),
+            child: Text(
+              '${unstarted ? 'No session started · ' : ''}'
+              'Report saved: $file · Click to copy its id',
+            ),
           ),
         ),
       ),

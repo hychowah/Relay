@@ -219,11 +219,11 @@ The save dialog shows the source app when known. Expand the event count
 under the description to see what the report includes. The conversation
 saved with the report is the one selected at Stop.
 With a [report form](integration.md#report-forms) configured, **Save only**
-keeps the report in Relay. The app's start button saves first and shares
-the selected report. Open it later in **Reports** to revisit each session
-or start another. If a start is unconfirmed, check the app before retrying.
-Marking solved stays manual. Deleting a report removes its links and leaves
-the receiving app's copies and sessions intact.
+keeps the report in Relay and says that no session started. The app's start
+button saves first and shares the selected report. Open it later in **Reports**
+to revisit each session or start another. If a start is unconfirmed, check the
+app before retrying. Marking solved stays manual. Deleting a report removes its
+links and leaves the receiving app's copies and sessions intact.
 
 The recording ends before the save dialog opens, so the steps of a start are
 noted apart from it, one JSON line each in `bug-reports/starts.jsonl`, also

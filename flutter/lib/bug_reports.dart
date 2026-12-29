@@ -557,7 +557,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
   );
 }
 
-/// Shows a [ReportDialog]; true when the user discards the report.
+/// Shows a [ReportDialog]; true after Discard, false after Save only.
 Future<bool?> showReportDialog(BuildContext context, WidgetBuilder builder) {
   final navigator = Navigator.of(context, rootNavigator: true);
   return navigator.push(
@@ -641,7 +641,7 @@ class _ReportDialogState extends State<ReportDialog> {
     });
     try {
       await save();
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, false);
     } catch (e) {
       notes.failed('Could not save the report.', e);
       if (!mounted) return;
@@ -842,7 +842,7 @@ class _ReportDialogState extends State<ReportDialog> {
                         icon: const Icon(Icons.delete_outline, size: 17),
                         label: const Text('Discard'),
                       ),
-                      FilledButton(
+                      (handler == null ? FilledButton.new : OutlinedButton.new)(
                         onPressed: busy ? null : saveOnly,
                         child: Text(
                           handler == null ? 'Save on server' : 'Save only',
