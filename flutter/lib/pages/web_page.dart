@@ -1347,14 +1347,43 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     spec.vpnGate?.loading('$target');
     _restoring = restoring;
     _keptPage = false;
-    _navigation = Completer<void>();
+    // Only a fresh web view has no previous site that could answer instead.
+    // The agent still needs a finished page for its presentation.
+    final first = _empty && _navigation == null && _presentationId == null;
+    final navigation = _navigation = Completer<void>();
     final reopened = restoring && await _list.reopen(text);
     if (_disposed) return;
     if (!reopened) await controller.loadRequest(target);
-    await _navigation!.future.timeout(
-      const Duration(seconds: 30),
-      onTimeout: _vpn ? () => throw _vpnFailed('no answer in 30 s.') : null,
-    );
+    try {
+      await navigation.future.timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      // A file can hold up onPageFinished long after the site has answered.
+      // End only the wait here. The real finish still reads and records it.
+      final arrived = first && await _documentArrived();
+      if (navigation.isCompleted) return navigation.future;
+      if (arrived && navigation == _navigation) {
+        _empty = false;
+        navigation.complete();
+        return;
+      }
+      if (_vpn) throw _vpnFailed('no answer in 30 s.');
+      rethrow;
+    }
+  }
+
+  Future<bool> _documentArrived() async {
+    try {
+      final page = await pageJson(
+        controller,
+        '$_observePage;JSON.stringify({address:location.href,state:document.readyState})',
+      ).timeout(const Duration(seconds: 1)) as Map;
+      final address = _historyAddress(_url);
+      return address != null &&
+          (page['state'] == 'interactive' || page['state'] == 'complete') &&
+          _historyAddress(page['address']) == address;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
@@ -1373,6 +1402,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     if (action == 'highlight') await _highlight('yellow');
     if (pdf && pdfActions.contains(action)) await _pdf<void>(action);
   }
+
+  @override
+  Future<Json> presentOnCurrentView(Json command) =>
+      present({...command, 'expectedGeneration': _generation});
 
   @override
   Future<Json> present(Json command) async {

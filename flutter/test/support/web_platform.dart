@@ -81,7 +81,7 @@ class TestController extends PlatformWebViewController {
   @override
   Future<Object> runJavaScriptReturningResult(String javaScript) async {
     resultScripts.add(javaScript);
-    return javaScript.contains('filesWaiting')
+    return javaScript.contains('document.readyState')
         ? (load == null ? await Completer<Object>().future : jsonEncode(load))
         : javaScript.endsWith(')(false)')
         ? password

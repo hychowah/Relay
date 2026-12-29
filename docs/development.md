@@ -148,8 +148,13 @@ screen. A **picture** event marks when each was taken and names its file.
 
 The recording also notes how far each Browser page's load gets: **load
 started**, then **load finished**, **load failed**, or **load cut off** when
-the page closed first, as when a reload reaches its 30-second limit. Every
-five seconds in between, **load waiting** gives the time so far, the web
+the page closed first. After 30 seconds on the first load in a fresh web
+view, including a restored tab, Relay gives the document a second to answer.
+If its address matches the tab's and it is `interactive` or `complete`, the
+page stays open while its files finish loading. A page the agent asks to
+show still has to finish in time.
+
+Every five seconds during a load, **load waiting** gives the time so far, the web
 view's own percentage, and what the document on screen answers: its address,
 its state, when its site answered (`answeredMs`), and how many files have come
 and which have not (`waitingFor`, the first 10, without query or fragment). An
