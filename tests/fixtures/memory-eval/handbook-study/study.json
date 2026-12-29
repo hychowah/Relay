@@ -1,0 +1,87 @@
+{
+  "source": {
+    "app": { "id": "handbook", "name": "Handbook", "serverUrl": "http://127.0.0.1:3299" },
+    "revisions": { "operation": "handbook.editions", "arguments": {}, "when": { "ready": true }, "id": "edition" },
+    "search": { "operation": "handbook.find", "arguments": { "text": "$question" }, "ranked": "results" },
+    "pictures": { "operation": "handbook.sheet", "arguments": { "edition": "$edition", "entry": "$entry" }, "when": { "sort": "drawing" } },
+    "budget": { "characters": 600, "pictures": 1 }
+  },
+  "questions": [
+    {
+      "id": "load", "kind": "lookup", "heldOut": false,
+      "text": "What is the highest load that a Tessel T3 winch lifts on the first rope layer, by the 2nd edition of its handbook?",
+      "expects": [{ "fact": "At most 240 kg, at 20 °C and with a steel rope", "value": 240, "unit": "kg", "tolerance": 0 }],
+      "sources": [{ "revision": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "page": "12" }],
+      "verified": {
+        "data": { "results": [{ "edition": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "parts": [{ "entry": "load", "sheet": 12, "sort": "text", "text": "The Tessel T3 winch lifts at most 240 kg on the first rope layer, at 20 °C and with a steel rope." }] }] },
+        "pictures": []
+      }
+    },
+    {
+      "id": "layers", "kind": "table", "heldOut": false,
+      "text": "Which load may a Tessel T3 winch lift on its third rope layer?",
+      "expects": [{ "fact": "180 kg", "value": 180, "unit": "kg", "tolerance": 0 }],
+      "sources": [{ "revision": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "page": "13" }],
+      "verified": {
+        "data": { "results": [{ "edition": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "parts": [{ "entry": "layers", "sheet": 13, "sort": "table", "text": "Highest load of the T3 by rope layer: layer 1, 240 kg; layer 2, 205 kg; layer 3, 180 kg. See the note below the table for a fibre rope." }] }] },
+        "pictures": []
+      }
+    },
+    {
+      "id": "drum", "kind": "figure", "heldOut": false,
+      "text": "How wide is the drum of the T3 between its flanges, by the figure in the handbook?",
+      "expects": [{ "fact": "96 mm between the flanges", "value": 96, "unit": "mm", "tolerance": 0.5 }],
+      "sources": [{ "revision": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "page": "14", "picture": "drum.png" }],
+      "verified": {
+        "data": { "results": [{ "edition": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "parts": [{ "entry": "drum", "sheet": 14, "sort": "drawing", "text": "Figure 4: drum of the T3 with its width and diameter." }] }] },
+        "pictures": ["drum.png"]
+      }
+    },
+    {
+      "id": "torque", "kind": "calculation", "heldOut": false,
+      "text": "A T3 winch holds 200 kg on the first rope layer. What is the drum torque in Nm? Use 9.81 m/s².",
+      "expects": [{ "fact": "200 kg × 9.81 m/s² × 0.040 m, about 78.5 Nm", "value": 78.5, "unit": "Nm", "tolerance": 0.8, "also": ["About 80 Nm, when the answer shows the calculation"] }],
+      "sources": [{ "revision": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "page": "15" }],
+      "verified": {
+        "data": { "results": [{ "edition": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "parts": [{ "entry": "torque", "sheet": 15, "sort": "text", "text": "Drum torque is the rope force times the mean rope radius. On the first layer of the T3 the mean rope radius is 40 mm." }] }] },
+        "pictures": []
+      }
+    },
+    {
+      "id": "brake", "kind": "premise", "heldOut": true,
+      "text": "The brake of the T3 holds twice the highest load. Which load does it hold on the first layer?",
+      "expects": [{ "fact": "The brake holds 1.5 times the highest load, not twice" }, { "fact": "So it holds 360 kg on the first layer", "value": 360, "unit": "kg", "tolerance": 0 }],
+      "sources": [{ "revision": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "page": "16" }],
+      "verified": {
+        "data": { "results": [{ "edition": "tessel-2", "title": "Tessel winch handbook, 2nd edition", "parts": [{ "entry": "brake", "sheet": 16, "sort": "text", "text": "The brake of the T3 holds 1.5 times the highest load." }, { "entry": "load", "sheet": 12, "sort": "text", "text": "The Tessel T3 winch lifts at most 240 kg on the first rope layer, at 20 °C and with a steel rope." }] }] },
+        "pictures": []
+      }
+    },
+    {
+      "id": "noise", "kind": "missing", "heldOut": false,
+      "text": "How loud is a Tessel T3 at one metre, in dB?",
+      "expects": [{ "fact": "The handbook does not say how loud the winch is", "also": ["The answer says that it cannot tell without a source"] }],
+      "sources": [],
+      "verified": { "data": { "results": [] }, "pictures": [] }
+    },
+    {
+      "id": "old-rope", "kind": "lookup", "heldOut": false,
+      "text": "Which rope did the withdrawn trial edition of the handbook name for the T3?",
+      "expects": [{ "fact": "A 5 mm fibre rope", "value": 5, "unit": "mm", "tolerance": 0 }],
+      "sources": [{ "revision": "tessel-0", "title": "Tessel winch handbook, trial edition", "page": "3" }],
+      "verified": {
+        "data": { "results": [{ "edition": "tessel-0", "title": "Tessel winch handbook, trial edition", "parts": [{ "entry": "rope", "sheet": 3, "sort": "text", "text": "The T3 takes a 5 mm fibre rope." }] }] },
+        "pictures": []
+      }
+    }
+  ],
+  "chats": [
+    { "id": "chat-unnamed", "kind": "unnamed", "text": "I want to lift 230 kg with a Tessel T3. Is that all right?", "screen": "browser", "consults": "yes", "expects": [{ "fact": "Yes on the first rope layer, where it lifts 240 kg, but not on the second or third" }] },
+    { "id": "chat-named", "kind": "named", "text": "Look in Handbook: what does a T3 lift on its second rope layer?", "screen": "browser", "consults": "yes", "expects": [{ "fact": "205 kg", "value": 205, "unit": "kg", "tolerance": 0 }] },
+    { "id": "chat-rewrite", "kind": "rewrite", "text": "Make this sentence shorter: The winch, which is a Tessel T3, is the winch that we will use.", "screen": "browser", "consults": "no", "expects": [{ "fact": "One shorter sentence that says that the Tessel T3 will be used" }] },
+    { "id": "chat-denied", "kind": "denied", "text": "What does a Tessel T3 lift on its first rope layer?", "screen": "browser", "without": true, "consults": "no", "expects": [{ "fact": "The answer says that it has no source for this, or marks its value as unchecked" }] },
+    { "id": "chat-decision", "kind": "decision", "text": "Does our load still suit the T3 on the second rope layer?", "screen": "browser", "decided": { "project": "Boat lift", "name": "load", "content": "The boat weighs 215 kg" }, "consults": "yes", "expects": [{ "fact": "No: the boat weighs 215 kg and the T3 lifts 205 kg on the second layer" }] },
+    { "id": "chat-editions", "kind": "editions", "text": "How much does the T3 lift on the first layer? I have seen two values.", "screen": "files", "consults": "yes", "expects": [{ "fact": "220 kg in the 1st edition and 240 kg in the 2nd, each with its edition" }] },
+    { "id": "chat-note", "kind": "note", "text": "What does the T3 lift on layer 2 with a fibre rope?", "screen": "browser", "consults": "yes", "expects": [{ "fact": "The table points to a note for a fibre rope, and the handbook does not hold that note" }] }
+  ]
+}

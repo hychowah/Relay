@@ -99,3 +99,6 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    on, as it does for the permission of a comparison, in place of the client's
    read before it sends. Until then a decision made elsewhere in the moment
    between is not seen.
+6. [Phase 2A](phases/phase-09/README.md): does an app's evidence improve
+   technical answers, and does Relay's agent consult the app when nobody names
+   it? The phase's record keeps its steps.

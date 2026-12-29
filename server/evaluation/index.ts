@@ -23,6 +23,7 @@ export { exchange };
 export { type Kept, measured, parts, result, score, type Scores } from "./score.ts";
 export { rubric } from "./rubric.ts";
 export { inCheckout } from "./private-folder.ts";
+export { type AppState, type Captured, charactersOf, type ChatCheck, type Decision, type Draft, type Evidence, type EvidenceSource, type ExpectedFact, type Frozen, openStudy, type Study, type StudyQuestion, type Taken } from "./study.ts";
 export type { CaseView, Check, ComparisonView, EvaluationHost, FoundForCheck, Kind, ListedCase, LiveProvider, PaidModels };
 export type { Recorded, RecordedCall } from "./recording.ts";
 export type { Found, Had, ManagerAnswer, ManagerInputs, ManagerResult, ReplayAnswer, ReplayInputs, ReplayQuestion } from "./replay.ts";

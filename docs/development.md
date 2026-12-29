@@ -544,6 +544,9 @@ under way counts at its worst case, so leave room for four conversations.
 After a refusal no new paid run starts: with that provider, or at the limit
 with any.
 
+After a change to the command, to comparisons, to studies or to the interface of
+`server/memory/`, also run the tests that start Relays or sides, which `npm test` leaves out: `node --import tsx --test tests/memory-eval/*.test.ts`.
+
 ### Compare on your own test cases
 
 Two versions of memory on the [cases](#answers-marked-wrong) that you have
@@ -708,8 +711,53 @@ results that used the value or say it. A deleted chat takes those that used a me
 neither, and the next start of this one catches up. A change to what an
 attempt was given, such as Trash or another project for the question, ends it.
 
-After a change to the command, to comparisons or to the interface of
-`server/memory/`, also run the tests that start Relays or sides, which `npm test` leaves out: `node --import tsx --test tests/memory-eval/*.test.ts`.
+### Test whether an app's evidence helps
+
+A study asks whether a model answers better with what a connected app finds,
+and whether Relay's agent consults that app by itself. Its questions are
+reviewed by a person and frozen before any answer exists. So far the command
+goes as far as the app's evidence; it asks no model and costs nothing.
+
+A study is a folder of your own with a `study.json`, outside any Git checkout
+and open to your account only (`chmod 700`). The example in
+`tests/fixtures/memory-eval/handbook-study` uses an invented app:
+
+```sh
+cp -r tests/fixtures/memory-eval/handbook-study ~/handbook-study && chmod 700 ~/handbook-study
+node --import tsx tests/fixtures/memory-eval/handbook.ts    # keep it running, and go on in another terminal
+node --import tsx tools/memory-eval.ts --study ~/handbook-study            # what stands, and what is next
+node --import tsx tools/memory-eval.ts --study ~/handbook-study confirm    # review and freeze
+node --import tsx tools/memory-eval.ts --study ~/handbook-study capture    # get the app's evidence
+```
+
+- **`confirm`** prints the address of a page. It shows each question with what a
+  right answer says, the accepted range worked out, the source pages and the
+  verified material, and each chat check. **Confirm** holds for what the page
+  showed: any later change to that question or its pictures undoes it, and no
+  other. **Freeze** needs everything confirmed and all verified material within
+  the budget. It prints a fingerprint of questions, chat checks, source and
+  pictures. Note that down outside the study before the first answer, since it
+  shows any later change. From then on `study.json` is no longer read.
+- **`capture`** asks the app each question once, in the question's own words, and
+  then all again. It keeps the whole answer, and as evidence the first passages
+  that fit the budget whole, with the pictures of those that have one. No
+  passage is a miss, which is kept too. A question whose source revision the app
+  no longer has is unavailable. When an answer, a revision or an operation
+  changed in between, or the app failed, nothing is kept. Run again, `capture`
+  changes nothing and says to how many questions the app gives another answer today.
+
+The command prints ids, counts and states, so put nothing private in an id. The page is
+served on 127.0.0.1 only, under a random key that holds until the command ends.
+With Relay in WSL, open the same address in a browser on Windows. Who has the
+address can read the study and decide on it, and so can any program under your
+account, which can open the folder itself.
+
+What `study.json` holds is typed and explained in `server/evaluation/study.ts`
+(`StudyQuestion`, `ChatCheck`, `EvidenceSource`), and an entry with a fault is
+named by its place. `source` says how to ask the app: its address, the operation
+that lists its revisions, its search, its pictures and the budget. The rest of
+the folder is Relay's: `reviews.json`, `frozen/1.json`, `captured.json` and
+`pictures-kept/`, where a picture is called by its hash.
 
 ## Flutter client
 

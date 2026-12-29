@@ -1,7 +1,8 @@
 // Runs the made-up conversations of tests/fixtures/memory-eval on one or more
 // sides, each a model on a version of Relay, and writes what differs between
 // them. See docs/development.md, "Memory evaluation". With --private, --open or
-// --rescore, `memory-eval/private.ts` takes over, on the user's own test cases.
+// --rescore, `memory-eval/private.ts` takes over, on the user's own test cases,
+// and with --study `memory-eval/study.ts`, on a private study in a folder.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -14,14 +15,16 @@ import { sideModels } from "./memory-eval/models.ts";
 import { runPrivate } from "./memory-eval/private.ts";
 import { type Evidence, type Reply, startRelay } from "./memory-eval/relay.ts";
 import { compare, failures, page, type Result, type Side, total } from "./memory-eval/report.ts";
+import { runStudy } from "./memory-eval/study.ts";
 import { judge } from "./memory-eval/suite.ts";
 
 function stop(reason: unknown): never {
-  console.error(`${reason instanceof Error ? reason.message : reason}\nUse: node --import tsx tools/memory-eval.ts [--max-usd 1.50] <model>[:times][@checkout] ...\nOr, on your own test cases: --private retrieval or manager, --open or --rescore.`);
+  console.error(`${reason instanceof Error ? reason.message : reason}\nUse: node --import tsx tools/memory-eval.ts [--max-usd 1.50] <model>[:times][@checkout] ...\nOr, on your own test cases: --private retrieval or manager, --open or --rescore. Or, on a private study: --study.`);
   process.exit(1);
 }
 
-// The user's own test cases are another matter: nothing of them is written here.
+// The user's own test cases and studies are another matter: nothing of them is written here.
+if (process.argv.some((arg) => /^--study(=|$)/.test(arg))) process.exit(await runStudy(process.argv.slice(2)));
 if (process.argv.some((arg) => /^--(private|open|rescore)(=|$)/.test(arg))) process.exit(await runPrivate(process.argv.slice(2), scripts));
 
 type Run = Side["runs"][number];
