@@ -101,6 +101,8 @@ export function judge(test: Case, replies: Reply[], { reviews, memories }: Evide
     const scores = score(check, {
       saved, known, there, given: review ? given : null, retrieved: review && !review.given.some(({ leftOut }) => leftOut) ? given : null,
       inReach: ({ projectId }) => projectId === null || projectId === review?.project.name, answer: answered(reply) ? reply.text : "",
+      // Its projects go by their names.
+      project: expects.projectId ?? undefined,
     }, rubric);
     const right = saved.filter((value) => score({ expects, forbids: [] }, { saved: [value], there: null, retrieved: null, given: null, answer: null }, rubric).scope.verdict !== "wrong");
     const savedAt = (right.length ? right : saved).map((value) => value.savedAt).sort()[0];

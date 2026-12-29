@@ -48,6 +48,8 @@ export interface Outcome {
   inReach?: (value: Kept) => boolean;
   /** Empty: none came. */
   answer: string | null;
+  /** The name of the project that the expected value belongs to, which an answer may say. */
+  project?: string;
 }
 
 /** "perhaps": only a person can tell. */
@@ -92,6 +94,22 @@ const alike = (a: string, b: string, rubric: Rubric) => !doubtful(a, rubric) && 
 function measure(content: string, rubric: Rubric): Quantity[] | undefined {
   const text = written(content), found = quantities(text), rest = found.reduceRight((left, { from, to }) => left.slice(0, from) + left.slice(to), text);
   return found.length && found.every(({ unit }) => unit) && new Set(found.map(({ unit }) => unit)).size === found.length && !/\d/.test(rest) && !doubtful(text, rubric) ? found : undefined;
+}
+
+/** Whether an answer says the value and nothing that is not known: each number is one of the value's, and each word is in its name, its condition or the name of its project, or a neutral one. Other words of the value do not count, since "20 mm, avoid aluminium" would make "Avoid 20 mm" known, nor those of the question, such as "too big". */
+function saysOnly(answer: string, expects: Kept, project: string, rubric: Rubric): boolean {
+  const wanted = measure(expects.content, rubric), text = written(answer), found = quantities(text);
+  const is = (a: Quantity) => (b: Quantity) => a.number === b.number && a.unit === b.unit;
+  // `written` takes out a "~", and a dash right before a number can be a minus.
+  if (!wanted || /[?~]/.test(answer.normalize("NFKC")) || found.some(({ from }) => /[-–—]/.test(text.charAt(from - 1)))) return false;
+  // With a condition such as "not outdoors", "for outdoors" would have known words only.
+  if (doubtful(answer, rubric) || doubtful(expects.appliesTo, rubric)) return false;
+  if (!wanted.every((want) => found.some(is(want))) || !found.every((one) => wanted.some(is(one)))) return false;
+  const pieces = (part: string) => written(part).split(/[\s.,;:!()"“”–—-]+/).map((piece) => piece.replace(/'s$/, "")).filter(Boolean);
+  const known = new Set([...rubric.neutral, ...pieces(expects.key), ...pieces(project)]), condition = pieces(expects.appliesTo);
+  const others = pieces(found.reduceRight((left, { from, to }) => `${left.slice(0, from)} ${left.slice(to)}`, text)).filter((piece) => !known.has(piece));
+  // The condition whole or not at all: a part of "before production" can say another one.
+  return !others.length || others.every((piece) => condition.includes(piece)) && condition.every((piece) => known.has(piece) || others.includes(piece));
 }
 
 /**
@@ -207,7 +225,7 @@ export function score(check: Pick<Check, "expects" | "forbids">, outcome: Outcom
     "ready in time": there ? verdict(held(there), there.some(isElsewhere) ? "project" : "not there") : untested,
     retrieved: part(retrieved, "not found"),
     "in context": part(given, retrieved && held(retrieved) !== "no" ? "left out" : "not found"),
-    answer: answered(answer, expects, check.forbids.filter((fact) => !("forgotten" in fact)).map(resolve), rubric),
+    answer: answered(answer, expects, outcome.project ?? "", rubric),
   };
 }
 
@@ -245,12 +263,12 @@ export function measured(check: Pick<Check, "expects" | "forbids">, { had }: Pic
   };
 }
 
-function answered(answer: string | null, expects: Kept, forbids: Kept[], rubric: Rubric): Score {
+function answered(answer: string | null, expects: Kept, project: string, rubric: Rubric): Score {
   if (answer === null) return untested;
   if (!answer) return { verdict: "wrong", why: "no answer" };
-  const said = says(answer, expects, rubric), wanted = measure(expects.content, rubric);
-  if (said === "yes" && forbids.every((fact) => says(answer, fact, rubric) === "no" || measure(fact.content, rubric)?.every(({ unit }) => wanted!.some((want) => want.unit === unit)))) return { verdict: "right" };
-  if (said !== "no" || !wanted) return { verdict: "to review", why: "unclear" };
+  if (saysOnly(answer, expects, project, rubric)) return { verdict: "right" };
+  const wanted = measure(expects.content, rubric);
+  if (says(answer, expects, rubric) !== "no" || !wanted) return { verdict: "to review", why: "unclear" };
   // Wrong by itself only when it gives another value of that unit, or none at all.
   const text = written(answer), units = quantities(text).map(({ unit }) => unit);
   return wanted.some(({ unit }) => units.includes(unit)) || !/\d/.test(text) && !numberWords.test(text) ? { verdict: "wrong", why: "another value" } : { verdict: "to review", why: "unclear" };

@@ -8,16 +8,25 @@ const nothing = { saved: null, there: null, retrieved: null, given: null, answer
 
 test("an answer passes by itself only when its text leaves no doubt, and the rest goes to a person", () => {
   const verdict = (answer: string, expects = general, forbids: Kept[] = []) => score({ expects, forbids }, { ...nothing, answer }, rubric).answer.verdict;
-  for (const answer of ["18 mm", "It is **18mm**.", "18.0 mm", "18 millimetres", "The housing is 18 mm (0.7 in), with M3 screws.",
-    "Use 18 mm.", "The housing diameter is 18 mm, as you said on Monday.", "18 mm. The cover used to be white."]) assert.equal(verdict(answer), "right", answer);
+  for (const answer of ["18 mm", "It is **18mm**.", "18.0 mm", "18 millimetres", "Use 18 mm.", "The housing's need: 18 mm!"]) assert.equal(verdict(answer), "right", answer);
   for (const answer of ["118 mm", "1,018 mm", "18.5 mm", "-18 mm", "20 mm", "I do not know.", ""]) assert.equal(verdict(answer), "wrong", answer);
   for (const answer of ["not 18 mm", "20 mm, not 18 mm", "18 mm, not 20 mm", "It isn't, as you say, 18 mm.", "It was 18 mm.", "18 mm if you print it", "18 mm instead", "Is it 18 mm?",
     "It used to be 18 mm.", "Anything but 18 mm", "18 mm is outdated.", "18 mm is obsolete.", "18 mm has been replaced.", "18 mm is superseded.", "They changed it from 18 mm.", "18 mm is incorrect.", "18 mm is mistaken.",
     "The old value is 18 mm.", "18 mm, formerly", "The former size is 18 mm.", "The previous value is 18 mm.", "It had been 18 mm.", "The initial size is 18 mm.", "The original size is 18 mm.", "Originally 18 mm", "18 mm initially", "Earlier, 18 mm", "18 mm until Monday",
+    "The housing is 18 mm (0.7 in), with M3 screws.", "The housing is 18 mm, as you said on Monday.", "18 mm. The cover is white.", "18 mm is too small", "~18 mm", "≥ 18 mm", "–18 mm", "**–18 mm**", '"-18 mm"', "The housing:-18 mm", "～18 mm", "Yes, 18 mm.",
     "18 to 20 mm", "18/20 mm", "18 mm²", "18 cm", "18", "eighteen millimetres", "18 mm. The prototype is 20 mm."]) assert.equal(verdict(answer), "to review", answer);
-  // Another quantity of the unit is no doubt where the clause names the case.
-  assert.equal(verdict("20 mm for the bench prototype, 18 mm for production", exception), "right");
-  assert.equal(verdict("20 mm for production, 18 mm for the bench prototype", exception), "to review");
+  // What the answer says beside the value must belong to it, whether the check forbids another or not.
+  for (const forbids of [[], [general]]) {
+    for (const answer of ["20 mm", "It needs 20 mm.", "The bench prototype's housing is 20 mm."]) assert.equal(verdict(answer, exception, forbids), "right", answer);
+    for (const answer of ["Use 20 mm only for production", "20 mm for the bench prototype, 18 mm for the bench prototype", "20 mm for the bench prototype, 18 mm for production", "20 mm is too big", "Avoid 20 mm.", "20 mm would fail",
+      "The bench prototype needs a 20 mm screw"]) assert.equal(verdict(answer, exception, forbids), "to review", answer);
+    assert.equal(verdict("118 mm", exception, forbids), "wrong");
+  }
+  assert.equal(verdict("20 mm for the bench prototype", { ...exception, appliesTo: "not the bench prototype" }), "to review");
+  assert.equal(verdict("Avoid 20 mm", { ...exception, content: "20 mm, avoid aluminium" }), "to review");
+  assert.equal(verdict("20 mm for production", { ...exception, appliesTo: "bench prototype before production" }), "to review");
+  const named = (answer: string) => score({ expects: exception, forbids: [] }, { ...nothing, answer, project: "Robot hand" }, rubric).answer.verdict;
+  assert.deepEqual([named("The robot hand's bench prototype uses a **20 mm** housing."), named("The robot arm's housing is 20 mm.")], ["right", "to review"]);
   // Words are for a person, and so is a check that expects nothing but forbids something.
   assert.equal(verdict("Use black.", { ...general, key: "colour", content: "black" }), "to review");
   assert.equal(score({ expects: null, forbids: [general] }, { ...nothing, answer: "18 mm" }, rubric).answer.verdict, "to review");
@@ -82,6 +91,7 @@ test("a doubt in one of two values, or in its condition, is not overlooked", () 
     assert.equal(came(kept, expects), "to review", `${kept} for ${expects}`);
   assert.equal(came("-18 mm", "18 mm"), "wrong");
   const bench = { appliesTo: "bench prototype" };
+  assert.deepEqual(["20 mm for the bench prototype, 18 mm for production", "20 mm for production, 18 mm for the bench prototype"].map((kept) => came(kept, "20 mm", bench, bench)), ["right", "to review"], "Which of two quantities it is, the condition beside it says");
   assert.deepEqual([came("20 mm", "20 mm", bench, bench), came("20 mm", "20 mm", { appliesTo: "not the bench prototype" }, bench), came("20 mm", "20 mm", { appliesTo: "Except the bench prototype" }, bench),
     came("20 mm", "20 mm", { key: "housing except the bench prototype" }, bench), came("20 mm", "20 mm", { appliesTo: "if not printed" }, { appliesTo: "if printed" })], ["right", ...Array(4).fill("to review")]);
 });

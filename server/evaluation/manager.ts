@@ -52,13 +52,14 @@ export const manager: Trial<ManagerInputs, ManagerOutcome> = {
     const said = [...result.saves.flatMap(({ value }) => "content" in value ? value : []), ...result.answers.flatMap(({ text }) => text ? { key: "", content: text } : [])];
     return said.length ? { ...result, answers: [...result.answers, { check: "", projectId: null, compared: [], retrieved: said, given: [], inProject: null, readAt: null, text: null, replyMs: 0, searchedChats: false }] } : result;
   },
-  tried(outcome, { usable, expected, checks }) {
+  tried(outcome, { host, usable, expected, checks }) {
     const before = usable.kept(outcome.there), saves = outcome.saves.map((save) => ({ ...save, value: own(usable, save.value)[0] })).filter(({ value }) => value);
     const saved = saves.filter(({ from }) => from === expected.source).map(({ value }) => value as Kept), known = [...before, ...knownBy(usable, checks)];
     const whole = (list: Found[]): Known[] => list.flatMap((item) => "content" in item ? item : before.filter(({ versionId }) => versionId === item.versionId));
     return ({ readAt, inProject, compared, retrieved, given, text }, check) => {
-      const within = [null, inProject, ...compared];
+      const within = [null, inProject, ...compared], owner = knownBy(usable, [check])[0]?.projectId;
       return {
+        project: owner ? host.memory.projectName(owner) : undefined,
         // Only what the deciding message should have saved. What else it saved may be right too, since a check names one value: `timing` counts it.
         saved: check.expects === null ? saved : check.source === expected.source ? saved.filter((value) => !isOther(value, known, check, usable.kept(idsOf([check])))) : null,
         known: before,

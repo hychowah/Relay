@@ -35,7 +35,7 @@ test("a wrong answer's first failure is told from what Relay recorded", () => {
   const conversation: Case = { name: "One decision", projects: ["Robot hand"], steps: [told, asked], checks: [check("saved", "told", decision), check("next use", "asked", decision)] };
   const at = (second: number) => new Date(second * 1000).toISOString();
   const reply = (id: string, start: number): Reply => ({ questionId: `${id}?`, answerId: id, status: "completed", text: "I do not know.", startedAt: at(start), endedAt: at(start + 1) });
-  const failure = ({ given = [], saved = true, outcome = "saved", recorded = true, answer = {}, tools = {}, project = "Robot hand", from = "told?", content = "It is **18mm**.", ...changes }:
+  const judged = ({ given = [], saved = true, outcome = "saved", recorded = true, answer = {}, tools = {}, project = "Robot hand", from = "told?", content = "It is **18mm**.", ...changes }:
     { steps?: Step[]; checks?: Case["checks"]; given?: object[]; saved?: boolean; outcome?: string; recorded?: boolean | "missing"; answer?: Partial<Reply>; tools?: Record<string, object[]>; project?: string; from?: string; content?: string }) => {
     // An older version leaves out what it does not record.
     const kept = (value: unknown) => recorded === "missing" ? undefined : recorded ? value : "not recorded";
@@ -44,9 +44,13 @@ test("a wrong answer's first failure is told from what Relay recorded", () => {
     const evidence = { reviews: ["told", "asked"].map((messageId) => ({ ...review, messageId, tools: tools[messageId] ?? [] })), memories: [{ project: "Robot hand", memories: saved ? [{
       id: "housing", key: "housing", appliesTo: "", content, versionId: "v1", savedAt: at(2), sourceMessageId: from, planned: [], earlier: [],
     }] : [] }] } as unknown as Evidence;
-    const came = judge({ ...conversation, ...changes }, [reply("told", 0), { ...reply("asked", 9), ...answer }], evidence).at(-1)!;
-    return [came.failure, came.detail];
+    return judge({ ...conversation, ...changes }, [reply("told", 0), { ...reply("asked", 9), ...answer }], evidence).at(-1)!;
   };
+  const failure = (changes: Parameters<typeof judged>[0]) => {
+    const { failure, detail } = judged(changes);
+    return [failure, detail];
+  };
+  assert.equal(judged({ given: [{ versionId: "v1" }], answer: { text: "The Robot hand housing is 18 mm." } }).result, "right");
   assert.deepEqual(failure({ answer: { status: "failed" } }), ["no answer", undefined]);
   assert.deepEqual(failure({ saved: false, outcome: "timed out" }), ["not saved", "The check after the reply took too long."]);
   assert.deepEqual(failure({ project: "Robot arm" }), ["wrong project or condition", "The question was put in Robot arm."]);

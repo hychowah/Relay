@@ -34,7 +34,7 @@ test("a value saved in time wins over a late one, whatever the answers say, and 
   const { db, id, hand } = await exception(t);
   await confirm(db, id);
   const made = await compare(db);
-  for (const [index, after] of [3000, 6000].entries()) assert.equal((await send(db, made.attempts[index], { ...saidAgain(await start(db, made.attempts[index]), [bench(hand, after)], "The housing is 20 mm."), lateMs: index * 700 })).status, 204);
+  for (const [index, after] of [3000, 6000].entries()) assert.equal((await send(db, made.attempts[index], { ...saidAgain(await start(db, made.attempts[index]), [bench(hand, after)], "The robot hand's housing is 20 mm."), lateMs: index * 700 })).status, 204);
   const { sides, cases: [{ sides: tried }] } = await view(db, made), [early, late] = tried;
   assert.deepEqual([early.checks[0].result, late.checks[0].result, late.checks[0].scores.answer.verdict], ["right", "not ready", "right"], "A right answer does not hide a late save");
   assert.deepEqual(sides.map(({ better, notThere }) => [better, notThere]), [[1, 0], [0, 1]]);
