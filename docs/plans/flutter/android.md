@@ -187,7 +187,8 @@ Most were found by reading the code; none is tested on a phone.
 ## What the user has tried
 
 - A trial with pages as native layers (2026-12-02), on the latest Android
-  (the user's word): "it is smoother". That build had no VPN tabs.
+  (the user's word): "it is smoother". That build had no VPN tabs. On
+  2026-12-29, of scrolling: "Pretty similar to chrome".
 - VPN tabs: the [Browser VPN plan](../browser-vpn/master-plan.md#next)
   holds the user's report.
 
