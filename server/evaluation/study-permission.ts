@@ -61,11 +61,12 @@ export interface StudyPermission {
    * The only way to a model, for one request of one place. Checks the permission,
    * what the place holds and the form of the request, notes with the place the
    * most that it can cost before it goes, and then what it did cost. Undefined
-   * when nothing was sent, or when no answer came; its answer is whole.
+   * when nothing was sent, or when no answer came; its answer is whole. A place
+   * whose request was turned away for the whole account counts as never asked.
    */
   connect(models: StudyModels, place: string): { send(...request: Parameters<Sending["send"]>): Promise<Response | undefined> };
-  /** The connection itself said that it does not reach the provider, so that asking on is of no use now. */
-  unreachable(): boolean;
+  /** Why asking on is of no use now, in fixed sentences: a provider was not reached, or it turned a request away for the whole account. */
+  halted(): string | undefined;
 }
 
 /** What it needs of the run, and where it is kept. */
@@ -78,7 +79,7 @@ interface Kept {
   /** What the model gets, by place. */
   prompts(): Map<string, { prompt: string; pictures: Buffer[] } | null>;
   outcomes(): Map<string, Outcome>;
-  /** Notes with a place that its request goes now, or what is known of it since. Null: it never went. */
+  /** Notes with a place that its request goes now, or what is known of it since. Null: it counts as never asked. */
   note(place: string, known: Pick<Outcome, "usd" | "tokens" | "ms"> | null): void;
   load<T>(name: string): T | undefined;
   once(name: string, data: unknown): void;
@@ -87,12 +88,28 @@ interface Kept {
 const refuse = (message: string): never => { throw new MemoryError("conflict", message); };
 /** What a provider reads. The rest is about the connection and the agent's own records, and stays here. */
 const read = ["content-type", "accept", "anthropic-version", "anthropic-beta"];
+/**
+ * What a provider answers when it takes no request of this account, whatever it
+ * asks. No answer was given and nothing is charged. OpenAI and Claude also say
+ * 429 for a used-up balance or spending limit. OpenAI says it as well for one
+ * request that alone is over the limit per minute, and nothing tells that apart.
+ * Looked up on 2026-12-30: https://api-docs.deepseek.com/quick_start/error_codes,
+ * https://platform.claude.com/docs/en/api/errors,
+ * https://developers.openai.com/api/docs/guides/error-codes and .../rate-limits
+ */
+const turnedAway: Record<number, string> = {
+  401: "the key or the access was refused",
+  402: "the account has no balance",
+  403: "the key or the access was refused",
+  429: "too many requests, or a spending limit or the balance is used up",
+};
 /** What the agent adds to a prompt, in bytes, and some more. */
 const around = 2000;
 
 export function permissionFor({ plan, sends, obstacle, prompts, outcomes, note, load, once }: Kept): StudyPermission {
   const paid = plan.places.filter(({ model, content }) => content !== null && !plan.models[model].free);
-  let purse: { of: number; budget: ReturnType<PaidModels["budget"]> } | undefined, unreachable = false;
+  let purse: { of: number; budget: ReturnType<PaidModels["budget"]> } | undefined;
+  const halted = new Set<string>();
 
   const spent = () => [...outcomes().values()].reduce((sum, { usd }) => sum + usd, 0);
   type Written = Omit<Given, "ended"> & { stamp: string; shown: Omit<Asking, "stamp" | "spentUsd"> };
@@ -151,7 +168,7 @@ export function permissionFor({ plan, sends, obstacle, prompts, outcomes, note, 
   return {
     asking, permission,
     permissions: () => all().map(({ at, maxUsd, ended }) => ({ at, maxUsd, ...ended ? { ended } : {} })),
-    unreachable: () => unreachable,
+    halted: () => [...halted].join(" ") || undefined,
     allow(models, { stamp, maxUsd }) {
       const { state, why } = permission(models), { stamp: now, spentUsd, ...shown } = asking(models);
       if (state === "none needed" || state === "given" || why === "over") refuse(state === "given" ? "This run is allowed already." : "This run needs no permission.");
@@ -177,10 +194,13 @@ export function permissionFor({ plan, sends, obstacle, prompts, outcomes, note, 
         const answer = await own.connection.send(provider, path, { method: "POST", headers: sent.headers, body, signal }), text = await answer.text();
         if (left) note(id, { usd: own.spent(), tokens: own.used(), ms: Math.round(performance.now() - began) });
         if (answer.ok) return new Response(text, { headers: { "content-type": answer.headers.get("content-type") ?? "application/json" } });
-        if (!free && budget(models).stopped(provider)?.limit) end("limit");
-        else if (own.refused()) {
-          unreachable = true;
-          if (!own.refused()!.sent) note(id, null);
+        // An error in plain text can still be the provider's, unless it says that nothing went out.
+        const refused = own.refused(), away = refused && !refused.sent ? undefined : turnedAway[answer.status];
+        if (!left) {
+          if (budget(models).stopped(provider)?.limit) end("limit");
+        } else if (refused || away) {
+          halted.add(away ? `${providerNames[provider]} answered with ${answer.status}: ${away}.` : "Relay could not reach a provider: its key, the key service or the network.");
+          if (away || !refused!.sent) note(id, null);
         }
         return undefined;
       } };

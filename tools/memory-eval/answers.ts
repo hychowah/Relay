@@ -64,7 +64,7 @@ export function shares(study: Study, { plan }: StudyRun): Array<{ model: string;
   });
 }
 
-/** Asks for every answer of a run that was not asked for yet, until all have a state or the run may not go on. */
+/** Asks for every answer of a run that has no state yet, until all have a state or the run may not go on. */
 export async function answerAll(study: Study, run: StudyRun, models: StudyModels, longest = longestMs): Promise<void> {
   const { source, questions } = study.frozen()!, folder = join(tmpdir(), `relay-answers-${randomUUID()}`), before = run.outcomes(), order = new Map(questions.map(({ id }, index) => [id, index % lanes]));
   let ended = false;
@@ -84,8 +84,8 @@ export async function answerAll(study: Study, run: StudyRun, models: StudyModels
       state = signal.aborted ? "timed out" : "failed";
     }
     run.finish(place.id, { state, ...text ? { text } : {}, ...sent && evidence ? { delivered: delivered(sent, evidence, pictures, source.search.ranked) } : {} });
-    // Refused, ended or not reached: the next would fare the same.
-    if (run.outcomes().get(place.id)!.state === "not run" || run.unreachable()) ended = true;
+    // Not allowed, not reached or turned away: the next would fare the same.
+    if (run.outcomes().get(place.id)!.state === "not run" || run.halted()) ended = true;
   }
   // The agent tells the model the path of its folder. A question keeps its lane, so that its answers have the same one.
   await Promise.all(Array.from({ length: lanes }, async (_, lane) => {

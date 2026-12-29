@@ -183,7 +183,7 @@ export interface StudyRun extends StudyPermission {
   obstacle(): string | undefined;
   /** What the model gets for a place, with the evidence in it. */
   given(place: Place): { prompt: string; pictures: Buffer[]; evidence?: Evidence };
-  /** Ends a place that was asked, once. One whose request never left stays "not run". */
+  /** Ends a place that was asked, once. One whose request never left, or was turned away for the whole account, stays "not run". */
   finish(place: string, how: Pick<Outcome, "text" | "delivered"> & { state: PlaceState }): void;
   /** Keeps a verdict or, once every answer has one, what a person says of its support. Each once for the expected facts as they are now. */
   grade(place: string, given: { verdict: Verdict } | { support: Support }): void;

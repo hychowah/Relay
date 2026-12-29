@@ -112,12 +112,47 @@ test("a provider that cannot be reached leaves the permission and the place, and
   let answer = () => refuse("The key is not here. No API request was sent.");
   const models = paidAt({ ...connection, send: async () => answer() }), run = planned(study, models), [first, second] = asked(run);
   allow(run, models, 5);
-  assert.deepEqual([await askFor(run, models, first), run.unreachable(), stateOf(run, first), run.permission(models).state, sum(run)], [undefined, true, "not run", "given", 0]);
-  answer = () => Response.json({ error: "planted" }, { status: 500 });
-  const later = study.runs()[0];
-  assert.equal(await askFor(later, models, second), undefined);
-  later.finish(second, { state: "failed" });
-  assert.deepEqual([later.unreachable(), stateOf(later, second), later.permission(models).state], [false, "failed", "given"]);
+  assert.deepEqual([await askFor(run, models, first), run.halted(), stateOf(run, first), run.permission(models).state, sum(run)], [undefined, "Relay could not reach a provider: its key, the key service or the network.", "not run", "given", 0]);
+  for (const [at, status] of [400, 500].entries()) {
+    answer = () => Response.json({ error: "planted" }, { status });
+    const later = study.runs()[0], id = [first, second][at];
+    assert.equal(await askFor(later, models, id), undefined);
+    later.finish(id, { state: "failed" });
+    assert.deepEqual([later.halted(), stateOf(later, id), later.permission(models).state], [undefined, "failed", "given"]);
+  }
+});
+
+test("a request that is turned away for the whole account names the company and the status, costs nothing and is asked again by a later start", async (t) => {
+  const { study, reopen } = await capturedStudy(t), { connection } = wires(() => ({ text: "ok" }));
+  let status = 0, type = "";
+  const models = paidAt({ ...connection, send: async (...request) => status ? new Response("planted", { status, headers: { "content-type": type } }) : connection.send(...request) }), run = planned(study, models);
+  allow(run, models, 5);
+  const [id] = asked(run, "deepseek"), [other] = asked(run, "claude");
+  // In plain text too, as what stands before a provider can answer.
+  for (const as of ["application/json", "text/plain"]) for (const [answered, says] of [[401, "the key or the access was refused"], [402, "the account has no balance"], [403, "the key or the access was refused"], [429, "too many requests, or a spending limit or the balance is used up"]] as const) {
+    [status, type] = [answered, as];
+    const now = reopen().runs()[0];
+    assert.equal(await askFor(now, models, id), undefined);
+    now.finish(id, { state: "failed" });
+    assert.deepEqual([now.halted(), stateOf(now, id), sum(now), now.permission(models).state], [`DeepSeek answered with ${answered}: ${says}.`, "not run", 0, "given"]);
+  }
+  status = 0;
+  const later = reopen().runs()[0];
+  assert.deepEqual([(await askFor(later, models, id))!.ok, (await askFor(later, models, other))!.ok, later.halted()], [true, true, undefined]);
+});
+
+test("a request that is turned away while another finds the limit reached is still asked again", async (t) => {
+  const { study, reopen } = await capturedStudy(t), { connection } = wires(() => ({ text: "ok" }));
+  let turnAway = () => {};
+  const models = paidAt({ ...connection, send: () => new Promise((resolve) => { turnAway = () => resolve(Response.json({}, { status: 429 })); }) }), run = planned(study, models), [first, second] = asked(run, "claude");
+  // Room for one request at its longest, and not for two.
+  allow(run, models, models.paid.atMost("claude-sonnet-5-6", 6000, 1, 8192).all * 1.3);
+  const under = askFor(run, models, first);
+  while (!run.underWay.has(first)) await new Promise((resolve) => setTimeout(resolve, 5));
+  await askFor(run, models, second);
+  turnAway();
+  await under;
+  assert.deepEqual([run.permission(models).why, stateOf(reopen().runs()[0], first), sum(run)], ["limit", "not run", 0]);
 });
 
 test("pictures go only to a model that takes them, and a form that is not on the list ends the permission", async (t) => {

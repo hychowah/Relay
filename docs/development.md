@@ -590,6 +590,7 @@ with any.
 
 After a change to the command, to comparisons, to studies or to the interface of
 `server/memory/`, also run the tests that start Relays or sides, which `npm test` leaves out: `node --import tsx --test tests/memory-eval/*.test.ts`.
+The tests of studies, also those in `npm test`, need a `TMPDIR` outside any checkout, since a study inside one is refused.
 
 ### Compare on your own test cases
 
@@ -804,8 +805,9 @@ sends nothing.
   gpt-6.2-sol=8 claude-sonnet-5-6=7`. The numbers must add up to all questions.
   Those with pictures go to models that take pictures, which DeepSeek does not.
   A run with a real model waits for a permission (below). Without a model,
-  `answer` goes on with the newest run and asks only for what never left:
-  nothing is asked twice, also when it failed or took over five minutes.
+  `answer` goes on with the newest run and asks only for what never left, or was
+  turned away for the whole account (below). Nothing else is asked twice, also
+  when it failed or took over five minutes.
 - **`grade`** shows each answer without its sources, in a random order, for a
   verdict that then stays. Only when all have one does it show what each answer
   cites and was given, to judge the page, the conditions and the claims.
@@ -830,6 +832,12 @@ give the user the address and wait.**
 - **Stop** on the page ends the permission. Requests under way still finish,
   since they are paid for.
 - When Relay cannot reach a provider, the command stops and the permission stays.
+  So it does when a provider turns a request away for the whole account, with
+  401, 402, 403 or 429. The command names the company and the status. That answer
+  cost nothing and is asked for again by the next `answer`. After any other error
+  of a provider, such as 400 or 500, it counts as failed. OpenAI also says 429 to
+  one request that is over the account's limit per minute by itself: if a run
+  stops at that again and again, raise that limit.
 
 One command at a time works on a study. It prints ids, counts and states, so put
 nothing private in an id. Its pages are served on 127.0.0.1 only, under a random key that holds until the command ends.

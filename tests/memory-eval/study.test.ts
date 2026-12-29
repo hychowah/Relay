@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { arms, openStudy, type PlaceState, type StudyRun } from "../../server/evaluation/index.ts";
 import type { LiveMode, ProviderConnection } from "../../server/provider-connection.ts";
 import { answerAll } from "../../tools/memory-eval/answers.ts";
@@ -202,6 +203,31 @@ test("an answer that was cut is told from a whole one at each provider", async (
     assert.deepEqual(answer, { text: "Half an ans", cut: short }, provider);
   }));
   assert.deepEqual(readdirSync(base), [], "Each takes its folder with it");
+});
+
+test("a run stops at the first request that is turned away for the whole account, and a later start asks for all that is left", async (t) => {
+  const { study, reopen } = await capturedStudy(t), { connection } = wires(() => ({ text: "An answer." }));
+  let sent = 0, away = true;
+  const models = paidAt({ ...connection, send: async (...request) => { sent++; return away ? Response.json({ error: { type: "rate_limit_error", message: "planted" } }, { status: 429, headers: { "retry-after": "0" } }) : connection.send(...request); } });
+  const run = planned(study, models, ["claude-sonnet-5-6=7"]), open = run.plan.places.filter(({ content }) => content).length;
+  allow(run, models, 20);
+  await answerAll(study, run, models);
+  // One for each of the four that are asked at once. The agent program tries none a second time.
+  assert.ok(sent >= 1 && sent <= 4, String(sent));
+  assert.ok([...run.outcomes().values()].every(({ state, usd }) => ["not run", "unavailable"].includes(state) && !usd));
+  assert.match(run.halted()!, /^Claude answered with 429: /);
+  away = false;
+  const later = reopen().runs()[0];
+  await answerAll(study, later, models);
+  assert.equal([...later.outcomes().values()].filter(({ state }) => state === "answered").length, open);
+  assert.equal(later.permissions().length, 1, "Without another Allow");
+});
+
+test("the command says who turned it away and with what status, and not in the words of the provider", async (t) => {
+  const { folder } = await capturedStudy(t), away = fileURLToPath(new URL("../fixtures/study-turned-away.ts", import.meta.url));
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, ["--import", "tsx", away, "--study", folder, "answer", "script-away=7"], { cwd: checkout });
+  assert.match(stdout, /\nClaude answered with 402: the account has no balance\.\nThe run stopped\. When that is put right, the step answer goes on with it, without another permission\.\n$/);
+  assert.doesNotMatch(stdout + stderr, /planted/);
 });
 
 test("whatever happens to a run, every planned answer has its state, and what left once never leaves again", async (t) => {

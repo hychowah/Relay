@@ -95,8 +95,11 @@ async function answer(study: Study, wanted: string[], models: StudyModels) {
   console.log(runCounts(run));
   const since = left(run) ? run.obstacle() : undefined;
   if (since) throw new Refused(since);
-  if (run.unreachable()) console.log("Relay could not reach a provider: its key, the key service or the network. The permission stays, so that the step answer goes on when that works again.");
-  else if (left(run) && ["none needed", "given"].includes(run.permission(models).state)) throw new Refused("The agent program sent no request, so the run stopped. The step answer goes on with it.");
+  const halted = run.halted();
+  if (halted) console.log(halted);
+  const open = left(run) > 0 && ["none needed", "given"].includes(run.permission(models).state);
+  if (halted && open) console.log("The run stopped. When that is put right, the step answer goes on with it, without another permission.");
+  else if (open) throw new Refused("The agent program sent no request, so the run stopped. The step answer goes on with it.");
   else console.log(`Next: ${left(run) ? "answer again, which asks for another permission, or grade" : "grade"}.`);
 }
 
