@@ -6,7 +6,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { type HttpBindings, serve } from "@hono/node-server";
 import { type Context, Hono } from "hono";
-import { type ChatCheck, charactersOf, type Decision, type Draft, type Frozen, type Study, type StudyModels, type StudyQuestion, type StudyRun, type Support, type Verdict, verdicts } from "../../server/evaluation/index.ts";
+import { type ChatCheck, charactersOf, type Decision, type Draft, type Frozen, type Study, type StudyModels, type StudyQuestion, type StudyRun, type Support, type Verdict, verdicts, withoutSources } from "../../server/evaluation/index.ts";
 import { MemoryError } from "../../server/memory/index.ts";
 import { amount, expectations, html, icon, plural, shapes, studyPage as page } from "./page.ts";
 import { dollars, endings, given, stateNames, supports, verdictNames } from "./study-report.ts";
@@ -197,16 +197,6 @@ export async function permissionPage(run: StudyRun, models: StudyModels): Promis
       return c.redirect(base, 303);
     }));
   return { address, allowed, close };
-}
-
-/** An answer as it is judged first: without what tells that it had a source. A bracket that is no mark, such as a range, stays. */
-export function withoutSources(answer: string): string {
-  const heading = [...answer.matchAll(/^[\s#*_]*sources[\s*_]*(:|$)/gim)].at(-1), list = heading ? answer.slice(heading.index) : "";
-  const listed = new Set([...list.matchAll(/\[(\d+)\]|^[\s*-]*(\d+)[.):]/gm)].map(([, marked, counted]) => marked ?? counted));
-  return (heading ? answer.slice(0, heading.index) : answer).replace(/ ?\[(\d+(?:\s*[,;–-]\s*\d+)*)\]/g, (mark, inside: string) => {
-    const numbers = inside.match(/\d+/g)!;
-    return (listed.size ? numbers.every((one) => listed.has(one)) : numbers.length === 1) ? "" : mark;
-  }).trim();
 }
 
 /** The answers that wait, by their own ids, which are random and so a random order. Every verdict comes before any look at the sources. */

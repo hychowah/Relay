@@ -34,8 +34,8 @@ export interface PaidModels {
   atMost(model: string, bytes: number, pictures: number, longestAnswer: number): { input: number; all: number };
   /** Sends within one limit in US dollars, and nothing that could go past it. `longestAnswer`: where an answer is cut, in tokens, when not at the usual 1,500. */
   budget(maxUsd: number, longestAnswer?: number): {
-    /** A way to a provider that also counts what went through it alone, in dollars and in the tokens of the last answer. `leaving` hears the most that a request can cost just before it goes, and stops it by throwing. */
-    connect(leaving?: (usd: number) => void): { connection: Sending; spent(): number; used(): { input: number; output: number } | undefined };
+    /** A way to a provider that also counts what went through it alone, in dollars and in the tokens of the last answer. `leaving` hears the most that a request can cost just before it goes, and stops it by throwing. `refused`: that the connection and not the provider answered a request, and whether that can have gone out all the same. */
+    connect(leaving?: (usd: number) => void): { connection: Sending; spent(): number; used(): { input: number; output: number } | undefined; refused(): { sent: boolean } | undefined };
     /** Why it sends nothing more. `limit`: a request did not fit. If not, the provider cannot be reached. */
     stopped(provider: LiveProvider): { limit: boolean } | undefined;
   };

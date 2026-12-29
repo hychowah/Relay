@@ -3,7 +3,7 @@ import type { LiveProvider } from "./host.ts";
 // What leaves this computer in a comparison with a real model: in the words that
 // the user is asked with, and as the requests that Relay lets through. What is
 // new in one of the two needs its place in the other. A study's requests pass
-// here too, and its words are in `study-permission.ts`.
+// here too, and its words are in `study-prompt.ts`.
 
 /** What of each case is sent. */
 export const sends = [

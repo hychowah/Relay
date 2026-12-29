@@ -71,6 +71,8 @@ function worstCase(price: Price, bytes: number, pictures: number, longestAnswer:
 
 /** How long an answer may be, in tokens, where the caller does not say: no longer, so that the worst case is a real one. */
 const usualLongest = 1500;
+/** What went through one connection. `refused`: the connection and not the provider answered, and whether the request can have left all the same. */
+interface Own { spent: number; used?: { input: number; output: number }; refused?: { sent: boolean } }
 /** What the providers call it. Only the one that a provider heeds is sent. */
 const lengths = ["max_tokens", "max_output_tokens", "max_completion_tokens"];
 
@@ -84,7 +86,7 @@ export function withinBudget(live: ProviderConnection, maxUsd: number, longestAn
   let spent = 0, overLimit: string | undefined;
   /** Why the connection sends nothing more to a provider. */
   const refusedBy = new Map<Service, string>();
-  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], own: { spent: number; used?: { input: number; output: number } }, leaving: (usd: number) => void) => {
+  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], own: Own, leaving: (usd: number) => void) => {
     const sent = JSON.parse(Buffer.from(request.body!).toString());
     const price = prices[sent.model];
     if (!price) return refuse(`The memory evaluation has no price for the model ${sent.model}.`);
@@ -113,7 +115,9 @@ export function withinBudget(live: ProviderConnection, maxUsd: number, longestAn
         // Providers charge nothing for an error of their own; the connection's says when nothing was sent.
         const refused = await refusal(again.clone());
         if (refused && !refused.retry) refusedBy.set(mode, refused.reason);
-        settle(!answer.ok && (!refused || refused.reason.includes("No API request was sent.")) ? 0 : worst);
+        const sent = !refused?.reason.includes("No API request was sent.");
+        if (refused) own.refused = { sent };
+        settle(!answer.ok && (!refused || !sent) ? 0 : worst);
         return again;
       }
       let started: object | undefined, usage: object | undefined, rest = "";
@@ -153,9 +157,9 @@ export function withinBudget(live: ProviderConnection, maxUsd: number, longestAn
   return {
     /** A connection that also counts what went through it alone. `leaving` hears the most that a request can cost just before it goes; when it throws, the request does not go. */
     connect(leaving: (usd: number) => void = () => {}) {
-      const own: { spent: number; used?: { input: number; output: number } } = { spent: 0 };
+      const own: Own = { spent: 0 };
       const connection: ProviderConnection = { ...live, send: (mode, path, request) => send(mode, path, request, own, leaving) };
-      return { connection, spent: () => own.spent, used: () => own.used };
+      return { connection, spent: () => own.spent, used: () => own.used, refused: () => own.refused };
     },
     spent: () => spent,
     /** Why it sends nothing more to a provider. `limit`: a request did not fit. If not, the connection refused to send one. */

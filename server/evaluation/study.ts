@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
@@ -5,7 +6,8 @@ import type { OperationResult } from "../../shared/types.ts";
 import { MemoryError } from "../memory/index.ts";
 import type { LiveProvider } from "./host.ts";
 import { unsafeFolderOf } from "./private-folder.ts";
-import { type Code, codeHere, committed, effort, longestAnswer, permissionFor, promptOf, type StudyPermission } from "./study-permission.ts";
+import { effort, longestAnswer, permissionFor, type StudyPermission } from "./study-permission.ts";
+import { promptOf, sends } from "./study-prompt.ts";
 
 /** Material for a model. `data` has the shape in which the app itself answers, so that what the app chose and what a person verified look alike. */
 export interface Evidence<Picture = string> { data: unknown; pictures: Picture[] }
@@ -177,6 +179,8 @@ export interface StudyRun extends StudyPermission {
   outcomes(): Map<string, Outcome>;
   /** The places that this process is asking now. */
   readonly underWay: ReadonlySet<string>;
+  /** Why it cannot go on, whoever allows it: what it was planned with is no longer so. */
+  obstacle(): string | undefined;
   /** What the model gets for a place, with the evidence in it. */
   given(place: Place): { prompt: string; pictures: Buffer[]; evidence?: Evidence };
   /** Ends a place that was asked, once. One whose request never left stays "not run". */
@@ -221,6 +225,18 @@ const hash = (data: string | Buffer) => createHash("sha256").update(data).digest
 const nameOf = (picture: Buffer) => `${hash(picture)}.png`;
 /** The characters of evidence that count against the budget. */
 export const charactersOf = (data: unknown): number => JSON.stringify(data).length;
+
+/** The state of Relay's code that a permission names. */
+interface Code { trees: string; uncommitted: boolean }
+
+/** The code of this checkout, by the ids that Git has for all that a run uses of it. */
+function codeHere(): Code {
+  const paths = ["server", "shared", "package-lock.json"];
+  const git = (...args: string[]) => execFileSync("git", ["--no-optional-locks", "-C", import.meta.dirname, ...args], { encoding: "utf8" }).trim();
+  return { trees: git("rev-parse", ...paths.map((path) => `HEAD:${path}`)).split("\n").join(" "), uncommitted: git("status", "--porcelain", "--", ...paths.map((path) => `:/${path}`)) !== "" };
+}
+
+const uncommitted = "server/, shared/ or package-lock.json has changes that are not committed, so no permission could name what runs. Commit them or undo them first.";
 
 // How study.json is checked: each reader gives the value back or refuses it,
 // naming the place and never the value.
@@ -419,8 +435,15 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
         [one.id, { ...load<Graded>(gradeFile(one, all, "verdict")), ...load<Graded>(gradeFile(one, all, "support")) }]));
     }
 
+    function obstacle(): string | undefined {
+      const from = material(), now = Object.values(plan.models).some(({ free }) => !free) ? code() : undefined;
+      const changed = plan.fingerprint !== frozen()!.fingerprint ? "what a right answer says" : plan.places.some((one) => contentOf(one, from) !== one.content) ? "what a model gets"
+        : now && now.trees !== plan.code ? "Relay's code" : undefined;
+      return changed ? `Run ${plan.id} cannot go on, because ${changed} changed since it was planned. Plan a new run by naming the models.` : now?.uncommitted ? uncommitted : undefined;
+    }
+
     return {
-      plan, outcomes, underWay, grades, given: (place) => given(place)!,
+      plan, outcomes, underWay, grades, obstacle, given: (place) => given(place)!,
       finish(name, { state, text, delivered }) {
         underWay.delete(name);
         const noted = load<Noted>(place(name));
@@ -436,15 +459,10 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
         once(gradeFile(one, versions(), "support" in grade ? "support" : "verdict"), grade);
       },
       ...permissionFor({
-        plan, app: frozen()!.source.app.name, outcomes,
+        plan, sends: sends(frozen()!.source.app.name), obstacle, outcomes,
         prompts() {
           const from = material();
           return new Map(plan.places.map((one) => [one.id, given(one, from)]));
-        },
-        changed(code) {
-          const from = material();
-          return plan.fingerprint !== frozen()!.fingerprint ? "what a right answer says" : plan.places.some((one) => contentOf(one, from) !== one.content) ? "what a model gets"
-            : code && code.trees !== plan.code ? "Relay's code" : plan.longestAnswer !== longestAnswer || plan.effort !== effort ? "how the models are asked" : undefined;
         },
         note(name, known) {
           if (!known) {
@@ -456,7 +474,7 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
           write(place(name), pretty({ at: new Date().toISOString(), ...before, ...known } satisfies Noted));
         },
         load: (name) => load(at(name)), once: (name, data) => once(at(name), data),
-      }, code),
+      }),
     };
   }
   function runs(): StudyRun[] {
@@ -495,7 +513,7 @@ export function openStudy(folder: string, code: () => Code = codeHere): Study {
     },
     plan(models, places) {
       const now = code();
-      if (Object.values(models).some(({ free }) => !free)) committed(now);
+      if (now.uncommitted && Object.values(models).some(({ free }) => !free)) refuse("conflict", uncommitted);
       const id = String(runs().length + 1), from = material(), plan: Plan = {
         id, kind: "answers", fingerprint: frozen()!.fingerprint, plannedAt: new Date().toISOString(), code: now.trees, longestAnswer, effort, models,
         places: places.map(({ question, arm, model }) => ({ id: randomBytes(8).toString("hex"), question, arm, model, content: contentOf({ question, arm }, from) })),

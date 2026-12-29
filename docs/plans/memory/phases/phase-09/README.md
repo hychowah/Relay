@@ -47,8 +47,8 @@ These rules hold for the real study.
 | An edit undoes only its own confirmation, and none after the freeze counts | `tests/study.test.ts` |
 | The folder is private; capture keeps misses, and nothing when the app changes midway | `tests/study.test.ts`, on an invented app |
 | A corrected fact is a second version, and both results are shown | `tests/study-run.test.ts` |
-| A, B and C differ in the sources alone, in all three wire formats | `tests/memory-eval/answers.test.ts`, with made-up providers |
-| Every planned answer has a state, also after a failure, a kill and a reached limit | `tests/memory-eval/answers.test.ts` |
+| A, B and C differ in the sources alone, in all three wire formats | `tests/memory-eval/study.test.ts`, with made-up providers |
+| Every planned answer has a state, also after a failure, a kill and a reached limit | `tests/memory-eval/study.test.ts` |
 | Nothing leaves before the user allows that run, within a limit that holds over restarts | `tests/study-run.test.ts` |
 | Grading tells neither arm nor model, and a verdict stays | `tests/study-run.test.ts` |
 | Nothing private is printed, also when a step fails | `tests/memory-eval/study.test.ts`, with a planted word |

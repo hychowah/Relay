@@ -1,59 +1,19 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { liveProviders, providerNames, supportsImageInput } from "../../shared/provider.ts";
 import { MemoryError } from "../memory/index.ts";
 import type { LiveProvider, PaidModels, Sending } from "./host.ts";
 import { mayLeave } from "./outgoing.ts";
-import type { Evidence, Outcome, Plan, StudyQuestion } from "./study.ts";
+import type { Outcome, Plan } from "./study.ts";
 
-// What a study sends to a model, what the user is told of it, and the only way
-// there. A permission is the user's own act on the study's page, for one planned
+// Whether a planned run may send, what of it the user is asked, and the only way
+// to a model. A permission is the user's own act on the study's page, for one planned
 // run and with a limit in dollars. It is a file in the run's folder, so that it
-// outlives the command. What is new in the prompt needs its place in `sends`.
+// outlives the command.
 
 /** Where an answer is cut, in tokens. What a model reasons counts too. As long as in a chat, where the agent sets it. */
 export const longestAnswer = liveProviders.deepseek.limit.output;
 /** The effort that a run records. A model is told none, so it has Relay's own. */
 export const effort = "default";
-
-const instructions = `Answer the question at the end for someone who will act on the answer.
-- Use the sources where they help. They can be incomplete, doubtful or beside the point.
-- Show in short how you calculated what you had to calculate.
-- State the conditions under which a value holds.
-- Mark each statement that you take from a source with the number of that source in your list, such as [1].
-- When neither the sources nor what you know for certain settle the question, say that you cannot tell. Do not guess.
-- End with a part that starts with the line "Sources:" and gives for each number the title and the page as the source names them. Write "Sources: none" when you used none.`;
-
-/** All that a model gets with a question. It is the same but for the sources, and does not say who chose them. */
-export function promptOf({ text }: Pick<StudyQuestion, "text">, evidence?: Evidence<unknown>): string {
-  const { length } = evidence?.pictures ?? [];
-  return `${instructions}\n\n<sources>\n${evidence ? JSON.stringify(evidence.data) : "There are none."}${length ? `\n${length === 1 ? "The attached picture belongs" : `The ${length} attached pictures belong`} to them.` : ""}\n</sources>\n\n<question>\n${text}\n</question>`;
-}
-
-/** What each request holds, in the words that the user is asked with. */
-const sends = (app: string) => [
-  "Answer A: your question, without any source.",
-  `Answer B: your question, with the passages and pictures that ${app} returned for it, as they were captured.`,
-  "Answer C: your question, with the verified passages and pictures that you confirmed.",
-  "With each: the same instructions on how to answer, and what the agent program adds by itself, which is the model's name, the date, the kind of computer and the path of an empty folder.",
-  "Not sent: what a right answer says, where it stands, your grades, the names A, B and C, and anything of your chats and memories.",
-];
-
-/** The state of Relay's code that a permission names. */
-export interface Code { trees: string; uncommitted: boolean }
-
-/** The code of this checkout, by the ids that Git has for all that a run uses of it. */
-export function codeHere(): Code {
-  const paths = ["server", "shared", "package-lock.json"];
-  const git = (...args: string[]) => execFileSync("git", ["--no-optional-locks", "-C", import.meta.dirname, ...args], { encoding: "utf8" }).trim();
-  return { trees: git("rev-parse", ...paths.map((path) => `HEAD:${path}`)).split("\n").join(" "), uncommitted: git("status", "--porcelain", "--", ...paths.map((path) => `:/${path}`)) !== "" };
-}
-
-const uncommitted = "server/, shared/ or package-lock.json has changes that are not committed, so no permission could name what runs. Commit them or undo them first.";
-/** Refuses a paid run on code that has no name. */
-export function committed(code: Code) {
-  if (code.uncommitted) refuse(uncommitted);
-}
 
 /** The models that a study can ask. */
 export interface StudyModels {
@@ -97,8 +57,6 @@ export interface StudyPermission {
   permission(models: StudyModels): RunPermission;
   /** Every permission of this run, the first one first. */
   permissions(): Given[];
-  /** Why the run cannot go on, whoever allows it. */
-  obstacle(): string | undefined;
   /**
    * The only way to a model, for one request of one place. Checks the permission,
    * what the place holds and the form of the request, notes with the place the
@@ -113,9 +71,10 @@ export interface StudyPermission {
 /** What it needs of the run, and where it is kept. */
 interface Kept {
   plan: Plan;
-  app: string;
-  /** What has changed since the run was planned, in words. */
-  changed(code: Code | undefined): string | undefined;
+  /** What each request holds, in the words that the user is asked with. */
+  sends: string[];
+  /** Why the run cannot go on, whoever allows it. */
+  obstacle(): string | undefined;
   /** What the model gets, by place. */
   prompts(): Map<string, { prompt: string; pictures: Buffer[] } | null>;
   outcomes(): Map<string, Outcome>;
@@ -131,7 +90,7 @@ const read = ["content-type", "accept", "anthropic-version", "anthropic-beta"];
 /** What the agent adds to a prompt, in bytes, and some more. */
 const around = 2000;
 
-export function permissionFor({ plan, app, changed, prompts, outcomes, note, load, once }: Kept, code: () => Code): StudyPermission {
+export function permissionFor({ plan, sends, obstacle, prompts, outcomes, note, load, once }: Kept): StudyPermission {
   const paid = plan.places.filter(({ model, content }) => content !== null && !plan.models[model].free);
   let purse: { of: number; budget: ReturnType<PaidModels["budget"]> } | undefined, unreachable = false;
 
@@ -150,12 +109,6 @@ export function permissionFor({ plan, app, changed, prompts, outcomes, note, loa
     if (given.length && !given.at(-1)!.ended) once(`permissions/${given.length}-ended.json`, { at: new Date().toISOString(), why });
   }
 
-  function obstacle(): string | undefined {
-    const now = paid.length ? code() : undefined, what = changed(now);
-    if (what) return `Run ${plan.id} cannot go on, because ${what} changed since it was planned. Plan a new run by naming the models.`;
-    return now?.uncommitted ? uncommitted : undefined;
-  }
-
   function shownNow(models: StudyModels): Asking {
     const all = prompts(), costs = paid.map((place) => {
       const { prompt: text, pictures } = all.get(place.id)!;
@@ -167,7 +120,7 @@ export function permissionFor({ plan, app, changed, prompts, outcomes, note, loa
         const { provider } = plan.models[model];
         return { company: providerNames[provider], model, places: paid.filter((place) => place.model === model).length, pictures: supportsImageInput(provider) };
       }),
-      sends: sends(app),
+      sends,
       estimate: { inputUsd: costs.reduce((sum, { input }) => sum + input, 0), atMostUsd: costs.reduce((sum, { all }) => sum + all, 0) },
     };
     return { ...shown, stamp: createHash("sha256").update(JSON.stringify([plan, shown])).digest("hex"), spentUsd: spent() };
@@ -196,7 +149,7 @@ export function permissionFor({ plan, app, changed, prompts, outcomes, note, loa
   }
 
   return {
-    asking, permission, obstacle,
+    asking, permission,
     permissions: () => all().map(({ at, maxUsd, ended }) => ({ at, maxUsd, ...ended ? { ended } : {} })),
     unreachable: () => unreachable,
     allow(models, { stamp, maxUsd }) {
@@ -219,16 +172,15 @@ export function permissionFor({ plan, app, changed, prompts, outcomes, note, loa
           return undefined;
         }
         const began = performance.now(), leaving = (usd: number) => { left = true; note(id, { usd }); };
-        const own = free ? { connection: models.free[place.model].connection, spent: () => 0, used: () => undefined } : budget(models).connect(leaving);
+        const own = free ? { connection: models.free[place.model].connection, spent: () => 0, used: () => undefined, refused: () => undefined } : budget(models).connect(leaving);
         if (free) leaving(0);
         const answer = await own.connection.send(provider, path, { method: "POST", headers: sent.headers, body, signal }), text = await answer.text();
         if (left) note(id, { usd: own.spent(), tokens: own.used(), ms: Math.round(performance.now() - began) });
         if (answer.ok) return new Response(text, { headers: { "content-type": answer.headers.get("content-type") ?? "application/json" } });
         if (!free && budget(models).stopped(provider)?.limit) end("limit");
-        // In plain text it is the connection that answers, and not the provider.
-        else if (answer.headers.get("content-type")?.startsWith("text/plain")) {
+        else if (own.refused()) {
           unreachable = true;
-          if (!own.spent()) note(id, null);
+          if (!own.refused()!.sent) note(id, null);
         }
         return undefined;
       } };
