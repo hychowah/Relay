@@ -81,6 +81,22 @@ test("a value that was not saved yet is told from one that the question could no
   assert.deepEqual(came([paint], { ...paint, content: "a black paint" }), ["not there", "to review"]);
 });
 
+test("an answer is right by itself only when it is made of whole things that are known", () => {
+  const verdict = (content: string, answer: string, { project, ...more }: Partial<Kept> & { project?: string } = {}) => score({ expects: { ...general, content, ...more }, forbids: [] }, { ...nothing, answer, project }, rubric).answer.verdict;
+  const relay = { key: "timeout", project: "Relay Anki" }, order = { appliesTo: "after calibration, before use" };
+  for (const [content, answer, more] of [["At most 20 mm", "At most 20 mm."], ["The production housing is 18 mm.", "The production housing is 18 mm."], ["The housing is 18 mm.", "18 mm"], ["20 s", "Relay Anki's timeout is 20 s.", relay],
+    ["20 mm", "20 mm after calibration, before use", order], ["20 mPa", "20 mPa"], ["3 mm", "The wall thickness is 3 mm.", { key: "wall thickness" }]] as const) assert.equal(verdict(content, answer, more), "right", `${answer} for ${content}`);
+  for (const [content, answer, more] of [
+    // The value says more than its amount.
+    ["Avoid 20 mm", "Use 20 mm."], ["20 mm is too big", "Use 20 mm."], ["At most 20 mm", "It is 20 mm."], ["The housing is under 20 mm.", "The housing is 20 mm."],
+    // A part of a name, or a condition turned round, says another thing.
+    ["20 s", "Relay's timeout is 20 s.", relay], ["20 mm", "Avoid 20 mm.", { key: "gap to avoid" }], ["80 °C", "The temperature is 80 °C.", { key: "maximum temperature" }], ["20 mm", "20 mm before calibration, after use", order],
+    // A minus apart from its number, and a unit that only its capitals tell apart.
+    ["20 °C", "It is - 20 °C."], ["20 °C", "It is – 20 °C."], ["20 mm", "-(20 mm)"], ["20 mm", "(-)20 mm"], ["20 mPa", "20 MPa"], ["20 MB", "20 Mb"], ["18 mm", "18 Mm"],
+    ["18 mm", `${"The housing is 18 mm. ".repeat(200)}The`.concat(" cover")],
+  ] as const) assert.equal(verdict(content, answer, more), "to review", `${answer} for ${content}`);
+});
+
 test("a doubt in one of two values, or in its condition, is not overlooked", () => {
   const came = (content: string, expects: string, more: Partial<Kept> = {}, wanted: Partial<Kept> = {}) => {
     const { write, scope } = score({ expects: { ...general, content: expects, ...wanted }, forbids: [] }, { ...nothing, saved: [{ ...general, content, ...more }] }, rubric);

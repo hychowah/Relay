@@ -68,8 +68,9 @@ const longUnits: Record<string, string> = { millimetre: "mm", millimeter: "mm", 
 const numberWords = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|half)\b/;
 
 /** Without what only changes how it looks: "**18 mm**", "18-mm". */
-const written = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[*_`~]/g, "").replace(/[’‘]/g, "'")
-  .replace(/(?<=\d)-(?=\p{L})/gu, " ").replace(/(?<=\d) ?[x×] ?(?=\d)/g, " x ");
+const written = (text: string) => cased(text).toLowerCase();
+const cased = (text: string) => text.normalize("NFKC").replace(/[*_`~]/g, "").replace(/[’‘]/g, "'")
+  .replace(/(?<=\d)-(?=\p{L})/gu, " ").replace(/(?<=\d) ?[xX×] ?(?=\d)/g, " x ");
 
 /** The numbers of a written text as whole quantities, so that 118 mm and 18.5 mm are not 18 mm, and 18.0 mm is. In "18 to 20 mm" both are in mm. */
 function quantities(text: string): Quantity[] {
@@ -96,20 +97,36 @@ function measure(content: string, rubric: Rubric): Quantity[] | undefined {
   return found.length && found.every(({ unit }) => unit) && new Set(found.map(({ unit }) => unit)).size === found.length && !/\d/.test(rest) && !doubtful(text, rubric) ? found : undefined;
 }
 
-/** Whether an answer says the value and nothing that is not known: each number is one of the value's, and each word is in its name, its condition or the name of its project, or a neutral one. Other words of the value do not count, since "20 mm, avoid aluminium" would make "Avoid 20 mm" known, nor those of the question, such as "too big". */
+/**
+ * Whether an answer says the value and nothing that is not known. Apart from
+ * neutral words it must be made of these alone, each whole and in its own
+ * order: the value's quantities, its name, its condition, the name of its
+ * project, and the value as it was kept. A part can say another thing: "avoid"
+ * of "gap to avoid", or "for production" of "before production". A value that
+ * says more than those, as "at most 20 mm" does, must be said as it was kept.
+ */
 function saysOnly(answer: string, expects: Kept, project: string, rubric: Rubric): boolean {
   const wanted = measure(expects.content, rubric), text = written(answer), found = quantities(text);
-  const is = (a: Quantity) => (b: Quantity) => a.number === b.number && a.unit === b.unit;
-  // `written` takes out a "~", and a dash right before a number can be a minus.
-  if (!wanted || /[?~]/.test(answer.normalize("NFKC")) || found.some(({ from }) => /[-–—]/.test(text.charAt(from - 1)))) return false;
-  // With a condition such as "not outdoors", "for outdoors" would have known words only.
-  if (doubtful(answer, rubric) || doubtful(expects.appliesTo, rubric)) return false;
-  if (!wanted.every((want) => found.some(is(want))) || !found.every((one) => wanted.some(is(one)))) return false;
-  const pieces = (part: string) => written(part).split(/[\s.,;:!()"“”–—-]+/).map((piece) => piece.replace(/'s$/, "")).filter(Boolean);
-  const known = new Set([...rubric.neutral, ...pieces(expects.key), ...pieces(project)]), condition = pieces(expects.appliesTo);
-  const others = pieces(found.reduceRight((left, { from, to }) => `${left.slice(0, from)} ${left.slice(to)}`, text)).filter((piece) => !known.has(piece));
-  // The condition whole or not at all: a part of "before production" can say another one.
-  return !others.length || others.every((piece) => condition.includes(piece)) && condition.every((piece) => known.has(piece) || others.includes(piece));
+  // `written` takes out a "~", and a dash before a number can be a minus: "- 18 mm", "-(18 mm)".
+  if (!wanted || /[?~]/.test(answer.normalize("NFKC")) || found.some(({ from }) => /[-−–—][^\p{L}\d]*$/u.test(text.slice(0, from))) || doubtful(answer, rubric)) return false;
+  const words = (part: string) => part.split(/[\s.,;:!()"“”–—-]+/).map((word) => word.replace(/'s$/, "")).filter((word) => word && !rubric.neutral.includes(word));
+  // A unit keeps its capitals here, since mPa is not MPa.
+  const amount = (whole: string, { number, unit, from, to }: Quantity) => {
+    const own = cased(whole).slice(from, to).replace(/^[^\p{L}°Ω%]+/u, "");
+    return `${number} ${own.toLowerCase() === unit ? own : unit}`;
+  };
+  const parts = (whole: string) => {
+    const text = written(whole), found = quantities(text);
+    return [...found.flatMap((one, index) => [...words(text.slice(found[index - 1]?.to ?? 0, one.from)), amount(whole, one)]), ...words(text.slice(found.at(-1)?.to ?? 0))];
+  };
+  const madeOf = (said: string[], known: string[][]) => {
+    // Each place once, since a model that is stuck says the same a hundred times.
+    const reached = new Set([0]);
+    said.forEach((_, at) => { if (reached.has(at)) for (const one of known) if (one.every((part, index) => part === said[at + index])) reached.add(at + one.length); });
+    return reached.has(said.length);
+  };
+  const said = parts(answer), kept = parts(expects.content), amounts = wanted.map((one) => amount(expects.content, one)), about = [expects.key, expects.appliesTo, project].map(parts);
+  return amounts.every((one) => said.includes(one)) && madeOf(said, [...about, kept, ...madeOf(kept, [...about, ...amounts.map((one) => [one])]) ? amounts.map((one) => [one]) : []]);
 }
 
 /**

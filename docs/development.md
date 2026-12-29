@@ -459,9 +459,10 @@ Relay's own scorer (`server/evaluation/score.ts`) judges each part by itself, so
 a right answer beside a late save shows both. A check that the text alone does
 not settle, such as a value saved under another name, is in no total: read it
 to judge. An answer is right by itself only when it says the value and nothing
-else but its name, its condition, its project and a few neutral words
-(`neutral` in `rubric.ts`), so "20 mm is too big" waits for you, and so does a
-right answer that says more.
+else but its name, its condition and its project, each whole, and a few neutral
+words (`neutral` in `rubric.ts`), so "20 mm is too big" waits for you, and so
+does a right answer that says more. When the value says more than an amount,
+such as "at most 20 mm", the answer must say it in those words.
 A run that did not finish counts nowhere, and the command then exits with 1.
 That is one whose provider kept failing, or one with a request that the
 connection refused or that did not fit under the spending limit. A request

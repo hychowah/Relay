@@ -292,13 +292,13 @@ export class Comparisons {
     return hash(JSON.stringify([handed, used, this.host.run(inputs.data.runId!)?.projectId ?? null, source && this.usable.message(source)]));
   }
 
-  /** What a comparison would send now if it were allowed: a hash for each case that can be handed out, and a stamp for all of it. `opened`: as for `view`. */
+  /** What a comparison would send now if it were allowed: a hash for each case that can be handed out, and a stamp for all of it, which holds for this comparison and its models alone. `opened`: as for `view`. */
   private wouldSend(id: string, opened: Opened = new Map()) {
     const way = this.wayOf(id), contents = new Map(this.db.prepare("SELECT DISTINCT case_id AS caseId FROM case_attempts WHERE comparison_id = ? ORDER BY case_id").all(id).flatMap(({ caseId }): Array<[string, string]> => {
       const open = this.opened(this.cases.get(caseId as string)!, way, opened);
       return "why" in open ? [] : [[caseId as string, this.handedHash(open)]];
     }));
-    return { contents, stamp: hash(JSON.stringify([...contents])) };
+    return { contents, stamp: hash(JSON.stringify([id, this.comparison(id).sides, ...contents])) };
   }
 
   /** Opens a case, once for the same `opened`. */
@@ -522,6 +522,7 @@ export class Comparisons {
       const id = c.req.param("id"), { stamp, until, maxUsd } = fields(await c.req.json()), { status, paid } = this.comparison(id);
       if (status !== "running" || !paid || paid.allowed) throw conflict("This comparison does not wait for a permission.");
       if (typeof stamp !== "string" || !Number.isFinite(until) || !Number.isFinite(maxUsd) || maxUsd <= 0) throw invalid("Name what is allowed by its stamp, until when that counts, and the most to spend.");
+      if (until > this.host.clock.now() + offeredFor) throw invalid("Relay did not offer this for so long.");
       if (this.host.clock.now() >= until) throw conflict("This press came too late. Nothing was allowed.");
       const would = this.wouldSend(id);
       if (would.stamp !== stamp) throw conflict("What would be sent has changed since. Nothing was allowed.");

@@ -28,6 +28,9 @@ test("a comparison with a real model says what would leave, to whom and for how 
   assert.equal((await ask()).status, 409);
   for (const limit of ["1e999", "-1", "true", "[1]"]) assert.equal((await db.fetch(new Request(`http://relay/api/comparisons/${(await view()).id}/allow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: `{"stamp":"${permission!.stamp}","until":1e15,"maxUsd":${limit}}` }))).status, 400, limit);
   for (const wrong of [{ stamp: undefined }, { until: undefined }, { maxUsd: 0 }, { maxUsd: "1" }, { maxUsd: undefined }]) assert.equal((await allow(wrong)).status, 400);
+  assert.equal((await allow({ until: (await view()).offer!.until + 60_000 })).status, 400, "Longer than Relay offered");
+  const same = await db.request("POST", "/api/comparisons", { kind: "manager", sides }) as Made;
+  assert.equal((await allow({ stamp: (await db.request("GET", `/api/comparisons/${same.id}`)).permission.stamp })).status, 409, "The same cases in another comparison");
   assert.deepEqual((await Promise.all([allow(), allow({ maxUsd: 5 })])).map(({ status }) => status), [200, 409], "Once only, also at the same time");
   // Not started, it has nothing to ask about.
   assert.equal((await ask()).status, 409);
