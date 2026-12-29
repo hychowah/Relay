@@ -467,6 +467,33 @@ class RelayApi {
       _request('/api/bug-reports/${Uri.encodeComponent(id)}', changes, 'PATCH');
   Future<void> deleteBugReport(String id) =>
       _request('/api/bug-reports/${Uri.encodeComponent(id)}', null, 'DELETE');
+
+  final _startNotes = <Json>[];
+  bool _sendingStartNotes = false;
+
+  /// Sends [note] to the server's record of session starts, in order. Returns
+  /// at once and never throws; what could not be sent goes with the next note
+  /// while the app runs. A lost reply can repeat a line.
+  void noteReportStart(Json note) {
+    _startNotes.add(note);
+    if (!_sendingStartNotes) unawaited(_sendStartNotes());
+  }
+
+  Future<void> _sendStartNotes() async {
+    _sendingStartNotes = true;
+    while (_startNotes.isNotEmpty) {
+      final notes = [..._startNotes];
+      try {
+        await _request<void>('/api/bug-reports/starts', {'notes': notes});
+        _startNotes.removeRange(0, notes.length);
+      } catch (_) {
+        // A note added meanwhile, such as the dialog's last, gets its own try.
+        if (_startNotes.length == notes.length) break;
+      }
+    }
+    _sendingStartNotes = false;
+  }
+
   Future<Uint8List> bugReportScreenshot(String id) =>
       _reportImage(id, 'screenshot');
 

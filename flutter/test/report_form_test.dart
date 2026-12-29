@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -33,7 +34,246 @@ class _Form extends FakePage {
   }
 }
 
+const _description = 'Desk missing';
+
+/// A service that hands out one saved report and keeps the start notes it
+/// gets. [fail] answers a request in its place.
+class _Service {
+  _Service([this.fail]);
+  final http.Response? Function(http.Request)? fail;
+  final notes = <Json>[];
+  late _Form form;
+  late final w = Workspace(
+    api: RelayApi(
+      Uri.parse('https://relay.test'),
+      client: MockClient((request) async {
+        final path = request.url.path;
+        if (path == '/api/bug-reports/starts') {
+          notes.addAll((jsonDecode(request.body)['notes'] as List).cast());
+          return http.Response('', 204);
+        }
+        if (fail?.call(request) case final answer?) return answer;
+        if (path.endsWith('/view')) {
+          return http.Response(
+            jsonEncode({
+              'reportHandler': true,
+              'url': 'https://app.test/_relay/view?token=x',
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'id': 'example',
+            'description': _description,
+            'events': <Json>[],
+          }),
+          200,
+        );
+      }),
+    ),
+    deviceId: 'test',
+    pages: (spec, changed) => form = _Form(spec, changed),
+    saveConversation: (_) async {},
+  );
+
+  List<Object?> get steps => [for (final note in notes) note['step']];
+
+  /// Opens the report dialog with its form shown.
+  Future<void> open(
+    WidgetTester tester, {
+    Future<String> Function()? save,
+    Json? report,
+  }) async {
+    addTearDown(w.dispose);
+    w.apps = [
+      WorkspaceApp.fromJson({
+        'id': 'helper',
+        'name': 'Helper',
+        'reportHandler': true,
+      }),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: workspaceTheme(Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showReportDialog(
+                context,
+                (_) => ReportDialog(
+                  workspace: w,
+                  report: report,
+                  save: (_, _) => save?.call() ?? Future.value('example'),
+                ),
+              ),
+              child: const Text('Test'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Test'));
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
+  group('the notes of a start', () {
+    testWidgets('name each step of one that works', (tester) async {
+      final s = _Service();
+      await s.open(tester);
+      s.form.emit({'requestId': 'a'});
+      await tester.pump();
+      await tester.pump();
+      s.form.emit({
+        'requestId': 'a',
+        'outcome': 'started',
+        'intent': {'viewId': 'example'},
+      });
+      await tester.pumpAndSettle();
+      expect(s.steps, [
+        'form shown',
+        'start pressed',
+        'report saved',
+        'report read',
+        'attempt recorded',
+        'report sent',
+        'outcome received',
+        'form closed',
+      ]);
+      expect(s.notes.map((note) => note['dialog']).toSet(), hasLength(1));
+      expect(s.notes[0].containsKey('reportId'), isFalse);
+      expect(s.notes[1]['requestId'], 'a');
+      expect(s.notes[2]['reportId'], 'example');
+      expect(s.notes[6]['outcome'], 'started');
+      expect('${s.notes}', isNot(contains(_description)));
+      expect('${s.notes}', isNot(contains('app.test')));
+      expect('${s.notes}', isNot(contains(s.form.spec.id)));
+    });
+
+    testWidgets('tell Save only from a start', (tester) async {
+      final s = _Service();
+      await s.open(tester);
+      await tester.tap(find.text('Save only'));
+      await tester.pumpAndSettle();
+      expect(s.steps, [
+        'form shown',
+        'save only pressed',
+        'report saved',
+        'form closed',
+      ]);
+      expect(s.notes[2]['reportId'], 'example');
+    });
+
+    testWidgets('name the report from the first step of a saved one', (
+      tester,
+    ) async {
+      final s = _Service();
+      await s.open(tester, report: {'id': 'old', 'description': _description});
+      expect(s.notes.single['step'], 'form shown');
+      expect(s.notes.single['reportId'], 'old');
+    });
+
+    testWidgets('hold a failed load of the form, save and attempt', (
+      tester,
+    ) async {
+      final load = _Service(
+        (request) => request.url.path.endsWith('/view')
+            ? http.Response('secret page', 502)
+            : null,
+      );
+      await load.open(tester);
+      expect(find.textContaining('Could not open Helper.'), findsOneWidget);
+      expect(load.notes.single['step'], 'error');
+      expect(
+        load.notes.single['error'],
+        'Could not open Helper. Relay answered 502.',
+      );
+
+      final save = _Service();
+      await save.open(
+        tester,
+        save: () async => throw http.ClientException(
+          'Refused',
+          Uri.parse('https://relay.test/api/bug-reports'),
+        ),
+      );
+      save.form.emit({'requestId': 'a'});
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Could not send the report.'), findsOneWidget);
+      expect(save.steps, ['form shown', 'start pressed', 'error']);
+      expect(
+        save.notes[2]['error'],
+        'Could not send the report. ClientException',
+      );
+
+      final attempt = _Service(
+        (request) => request.method == 'PATCH'
+            ? http.Response('{"error": "No."}', 500)
+            : null,
+      );
+      await attempt.open(tester);
+      attempt.form.emit({'requestId': 'a'});
+      await tester.pumpAndSettle();
+      expect(attempt.steps.sublist(2), [
+        'report saved',
+        'report read',
+        'error',
+      ]);
+    });
+
+    testWidgets('hold a start without an answer and a result not saved', (
+      tester,
+    ) async {
+      final silent = _Service();
+      await silent.open(tester);
+      silent.form.emit({'requestId': 'a'});
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pump();
+      expect(
+        silent.notes.last['error'],
+        'Start unconfirmed. Check Helper before trying again.',
+      );
+
+      var attempts = 0;
+      final result = _Service(
+        (request) => request.method == 'PATCH' && ++attempts == 2
+            ? http.Response('Gone', 404)
+            : null,
+      );
+      await result.open(tester);
+      result.form.emit({'requestId': 'a'});
+      await tester.pump();
+      await tester.pump();
+      result.form.emit({'requestId': 'a', 'outcome': 'failed'});
+      await tester.pumpAndSettle();
+      expect(result.steps.sublist(result.steps.length - 2), [
+        'outcome received',
+        'error',
+      ]);
+      expect(result.notes.last['error'], endsWith('Relay answered 404.'));
+    });
+
+    testWidgets('show one cut off when the dialog went away', (tester) async {
+      final s = _Service();
+      final saved = Completer<String>();
+      await s.open(tester, save: () => saved.future);
+      s.form.emit({'requestId': 'a'});
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      saved.complete('example');
+      await tester.pumpAndSettle();
+      expect(s.steps, [
+        'form shown',
+        'start pressed',
+        'form closed',
+        'report saved',
+      ]);
+    });
+  });
   test('focus follows a split, including an app replacing a blank with the same tab id, and freezes at Stop', () async {
     final w = Fixture().w;
     addTearDown(w.dispose);

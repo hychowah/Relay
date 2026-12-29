@@ -102,3 +102,29 @@ test("bug reports save the recording with the server's conversation and without 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("the steps of a session start are kept apart from the reports, by name only", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "relay-bug-reports-"));
+  const store = new Store(":memory:");
+  const workspace = createWorkspace(store, () => [], { mode: "fixture", model: "fixture" });
+  addBugReports(workspace.app, join(dir, "bug-reports"), store);
+  const send = (body: unknown) => workspace.app.request("/api/bug-reports/starts", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const kept = async () => (await readFile(join(dir, "bug-reports", "starts.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  try {
+    assert.equal((await send({ notes: [{ step: "form shown", dialog: "one" }, { step: "start pressed", requestId: "r".repeat(5000) }] })).status, 204);
+    assert.equal((await send({ notes: [{ step: "error", description: "private", outcome: { text: "private" } }] })).status, 204);
+    assert.deepEqual(await kept(), [
+      { dialog: "one", step: "form shown" },
+      { step: "start pressed", requestId: "r".repeat(200) },
+      { step: "error" },
+    ]);
+    assert.equal((await send({})).status, 400);
+    assert.deepEqual(await (await workspace.app.request("/api/bug-reports")).json(), []);
+  } finally {
+    await workspace.close();
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

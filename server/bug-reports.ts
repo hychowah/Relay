@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -13,6 +13,9 @@ const statuses = ["open", "solved"];
 // A report records a bug or asks for a new feature or a change to an existing one.
 const categories = ["bug", "request"];
 
+// What a note of a session start may hold; its request ID and outcome come from the app's page.
+const startFields = ["at", "dialog", "appId", "step", "reportId", "requestId", "outcome", "error"];
+
 const pictureFile = (id: string, number: number | string) => `${id}-${number}.jpg`;
 
 // Recordings include request bodies, such as provider settings with an API key.
@@ -24,7 +27,9 @@ function redact(value: unknown): unknown {
 }
 
 /** Saves and serves development reports (bugs and requests): one JSON file each, plus an optional PNG of the
- * window and a small JPEG per picture event, `<id>-<number>.jpg`. */
+ * window and a small JPEG per picture event, `<id>-<number>.jpg`. The steps of each start of a session from a
+ * report go to `starts.jsonl`, one a line, apart from the reports: a start can fail before its report is saved.
+ * That file names reports and never quotes them, so deleting a report leaves it. */
 export function addBugReports(app: Hono, dir: string, store: Store) {
   function reportFile(id: string, extension: "json" | "png") {
     const path = join(dir, `${id}.${extension}`);
@@ -88,6 +93,15 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
     return c.body(null, 204);
   });
 
+  app.post("/api/bug-reports/starts", async (c) => {
+    const { notes } = await c.req.json();
+    if (!Array.isArray(notes)) throw new HTTPException(400, { message: "Send the notes." });
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, "starts.jsonl"), notes.map((note) => `${JSON.stringify(Object.fromEntries(
+      startFields.filter((field) => typeof note?.[field] === "string").map((field) => [field, note[field].slice(0, 200)]),
+    ))}\n`).join(""), { mode: 0o600 });
+    return c.body(null, 204);
+  });
   app.post("/api/bug-reports", async (c) => {
     const text = await c.req.text();
     if (text.length > maxReportCharacters)

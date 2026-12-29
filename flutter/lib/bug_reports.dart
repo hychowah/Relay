@@ -8,6 +8,7 @@ import 'pages/pages.dart';
 import 'report_description.dart';
 import 'report_form.dart';
 import 'report_pictures.dart';
+import 'report_start_notes.dart';
 import 'relay_api.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
@@ -622,15 +623,18 @@ class _ReportDialogState extends State<ReportDialog> {
   String description = '';
   bool busy = false, savingOnly = false;
   late String? id = widget.report?['id'] as String?;
+  late final notes = ReportStartNotes(widget.workspace, reportId: id);
   Future<String> save() async {
     if (id != null) return id!;
     final saved = await widget.save!(category, description.trim());
+    notes.saved(saved);
     if (mounted) setState(() => id = saved);
     return saved;
   }
 
   Future<void> saveOnly() async {
     if (busy) return;
+    notes.add('save only pressed');
     setState(() {
       busy = true;
       savingOnly = true;
@@ -639,6 +643,7 @@ class _ReportDialogState extends State<ReportDialog> {
       await save();
       if (mounted) Navigator.pop(context);
     } catch (e) {
+      notes.failed('Could not save the report.', e);
       if (!mounted) return;
       widget.workspace.error = e.toString();
       widget.workspace.changed();
@@ -791,6 +796,7 @@ class _ReportDialogState extends State<ReportDialog> {
                           height: (size.height - 385).clamp(260.0, 370.0),
                           child: ReportForm(
                             workspace: w,
+                            notes: notes,
                             saved: existing != null,
                             appId: appId,
                             save: () async {

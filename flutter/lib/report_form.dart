@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import 'pages/pages.dart';
 import 'relay_api.dart';
+import 'report_start_notes.dart';
 import 'workspace.dart';
 
 /// The operator-selected app supplies the form and its Start button. The host
@@ -16,6 +17,7 @@ class ReportForm extends StatefulWidget {
   const ReportForm({
     super.key,
     required this.workspace,
+    required this.notes,
     required this.appId,
     required this.saved,
     required this.save,
@@ -23,6 +25,7 @@ class ReportForm extends StatefulWidget {
     required this.started,
   });
   final Workspace workspace;
+  final ReportStartNotes notes;
   final String? appId;
   final bool saved;
   final Future<String> Function() save;
@@ -34,6 +37,7 @@ class ReportForm extends StatefulWidget {
 
 class _ReportFormState extends State<ReportForm> {
   late final handler = widget.workspace.reportHandler!;
+  late final notes = widget.notes;
   final token = const Uuid().v4();
   PageSurface? page;
   String? error;
@@ -46,6 +50,11 @@ class _ReportFormState extends State<ReportForm> {
   void initState() {
     super.initState();
     unawaited(load());
+  }
+
+  void fail(String said, [Object? cause]) {
+    notes.failed(said, cause);
+    if (mounted) setState(() => error = cause == null ? said : '$said $cause');
   }
 
   Future<void> load() async {
@@ -82,9 +91,10 @@ class _ReportFormState extends State<ReportForm> {
         throw StateError('This app does not support report forms.');
       }
       ready = true;
+      notes.add('form shown');
       await page!.sendReport({'appId': widget.appId, 'saved': widget.saved});
     } catch (e) {
-      if (mounted) setState(() => error = 'Could not open ${handler.name}. $e');
+      if (mounted) fail('Could not open ${handler.name}.', e);
     }
   }
 
@@ -113,16 +123,15 @@ class _ReportFormState extends State<ReportForm> {
       if (request != pending || reportId == null) return;
       pending = null;
       timeout?.cancel();
+      notes.add('outcome received', outcome: '$outcome');
       try {
         await record(outcome as String);
         if (mounted && outcome == 'started') widget.started();
       } catch (e) {
-        if (mounted) {
-          setState(
-            () => error =
-                'Could not save the result. Check ${handler.name} before trying again. $e',
-          );
-        }
+        fail(
+          'Could not save the result. Check ${handler.name} before trying again.',
+          e,
+        );
       } finally {
         if (mounted) widget.busy(false);
       }
@@ -130,6 +139,9 @@ class _ReportFormState extends State<ReportForm> {
     }
     if (pending != null) return;
     pending = request;
+    notes
+      ..requestId = request
+      ..add('start pressed');
     widget.busy(true);
     try {
       reportId = await widget.save();
@@ -137,6 +149,7 @@ class _ReportFormState extends State<ReportForm> {
       final id = reportId!;
       final report = await api.bugReport(id)
         ..remove('attempts');
+      notes.add('report read');
       // Older recordings may include requests for other reports.
       (report['events'] as List).removeWhere(
         (event) =>
@@ -147,16 +160,15 @@ class _ReportFormState extends State<ReportForm> {
       final picture = report['screenshot'] == null
           ? null
           : await api.bugReportScreenshot(id);
+      if (picture != null) notes.add('picture read');
       if (!mounted) return;
       await record('unknown');
+      notes.add('attempt recorded');
       if (!mounted) return;
       timeout = Timer(const Duration(minutes: 2), () {
         if (!mounted) return;
         widget.busy(false);
-        setState(
-          () => error =
-              'Start unconfirmed. Check ${handler.name} before trying again.',
-        );
+        fail('Start unconfirmed. Check ${handler.name} before trying again.');
       });
       await page!.sendReport({
         'requestId': request,
@@ -177,17 +189,18 @@ class _ReportFormState extends State<ReportForm> {
             },
         ],
       });
+      notes.add('report sent');
     } catch (e) {
       timeout?.cancel();
       pending = null;
-      if (!mounted) return;
-      widget.busy(false);
-      setState(() => error = 'Could not send the report. $e');
+      if (mounted) widget.busy(false);
+      fail('Could not send the report.', e);
     }
   }
 
   @override
   void dispose() {
+    notes.add('form closed');
     timeout?.cancel();
     page?.dispose();
     super.dispose();

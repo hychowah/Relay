@@ -196,7 +196,11 @@ client and the web page from the same records.
   report. Its page pictures (`flutter/lib/report_pictures.dart`), a VPN tab's
   too, page addresses and titles can still show typed words. No picture is
   taken of a page whose password field the same check sees, which leaves out
-  a field in an app tab's own frame.
+  a field in an app tab's own frame. Without a save, only the steps of
+  starting a session from a report go to the server
+  (`flutter/lib/report_start_notes.dart`): times, ids, outcomes and Relay's
+  own words for an error, never the report's contents, an address or a token. Deleting a
+  report leaves them.
 - Not checked by a rule: on Android a crash report
   (`flutter/lib/android_crash_reports.dart`) goes to the server by itself at
   the next start. It holds Android's reason, the crash's message and code
@@ -368,6 +372,7 @@ has its own module:
 | `previous_tab.dart` | `PreviousTab`: the order tabs and splits were shown in, kept for this run only, for the toolbar's open pages, the previous-tab key, the phone bar's previous-tab button and the phone's tab list |
 | `relay_keys.dart` | `RelayKey`: the one list of Relay's own keys that work while a Browser page has the keyboard. Each handler matches its key from it, and the Mac window (sent the list by `page_keyboard.dart`) and the Windows web view take them from a page by it |
 | `bug_reports.dart`, `report_description.dart`, `report_form.dart` | Report dialogs and saved attempts, the description field with its expandable capture summary, and the embedded app form that requests one report |
+| `report_start_notes.dart` | `ReportStartNotes`: the steps of starting a session from one opened report dialog, for reading a failed start on the server |
 | `shown_page_traces.dart` | `ShownPageTraces` (desktop only in effect): tells each Browser page whether its tab is shown, which the background's page trace follows |
 | `report_pictures.dart` | `ReportPictures`, which pictures the shown pages for a bug report, and `ReportPicture`, one in a saved report |
 | `workspace_menu.dart` | `WorkspaceMenuItems`, `WorkspaceMenu`, `ShellActions` and `WorkspaceAction`: the menu's entries as `MenuEntry` data that the dropdown and the phone's Tools sheet each draw, its dropdown, dialogs, bug reports, and the shell's tab and chat controls; `MenuOwners`, the owners whose settings the menu shows, which `RelayApp` holds |

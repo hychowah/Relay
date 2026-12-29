@@ -225,6 +225,19 @@ or start another. If a start is unconfirmed, check the app before retrying.
 Marking solved stays manual. Deleting a report removes its links and leaves
 the receiving app's copies and sessions intact.
 
+The recording ends before the save dialog opens, so the steps of a start are
+noted apart from it, one JSON line each in `bug-reports/starts.jsonl`, also
+when no report could be saved. Look up the report's id or the time, then read
+the lines with the same `dialog`. A working start reads **form shown**, **start
+pressed**, **report saved** (not for one that already was), **report read**,
+**picture read** (when it has one), **attempt recorded**, **report sent**,
+**outcome received** and **form closed**; an **error** line says what
+failed and how (`Relay answered 502`, `Timed out`). **save only pressed** without **start
+pressed** means that no start was asked for. **form closed** with neither an
+**error** nor an **outcome received** after **start pressed** means that the
+dialog went away during the start. Notes that cannot be sent wait in memory
+for the next one, so they are lost if Relay quits first.
+
 ### Answers marked wrong
 
 `GET /api/wrong-answers` lists the answers marked with **This was wrong**, by
