@@ -258,13 +258,15 @@ To find why Relay felt slow, save a report within two minutes and read those
 notes beside the touches. Read `nativeLayers` in `client.android` first. When
 it is false, as before Android 14 or in a build with `--no-enable-hcpp`,
 Flutter copies each page into its own frames, which its documentation calls
-janky for fast scrolling: lag may be the price of that build, and a page's
-drawing shows in `relay`. What `window` and a touch's `fps` count then is
-unverified, so read them beside `relay.fps`. Not yet tried on a phone, the
-patterns suggest:
+janky for fast scrolling: lag may be the price of that build. The `fps` of
+`window` is then near 0, so ignore `window`: read a touch's `fps` for the page,
+and `relay` for what Flutter drew. No note measures a page that stays a steady
+distance behind the finger. Only the first of these patterns has been seen on a
+phone:
 
 | Pattern | Look at |
 | --- | --- |
+| `nativeLayers` false, `relay` late every second, high `waitMs`, low `buildMs` and `mainRanMs` | The build: pages copied into Flutter's frames. What holds the main thread is unproven |
 | High `buildMs` | Relay's Dart code |
 | High `rasterMs` | Flutter's raster thread or the graphics chip |
 | High `waitMs` or a long second, low `buildMs`, high `mainRanMs` | Other work on the main thread, Relay's or the web view's |
