@@ -90,7 +90,7 @@ export function report({ id, status, kind, sides, differs, cause, chance, permis
   const missing = Object.entries(lacks) as Array<[keyof typeof lacks, number]>;
   if (missing.length) lines.push(`What the incomplete ones lack: ${missing.map(([what, count]) => `${lacking[what]} (${count})`).join(", ")}.`);
   if (unjudged) lines.push(`Judged by nobody yet: ${unjudged}.`);
-  if (outdated) lines.push(`Results that no longer hold: ${plural(outdated, "check")}. Score them again with --rescore ${id}, or compare again where the question has changed.`);
+  if (outdated) lines.push(`Results that no longer hold: ${plural(outdated, "check")}. The check has changed since, or how Relay scores. Score them again with --rescore ${id}, which costs nothing, or compare again where the question has changed.`);
   if (count("failed")) lines.push(`${plural(count("failed"), "attempt")} failed: that version did not manage the case${permission ? ", or its model gave no answer" : ""}.`);
   if (count("ended")) lines.push(`${plural(count("ended"), "attempt")} ended early: stopped, ${permission ? "without permission, " : ""}or what the case uses changed.`);
   if (removed) lines.push(`${plural(removed, "attempt")} gone since, with a forgotten value, a deleted chat or a deleted case.`);

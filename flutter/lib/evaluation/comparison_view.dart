@@ -286,7 +286,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
       (data) {
         notice = null;
         take(Compared(data));
-        done = 'Scored again with the checks as they are now.';
+        done = 'Scored again with the checks and the rules as they are now.';
         unawaited(read());
       },
       refused: (error) => notice = isRefusal(error)
@@ -326,7 +326,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
               ),
             if (tried && seen.outdated == 0)
               Tooltip(
-                message: 'Scores the same results with the checks as they are now. No model runs.',
+                message: 'Scores the same results with the checks and the rules as they are now. No model runs.',
                 child: TextButton.icon(
                   onPressed: scoreAgain,
                   icon: const Icon(Icons.calculate_outlined, size: 16),
@@ -351,7 +351,7 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
             Notice(
               Icons.update,
               '${plural(seen.outdated, 'check')} ${seen.outdated == 1 ? 'has' : 'have'} no result that still holds.',
-              'What was asked or expected has changed since. Score again or, where the question has changed, start a new comparison.',
+              'What was asked or expected has changed since, or how Relay scores. Score again or, where the question has changed, start a new comparison.',
               action: FilledButton(
                 onPressed: scoreAgain,
                 child: const Text('Score again'),

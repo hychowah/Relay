@@ -599,7 +599,8 @@ times"; then the one that was right more often is better.
 Relay keeps each comparison under its id: what each side found, saved and replied, by ids, or as
 text for a value that Relay does not know, from a memory that makes its own,
 which only a person can judge; what each try cost; and every judgement of it. After a change to a check, to the scorer or to what counts
-as right (`rubric.ts`), `--rescore` judges the same results again. What the text
+as right (`rubric.ts`), a result holds no more and is in no total until `--rescore` judges
+it again, which costs nothing. Only what a person said of the same check still holds. What the text
 cannot settle waits for a person (`POST /api/attempts/:id/verdicts`), who sees
 in `GET /api/attempts/:id/found` what was asked, what was expected and what that
 side found. `GET /api/comparisons` lists them all with their totals. **Test

@@ -108,8 +108,16 @@ test("a corrected check or another rubric scores the same results again, and eve
   const { retrieval } = rubric.decides;
   rubric.decides.retrieval = ["write"];
   t.after(() => { rubric.decides.retrieval = retrieval; });
+  const left = await db.request("GET", `/api/comparisons/${first.id}`) as ComparisonView;
+  assert.deepEqual([left.outdated, left.counted, count()], [4, 0, 4], "Judged by another rubric, nothing holds and nothing is lost");
   assert.deepEqual([(await again()).counted, count(), kept(db, "case_attempts").length], [0, 6, 2], "The same attempts");
   assert.equal(new Set(kept(db, "case_judgements").map(({ rubric }) => rubric)).size, 2);
+
+  rubric.decides.retrieval = retrieval;
+  assert.deepEqual([(await again()).outdated, count()], [0, 8]);
+  (db.store as unknown as { db: DatabaseSync }).db.exec("UPDATE case_judgements SET scorer = 'another'");
+  assert.equal((await db.request("GET", `/api/comparisons/${first.id}`)).outdated, 4, "Nor does it by another scorer");
+  assert.deepEqual([(await again()).outdated, count()], [0, 10]);
 });
 
 test("what only a person can tell is counted until they have said it, and their word stays through another scoring", async (t) => {
@@ -130,6 +138,8 @@ test("what only a person can tell is counted until they have said it, and their 
   const { doubts } = rubric;
   rubric.doubts = [];
   t.after(() => { rubric.doubts = doubts; });
+  const before = await db.request("GET", `/api/comparisons/${view.id}`) as ComparisonView;
+  assert.deepEqual([judged(before), before.outdated], [[[["flagged", "right"]], []], 1], "By other rules only a person's word still holds");
   assert.equal((await db.request("POST", `/api/comparisons/${view.id}/score`)).sides[0].right, 1);
   await confirm(db, second, [{ ...check, expects: { ...check.expects, content: "a blue paint" } }]);
   assert.equal((await db.request("POST", `/api/comparisons/${view.id}/score`)).cases[0].sides[0].checks[0].by, "relay", "It was said of another check");

@@ -106,7 +106,7 @@ export interface ComparisonView {
   counted: number;
   /** Results that nobody can tell without a person, who has not said yet. */
   unjudged: number;
-  /** Checks with a result that does not hold any more. They must be scored again or, when their question has changed, compared again. */
+  /** Checks with a result that does not hold any more: the check has changed, or the scorer or the rubric, and no person has judged it. They must be scored again or, when their question has changed, compared again. */
   outdated: number;
   leftOut: Record<LeftOut, number>;
   /** Of the incomplete ones, how many lack what. A case can lack more than one thing, or nothing by itself when none of its checks can be tried. */
@@ -135,6 +135,8 @@ export interface FoundForCheck extends Record<"retrieved" | "given" | "forbids",
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 /** The scorer by the hash of its code. Read once: the files can change while this process runs on. */
 const scorer = hash(["score.ts", "manager.ts", "retrieval.ts", "../word-search.ts"].map((file) => readFileSync(join(import.meta.dirname, file), "utf8")).join("\n"));
+/** What judges now. Read anew each time, as the rubric is data. */
+const rules = () => ({ scorer, rubric: hash(JSON.stringify(rubric)) });
 const conflict = (message: string) => new MemoryError("conflict", message);
 const changed = "What this attempt used has changed.";
 const countedAs = { right: "right", wrong: "wrong", "to review": "toReview", "not ready": "notThere", "out of reach": "outOfReach" } as const;
@@ -345,7 +347,7 @@ export class Comparisons {
   private judge(attempt: Attempt) {
     const { id, caseId, comparisonId, outcome } = attempt, row = this.cases.get(caseId)!, way = this.wayOf(comparisonId), trial = trials[way.kind], open = this.open(row, way);
     if ("why" in open || !outcome) return;
-    const last = this.judgements(id).findLast(({ by }) => by === "relay"), rules = hash(JSON.stringify(rubric)), { revision, data } = open.expected;
+    const last = this.judgements(id).findLast(({ by }) => by === "relay"), now = rules(), { revision, data } = open.expected;
     const tried = trial.tried(outcome, open.tested);
     const checks: Judgement["data"]["checks"] = {};
     for (const check of open.tested.checks) {
@@ -356,8 +358,8 @@ export class Comparisons {
     }
     const timing = trial.timing?.(outcome, open.tested);
     const judged = { checks, ...timing ? { timing } : {}, chatSearch: this.chatSearch(row, data) };
-    if (last?.expectedRevision === revision && last.scorer === scorer && last.rubric === rules && JSON.stringify(last.data) === JSON.stringify(judged)) return;
-    this.addJudgement(id, { by: "relay", expectedRevision: revision, scorer, rubric: rules, data: judged });
+    if (last?.expectedRevision === revision && last.scorer === now.scorer && last.rubric === now.rubric && JSON.stringify(last.data) === JSON.stringify(judged)) return;
+    this.addJudgement(id, { by: "relay", expectedRevision: revision, ...now, data: judged });
   }
 
   /** What a side answered to a check. Undefined when it was asked something else, or in another project, than the check asks now. */
@@ -394,18 +396,18 @@ export class Comparisons {
     return wayOf(kind, sides);
   }
 
-  /** What a side was found to do on the checks that count now. Undefined for one that has no result, `outdated` for the checks whose result does not hold. */
+  /** What a side was found to do on the checks that count now. A result holds for the check and the rules that it was scored by, and a person's word for its check whatever the rules. Undefined for one that has no result, `outdated` for the checks whose result does not hold. */
   private judged(attempt: Attempt, { tested: { checks }, handed }: { tested: { checks: Check[] }; handed: Given }): { checks: ComparedCheck[]; timing?: Timing; outdated: string[]; chatSearch: boolean | null } | undefined {
     const { id, caseId, status } = attempt, all = this.judgements(id), last = all.findLast(({ by }) => by === "relay");
     if (status !== "done" || !last) return undefined;
-    const then = this.checksAt(caseId, last.expectedRevision);
-    const current = checks.filter((check) => last.data.checks[check.id] && this.answerTo(attempt, check, handed) && asks(then.get(check.id)!) === asks(check));
+    const then = this.checksAt(caseId, last.expectedRevision), now = rules(), byNow = last.scorer === now.scorer && last.rubric === now.rubric;
+    const said = (check: Check) => all.findLast(({ by, expectedRevision, data }) => by === "user" && data.checks[check.id] && asks(this.checksAt(caseId, expectedRevision).get(check.id)!) === asks(check));
+    const current = checks.filter((check) => last.data.checks[check.id] && this.answerTo(attempt, check, handed) && asks(then.get(check.id)!) === asks(check) && (byNow || said(check)));
     return {
       outdated: checks.filter((check) => !current.includes(check)).map((check) => check.id), timing: current.some(({ id }) => id === last.data.timing?.check) ? last.data.timing : undefined, chatSearch: last.data.chatSearch ?? null,
       checks: current.map((check) => {
-        const scored = last.data.checks[check.id];
-        const said = all.findLast(({ by, expectedRevision, data }) => by === "user" && data.checks[check.id] && asks(this.checksAt(caseId, expectedRevision).get(check.id)!) === asks(check));
-        return { id: check.id, role: check.role, result: said?.data.checks[check.id].result ?? scored.result, by: said ? "user" : "relay", scores: scored.scores! };
+        const scored = last.data.checks[check.id], person = said(check);
+        return { id: check.id, role: check.role, result: person?.data.checks[check.id].result ?? scored.result, by: person ? "user" : "relay", scores: scored.scores! };
       }),
     };
   }
@@ -522,7 +524,7 @@ export class Comparisons {
       if ("why" in open) throw conflict("This test case cannot be used now.");
       if (verdict !== "right" && verdict !== "wrong") throw invalid("Choose right or wrong.");
       if (!this.judged(attempt, open)?.checks.some(({ id }) => id === check)) throw invalid("Choose a check that was scored.");
-      this.addJudgement(attempt.id, { by: "user", expectedRevision: open.expected.revision, scorer, rubric: hash(JSON.stringify(rubric)), data: { checks: { [check]: { result: verdict } } } });
+      this.addJudgement(attempt.id, { by: "user", expectedRevision: open.expected.revision, ...rules(), data: { checks: { [check]: { result: verdict } } } });
       return c.json(this.view(attempt.comparisonId));
     });
     return app;
