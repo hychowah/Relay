@@ -25,6 +25,9 @@ final class BrowserPDF: NSObject, PDFViewDelegate {
   private let viewer = PDFView()
   private let identifier: Int64
   private let channel: FlutterMethodChannel
+  // Keep the bytes that opened the viewer. Exporting the PDFKit document
+  // would include Relay's highlights and rewrite the original PDF.
+  private var original: (data: Data, name: String)?
   private var fetch: URLSessionDataTask?
   private var opened: FlutterResult?
   private weak var webView: WKWebView?
@@ -57,9 +60,10 @@ final class BrowserPDF: NSObject, PDFViewDelegate {
   /// `zoomFit` act on the viewer. `highlight` marks the selection as the
   /// highlight `id` in `color` and answers its text and marks. `recolor` and
   /// `remove` change the highlight `id`. `marks` draws the kept highlights.
+  /// `downloadPdf` saves the original file without those highlights.
   static func perform(
     _ arguments: [String: Any], on webView: WKWebView, identifier: Int64, channel: FlutterMethodChannel,
-    result: @escaping FlutterResult
+    downloads: BrowserDownloads, result: @escaping FlutterResult
   ) {
     let current = objc_getAssociatedObject(webView, &key) as? BrowserPDF
     switch arguments["do"] as? String {
@@ -72,6 +76,12 @@ final class BrowserPDF: NSObject, PDFViewDelegate {
       current?.close()
       objc_setAssociatedObject(webView, &key, nil, .OBJC_ASSOCIATION_RETAIN)
       result(nil)
+    case "downloadPdf":
+      guard let original = shown(on: webView)?.original else {
+        result(nil)
+        return
+      }
+      downloads.save(original.data, named: original.name, result: result)
     case "text":
       result(shown(on: webView)?.text())
     case "highlight":
@@ -187,6 +197,9 @@ final class BrowserPDF: NSObject, PDFViewDelegate {
           answer(nil)
           return
         }
+        let file = url.lastPathComponent
+        let name = file.isEmpty || file == "/" ? "document" : file
+        pdf.original = (data, name.lowercased().hasSuffix(".pdf") ? name : name + ".pdf")
         pdf.show(document, over: webView)
         let attribute = document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String
         let named = attribute?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

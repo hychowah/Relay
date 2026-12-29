@@ -1,11 +1,13 @@
+import CoreServices
 import FlutterMacOS
 import WebKit
 
 /// Desktop only (macOS). Carries Browser tabs' downloads between WebKit and
 /// `browser_downloads.dart`, which picks each file and shows the notices.
 ///
-/// One per window. It asks Dart for each download's file (`start`, with the
-/// address, the site's name for it and the tab's WebKit profile) and
+/// One per window. It asks Dart for each download's file (`start` with
+/// address, name and WebKit profile, or `save` with just a name when
+/// the viewer already has the bytes) and
 /// reports its end (`ended`) on `app.relay/downloads`. It holds each download
 /// until it ends, so a download outlives the tab it came from.
 final class BrowserDownloads: NSObject, WKDownloadDelegate {
@@ -28,6 +30,37 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
   /// web view's navigation delegate: setting another one replaces this.
   func install(on webView: WKWebView) {
     DownloadPolicy.install(on: webView, downloads: self)
+  }
+
+  /// Save a file already held by the viewer. Dart reserves the name and
+  /// shows the same notices as for WebKit downloads, even if the tab closes.
+  func save(_ data: Data, named name: String, result: @escaping FlutterResult) {
+    channel.invokeMethod("save", arguments: ["name": name]) { [self] reply in
+      guard let path = reply as? String else {
+        result(nil)
+        return
+      }
+      DispatchQueue.global(qos: .userInitiated).async {
+        let saved = (try? Self.write(data, to: URL(fileURLWithPath: path))) != nil
+        DispatchQueue.main.async {
+          self.channel.invokeMethod("ended", arguments: ["path": path, "saved": saved])
+          result(nil)
+        }
+      }
+    }
+  }
+
+  // WebKit normally quarantines downloads. Mark this one before making it
+  // visible, and link it only if the reserved name is still free.
+  private static func write(_ data: Data, to destination: URL) throws {
+    let files = FileManager.default
+    let folder = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
+    defer { try? files.removeItem(at: folder) }
+    let temporary = folder.appendingPathComponent("download")
+    try data.write(to: temporary, options: .withoutOverwriting)
+    try (temporary as NSURL).setResourceValue(
+      [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload], forKey: .quarantinePropertiesKey)
+    try files.linkItem(at: temporary, to: destination)
   }
 
   fileprivate func track(_ download: WKDownload, from webView: WKWebView) {

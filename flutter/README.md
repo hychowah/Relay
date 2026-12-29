@@ -528,7 +528,9 @@ video in a popup window fills only that window.
 ### PDFs
 
 On macOS only, a PDF opened in a Browser tab shows in the Mac's own PDF viewer
-(as in Preview) in place of WebKit's. **Zoom out**, **Zoom in** and **Fit to
+(as in Preview) in place of WebKit's. Choose **Download PDF** in the toolbar
+to save the original file to **Downloads**. Your Relay highlights stay in
+Relay. **Zoom out**, **Zoom in** and **Fit to
 width** appear in the toolbar's pill in a window at least 820 pixels wide,
 and a pinch zooms too. **Highlight** works as on web pages; a PDF's
 highlight also keeps where its lines are drawn, so a PDF that changes under the

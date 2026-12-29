@@ -155,15 +155,22 @@ class DesktopBar extends StatelessWidget {
     );
   }
 
-  /// The page's own actions, small, in the pill's end: a PDF's zoom where the
+  /// The page's actions in the pill: Download PDF, a PDF's zoom where the
   /// window is [wide] (a pinch zooms too), Highlight, ad blocking and the VPN
   /// switch, each only where it applies. Null when none does.
   Widget? _pageActions(WorkspaceTab tab, {required bool wide}) {
     final browser = tab.page?.browser;
     final selection = tab.page?.context?['selection'];
     final selected = selection is String && selection.isNotEmpty;
+    final showZoom = wide && browser?.pdf == true;
     final buttons = [
-      if (wide && browser?.pdf == true) ...[
+      if (browser?.pdf == true)
+        IconButton(
+          tooltip: 'Download PDF',
+          onPressed: () => w.browserAction('downloadPdf'),
+          icon: const Icon(Icons.download_outlined),
+        ),
+      if (showZoom) ...[
         IconButton(
           tooltip: 'Zoom out',
           onPressed: () => w.browserAction('zoomOut'),
@@ -195,8 +202,12 @@ class DesktopBar extends StatelessWidget {
     return IconButtonTheme(
       data: IconButtonThemeData(
         style: IconButton.styleFrom(
-          minimumSize: const Size(30, 30),
-          padding: const EdgeInsets.all(6),
+          // Leave the site visible beside all six buttons and the VPN badge.
+          minimumSize: Size(showZoom ? 24 : 30, 30),
+          padding: EdgeInsets.symmetric(
+            horizontal: showZoom ? 4 : 6,
+            vertical: 6,
+          ),
           iconSize: 15,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),

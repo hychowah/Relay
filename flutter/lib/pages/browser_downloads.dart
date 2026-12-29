@@ -143,6 +143,9 @@ class BrowserDownloads {
   Future<Object?> _call(MethodCall call) async {
     final arguments = call.arguments as Map;
     switch (call.method) {
+      case 'save':
+        // The Mac viewer already has the file. No network request is made.
+        return _begin(_cleanName(arguments['name'] as String));
       case 'start':
         return start(
           arguments['url'] as String,

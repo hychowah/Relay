@@ -203,7 +203,7 @@ typedef PageCue = ({
 /// How long a cue stays without being shown again.
 const cueLasts = Duration(seconds: 3);
 
-const pdfZoomActions = ['zoomOut', 'zoomIn', 'zoomFit'];
+const pdfActions = ['downloadPdf', 'zoomOut', 'zoomIn', 'zoomFit'];
 
 /// Runs assets/page_forms.js in a page with an action and its request.
 typedef PageForms = Future<Json> Function(String action, [Json? request]);
@@ -346,7 +346,7 @@ mixin BrowserSurface {
   PageBlocking? get blocking => null;
 
   /// Desktop only. Whether the tab shows a PDF in the Mac's own PDF viewer,
-  /// which takes the [pdfZoomActions] through [browserAction].
+  /// which takes [pdfActions] through [browserAction].
   bool get pdf => false;
 
   /// Desktop only. Whether the page shows an element fullscreen, such as a

@@ -347,7 +347,9 @@ class MainFlutterWindow: NSWindow {
           result(nil)
           return
         }
-        BrowserPDF.perform(arguments, on: view, identifier: identifier.int64Value, channel: browser, result: result)
+        BrowserPDF.perform(
+          arguments, on: view, identifier: identifier.int64Value, channel: browser,
+          downloads: downloads, result: result)
         return
       }
       if call.method == "fetch" {

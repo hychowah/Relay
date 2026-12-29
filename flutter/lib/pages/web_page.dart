@@ -1371,7 +1371,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     }
     if (action == 'reload') await controller.reload();
     if (action == 'highlight') await _highlight('yellow');
-    if (pdf && pdfZoomActions.contains(action)) await _pdf<void>(action);
+    if (pdf && pdfActions.contains(action)) await _pdf<void>(action);
   }
 
   @override

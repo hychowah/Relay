@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:relay_flutter/pages/browser_downloads.dart';
 import 'package:relay_flutter/pages/highlight_menu.dart';
 import 'package:relay_flutter/pages/page_surface.dart';
 import 'package:relay_flutter/relay_api.dart';
@@ -72,6 +73,9 @@ void main() {
     });
     List<Json> highlights(String url) => kept[url] ?? const [];
 
+    final folder = await Directory.systemTemp.createTemp('relay-pdf-');
+    addTearDown(() => folder.delete(recursive: true));
+    final messenger = GlobalKey<ScaffoldMessengerState>();
     final page = createWebPage(
       PageSpec(
         id: 'pdf-tab',
@@ -81,6 +85,7 @@ void main() {
         relayOrigin: Uri.parse('http://127.0.0.1:9'),
       ),
       (_) {},
+      downloads: BrowserDownloads(messenger, folder: () async => folder),
       records: RelayApi(Uri.parse('http://127.0.0.1:${server.port}')),
     );
     addTearDown(page.dispose);
@@ -89,6 +94,7 @@ void main() {
     addTearDown(hidden.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        scaffoldMessengerKey: messenger,
         home: Scaffold(
           body: Center(
             child: SizedBox(
@@ -152,6 +158,17 @@ void main() {
     expect((read['pdf'] as Map)['page'], 1);
     expect((read['pdf'] as Map)['pages'], greaterThan(5));
     expect(read['selection'], '');
+
+    await browser.browserAction('downloadPdf');
+    final original = File('${folder.path}/1301.3781v3.pdf');
+    final bytes = await original.readAsBytes();
+    expect(ascii.decode(bytes.take(5).toList()), '%PDF-');
+    final mark = await Process.run('xattr', [
+      '-p',
+      'com.apple.quarantine',
+      original.path,
+    ]);
+    expect(mark.exitCode, 0, reason: 'The PDF has no quarantine mark');
 
     // WebKit takes its own clear view for PDF buttons away while the tab is
     // hidden and adds it again after. The mouse still reaches Relay's viewer.
@@ -231,6 +248,11 @@ void main() {
     expect(saved['text'], contains('Word Representations'));
     expect(saved['color'], 'green');
     expect(saved['marks'], isNotEmpty);
+
+    // Download keeps the original bytes, even after a highlight.
+    await browser.browserAction('downloadPdf');
+    final copy = File('${folder.path}/1301.3781v3 (1).pdf');
+    expect(await copy.readAsBytes(), bytes);
 
     // A load that starts and fails leaves the PDF and its viewer in place.
     unawaited(controller.loadRequest(Uri.parse('https://192.0.2.1/')));

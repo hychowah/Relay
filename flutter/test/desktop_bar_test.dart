@@ -111,11 +111,16 @@ void main() {
   ) async {
     final f = Fixture();
     await f.w.start();
-    final pdf = (await f.w.openApp(f.w.apps[0])).page! as FakePage;
-    windowWidth(tester, 1400);
+    await f.w.openApp(f.w.apps[1]);
+    final tab = await f.w.openApp(f.w.apps[0]);
+    tab.route = BrowserRoute.vpn;
+    final pdf = tab.page! as FakePage;
+    windowWidth(tester, 820);
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Zoom in'), findsNothing);
+    expect(find.byTooltip('Download PDF'), findsNothing);
+    final pill = tester.getRect(find.byType(TabPill));
     IconButton highlight() => tester.widget(
       inPill(find.widgetWithIcon(IconButton, Icons.border_color)),
     );
@@ -134,7 +139,8 @@ void main() {
     for (final zoom in ['Zoom out', 'Zoom in', 'Fit to width']) {
       await tester.tap(inPill(find.byTooltip(zoom)));
     }
-    expect(pdf.actions, ['zoomOut', 'zoomIn', 'zoomFit']);
+    await tester.tap(inPill(find.byTooltip('Download PDF')));
+    expect(pdf.actions, ['zoomOut', 'zoomIn', 'zoomFit', 'downloadPdf']);
     expect(highlight().onPressed, isNull);
 
     // Over one of them only that button's tooltip shows, not the pill's.
@@ -154,13 +160,22 @@ void main() {
     highlight().onPressed!();
     expect(pdf.actions.last, 'highlight');
 
+    // The PDF controls leave room for the site without moving the tab strip.
+    expect(tester.getRect(find.byType(TabPill)), pill);
+    expect(inPill(find.byType(VpnTag)), findsOneWidget);
+    expect(
+      tester.getSize(inPill(find.text('example.com'))).width,
+      greaterThan(30),
+    );
+
     // A narrow window leaves the zoom to a pinch.
     tester.view.physicalSize = const Size(800, 800);
     await tester.pumpAndSettle();
     expect(find.byTooltip('Zoom in'), findsNothing);
+    expect(inPill(find.byTooltip('Download PDF')), findsOneWidget);
     expect(inPill(find.byTooltip(shield)), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('the VPN switch in the pill turns the tab through the VPN and '
       'back, and a local tab has none', (tester) async {
