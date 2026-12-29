@@ -114,7 +114,7 @@ void main() {
         expect(tab.loadedPage!.browser!.loadProgress.value, isNotNull);
 
         controller
-          ..location = next
+          ..replaceDocument(next)
           ..delegate.finished(next);
         await tester.pump();
         expect(await result, 'applied');
@@ -136,7 +136,7 @@ void main() {
     (tester) async {
       final controller = await loaded(tester);
       controller
-        ..location = next
+        ..replaceDocument(next)
         ..delegate.started(next);
       await tester.pump();
       final result = await tab.loadedPage!.presentOnCurrentView({
@@ -155,7 +155,7 @@ void main() {
       final typed = workspace.openTyped(next);
       await tester.pump();
       controller
-        ..location = next
+        ..replaceDocument(next)
         ..delegate.started(next)
         ..load = {'address': next, 'state': 'interactive'};
       await tester.pump(const Duration(seconds: 30));
@@ -174,7 +174,7 @@ void main() {
       final typed = workspace.openTyped(next);
       await tester.pump();
       controller
-        ..location = next
+        ..replaceDocument(next)
         ..delegate.started(next)
         ..load = {
           'address': next,
@@ -253,7 +253,6 @@ void main() {
       'state': 'interactive',
       'title': 'My chat',
       'timeOrigin': 10,
-      'mark': 'old',
     };
     await tester.pump(const Duration(seconds: 30));
     return controller;
@@ -336,7 +335,7 @@ void main() {
         expect(status, isNull);
         expect(tab.address, next);
         controller
-          ..location = next
+          ..replaceDocument(next)
           ..delegate.finished(next);
         await tester.pump();
         expect(await reply, 'applied');
@@ -353,15 +352,13 @@ void main() {
         final result = showNext().then((r) => status = r['status']);
         await tester.pump();
         controller
-          ..mark = 'old'
           ..timeOrigin = 10 + drift
           ..delegate.finished(address);
         await tester.pump();
         expect(status, isNull);
         expect(await tab.loadedPage!.browser!.read(), isNot(contains('mark')));
         controller
-          ..location = next
-          ..mark = ''
+          ..replaceDocument(next)
           ..delegate.started(next)
           ..delegate.finished(next);
         await tester.pump();
@@ -378,13 +375,12 @@ void main() {
     final result = showNext(address).then((r) => status = r['status']);
     await tester.pump();
     controller
-      ..mark = 'old'
       ..delegate.started(address)
       ..delegate.finished(address);
     await tester.pump();
     expect(status, isNull);
     controller
-      ..mark = ''
+      ..replaceDocument(address)
       ..delegate.finished(address);
     await tester.pump();
     expect(status, 'applied');
@@ -462,7 +458,6 @@ void main() {
     final reply = expectLater(showNext(), throwsStateError);
     await tester.pump();
     controller
-      ..mark = 'old'
       ..delegate.started(next)
       ..delegate.finished(address);
     await tester.pump();
@@ -481,7 +476,7 @@ void main() {
     final controller = await released(tester, history: recordingVisits(visits));
     expect(visits, isEmpty);
     controller
-      ..location = next
+      ..replaceDocument(next)
       ..delegate.started(next)
       ..delegate.finished(next);
     await tester.pump();

@@ -80,7 +80,14 @@ class TestController extends PlatformWebViewController {
   Json? load;
   Future<void>? holdRead, holdBack;
   num? timeOrigin;
-  String? mark;
+  String _mark = '';
+
+  // Changing location alone (for example, pushState) keeps the same window.
+  void replaceDocument(String url) {
+    location = url;
+    _mark = '';
+  }
+
   @override
   Future<Object> runJavaScriptReturningResult(String javaScript) async {
     resultScripts.add(javaScript);
@@ -88,8 +95,11 @@ class TestController extends PlatformWebViewController {
     if (javaScript.contains('document.readyState')) {
       if (load == null) return Completer<Object>().future;
       final reply = {...load!};
-      if (!javaScript.contains('window.__relayDocumentMark??=')) {
-        reply.remove('mark');
+      final assignment = RegExp(r'window\.__relayDocumentMark\?\?="([^"]+)"')
+          .firstMatch(javaScript);
+      if (assignment != null) {
+        if (_mark.isEmpty) _mark = assignment[1]!;
+        reply['mark'] = _mark;
       }
       if (!javaScript.contains('performance.timeOrigin')) {
         reply.remove('timeOrigin');
@@ -109,7 +119,7 @@ class TestController extends PlatformWebViewController {
             'title': 'YouTube',
             'selection': '',
             if (javaScript.contains('window.__relayDocumentMark'))
-              'mark': ?mark,
+              'mark': _mark,
             if (javaScript.contains('performance.timeOrigin'))
               'timeOrigin': ?timeOrigin,
           });

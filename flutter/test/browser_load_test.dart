@@ -55,28 +55,25 @@ void main() {
     },
   );
 
-  for (final drift in [1, 60000]) {
-    testWidgets(
-      'the old finish cannot settle a new wait after a ${drift}ms clock change',
-      (tester) async {
-        await release(tester);
-        final request = load.request(b, before: a, agent: true);
-        var settled = false;
-        final wait = request.wait(noProbe).then((_) => settled = true);
-        final finish = load.finishing(a);
-        final reply = {'mark': 'old', 'timeOrigin': 10 + drift};
-        expect(finish.accepts(a, reply['mark']), isTrue);
-        finish.complete();
-        await tester.pump();
-        expect(settled, isFalse);
-        load.started(b);
-        final next = load.finishing(b);
-        expect(next.accepts(b, ''), isTrue);
-        next.complete();
-        await wait;
-      },
-    );
-  }
+  testWidgets(
+    'a finish with the old document mark cannot settle the new wait',
+    (tester) async {
+      await release(tester);
+      final request = load.request(b, before: a, agent: true);
+      var settled = false;
+      final wait = request.wait(noProbe).then((_) => settled = true);
+      final finish = load.finishing(a);
+      expect(finish.accepts(a, 'old'), isTrue);
+      finish.complete();
+      await tester.pump();
+      expect(settled, isFalse);
+      load.started(b);
+      final next = load.finishing(b);
+      expect(next.accepts(b, ''), isTrue);
+      next.complete();
+      await wait;
+    },
+  );
 
   testWidgets(
     'a fragment finish at the requested section settles the next wait',
@@ -289,6 +286,30 @@ void main() {
       expect(replacement.accepts(b, ''), isTrue);
       replacement.complete();
       expect(await request.wait(noProbe), isNull);
+    },
+  );
+
+  testWidgets(
+    'a link announced before its start can fail at its original address',
+    (tester) async {
+      await release(tester);
+      load.addressChanged(b);
+      load.started(b);
+      load.addressChanged(moved);
+      expect(load.fail(StateError('link failed'), url: b), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a failed finish read of a replacement cannot revive the old document',
+    (tester) async {
+      final reads = <BrowserFinish>[];
+      load = BrowserLoad(onRetained: reads.add);
+      await release(tester);
+      load.started(b);
+      expect(load.finishing(b).fail(TimeoutException('read')), isTrue);
+      expect(load.released, isFalse);
+      expect(reads, isEmpty);
     },
   );
 

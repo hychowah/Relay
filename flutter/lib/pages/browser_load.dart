@@ -53,6 +53,8 @@ class BrowserLoad {
   void started(String url) {
     _start++;
     _address = _site(url);
+    final addresses = _shown?.addresses;
+    if (_address != addresses?.first) addresses?.remove(_address);
   }
 
   void addressChanged(String url) {
@@ -330,6 +332,7 @@ class BrowserFinish {
       return true;
     }
     if (_request != _load._request) return false;
+    if (_start > _load._shown!.start) _load._retire();
     return _load.fail(error, url: _url);
   }
 }
