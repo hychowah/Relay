@@ -318,6 +318,28 @@ of two things follows, and size alone decides neither:
 | `server/store.ts` | 971 | 2026-12-27 | Stays whole. The orchestrator raised it from 921 when `Store` became memory's host. The look found the `MemoryHost` methods: each is short, none repeats a decision, most stand beside the table they use (`lastProject` and `setQuestionProject` stand with the conversations but use runs and messages), and `snapshot()` reuses `chat()`. Before that, its ten changes each added one table or column with its own methods, in two to four places beside that table's code, and none repeated a decision; the conversation limits and pins did the same. The orchestrator, to whom the user left the decision, had raised it to 929 on 2026-12-08; it was lowered to 921 on 2026-12-26, after the memories left. The memories left for what is now `memory/memory-store.ts` on 2026-12-25: how keys compare and who may replace a value were written both here and in `memories.ts`. Browser history with highlights is the one group with tables of its own that a `store-browser.ts` would hide: move it when a change to those tables has to read the rest of the file to be made |
 | `web/App.tsx`, `web/style.css` | 1,875, 2,305 | | Maintained fallback, not split |
 
+## Area check
+
+Whether a part should become a module of its own, asked of the whole code at
+`74c0d5f` on 2026-12-29. A part is named only for a cost its missing boundary
+has; size is none. The next check raises a part again only when the code has
+changed so that its reason below no longer holds. A part that gets its own
+area row and import rule leaves this table.
+
+| Part | Result |
+|---|---|
+| App connections: `server/integrations/`, `app-registry.ts`, `browser.ts`, `files.ts`, and the contract every app fulfils (`AppIntegration`, `RegisteredApp`), which is in `app.ts` | Proposed, small. The contract is in the file that uses the apps, so each app file imports `app.ts`, and `app.ts` imports `AppRequestError` from `integrations/http.ts`: the two import each other (types only one way, so nothing fails at run time). No bug came from it. Smallest move: the contract and the error in a file of their own. A folder `server/apps/` with a rule only if the user wants it guarded |
+| Memory and project screens: `projects.dart`, `page_suggestions.dart`, `memory_saves.dart`, and the memory widgets in `workspace_dialogs.dart` | Proposed, small. `projects.dart` and `workspace_dialogs.dart` import each other, and five screens that need only the dialog frame (`WorkspaceDialog`) import the file that also holds the memory, bot and forward dialogs. No bug came from it. Smallest move: the memory widgets out of `workspace_dialogs.dart` and `projectIcon` out of `projects.dart`, since each file takes that one thing from the other. A folder would not yet stand alone: `projects.dart` takes the whole `Workspace` |
+| A Browser tab's address while it loads (`workspace.dart`) | Covered by [Large files](#large-files): the next change to a tab's load or address moves that decision to one owner first. Four fixes of 2026-12-28 carry `Repeat-of: ad9f8c6` |
+| Conversation state apart from tabs (`workspace.dart`) | Not proposed: moving it first needs an interface for `_present` and `send` |
+| Browser history with highlights in `store.ts` | Fine: no change to those tables has needed the rest of the file |
+| Which forwarded text a question may read | Fine, not proposed: the rule is partly in `store.ts` (`forwards`, `historyMessage`) and partly in the step's context in `app.ts`. It is tested, and one commit (`4ec0b5b`) changed both. Too small for a module |
+| Runs and harness, provider connection, web search and VPN, tab search by meaning, ad blocking | Fine: imports go one way and none reaches back into `app.ts` |
+| `wrong-answers.ts`, `relay-files.ts`, stored data, devices, app servers, releases, bug reports | Fine: each is one job and reaches memory and evaluation only through their interfaces |
+| Flutter toolbar and tab search, bug recording, phone screens, desktop bar, tab keys, tab pictures and icons | Fine: one owner file each; the check found none that other files reach into |
+| `split_layout.dart` with `workspace.dart` | Fine: they import each other, but `SplitTab` extends `WorkspaceTab`; one model |
+| `tools/memory-eval/` | Fine: reaches memory and evaluation only through their interfaces. It also imports the provider files, `releases.ts`, `wrong-answers.ts` and `runtime.ts` directly, one job each |
+
 ## The Flutter shell
 
 `flutter/lib/main.dart` holds startup, `RelayApp` and `RelayShell`: the state
