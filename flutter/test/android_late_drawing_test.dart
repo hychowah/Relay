@@ -116,6 +116,38 @@ void main() {
     expect(note['phone'], {'hz': 100, 'heat': 'none'});
   });
 
+  testWidgets("the rate counts Flutter's frames where the window has none", (
+    tester,
+  ) async {
+    await start(tester);
+    answers[1] = {
+      ...answer(1),
+      'window': {'frames': 0, 'late': 0},
+    };
+    await tester.pump(second);
+    tester.binding.platformDispatcher.onReportTimings!([
+      for (var i = 0; i < 90; i++)
+        frame(
+          after: Duration(milliseconds: 5 + i * 10),
+          buildMs: i == 0 ? 40 : 2,
+        ),
+    ]);
+    await tester.pump(second);
+    final slow = drawn.value!;
+    expect((slow.fps, slow.late), (90, true));
+    expect(slow.to.difference(slow.from), second);
+
+    // With native layers the window's count holds Flutter's too.
+    tester.binding.platformDispatcher.onReportTimings!([
+      for (var i = 0; i < 30; i++)
+        frame(after: Duration(milliseconds: 1005 + i * 30)),
+    ]);
+    await tester.pump(second);
+    final smooth = drawn.value!;
+    expect((smooth.fps, smooth.late), (60, false));
+    leave(tester);
+  });
+
   testWidgets('a page drawn late and a held main thread are noted', (
     tester,
   ) async {
@@ -129,7 +161,6 @@ void main() {
 
     expect(recorder.events.map((note) => note['ms']), [1000, 1500]);
     expect((recorder.events.last['window'] as Map)['fps'], 40);
-    expect(drawn.value, (fps: 60, late: false));
   });
 
   testWidgets('a phone that cannot tell is not asked again', (tester) async {

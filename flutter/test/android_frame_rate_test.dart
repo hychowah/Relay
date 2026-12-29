@@ -28,6 +28,18 @@ void main() {
     addTearDown(tester.view.reset);
     final seconds = ValueNotifier<DrawnSecond?>(null);
     final rate = FrameRate(prefs, seconds);
+    // A second that ends at [end], or else long before the label was drawn.
+    var ago = 0;
+    void hear(int fps, {bool late = false, DateTime? end}) {
+      final to = end ?? DateTime(2026).add(Duration(seconds: ++ago));
+      seconds.value = (
+        from: to.subtract(const Duration(seconds: 1)),
+        to: to,
+        fps: fps,
+        late: late,
+      );
+    }
+
     await tester.pumpWidget(
       RelayApp(
         workspace: f.w,
@@ -51,7 +63,7 @@ void main() {
     await openAppearance();
     // A phone that cannot tell has no switch.
     expect(find.text('Show frame rate'), findsNothing);
-    seconds.value = (fps: 118, late: false);
+    hear(118);
     rate.turn(false);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show frame rate'));
@@ -60,35 +72,45 @@ void main() {
     expect(find.text('118 fps'), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
 
-    seconds.value = (fps: 41, late: true);
+    hear(41, late: true);
     await tester.pump();
     expect(find.text('41 fps'), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
 
     // A still screen says so once and then draws nothing for the number.
-    seconds.value = (fps: 1, late: false);
+    hear(1);
     await tester.pump();
     expect(find.text('Still'), findsOneWidget);
-    seconds.value = (fps: 0, late: false);
+    hear(0);
     expect(tester.binding.hasScheduledFrame, isFalse);
 
     // Few frames that come late are lag, not a still screen.
-    seconds.value = (fps: 3, late: true);
+    hear(3, late: true);
     await tester.pump();
     expect(find.text('3 fps'), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
 
     // The number's own late redraw does not keep the screen drawing.
-    seconds.value = (fps: 0, late: false);
+    hear(0);
     await tester.pump();
-    seconds.value = (fps: 1, late: true);
+    hear(
+      1,
+      late: true,
+      end: DateTime.now().add(const Duration(milliseconds: 500)),
+    );
     expect(tester.binding.hasScheduledFrame, isFalse);
-    seconds.value = (fps: 0, late: false);
+    hear(0);
     expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // A freeze after that redraw is lag, however few its frames.
+    hear(0, late: true, end: DateTime.now().add(const Duration(minutes: 1)));
+    await tester.pump();
+    expect(find.text('0 fps'), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
 
     rate.turn(false);
     await tester.pump();
-    expect(find.text('Still'), findsNothing);
+    expect(find.textContaining('fps'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

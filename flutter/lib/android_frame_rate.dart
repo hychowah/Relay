@@ -22,10 +22,10 @@ class FrameRate extends ChangeNotifier {
 
   final SharedPreferences _prefs;
   final ValueListenable<DrawnSecond?> _seconds;
-  DrawnSecond? _shown;
+  ({int fps, bool late})? _shown;
 
-  /// Whether the label was drawn anew in the second now being drawn.
-  bool _redrawn = false;
+  /// When the label was drawn anew, in seconds not yet heard of.
+  final _redraws = <DateTime>[];
 
   /// Null while the phone has not told of any second, as before Android 12.
   bool? get on => _seconds.value == null ? null : _on;
@@ -33,7 +33,7 @@ class FrameRate extends ChangeNotifier {
 
   /// The frames drawn in the last second, 0 for a still screen, and whether
   /// any came late. Null while nothing is to be shown.
-  DrawnSecond? get shown => on == true ? _shown : null;
+  ({int fps, bool late})? get shown => on == true ? _shown : null;
 
   void turn(bool on) {
     _on = on;
@@ -45,16 +45,19 @@ class FrameRate extends ChangeNotifier {
   // not keep a still screen drawing.
   void _follow() {
     final second = _seconds.value!;
-    final redrawn = _redrawn;
-    _redrawn = false;
+    _redraws.removeWhere((at) => at.isBefore(second.from));
     final few = second.fps < _still;
     // The late frame may be the label's own, which says nothing new.
-    if (few && second.late && redrawn) return;
-    final next = few && !second.late ? (fps: 0, late: false) : second;
+    if (few && second.late && _redraws.any((at) => at.isBefore(second.to))) {
+      return;
+    }
+    final next = few && !second.late
+        ? (fps: 0, late: false)
+        : (fps: second.fps, late: second.late);
     if (next == _shown) return;
     _shown = next;
     if (!_on) return;
-    _redrawn = true;
+    _redraws.add(DateTime.now());
     notifyListeners();
   }
 }
@@ -93,7 +96,7 @@ class FrameRateLabel extends StatelessWidget {
                   color: front,
                 ),
                 Text(
-                  shown.fps == 0 ? 'Still' : '${shown.fps} fps',
+                  shown.fps == 0 && !shown.late ? 'Still' : '${shown.fps} fps',
                   style: TextStyle(
                     color: front,
                     fontSize: 12,

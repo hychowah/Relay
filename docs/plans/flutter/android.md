@@ -20,7 +20,7 @@ phone layout below 900 px wide, where chat is a sheet over the page (R01).
 ### The bar and the layout
 
 The [client guide](../../../flutter/README.md#chat) describes the bar, its
-lists, reload and Tools. Here is who chose what, and why.
+lists, reload and Tools.
 
 - **No bar over the page while idle** (the user's choice, 2026-11-30, after
   the "Open conversation" bar covered the bottom of the screen). With chat
@@ -70,8 +70,8 @@ lists, reload and Tools. Here is who chose what, and why.
 
 - **Pages as native layers** (2026-12-02, after the user said the app
   "seems run quite laggy, it is like with low frame rate"). By default the
-  web view drew each page into a texture that Flutter copied into its own
-  frame, which Flutter's documentation calls janky for fast scrolling. The
+  web view drew each page into a texture that Flutter copied, janky for fast
+  scrolling, as its documentation says. The
   manifest turns on Hybrid Composition++ (`EnableHcpp`), which shows the web
   view as a native layer on Android 14 and later with Vulkan; other phones
   keep the old way.
@@ -150,9 +150,9 @@ lists, reload and Tools. Here is who chose what, and why.
   (`PageTouches.kt`), to tell a touch Relay broke off from a swipe the page
   got and did not scroll. The
   [development guide](../../development.md#bug-reports-and-requests) says how.
-- **Screen and late drawing notes** (2026-12-29; the user finds Relay laggy)
-  say what a blink (`ScreenNotes.kt`) or a slow second (`LateDrawing.kt`)
-  coincided with. **Show frame rate** is the user's choice.
+- **Screen and late drawing notes** (2026-12-29; the user found Relay
+  laggy while the phone ran a build without native layers) say what a blink
+  (`ScreenNotes.kt`) or a slow second (`LateDrawing.kt`) coincided with. **Show frame rate** is the user's choice.
 - **Crash reports** (the user's request, 2026-12-23, after a heavy design
   page took the whole app down). The next start reports a crash by itself,
   from Android's own record (`ExitReasons.kt`), so its cause is read, not
@@ -296,6 +296,7 @@ widget or unit tests, `flutter analyze` and the build have checked it. Items
     layers](../../development.md#android-test-build), or one with Flutter
     3.50.4, and see whether it stops.
 27. Swipe a Browser page with **Show frame rate** on: near the screen's rate?
-    After a laggy swipe save a report: is `mainRanMs` there?
+    Save a report: is `mainRanMs` there? Without native layers, does
+    the touch's `fps` hold?
 
 Then decide with the user which gaps to close first.

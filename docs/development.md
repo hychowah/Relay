@@ -240,9 +240,10 @@ in which a frame came late or the main thread was held (the second is over
 - `relay`: Flutter's own frames: `fps`, how many were `late`, and the longest
   wait for the main thread (`waitMs`), build (`buildMs`) and raster
   (`rasterMs`).
-- `window`: all that the window drew, the pages' frames and one for each of
-  Flutter's: `fps`, how many were `late`, and the longest one's time
-  (`longestMs`), wait for the main thread and graphics time (`gpuMs`).
+- `window`: all that the window drew, with native layers the pages' frames and
+  one for each of Flutter's: `fps`, how many were `late`, and the longest
+  one's time (`longestMs`), wait for the main thread and graphics time
+  (`gpuMs`).
 - `phone`: the screen's rate (`hz`), `heat` in Android's words, `powerSaver`,
   memory left for all apps (`freeMb`, `lowMemory`), and what Relay used in
   that second, without its pages' own process: processor time (`cpuMs`), and
@@ -250,24 +251,27 @@ in which a frame came late or the main thread was held (the second is over
   (`mainWaitedMs`). The last two are null on a phone that hides them.
 
 A low `fps` alone is no fault: a still screen draws nothing. **Show frame
-rate** shows the `window` figure live, and redraws the screen each time it
-changes. To find why Relay felt slow, save a report within two minutes and
-read those notes beside the touches. Not yet tried on a phone, the patterns
-suggest:
+rate** shows the higher of the two figures live, about a second late, and
+redraws the screen each time it changes.
+
+To find why Relay felt slow, save a report within two minutes and read those
+notes beside the touches. Read `nativeLayers` in `client.android` first. When
+it is false, as before Android 14 or in a build with `--no-enable-hcpp`,
+Flutter copies each page into its own frames, which its documentation calls
+janky for fast scrolling: lag may be the price of that build, and a page's
+drawing shows in `relay`. What `window` and a touch's `fps` count then is
+unverified, so read them beside `relay.fps`. Not yet tried on a phone, the
+patterns suggest:
 
 | Pattern | Look at |
 | --- | --- |
 | High `buildMs` | Relay's Dart code |
 | High `rasterMs` | Flutter's raster thread or the graphics chip |
 | High `waitMs` or a long second, low `buildMs`, high `mainRanMs` | Other work on the main thread, Relay's or the web view's |
-| `window` late with few of Relay's own frames | The page's drawing, more so with a high `gpuMs` |
+| `window` late with few of Relay's own frames, with native layers | The page's drawing, more so with a high `gpuMs` |
 | A swipe with a low `fps`, or a slow or null `answerMs`, without late notes | The page's script or its own process |
 | High `mainWaitedMs`, `heat` above `none`, `lowMemory` or `powerSaver` | The phone |
 | None of these, and a request with a high `ms` | The server |
-
-With `nativeLayers: false`, as before Android 14, Flutter draws the pages and
-leaves the window alone, so `window`, a touch's `fps` and the live frame rate
-say nothing: read `relay`.
 
 The end of a page's own process is not noted: WebView then closes Relay, and
 the [crash report](#crash-reports-on-android) tells of it.

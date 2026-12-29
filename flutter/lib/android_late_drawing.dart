@@ -12,19 +12,20 @@ import 'relay_api.dart';
 
 const _browserChannel = MethodChannel('app.relay/browser');
 
-/// How many frames the window drew in one second on screen, pages included, and
-/// whether any of them came late.
-typedef DrawnSecond = ({int fps, bool late});
+/// How many frames were drawn in the second on screen between [from] and [to],
+/// pages included, and whether any of them came late.
+typedef DrawnSecond = ({DateTime from, DateTime to, int fps, bool late});
 
 /// Android only. From now on adds a `screen` note named `late drawing` to
 /// [recorder] for each second on screen in which a frame came late or the
 /// main thread was held. The note stands at that second's end and says what
-/// Relay drew (`relay`), what the window drew (`window`: the pages' frames,
-/// and one for each of Relay's own) and how the phone was (`phone`). A smooth
-/// second leaves no note.
+/// Relay drew (`relay`), what the window drew (`window`: with pages as native
+/// layers, their frames and one for each of Relay's own) and how the phone was
+/// (`phone`). A smooth second leaves no note.
 ///
-/// Returns the last second drawn, smooth ones too: null until the first, and
-/// for good before Android 12, which cannot tell.
+/// Returns the last second whose frames are all known, about a second after its
+/// end, smooth ones too: null until the first, and for good on a phone that
+/// cannot tell, as before Android 12.
 ValueListenable<DrawnSecond?> noteLateDrawingOnAndroid(BugRecorder recorder) =>
     _LateDrawing(recorder)._last;
 
@@ -90,47 +91,43 @@ class _LateDrawing {
     _next = Timer(_second, _ask);
     if (_latest case final latest?) _note(latest);
     _latest = second;
-    if (_onScreen(second)) {
-      final window = second['window'] as Map;
-      _last.value = (
-        fps: _perSecond(window['frames'] as int, second),
-        late: window['late'] != 0,
-      );
-    }
   }
-
-  bool _onScreen(Json second) =>
-      (second['at'] as int) - (second['ms'] as int) >= _shownAt;
-
-  static int _perSecond(int frames, Json second) =>
-      (frames * 1000 / (second['ms'] as int)).round();
 
   void _note(Json second) {
     final at = second['at'] as int, ms = second['ms'] as int;
     final window = second['window'] as Map, phone = second['phone'] as Map;
     final frames = _takeFramesUntil(at);
-    if (!_onScreen(second)) return;
+    if (at - ms < _shownAt) return;
     final budget = 1000000 / (phone['hz'] as int);
     final late = frames
         .where((frame) => max(_uiTime(frame), _rasterTime(frame)) > budget)
         .length;
-    if (late == 0 && window['late'] == 0 && ms <= _heldMs) return;
+    int perSecond(int count) => (count * 1000 / ms).round();
+    final relayFps = perSecond(frames.length);
+    final windowFps = perSecond(window.remove('frames') as int);
+    final anyLate = late > 0 || window['late'] != 0;
+    // Without native layers the window need not draw for Flutter's frames, and
+    // Flutter draws the pages; with them the window's frames hold them all.
+    _last.value = (
+      from: DateTime.fromMillisecondsSinceEpoch(at - ms),
+      to: DateTime.fromMillisecondsSinceEpoch(at),
+      fps: max(relayFps, windowFps),
+      late: anyLate,
+    );
+    if (!anyLate && ms <= _heldMs) return;
     int longest(int Function(FrameTiming) time) =>
         (frames.map(time).fold(0, max) / 1000).round();
     _recorder.add('screen', {
       'name': 'late drawing',
       'ms': ms,
       'relay': {
-        'fps': _perSecond(frames.length, second),
+        'fps': relayFps,
         'late': late,
         'waitMs': longest((frame) => frame.vsyncOverhead.inMicroseconds),
         'buildMs': longest((frame) => frame.buildDuration.inMicroseconds),
         'rasterMs': longest(_rasterTime),
       },
-      'window': {
-        'fps': _perSecond(window.remove('frames') as int, second),
-        ...window,
-      },
+      'window': {'fps': windowFps, ...window},
       'phone': phone,
     }, at: DateTime.fromMillisecondsSinceEpoch(at));
   }

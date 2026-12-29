@@ -375,7 +375,7 @@ not have the keyboard.
 
 ## Frame rate
 
-On Android 14 and later, **Workspace menu → Appearance → Show frame rate**
+On Android 12 and later, **Workspace menu → Appearance → Show frame rate**
 shows how many frames a second the phone draws, web pages included, at the top
 right. It turns to a warning after a second in which a frame came late, and
 says **Still** when nothing moves.

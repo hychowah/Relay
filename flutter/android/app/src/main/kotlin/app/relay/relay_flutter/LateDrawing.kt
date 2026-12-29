@@ -15,8 +15,8 @@ import java.io.File
 import kotlin.math.roundToInt
 
 // What the window draws and how busy the phone is, for bug reports.
-// flutter/lib/android_late_drawing.dart asks once a second. The window's frames
-// are the web pages' and one for each that Flutter draws.
+// flutter/lib/android_late_drawing.dart asks once a second. With pages as native
+// layers, the window's frames are the pages' and one for each that Flutter draws.
 class LateDrawing(private val activity: Activity) {
     private var listening = false
 
@@ -26,7 +26,7 @@ class LateDrawing(private val activity: Activity) {
 
     // Answers what was drawn and spent since the last call, `ms` long and ending
     // `at`, and starts again from zero. Null before Android 12, which cannot say
-    // whether a frame was late.
+    // whether a frame was late, and on a phone that refuses to tell.
     fun sample(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return result.success(null)
         if (!listening) {
@@ -34,23 +34,30 @@ class LateDrawing(private val activity: Activity) {
             activity.window.addOnFrameMetricsAvailableListener(::count, meter)
         }
         meter.post {
-            val now = Spent.now()
-            val main = now.main?.zip(before.main ?: now.main) { new, old -> (new - old) / NANOS }
-            val answer = mapOf(
-                "at" to now.at,
-                // At least 1: two calls can share a millisecond.
-                "ms" to maxOf(1, now.at - before.at),
-                "window" to drawn.report(),
-                "phone" to phoneNow(activity) + mapOf(
-                    "cpuMs" to now.cpuMs - before.cpuMs,
-                    "mainRanMs" to main?.get(0),
-                    "mainWaitedMs" to main?.get(1),
-                ),
-            )
-            before = now
-            drawn = Drawn()
+            // A failure on this thread would end Relay. Without an answer the
+            // measuring ends instead.
+            val answer = runCatching(::sinceLast).getOrNull()
             activity.runOnUiThread { result.success(answer) }
         }
+    }
+
+    private fun sinceLast(): Map<String, Any?> {
+        val now = Spent.now()
+        val main = now.main?.zip(before.main ?: now.main) { new, old -> (new - old) / NANOS }
+        val answer = mapOf(
+            "at" to now.at,
+            // At least 1: two calls can share a millisecond.
+            "ms" to maxOf(1, now.at - before.at),
+            "window" to drawn.report(),
+            "phone" to phoneNow(activity) + mapOf(
+                "cpuMs" to now.cpuMs - before.cpuMs,
+                "mainRanMs" to main?.get(0),
+                "mainWaitedMs" to main?.get(1),
+            ),
+        )
+        before = now
+        drawn = Drawn()
+        return answer
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
