@@ -23,16 +23,16 @@ const _answerWait = Duration(seconds: 2);
 /// [recorder] for each touch sequence (first finger down to lift or cancel)
 /// that [controller]'s web view receives: where it began
 /// (`x`, `y`), how far its first finger moved (`dx`, `dy`), its `moves`,
-/// `ms`, `end` (`up` or `cancel`), the most `fingers` down, and `unfinished`,
-/// the sequences on this web view since it opened that got a new first touch
-/// before they ended. Positions are logical pixels in the web view. Scrolling
+/// `ms`, `end` (`up` or `cancel`), the most `fingers` down, `fps`, how
+/// often the window drew a second meanwhile (null for a short touch), and
+/// `unfinished`, the sequences on this web view since it opened that got a new
+/// first touch before they ended. Positions are logical pixels in the web view. Scrolling
 /// inside the page, as in an app tab's frame, is not seen.
 ///
-/// In the user's recording each note also says whether the page's script
-/// runs: `answerMs`, how long the page took to answer a trivial script after
-/// the touch ended, null without an answer within two seconds. Background
-/// notes and touches before the route is ready omit `answerMs` because the
-/// page is not asked. An app tab's answer adds
+/// Each note also says whether the page's script runs: `answerMs`, how long
+/// the page took to answer a trivial script after the touch ended, null
+/// without an answer within two seconds. A touch before the route is ready
+/// omits it because the page is not asked. An app tab's answer adds
 /// `hostPresses`, the presses its host page has had on itself, outside the
 /// app's frame, since it opened (`flutter-host.html`).
 ///
@@ -67,7 +67,7 @@ Future<void> _touched(MethodCall call) async {
   if (_pages[note.remove('view')]
       case (final recorder, final page, final controller)
       when recorder.noting) {
-    if (!recorder.recording || page.browser?.routeReady == false) {
+    if (page.browser?.routeReady == false) {
       recorder.pageNote({'kind': 'touch', 'tab': page.title, ...note});
       return;
     }

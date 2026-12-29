@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
         val snapshots = PageSnapshot(flutterEngine)
         val touches = PageTouches(flutterEngine)
         val exits = ExitReasons(this)
+        val lateDrawing = LateDrawing(this)
         screen = ScreenNotes(this, flutterEngine)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -61,6 +62,7 @@ class MainActivity : FlutterActivity() {
                     touches.watch(it, result)
                 }
                 "screenState" -> screen.state(result)
+                "lateDrawing" -> lateDrawing.sample(result)
                 "exitReasons" -> exits.since(call.argument<Number>("after")!!.toLong(), result)
                 "backForwardList" -> result.success(lists.read(call.argument<Number>("view")!!.toLong()))
                 "reopenBackForwardList" -> result.success(

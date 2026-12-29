@@ -12,7 +12,9 @@ import 'address_switching.dart';
 import 'agent_cues.dart';
 import 'agent_screen.dart';
 import 'android_crash_reports.dart';
+import 'android_frame_rate.dart';
 import 'android_full_screen.dart';
+import 'android_late_drawing.dart';
 import 'android_screen_notes.dart';
 import 'area_capture.dart';
 import 'back_swipe.dart';
@@ -183,6 +185,9 @@ Future<void> main() async {
   ReportPictures(workspace);
   ShownPageTraces(workspace);
   if (Platform.isAndroid) noteScreenOnAndroid(workspace.recorder);
+  final frameRate = Platform.isAndroid
+      ? FrameRate(prefs, noteLateDrawingOnAndroid(workspace.recorder))
+      : null;
   workspace.recorder.keepRecent();
   final updates = await AppUpdates.create(
     Uri.parse(
@@ -231,6 +236,7 @@ Future<void> main() async {
       tabKeys: tabKeys,
       topBar: topBar,
       fullScreen: fullScreen,
+      frameRate: frameRate,
       phoneBar: Platform.isAndroid ? PhoneBarHiding() : null,
       asks: asks.stream,
     ),
@@ -272,6 +278,7 @@ class RelayApp extends StatefulWidget implements MenuOwners {
     this.tabKeys,
     this.topBar,
     this.fullScreen,
+    this.frameRate,
     this.phoneBar,
     this.asks,
   });
@@ -327,6 +334,8 @@ class RelayApp extends StatefulWidget implements MenuOwners {
   /// screen.
   @override
   final FullScreen? fullScreen;
+  @override
+  final FrameRate? frameRate;
 
   /// Android only. The one bar below the page ([PhoneBar]), in the right
   /// thumb's reach, in place of the desktop's top bar ([DesktopBar]), and
@@ -660,6 +669,8 @@ class _RelayShellState extends State<RelayShell> {
                     right: 16,
                     child: Center(child: TabKeyNotice(keys)),
                   ),
+                if (widget.app.frameRate case final rate?)
+                  Positioned(top: 4, right: 4, child: FrameRateLabel(rate)),
               ],
             ),
           ),

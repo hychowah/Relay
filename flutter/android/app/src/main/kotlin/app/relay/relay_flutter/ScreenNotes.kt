@@ -151,7 +151,8 @@ class ScreenNotes(private val activity: Activity, private val engine: FlutterEng
 
     // Answers once, when a report is saved: the versions, whether the phone's
     // own theme is dark (the window behind Flutter has its colour), the kind of
-    // connection, and the memory Relay holds now, its web views' drawing included.
+    // connection, how the phone is, and the memory Relay holds now, its web views'
+    // drawing included.
     fun state(result: MethodChannel.Result) {
         val versions = mapOf(
             "android" to Build.VERSION.RELEASE,
@@ -170,8 +171,9 @@ class ScreenNotes(private val activity: Activity, private val engine: FlutterEng
                     .getProcessMemoryInfo(intArrayOf(Process.myPid())).firstOrNull()
             }.getOrNull()
             fun mb(stat: String) = memory?.getMemoryStat(stat)?.toIntOrNull()?.div(1024)
+            val phone = runCatching { phoneNow(activity) }.getOrDefault(emptyMap())
             val held = mapOf("graphicsMb" to mb("summary.graphics"), "totalMb" to mb("summary.total-pss"))
-            activity.runOnUiThread { result.success(versions + held) }
+            activity.runOnUiThread { result.success(versions + phone + held) }
         }
     }
 

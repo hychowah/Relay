@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'android_frame_rate.dart';
 import 'android_full_screen.dart';
 import 'android_screen_notes.dart';
 import 'app_library.dart';
@@ -397,6 +398,9 @@ abstract interface class MenuOwners {
 
   /// Android only. What "Full screen" turns.
   FullScreen? get fullScreen;
+
+  /// Android only. What "Show frame rate" turns.
+  FrameRate? get frameRate;
 }
 
 /// One entry of the workspace menu, which the toolbar's dropdown and the
@@ -588,6 +592,13 @@ class WorkspaceMenuItems {
                   fullScreen.turn,
                   listenable: fullScreen,
                 ),
+                if (owners.frameRate case final rate?)
+                  MenuToggle(
+                    'Show frame rate',
+                    () => rate.on,
+                    rate.turn,
+                    listenable: rate,
+                  ),
               ],
           ]),
           MenuSubmenu('Tabs', Icons.tab_outlined, [

@@ -144,15 +144,15 @@ lists, reload and Tools. Here is who chose what, and why.
   picture of the window leaves native web views out. Each shown page now
   draws the part on screen into the screenshot (`PageSnapshot.kt`), as on
   the Mac. Area capture, which uses the same pictures, stays off.
-- **Touch notes in bug recordings** (2026-12-19, after the user's report
+- **Touch notes** (2026-12-19, after the user's report
   that the coding app's tab stopped scrolling until it was reopened). Each
   page's web view notes every touch sequence it receives
   (`PageTouches.kt`), to tell a touch Relay broke off from a swipe the page
   got and did not scroll. The
-  [development guide](../../development.md#bug-reports-and-requests) and Next say how
-  to read them.
-- **Screen notes in bug recordings** (2026-12-29). They say what a blink
-  coincided with (`ScreenNotes.kt`); the same guide says how to read them.
+  [development guide](../../development.md#bug-reports-and-requests) says how.
+- **Screen and late drawing notes** (2026-12-29; the user finds Relay laggy)
+  say what a blink (`ScreenNotes.kt`) or a slow second (`LateDrawing.kt`)
+  coincided with. **Show frame rate** is the user's choice.
 - **Crash reports** (the user's request, 2026-12-23, after a heavy design
   page took the whole app down). The next start reports a crash by itself,
   from Android's own record (`ExitReasons.kt`), so its cause is read, not
@@ -190,14 +190,11 @@ Most were found by reading the code; none is tested on a phone.
 - VPN tabs: the [Browser VPN plan](../browser-vpn/master-plan.md#next)
   holds the user's report.
 
-No check below is recorded as complete.
-
 ## Next
 
 Check these on the phone with the next APK. Unless a line says more, only
 widget or unit tests, `flutter analyze` and the build have checked it. Items
-2, 11, 13, 16, 17 and 26 have no test: only `flutter analyze` and the build
-checked them.
+2, 11, 13, 16, 17 and 26 have no test.
 
 1. With Tailscale on: the progress line while the agent works, chat sends
    and replies, and Room and Research open in tabs.
@@ -298,5 +295,7 @@ checked them.
     [build without native
     layers](../../development.md#android-test-build), or one with Flutter
     3.50.4, and see whether it stops.
+27. Swipe a Browser page with **Show frame rate** on: near the screen's rate?
+    After a laggy swipe save a report: is `mainRanMs` there?
 
 Then decide with the user which gaps to close first.

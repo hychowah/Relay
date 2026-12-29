@@ -37,7 +37,8 @@ appearance as it changes. Pages from apps and websites keep their own look, and
 the Mac title bar follows macOS. On the Mac and Windows it also holds
 [Hide top bar](#full-screen). On Android, under **Tools**, it holds **Full
 screen**, saved on the phone, which hides the status bar and gives its place,
-up to the camera, to the page; the back and home buttons stay.
+up to the camera, to the page; the back and home buttons stay. [Show frame
+rate](#frame-rate) is there too.
 
 On Android one bar sits at the bottom of the screen, in reach of the right
 thumb. The shown tab is a pill on its left: a tap opens the search box with its
@@ -371,6 +372,13 @@ moment after the pointer leaves it. It stays out while the search box or the
 menu is open. The choice is saved per device; turn
 it off the same way. On Windows the key reaches Relay only while a page does
 not have the keyboard.
+
+## Frame rate
+
+On Android 14 and later, **Workspace menu → Appearance → Show frame rate**
+shows how many frames a second the phone draws, web pages included, at the top
+right. It turns to a warning after a second in which a frame came late, and
+says **Still** when nothing moves.
 
 ## Browser
 

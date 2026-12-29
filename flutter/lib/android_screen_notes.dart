@@ -30,7 +30,8 @@ const _answerWait = Duration(seconds: 3);
 
 /// Android only. How this phone draws Relay, for a report being saved: the
 /// Relay, Android and WebView versions, whether pages are native layers
-/// (Hybrid Composition++), the kind of connection, and the memory Relay holds.
+/// (Hybrid Composition++), the kind of connection, how the phone is
+/// (`LateDrawing.kt`'s `phoneNow`), and the memory Relay holds.
 /// Null when the phone does not answer in time; the report is still useful
 /// without it.
 Future<Json?> androidScreenState() async {

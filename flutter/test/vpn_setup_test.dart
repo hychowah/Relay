@@ -84,9 +84,9 @@ void main() {
   );
 
   test(
-    'a recorded touch asks the page only once the VPN route is ready',
+    'a background touch asks the page only once the VPN route is ready',
     () async {
-      final recorder = f.w.recorder..start();
+      final recorder = f.w.recorder..keepRecent();
       addTearDown(recorder.stop);
       page.recordTouches(recorder);
       final controller = platform.controller;

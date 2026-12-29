@@ -99,7 +99,6 @@ recording:
 - Only shown Browser tabs are traced, lightly: the mouse at most once a second
   and at each press (`state: "pressed"`) with the item under it, and no notes
   of the page's own code scrolling, since its methods are left alone.
-- An Android touch note has no `answerMs`: the page is not asked.
 - At most 2,000 events and the newest 20 page pictures. A text is cut to 500
   characters, and an event still over 4,000 keeps only its simple fields, with
   its size as `leftOut`.
@@ -176,9 +175,11 @@ On Android the recording holds a **Page touch** note for each touch sequence
 it began, how far the first finger moved (`dx`, `dy`), its moves, time and
 most fingers, whether it ended with a lift or a cancel, and `unfinished`: how
 many earlier touches on that web view never ended with a lift or a cancel
-before the next one began. Until a VPN tab's route is ready, Relay records
-touches without asking the page to run a script, so the note omits
-`answerMs`. Otherwise the note includes `answerMs`, how long the page
+before the next one began. `fps` is how often the window drew a second while
+the finger was down, null for a touch under 0.1 s: a finger that moves should
+come near the screen's rate, and one that rests draws little. Until a VPN
+tab's route is ready, Relay records touches without asking the page to run a
+script, so the note omits `answerMs`. Otherwise the note includes `answerMs`, how long the page
 took to answer a trivial script after the touch, null with no answer within
 two seconds, and on an app tab `hostPresses`, the presses Relay's host page
 got on itself, outside the app's frame, since it opened. Full swipes ending
@@ -205,7 +206,8 @@ A saved report's `client.android` has the Relay, Android and WebView versions,
 phone's own theme, whose colour is behind Flutter's surface), `network` (the
 kind of connection as the report was saved), and `graphicsMb` and `totalMb`,
 the memory Relay held then (Android measures it at most every few minutes and
-repeats the last figures in between). `client.android` is left out when the
+repeats the last figures in between), and `hz`, `heat`, `powerSaver`, `freeMb`
+and `lowMemory`, how the phone was (see `phone` below). `client.android` is left out when the
 phone does not answer within three seconds. No note sees the blink itself. Save a report within two minutes of
 one, without leaving Relay first, and read what stands at that moment. What
 each pattern would suggest, none yet seen on a phone:
@@ -230,6 +232,42 @@ each pattern would suggest, none yet seen on a phone:
   so, and a canvas that a worker draws may go on at the full rate.
 - Notes that begin with Relay's own start: Android had ended Relay and it
   started again. The first of its screen notes are lost.
+
+On Android 12 and later, a **late drawing** note marks each second on screen
+in which a frame came late or the main thread was held (the second is over
+1.1 s long). A smooth second leaves none. It stands at the second's end:
+
+- `relay`: Flutter's own frames: `fps`, how many were `late`, and the longest
+  wait for the main thread (`waitMs`), build (`buildMs`) and raster
+  (`rasterMs`).
+- `window`: all that the window drew, the pages' frames and one for each of
+  Flutter's: `fps`, how many were `late`, and the longest one's time
+  (`longestMs`), wait for the main thread and graphics time (`gpuMs`).
+- `phone`: the screen's rate (`hz`), `heat` in Android's words, `powerSaver`,
+  memory left for all apps (`freeMb`, `lowMemory`), and what Relay used in
+  that second, without its pages' own process: processor time (`cpuMs`), and
+  how long the main thread ran (`mainRanMs`) and waited for a processor
+  (`mainWaitedMs`). The last two are null on a phone that hides them.
+
+A low `fps` alone is no fault: a still screen draws nothing. **Show frame
+rate** shows the `window` figure live, and redraws the screen each time it
+changes. To find why Relay felt slow, save a report within two minutes and
+read those notes beside the touches. Not yet tried on a phone, the patterns
+suggest:
+
+| Pattern | Look at |
+| --- | --- |
+| High `buildMs` | Relay's Dart code |
+| High `rasterMs` | Flutter's raster thread or the graphics chip |
+| High `waitMs` or a long second, low `buildMs`, high `mainRanMs` | Other work on the main thread, Relay's or the web view's |
+| `window` late with few of Relay's own frames | The page's drawing, more so with a high `gpuMs` |
+| A swipe with a low `fps`, or a slow or null `answerMs`, without late notes | The page's script or its own process |
+| High `mainWaitedMs`, `heat` above `none`, `lowMemory` or `powerSaver` | The phone |
+| None of these, and a request with a high `ms` | The server |
+
+With `nativeLayers: false`, as before Android 14, Flutter draws the pages and
+leaves the window alone, so `window`, a touch's `fps` and the live frame rate
+say nothing: read `relay`.
 
 The end of a page's own process is not noted: WebView then closes Relay, and
 the [crash report](#crash-reports-on-android) tells of it.

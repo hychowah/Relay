@@ -1,7 +1,9 @@
 package app.relay.relay_flutter
 
 import android.annotation.SuppressLint
+import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.ViewTreeObserver
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
@@ -27,8 +29,11 @@ class PageTouches(private val engine: FlutterEngine) {
         webView.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (start != null) unfinished++
-                    start = Sequence(event.getPointerId(0), event.x, event.y)
+                    start?.let {
+                        unfinished++
+                        it.stopCounting()
+                    }
+                    start = Sequence(event.getPointerId(0), event.x, event.y, webView.viewTreeObserver)
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> start?.let { it.fingers = maxOf(it.fingers, event.pointerCount) }
                 MotionEvent.ACTION_MOVE -> start?.let {
@@ -41,6 +46,7 @@ class PageTouches(private val engine: FlutterEngine) {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> start?.let {
                     start = null
+                    it.stopCounting()
                     fun logical(pixels: Float) = (pixels / density).roundToInt()
                     channel.invokeMethod("touch", mapOf(
                         "view" to view,
@@ -54,6 +60,7 @@ class PageTouches(private val engine: FlutterEngine) {
                         "ms" to (event.eventTime - event.downTime).toInt(),
                         "end" to if (event.actionMasked == MotionEvent.ACTION_UP) "up" else "cancel",
                         "fingers" to it.fingers,
+                        "fps" to it.fps(),
                         "unfinished" to unfinished,
                     ))
                 }
@@ -64,10 +71,28 @@ class PageTouches(private val engine: FlutterEngine) {
     }
 
     // dx and dy run from the first finger's touch to its last move.
-    private class Sequence(val finger: Int, val x: Float, val y: Float) {
+    private class Sequence(val finger: Int, val x: Float, val y: Float, private val window: ViewTreeObserver) {
         var lastX = x
         var lastY = y
         var moves = 0
         var fingers = 1
+        private var frames = 0
+        private val began = SystemClock.uptimeMillis()
+        private val drawn = ViewTreeObserver.OnDrawListener { frames++ }
+
+        init {
+            window.addOnDrawListener(drawn)
+        }
+
+        fun stopCounting() {
+            if (window.isAlive) window.removeOnDrawListener(drawn)
+        }
+
+        // How often the window drew a second, from the first event the page got
+        // to now. Null for a touch too short to tell, such as a tap.
+        fun fps(): Int? {
+            val ms = SystemClock.uptimeMillis() - began
+            return if (ms < 100) null else (frames * 1000 / ms).toInt()
+        }
     }
 }
