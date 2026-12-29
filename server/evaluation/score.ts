@@ -97,6 +97,12 @@ function measure(content: string, rubric: Rubric): Quantity[] | undefined {
   return found.length && found.every(({ unit }) => unit) && new Set(found.map(({ unit }) => unit)).size === found.length && !/\d/.test(rest) && !doubtful(text, rubric) ? found : undefined;
 }
 
+/** Whether a number of a text may be another than `quantities` reads. `written` takes out a "~" and joins "2*4" and "10³", and a dash before a number can be a minus: "- 18 mm", "-(18 mm)". */
+function unclearNumber(raw: string): boolean {
+  const text = written(raw), found = quantities(text);
+  return /~|\d[*_`]+[.,]?\d/.test(raw.normalize("NFKC")) || /\d[⁰¹²³⁴-⁹]/.test(raw) || found.some(({ from }, index) => /[-−–—]/.test(text.slice(found[index - 1]?.to ?? 0, from).split(/[\p{L}\d]/u).at(-1)!));
+}
+
 /**
  * Whether an answer says the value and nothing that is not known. Apart from
  * neutral words it must be made of these alone, each whole and in its own
@@ -104,11 +110,11 @@ function measure(content: string, rubric: Rubric): Quantity[] | undefined {
  * project, and the value as it was kept. A part can say another thing: "avoid"
  * of "gap to avoid", or "for production" of "before production". A value that
  * says more than those, as "at most 20 mm" does, must be said as it was kept.
+ * A name with an unclear number, as "at 18–22 °C", is not known.
  */
 function saysOnly(answer: string, expects: Kept, project: string, rubric: Rubric): boolean {
-  const wanted = measure(expects.content, rubric), text = written(answer), found = quantities(text);
-  // `written` takes out a "~", and a dash before a number can be a minus: "- 18 mm", "-(18 mm)".
-  if (!wanted || /[?~]/.test(answer.normalize("NFKC")) || found.some(({ from }, index) => /[-−–—]/.test(text.slice(found[index - 1]?.to ?? 0, from).split(/[\p{L}\d]/u).at(-1)!)) || doubtful(answer, rubric)) return false;
+  const wanted = measure(expects.content, rubric);
+  if (!wanted || [answer, expects.content].some(unclearNumber) || answer.normalize("NFKC").includes("?") || doubtful(answer, rubric)) return false;
   const words = (part: string) => part.split(/[\s.,;:!()"“”–—-]+/).map((word) => word.replace(/'s$/, "")).filter((word) => word && !rubric.neutral.includes(word));
   // A unit keeps its capitals here, since mPa is not MPa.
   const amount = (capitals: string, { number, unit, from, to }: Quantity) => {
@@ -125,7 +131,7 @@ function saysOnly(answer: string, expects: Kept, project: string, rubric: Rubric
     said.forEach((_, at) => { if (reached.has(at)) for (const one of known) if (one.every((part, index) => part === said[at + index])) reached.add(at + one.length); });
     return reached.has(said.length);
   };
-  const said = parts(answer), kept = parts(expects.content), amounts = wanted.map((one) => amount(cased(expects.content), one)), about = [expects.key, expects.appliesTo, project].map(parts);
+  const said = parts(answer), kept = parts(expects.content), amounts = wanted.map((one) => amount(cased(expects.content), one)), about = [expects.key, expects.appliesTo, project].filter((name) => !unclearNumber(name)).map(parts);
   return amounts.every((one) => said.includes(one)) && madeOf(said, [...about, kept, ...madeOf(kept, [...about, ...amounts.map((one) => [one])]) ? amounts.map((one) => [one]) : []]);
 }
 
