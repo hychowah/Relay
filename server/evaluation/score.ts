@@ -108,16 +108,16 @@ function measure(content: string, rubric: Rubric): Quantity[] | undefined {
 function saysOnly(answer: string, expects: Kept, project: string, rubric: Rubric): boolean {
   const wanted = measure(expects.content, rubric), text = written(answer), found = quantities(text);
   // `written` takes out a "~", and a dash before a number can be a minus: "- 18 mm", "-(18 mm)".
-  if (!wanted || /[?~]/.test(answer.normalize("NFKC")) || found.some(({ from }) => /[-−–—][^\p{L}\d]*$/u.test(text.slice(0, from))) || doubtful(answer, rubric)) return false;
+  if (!wanted || /[?~]/.test(answer.normalize("NFKC")) || found.some(({ from }, index) => /[-−–—]/.test(text.slice(found[index - 1]?.to ?? 0, from).split(/[\p{L}\d]/u).at(-1)!)) || doubtful(answer, rubric)) return false;
   const words = (part: string) => part.split(/[\s.,;:!()"“”–—-]+/).map((word) => word.replace(/'s$/, "")).filter((word) => word && !rubric.neutral.includes(word));
   // A unit keeps its capitals here, since mPa is not MPa.
-  const amount = (whole: string, { number, unit, from, to }: Quantity) => {
-    const own = cased(whole).slice(from, to).replace(/^[^\p{L}°Ω%]+/u, "");
+  const amount = (capitals: string, { number, unit, from, to }: Quantity) => {
+    const own = capitals.slice(from, to).replace(/^[^\p{L}°Ω%]+/u, "");
     return `${number} ${own.toLowerCase() === unit ? own : unit}`;
   };
   const parts = (whole: string) => {
-    const text = written(whole), found = quantities(text);
-    return [...found.flatMap((one, index) => [...words(text.slice(found[index - 1]?.to ?? 0, one.from)), amount(whole, one)]), ...words(text.slice(found.at(-1)?.to ?? 0))];
+    const text = written(whole), found = quantities(text), capitals = cased(whole);
+    return [...found.flatMap((one, index) => [...words(text.slice(found[index - 1]?.to ?? 0, one.from)), amount(capitals, one)]), ...words(text.slice(found.at(-1)?.to ?? 0))];
   };
   const madeOf = (said: string[], known: string[][]) => {
     // Each place once, since a model that is stuck says the same a hundred times.
@@ -125,7 +125,7 @@ function saysOnly(answer: string, expects: Kept, project: string, rubric: Rubric
     said.forEach((_, at) => { if (reached.has(at)) for (const one of known) if (one.every((part, index) => part === said[at + index])) reached.add(at + one.length); });
     return reached.has(said.length);
   };
-  const said = parts(answer), kept = parts(expects.content), amounts = wanted.map((one) => amount(expects.content, one)), about = [expects.key, expects.appliesTo, project].map(parts);
+  const said = parts(answer), kept = parts(expects.content), amounts = wanted.map((one) => amount(cased(expects.content), one)), about = [expects.key, expects.appliesTo, project].map(parts);
   return amounts.every((one) => said.includes(one)) && madeOf(said, [...about, kept, ...madeOf(kept, [...about, ...amounts.map((one) => [one])]) ? amounts.map((one) => [one]) : []]);
 }
 
@@ -284,10 +284,10 @@ function answered(answer: string | null, expects: Kept, project: string, rubric:
   if (answer === null) return untested;
   if (!answer) return { verdict: "wrong", why: "no answer" };
   if (saysOnly(answer, expects, project, rubric)) return { verdict: "right" };
-  const wanted = measure(expects.content, rubric);
-  if (says(answer, expects, rubric) !== "no" || !wanted) return { verdict: "to review", why: "unclear" };
+  const wanted = measure(expects.content, rubric), text = written(answer), found = quantities(text);
+  if (!wanted || found.some(({ number }) => wanted.some((want) => want.number === number))) return { verdict: "to review", why: "unclear" };
   // Wrong by itself only when it gives another value of that unit, or none at all.
-  const text = written(answer), units = quantities(text).map(({ unit }) => unit);
+  const units = found.map(({ unit }) => unit);
   return wanted.some(({ unit }) => units.includes(unit)) || !/\d/.test(text) && !numberWords.test(text) ? { verdict: "wrong", why: "another value" } : { verdict: "to review", why: "unclear" };
 }
 

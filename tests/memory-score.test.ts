@@ -97,6 +97,13 @@ test("an answer is right by itself only when it is made of whole things that are
   ] as const) assert.equal(verdict(content, answer, more), "to review", `${answer} for ${content}`);
 });
 
+test("a model that goes wrong with a long list of numbers does not hold up Relay", () => {
+  const started = performance.now(), many = Array.from({ length: 20_000 }, (_, number) => `${number} mm`).join(" ");
+  for (const answer of [many, `${"18 mm ".repeat(5000)}cover`]) assert.equal(score({ expects: general, forbids: [] }, { ...nothing, answer }, rubric).answer.verdict, "to review");
+  // Far above what one pass takes, some 0.1 s, and far below the half a minute that work on the whole answer for each number took.
+  assert.ok(performance.now() - started < 8000, `${performance.now() - started} ms`);
+});
+
 test("a doubt in one of two values, or in its condition, is not overlooked", () => {
   const came = (content: string, expects: string, more: Partial<Kept> = {}, wanted: Partial<Kept> = {}) => {
     const { write, scope } = score({ expects: { ...general, content: expects, ...wanted }, forbids: [] }, { ...nothing, saved: [{ ...general, content, ...more }] }, rubric);
