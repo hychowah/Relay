@@ -167,6 +167,28 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a typed address can confirm a fresh start time from the web view',
+    (tester) async {
+      final controller = await loaded(tester);
+      final typed = workspace.openTyped(next);
+      await tester.pump();
+      controller
+        ..location = next
+        ..delegate.started(next)
+        ..load = {
+          'address': next,
+          'state': 'interactive',
+          'timeOrigin': DateTime.now().microsecondsSinceEpoch / 1000,
+        };
+      await tester.pump(const Duration(seconds: 30));
+      await typed;
+      expect(workspace.error, isNull);
+      expect(tab.address, next);
+      tab.dropPage();
+    },
+  );
+
   for (final (name, target, failed) in [
     ('a reload', address, false),
     ('another address', next, false),
@@ -231,6 +253,7 @@ void main() {
       'state': 'interactive',
       'title': 'My chat',
       'timeOrigin': 10,
+      'mark': 'old',
     };
     await tester.pump(const Duration(seconds: 30));
     return controller;
@@ -321,6 +344,32 @@ void main() {
     );
   }
 
+  for (final drift in [1, 60000]) {
+    testWidgets(
+      'clock drift of ${drift}ms cannot make a chat finish another request',
+      (tester) async {
+        final controller = await released(tester);
+        String? status;
+        final result = showNext().then((r) => status = r['status']);
+        await tester.pump();
+        controller
+          ..mark = 'old'
+          ..timeOrigin = 10 + drift
+          ..delegate.finished(address);
+        await tester.pump();
+        expect(status, isNull);
+        expect(await tab.loadedPage!.browser!.read(), isNot(contains('mark')));
+        controller
+          ..location = next
+          ..mark = ''
+          ..delegate.started(next)
+          ..delegate.finished(next);
+        await tester.pump();
+        expect(await result, 'applied');
+      },
+    );
+  }
+
   testWidgets('a same-address replacement has to be a new document', (
     tester,
   ) async {
@@ -329,13 +378,13 @@ void main() {
     final result = showNext(address).then((r) => status = r['status']);
     await tester.pump();
     controller
-      ..timeOrigin = 10
+      ..mark = 'old'
       ..delegate.started(address)
       ..delegate.finished(address);
     await tester.pump();
     expect(status, isNull);
     controller
-      ..timeOrigin = 20
+      ..mark = ''
       ..delegate.finished(address);
     await tester.pump();
     expect(status, 'applied');
@@ -394,6 +443,36 @@ void main() {
       expect(visits, [contains(moved)]);
     },
   );
+
+  testWidgets('a restored document finishing after release sends no visit', (
+    tester,
+  ) async {
+    final visits = <String>[];
+    final controller = await released(tester, history: recordingVisits(visits));
+    controller.delegate.finished(address);
+    await tester.pump();
+    expect(tab.loadedPage!.context?['state']['url'], address);
+    expect(visits, isEmpty);
+  });
+
+  testWidgets('cancelling after the old finish restores the chat read', (
+    tester,
+  ) async {
+    final controller = await released(tester);
+    final reply = expectLater(showNext(), throwsStateError);
+    await tester.pump();
+    controller
+      ..mark = 'old'
+      ..delegate.started(next)
+      ..delegate.finished(address);
+    await tester.pump();
+    expect(tab.loadedPage!.context, isNull);
+    tab.loadedPage!.cancel('show');
+    await reply;
+    await tester.pump();
+    expect(tab.loadedPage!.context?['state']['url'], address);
+    expect(tab.loadedPage!.browser!.loadProgress.value, isNull);
+  });
 
   testWidgets('the first link after an interactive restore is a visit', (
     tester,

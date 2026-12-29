@@ -156,6 +156,8 @@ start time when available so an old page changing its own address cannot
 confirm a typed load. The original deadline still applies to agent
 requests and when the previous document could answer instead, as on a
 reload of the same address or when another load was underway or failed.
+On Windows, typing a download address while such a page is still loading
+can show a timeout even when the download succeeds.
 
 Every five seconds during a load, **load waiting** gives the time so far, the web
 view's own percentage, and what the document on screen answers: its address,

@@ -52,7 +52,7 @@ String _readPage(String hasPassword, String? images) =>
  selection:window.__relaySelection||window.getSelection()?.toString().slice(0,4000)||'',
  text:document.body?.innerText.slice(0,24000)||'',
  links:[...document.querySelectorAll('a[href]')].filter(a=>a.getClientRects().length).slice(0,60).map(a=>({text:a.innerText.slice(0,500),url:a.href.slice(0,2000)})),
- timeOrigin:performance.timeOrigin,capturedAt:new Date().toISOString(),...(($hasPassword)()?{password:true}:{}),
+ mark:window.__relayDocumentMark||'',capturedAt:new Date().toISOString(),...(($hasPassword)()?{password:true}:{}),
  ${images == null ? '' : "...(()=>{try{return{images:($images)('list')}}catch(e){return{}}})()"}})''';
 // A drag changes the selection many times, and each report redraws the
 // whole workspace; Relay hears once it settles, as from the PDF viewer.
@@ -391,7 +391,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   Future<bool> screenAllowed() async =>
       routeReady && await super.screenAllowed();
 
-  final _loads = BrowserLoad();
+  late final _loads = BrowserLoad(onRetained: _finish);
   @override
   String? get typedUrl => _disposed || _loads.kept ? null : url;
   String _title = '', _url = 'about:blank';
@@ -613,39 +613,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
             changed(false);
           }
         },
-        onPageFinished: (url) async {
-          if (_disposed) return;
-          final finish = _loads.finishing(url);
-          try {
-            await controller.runJavaScript(_observePage);
-            if (!finish.current) return;
-            unawaited(_icon.watch());
-            unawaited(_trace.sync());
-            // The page is ready without waiting for the PDF viewer or the
-            // highlights. A viewer still open belonged to the page before.
-            _newDocument();
-            final opening = _pdfOpening = _openPdf();
-            final read = await _readDocument(finish);
-            if (read == null || !finish.current) return;
-            unawaited(opening.then((_) => _showHighlights()));
-            endLoad();
-            _visit(_title);
-            _onRead?.call(spec.id, spec.vpn, read);
-            final back = await controller.canGoBack();
-            final forward = await controller.canGoForward();
-            if (!finish.current) return;
-            canGoBack = back;
-            canGoForward = forward;
-            unawaited(_list.keep(_url));
-            if (!_ready.isCompleted) _ready.complete();
-            finish.complete();
-            changed(false);
-          } catch (error) {
-            if (!finish.fail(error)) return;
-            endLoad();
-            super._fail(error);
-          }
-        },
+        onPageFinished: (url) => _finish(_loads.finishing(url)),
         // An address a page changes in place only refreshes the address and
         // Back/Forward state. It is not a manual change: the user's own input
         // already reports through RelayBrowser, and sites also change their
@@ -711,6 +679,39 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       '@media(prefers-color-scheme:dark){body{background:#141917;color:#9cbdad}}</style>'
       '<body>Enter an address or search above.</body>',
     );
+  }
+
+  Future<void> _finish(BrowserFinish finish) async {
+    if (!finish.current) return;
+    try {
+      await controller.runJavaScript(_observePage);
+      if (!finish.current) return;
+      unawaited(_icon.watch());
+      unawaited(_trace.sync());
+      // The page is ready without waiting for the PDF viewer or the
+      // highlights. A viewer still open belonged to the page before.
+      _newDocument();
+      final opening = _pdfOpening = _openPdf();
+      final read = await _readDocument(finish);
+      if (read == null || !finish.current) return;
+      unawaited(opening.then((_) => _showHighlights()));
+      endLoad();
+      _visit(_title);
+      _onRead?.call(spec.id, spec.vpn, read);
+      final back = await controller.canGoBack();
+      final forward = await controller.canGoForward();
+      if (!finish.current) return;
+      canGoBack = back;
+      canGoForward = forward;
+      unawaited(_list.keep(_url));
+      if (!_ready.isCompleted) _ready.complete();
+      finish.complete();
+      changed(false);
+    } catch (error) {
+      if (!finish.fail(error)) return;
+      endLoad();
+      super._fail(error);
+    }
   }
 
   /// Android only. Saving repeats the GET. While WebView waited for
@@ -1121,8 +1122,9 @@ class _BrowserPage extends _WebPage with BrowserSurface {
       unawaited(_keepPage());
       return;
     }
-    if (error.isForMainFrame != true ||
-        Platform.isMacOS && error.errorCode == -999) {
+    if (error.isForMainFrame != true) return;
+    if (Platform.isMacOS && error.errorCode == -999) {
+      _loads.webKitCancelled(error.url);
       return;
     }
     _fail(
@@ -1224,8 +1226,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     ).timeout(const Duration(seconds: 20));
     final result = Map<String, dynamic>.from(data as Map);
     await refreshSelection();
-    final origin = result.remove('timeOrigin');
-    if (finish != null && !finish.accepts(result['url'] as String, origin)) {
+    final mark = result.remove('mark');
+    if (finish != null && !finish.accepts(result['url'] as String, mark)) {
       return null;
     }
     if (_nativeSelection != null) result['selection'] = _nativeSelection;
@@ -1371,7 +1373,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
     final title = await navigation.wait(
       () => pageJson(
         controller,
-        '$_observePage;JSON.stringify({address:location.href,state:document.readyState,title:document.title,timeOrigin:performance.timeOrigin})',
+        '$_observePage;JSON.stringify({address:location.href,state:document.readyState,title:document.title,timeOrigin:performance.timeOrigin,'
+        'mark:window.__relayDocumentMark??="${const Uuid().v4()}"})',
       ),
       timeoutError: _vpn ? _vpnFailed('no answer in 30 s.') : null,
     );

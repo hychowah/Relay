@@ -80,13 +80,23 @@ class TestController extends PlatformWebViewController {
   Json? load;
   Future<void>? holdRead, holdBack;
   num? timeOrigin;
+  String? mark;
   @override
   Future<Object> runJavaScriptReturningResult(String javaScript) async {
     resultScripts.add(javaScript);
     if (holdRead != null && javaScript.contains('capturedAt:')) await holdRead;
-    return javaScript.contains('document.readyState')
-        ? (load == null ? await Completer<Object>().future : jsonEncode(load))
-        : javaScript.endsWith(')(false)')
+    if (javaScript.contains('document.readyState')) {
+      if (load == null) return Completer<Object>().future;
+      final reply = {...load!};
+      if (!javaScript.contains('window.__relayDocumentMark??=')) {
+        reply.remove('mark');
+      }
+      if (!javaScript.contains('performance.timeOrigin')) {
+        reply.remove('timeOrigin');
+      }
+      return jsonEncode(reply);
+    }
+    return javaScript.endsWith(')(false)')
         ? password
         : javaScript == youtubePlaybackTimeScript
         ? playTime
@@ -98,6 +108,8 @@ class TestController extends PlatformWebViewController {
             'url': location,
             'title': 'YouTube',
             'selection': '',
+            if (javaScript.contains('window.__relayDocumentMark'))
+              'mark': ?mark,
             if (javaScript.contains('performance.timeOrigin'))
               'timeOrigin': ?timeOrigin,
           });
