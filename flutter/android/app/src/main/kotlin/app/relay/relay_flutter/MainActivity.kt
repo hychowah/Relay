@@ -3,6 +3,7 @@ package app.relay.relay_flutter
 import android.content.Intent
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -11,6 +12,7 @@ class MainActivity : FlutterActivity() {
     // The page waiting for the file picker; one picker opens at a time.
     private var pending: MethodChannel.Result? = null
     private val statusBar = StatusBar(this)
+    private lateinit var screen: ScreenNotes
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -22,6 +24,7 @@ class MainActivity : FlutterActivity() {
         val snapshots = PageSnapshot(flutterEngine)
         val touches = PageTouches(flutterEngine)
         val exits = ExitReasons(this)
+        screen = ScreenNotes(this, flutterEngine)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "ignoreDownloads" -> {
@@ -53,7 +56,11 @@ class MainActivity : FlutterActivity() {
                     linkTabs.on = call.arguments == true
                     result.success(null)
                 }
-                "watchTouches" -> touches.watch(call.argument<Number>("view")!!.toLong(), result)
+                "watchPage" -> call.argument<Number>("view")!!.toLong().let {
+                    screen.watchPage(it)
+                    touches.watch(it, result)
+                }
+                "screenState" -> screen.state(result)
                 "exitReasons" -> exits.since(call.argument<Number>("after")!!.toLong(), result)
                 "backForwardList" -> result.success(lists.read(call.argument<Number>("view")!!.toLong()))
                 "reopenBackForwardList" -> result.success(
@@ -74,6 +81,12 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    // Flutter makes the surface it draws on after the engine is set up.
+    override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
+        super.onFlutterSurfaceViewCreated(flutterSurfaceView)
+        flutterSurfaceView.holder.addCallback(screen)
     }
 
     override fun onPostResume() {

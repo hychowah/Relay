@@ -218,7 +218,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
     final command = event['command'] as Json?;
     return switch (event['type']) {
       'focus' => 'Focus · ${event['phase']} · ${event['appId'] ?? 'No app'}',
-      'action' => [
+      'action' || 'screen' => [
         event['name'],
         event['tab'] ??
             event['appId'] ??
@@ -311,7 +311,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
             ? (Icons.swap_vert, Colors.red)
             : (Icons.swap_vert, colors.onSurfaceVariant),
       'error' => (Icons.error_outline, Colors.red),
-      'page' => (Icons.web_outlined, colors.onSurfaceVariant),
+      'page' || 'screen' => (Icons.web_outlined, colors.onSurfaceVariant),
       'picture' => (Icons.image_outlined, colors.primary),
       _ => (Icons.smart_toy_outlined, colors.onSurface),
     };

@@ -13,6 +13,7 @@ import 'agent_cues.dart';
 import 'agent_screen.dart';
 import 'android_crash_reports.dart';
 import 'android_full_screen.dart';
+import 'android_screen_notes.dart';
 import 'area_capture.dart';
 import 'back_swipe.dart';
 import 'chat_dock.dart';
@@ -181,6 +182,7 @@ Future<void> main() async {
   final agentCues = AgentCues(workspace);
   ReportPictures(workspace);
   ShownPageTraces(workspace);
+  if (Platform.isAndroid) noteScreenOnAndroid(workspace.recorder);
   workspace.recorder.keepRecent();
   final updates = await AppUpdates.create(
     Uri.parse(

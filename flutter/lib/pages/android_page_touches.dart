@@ -1,5 +1,5 @@
 // Android only. The touches each page's web view receives, as notes for bug
-// reports (`PageTouches.kt`).
+// reports (`PageTouches.kt`), and the title that a page's screen notes carry.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -35,6 +35,9 @@ const _answerWait = Duration(seconds: 2);
 /// page is not asked. An app tab's answer adds
 /// `hostPresses`, the presses its host page has had on itself, outside the
 /// app's frame, since it opened (`flutter-host.html`).
+///
+/// This also starts the page's screen notes, as it goes on and off the screen
+/// (`ScreenNotes.kt`); [pageTitleOnAndroid] names the tab in them.
 void recordTouchesOnAndroid(
   WebViewController controller,
   BugRecorder recorder,
@@ -46,7 +49,7 @@ void recordTouchesOnAndroid(
   _pages[view] = (recorder, page, controller);
   // A page without its web view goes without touch notes.
   _browserChannel
-      .invokeMethod<void>('watchTouches', {'view': view})
+      .invokeMethod<void>('watchPage', {'view': view})
       .catchError((Object _) {});
 }
 
@@ -54,6 +57,10 @@ void recordTouchesOnAndroid(
 void forgetTouchesOnAndroid(WebViewController controller) => _pages.remove(
   (controller.platform as AndroidWebViewController).webViewIdentifier,
 );
+
+/// Android only. The title of the tab whose page is in web view [view], null
+/// once the page has closed.
+String? pageTitleOnAndroid(int view) => _pages[view]?.$2.title;
 
 Future<void> _touched(MethodCall call) async {
   final note = Map<String, Object?>.from(call.arguments as Map);

@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'android_full_screen.dart';
+import 'android_screen_notes.dart';
 import 'app_library.dart';
 import 'app_servers.dart';
 import 'app_updates.dart';
@@ -193,6 +195,7 @@ class ShellActions {
               screenshot: screenshot,
               client: {
                 'app': _updates?.installedLabel,
+                if (Platform.isAndroid) 'android': await androidScreenState(),
                 'window': window,
                 'chatOpen': _layout.open,
                 'chatOnly': _layout.only,

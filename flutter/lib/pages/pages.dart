@@ -2,6 +2,7 @@
 /// Inside this folder is how a tab's page is made, loaded, routed and read.
 library;
 
+export 'android_page_touches.dart' show pageTitleOnAndroid;
 export 'browser_ad_block.dart' show AdBlockShield, BrowserAdBlock;
 export 'browser_downloads.dart' show BrowserDownloads;
 export 'browser_route.dart' show browserAddress, BrowserRoute, namedAddress;

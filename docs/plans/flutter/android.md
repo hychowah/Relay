@@ -1,9 +1,8 @@
 # Flutter Android test build
 
-On 2026-11-30 the user asked to start Android work, after an investigation of
-what it would take. Step 1 is a test APK of the existing client for a phone:
-chat, tabs and app pages, with the phone layout below 900 px wide, where chat
-is a sheet over the page (R01).
+The user asked for Android work on 2026-11-30. Step 1 is a test
+APK of the existing client for a phone: chat, tabs and app pages, with the
+phone layout below 900 px wide, where chat is a sheet over the page (R01).
 
 ## Decisions
 
@@ -42,8 +41,7 @@ lists, reload and Tools. Here is who chose what, and why.
   chose option B of the reload design: the pill's fill, the spinner and the
   line, an app's faded picture, and Try again when an app's reload fails.
   The user also chose that a loaded Browser page whose reload fails keeps
-  the web view's own error page, its pill saying "Didn't reload" until the
-  page's next load.
+  the web view's error page, its pill saying "Didn't reload".
   An app that did not open the first time offers the same ways to load it,
   and a failed tab on screen loads by itself once Relay answers again
   (2026-12-22, after the user's report of a tab stuck on a network failure).
@@ -56,9 +54,9 @@ lists, reload and Tools. Here is who chose what, and why.
 - **The bar hides while reading** (the user's request, 2026-12-19, after
   Chrome and Edge). A scroll down of the shown page slides the bar away; a
   scroll up, the page's top, another tab or chat alone brings it back, and
-  the open search holds it. It slides after 90 px of scrolling one way
-  instead of following the finger, since resizing a native web view on
-  every frame of a scroll would be jerky (`phone_bar_hiding.dart`). Only the
+  the open search holds it. It slides after 90 px of scrolling one way,
+  since resizing a native web view on every frame would be jerky
+  (`phone_bar_hiding.dart`). Only the
   page's own scrolling counts, as in Chrome: an app tab scrolls inside its
   frame, so there the bar stays.
 - **Back goes back** (the user's choice, 2026-12-05, after the back gesture
@@ -76,9 +74,7 @@ lists, reload and Tools. Here is who chose what, and why.
   frame, which Flutter's documentation calls janky for fast scrolling. The
   manifest turns on Hybrid Composition++ (`EnableHcpp`), which shows the web
   view as a native layer on Android 14 and later with Vulkan; other phones
-  keep the old way. For such a phone, Hybrid Composition
-  (`displayWithHybridComposition`) would be the next step, at some cost to
-  Flutter's own drawing.
+  keep the old way.
 - **Nothing drawn under the Save report dialog** (2026-12-25, after the
   user's screenshot of the page showing through its foot). The dialog's form
   is a second native layer. Flutter 3.50.0 cuts a native layer's whole
@@ -152,12 +148,12 @@ lists, reload and Tools. Here is who chose what, and why.
   that the coding app's tab stopped scrolling until it was reopened). Each
   page's web view notes every touch sequence it receives
   (`PageTouches.kt`), to tell a touch Relay broke off from a swipe the page
-  got and did not scroll. In the next report the tab's web view got eight full
-  swipes, but its app reported no press. So each note also says how fast
-  the page's script answered and how many presses an app tab's host page
-  got outside the app's frame. The
+  got and did not scroll. The
   [development guide](../../development.md#bug-reports-and-requests) and Next say how
   to read them.
+- **Screen notes in bug recordings** (2026-12-29, after the user's report of
+  the whole app blinking white). They say what a blink coincided with
+  (`ScreenNotes.kt`); the same guide says how to read them.
 - **Crash reports** (the user's request, 2026-12-23, after a heavy design
   page took the whole app down). The next start reports a crash by itself,
   from Android's own record (`ExitReasons.kt`), so its cause is read, not
@@ -172,8 +168,15 @@ screenshots, tab hover cards and self-updating (install each APK by hand).
 
 ## Known gaps
 
-Found by reading the code; none is tested on a phone.
+Most were found by reading the code; none is tested on a phone.
 
+- **The whole app blinks white now and then** (the user's report,
+  2026-12-29; cause unproven). First suspect: Flutter 3.50.0 with native
+  layers keeps graphics memory for every frame it draws over a page (chat, a
+  sheet, the progress line) until Relay leaves the screen
+  ([194406](https://github.com/flutter/flutter/issues/194406), fixed in
+  3.50.4). Second: the window behind Flutter has the phone's theme colour,
+  white in light mode, and could show on return.
 - **PDFs.** Android's WebView shows no PDF. The Mac has its own viewer and
   WebView2 has one built in, so Research PDF reports will not show.
 - **File picker.** Unlike the Mac's, it opens for a page in a hidden tab
@@ -183,23 +186,18 @@ Found by reading the code; none is tested on a phone.
 
 ## What the user has tried
 
-- The first APK (2026-11-30) installed and ran ("ran it"); the user
-  reported only the idle bar.
-- The second, with no bar while idle: "seems good" (2026-12-01).
 - A trial with pages as native layers (2026-12-02), on the latest Android
-  (the user's word): "it is smoother". That build had no VPN tabs; the two
-  together are unchecked on a phone.
+  (the user's word): "it is smoother". That build had no VPN tabs.
 - VPN tabs: the [Browser VPN plan](../browser-vpn/master-plan.md#next)
   holds the user's report.
 
-Later APKs brought the reports named in Decisions. No check below is
-recorded as complete.
+No check below is recorded as complete.
 
 ## Next
 
 Check these on the phone with the next APK. Unless a line says more, only
 widget or unit tests, `flutter analyze` and the build have checked it. Items
-2, 11, 13, 16 and 17 have no test: only `flutter analyze` and the build
+2, 11, 13, 16, 17 and 26 have no test: only `flutter analyze` and the build
 checked them.
 
 1. With Tailscale on: the progress line while the agent works, chat sends
@@ -297,5 +295,9 @@ checked them.
     the address keeps the page and history unchanged. The agent opening it
     saves the file and gets the current view. Frames, apps and POSTs save
     nothing. No POST repeats as a GET.
+26. After a white blink, save a report at once. If it goes on, install the
+    [build without native
+    layers](../../development.md#android-test-build), or one with Flutter
+    3.50.4, and see whether it stops.
 
 Then decide with the user which gaps to close first.

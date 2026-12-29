@@ -289,7 +289,14 @@ class ChatPanel extends StatelessWidget {
                     ),
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.unfold_more, size: 17),
-                      onPressed: layout.toggleOnly,
+                      onPressed: () {
+                        w.recorder.action(
+                          layout.only
+                              ? 'show workspace'
+                              : 'expand conversation',
+                        );
+                        layout.toggleOnly();
+                      },
                       child: Text(
                         layout.only ? 'Show workspace' : 'Expand conversation',
                       ),

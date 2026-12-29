@@ -114,6 +114,7 @@ void main() {
       await pumpEventQueue();
       expect((await touch())['answerMs'], isA<int>());
       expect(controller.resultScripts, hasLength(1));
+      expect(pageTitleOnAndroid(1), page.title);
     },
   );
 }

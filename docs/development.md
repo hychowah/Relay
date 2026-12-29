@@ -187,6 +187,37 @@ cancel, an `unfinished` count or no note for a touch put it in Relay. A null
 `answerMs` means the page's script was stalled. Scrolling inside a page, such
 as an app tab's frame, is not seen.
 
+On Android, **screen** notes say what a blink of the whole app can coincide
+with, at the phone's own time: **app started**, **resumed**, **paused** and
+**stopped**; **surface made**, **sized** and **destroyed**, the surface
+Flutter draws on; **first frame drawn** on a new one and **drawing stopped**;
+and **page shown** and **page hidden**, a tab's web view going on or off the
+screen (hidden, and shown again, only with native layers: without them Android
+keeps a hidden tab's view in place). A saved report's `client.android` has the Relay, Android and WebView
+versions, `nativeLayers` (whether Hybrid Composition++ is in use), `phoneDark`
+(the phone's own theme, whose colour is behind Flutter's surface), and
+`graphicsMb` and `totalMb`, the memory Relay held as the report was saved
+(Android measures it at most every few minutes and repeats the last figures in
+between). No note sees the blink itself. Save a report within two minutes of
+one, without leaving Relay first, and read what stands at that moment. What
+each pattern would suggest, none yet seen on a phone:
+
+- **app stopped**, then **surface made**, and **first frame drawn** late: the
+  phone may have shown the empty window as Relay came back.
+- **surface destroyed** or **drawing stopped** while the app stayed resumed:
+  Flutter's own drawing broke off.
+- **page hidden**, then **page shown**, with no tab switch, **expand
+  conversation** or **show workspace** between them: Flutter may have dropped
+  the page's native layer for a moment.
+- None of these, with a `graphicsMb` much higher than after a restart: memory
+  for drawing may have run short
+  ([the first suspect](plans/flutter/android.md#known-gaps)).
+- Notes that begin with Relay's own start: Android had ended Relay and it
+  started again. The first of its screen notes are lost.
+
+The end of a page's own process is not noted: WebView then closes Relay, and
+the [crash report](#crash-reports-on-android) tells of it.
+
 Registered v2 apps can add named actions and outcomes to the same timeline
 through the [bug recording protocol](integration.md#bug-recordings). These
 and Android's touch notes share the 1,000-note allowance with Browser pages.
@@ -1325,12 +1356,33 @@ Gradle and the Dart compiler run at the same time: a build that reused
 Gradle's caches peaked at 3.4 GB, and the first build on this PC, which
 also downloaded, went past a 4 GB cap and was killed, so check that the
 services' slice has 6 GB free. A killed build still ended with exit status
-0; only the `✓ Built` line shows success. `android/gradle.properties` holds
-Gradle to a 2 GB heap and leaves no Gradle or Kotlin process running after
-the build. The APK is
+0; only the `✓ Built` line shows success. Run no Flutter tests in the same
+worktree meanwhile: they rewrite the plugin list that the build reads. `android/gradle.properties`
+holds Gradle to a 2 GB heap and leaves no Gradle or Kotlin process running
+after the build. The APK is
 `build/app/outputs/flutter-apk/app-release.apk`, for 64-bit ARM phones,
 signed with this PC's debug key (`~/.android/debug.keystore`): a phone
 installs a new build over the old one only when the key is the same. The
 phone needs Tailscale to reach the backend. Send the APK to it with Taildrop
 from Windows (`tailscale file cp <apk> <phone name>:`), then open it on the
 phone to install.
+
+To find out whether a drawing fault comes from the native layers
+([Pages as native layers](plans/flutter/android.md#pages)), add
+`--no-enable-hcpp` to the same `flutter build apk` command. The flag
+overrides the manifest for that build only; Flutter's own documentation still
+says that `flutter build` has no such flag. The log does not name it, so check
+that `EnableHcpp` is `false` in
+`aapt2 dump xmltree <apk> --file AndroidManifest.xml`. The APK
+has the same name, version and key, so it installs over the usual one and
+keeps its data, and the usual one installs over it. A report saved from it
+has `nativeLayers: false`. It differs in three ways:
+
+- Each page is drawn into a texture that Flutter copies into its frame, so
+  scrolling is less smooth, as before 2026-12-02.
+- Flutter shows its own drawing through the usual Vulkan swapchain instead of
+  Android's surface transactions. A blink that goes away therefore names
+  Hybrid Composition++ as a whole, not the web views alone.
+- A recording has no **page hidden** notes.
+
+The Save report dialog still covers the window, which it then does not need.
