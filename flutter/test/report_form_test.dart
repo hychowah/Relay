@@ -19,9 +19,6 @@ import 'support/fixture.dart';
 
 class _Form extends FakePage {
   _Form(super.spec, super.changed);
-  Json state = {};
-  @override
-  Json get context => {'viewId': 'reportForm', 'state': state};
   final sent = <Json>[];
   @override
   Future<void> sendReport(Json data) async {
@@ -29,7 +26,7 @@ class _Form extends FakePage {
   }
 
   void emit(Json value) {
-    state = value;
+    form = value;
     changed(true);
   }
 }
@@ -39,8 +36,11 @@ const _description = 'Desk missing';
 /// A service that hands out one saved report and keeps the start notes it
 /// gets. [fail] answers a request in its place.
 class _Service {
-  _Service([this.fail]);
+  _Service([this.fail, this.loading]);
   final http.Response? Function(http.Request)? fail;
+
+  /// Holds the form's page while it loads.
+  final Completer<void>? loading;
   final notes = <Json>[];
   late _Form form;
   late final w = Workspace(
@@ -73,7 +73,7 @@ class _Service {
       }),
     ),
     deviceId: 'test',
-    pages: (spec, changed) => form = _Form(spec, changed),
+    pages: (spec, changed) => form = _Form(spec, changed)..loading = loading,
     saveConversation: (_) async {},
   );
 
@@ -84,6 +84,7 @@ class _Service {
     WidgetTester tester, {
     Future<String> Function()? save,
     Json? report,
+    bool settle = true,
   }) async {
     addTearDown(w.dispose);
     w.apps = [
@@ -115,14 +116,35 @@ class _Service {
       ),
     );
     await tester.tap(find.text('Test'));
-    await tester.pumpAndSettle();
+    // A form that never loads shows a spinner, which never settles.
+    if (settle) {
+      await tester.pumpAndSettle();
+      return;
+    }
+    await tester.pump();
+    await tester.pump();
   }
 }
 
 void main() {
   group('the notes of a start', () {
     testWidgets('name each step of one that works', (tester) async {
-      final s = _Service();
+      final s = _Service(
+        (request) => switch (request.url.path) {
+          '/api/bug-reports/example' when request.method == 'GET' =>
+            http.Response(
+              jsonEncode({
+                'id': 'example',
+                'description': _description,
+                'screenshot': 'example.png',
+                'events': <Json>[],
+              }),
+              200,
+            ),
+          '/api/bug-reports/example/screenshot' => http.Response('png', 200),
+          _ => null,
+        },
+      );
       await s.open(tester);
       s.form.emit({'requestId': 'a'});
       await tester.pump();
@@ -138,6 +160,7 @@ void main() {
         'start pressed',
         'report saved',
         'report read',
+        'picture read',
         'attempt recorded',
         'report sent',
         'outcome received',
@@ -147,7 +170,7 @@ void main() {
       expect(s.notes[0].containsKey('reportId'), isFalse);
       expect(s.notes[1]['requestId'], 'a');
       expect(s.notes[2]['reportId'], 'example');
-      expect(s.notes[6]['outcome'], 'started');
+      expect(s.notes[7]['outcome'], 'started');
       expect('${s.notes}', isNot(contains(_description)));
       expect('${s.notes}', isNot(contains('app.test')));
       expect('${s.notes}', isNot(contains(s.form.spec.id)));
@@ -227,7 +250,11 @@ void main() {
     testWidgets('hold a start without an answer and a result not saved', (
       tester,
     ) async {
-      final silent = _Service();
+      var records = 0;
+      final silent = _Service((request) {
+        if (request.method == 'PATCH') records++;
+        return null;
+      });
       await silent.open(tester);
       silent.form.emit({'requestId': 'a'});
       await tester.pump();
@@ -237,6 +264,19 @@ void main() {
         silent.notes.last['error'],
         'Start unconfirmed. Check Helper before trying again.',
       );
+      // An answer after that changes nothing on screen, but is noted once.
+      final late = {'requestId': 'a', 'outcome': 'started'};
+      silent.form
+        ..emit(late)
+        ..emit(late);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Start unconfirmed.'), findsOneWidget);
+      expect(silent.steps.sublist(silent.steps.length - 2), [
+        'error',
+        'outcome received',
+      ]);
+      expect(silent.notes.last['outcome'], 'started');
+      expect(records, 1, reason: 'only the unconfirmed attempt');
 
       var attempts = 0;
       final result = _Service(
@@ -255,6 +295,65 @@ void main() {
         'error',
       ]);
       expect(result.notes.last['error'], endsWith('Relay answered 404.'));
+    });
+
+    testWidgets('say how it failed, in words that quote nothing', (
+      tester,
+    ) async {
+      final refused = _Service(
+        (request) => request.url.path.endsWith('/view')
+            ? http.Response(jsonEncode({'url': 'https://app.test/'}), 200)
+            : null,
+      );
+      await refused.open(tester);
+      expect(
+        refused.notes.single['error'],
+        'Could not open Helper. Report access is no longer enabled.',
+      );
+
+      final slow = _Service(
+        (request) =>
+            request.url.path.endsWith('/view') ? http.Response('', 408) : null,
+      );
+      await slow.open(tester);
+      expect(slow.notes.single['error'], 'Could not open Helper. Timed out.');
+
+      final stuck = _Service(null, Completer());
+      await stuck.open(tester, settle: false);
+      await tester.pump(const Duration(seconds: 20));
+      await tester.pump();
+      expect(stuck.notes.single['error'], 'Could not open Helper. Timed out.');
+
+      final broken = _Service();
+      await broken.open(
+        tester,
+        save: () async => throw StateError('Bad page: $_description'),
+      );
+      broken.form.emit({'requestId': 'a'});
+      await tester.pumpAndSettle();
+      expect(
+        broken.notes.last['error'],
+        'Could not send the report. StateError',
+      );
+
+      // The app's page can answer with anything, the report's text too.
+      for (final outcome in <Object>[
+        'failed: $_description',
+        {'text': _description},
+      ]) {
+        final odd = _Service();
+        await odd.open(tester);
+        odd.form.emit({'requestId': 'a'});
+        await tester.pump();
+        await tester.pump();
+        odd.form.emit({'requestId': 'a', 'outcome': outcome});
+        await tester.pumpAndSettle();
+        final answer = odd.notes.singleWhere(
+          (note) => note['step'] == 'outcome received',
+        );
+        expect(answer['outcome'], 'invalid');
+        expect('${odd.notes}', isNot(contains(_description)));
+      }
     });
 
     testWidgets('show one cut off when the dialog went away', (tester) async {

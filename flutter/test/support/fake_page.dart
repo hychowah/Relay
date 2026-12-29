@@ -53,15 +53,24 @@ class FakePage extends PageSurface with BrowserSurface {
   @override
   void watchScroll(ValueChanged<double>? onScroll) => scrolled = onScroll;
 
+  /// What a report form shown in this page says; null in any other page.
+  late Json? form = '${spec.appView?['url']}'.contains('reportForm=1')
+      ? {}
+      : null;
   @override
-  Json get context => {
-    'viewId': spec.browser ? 'browser' : 'room',
-    'generation': generation,
-    'selection': selection,
-    'state': spec.browser
-        ? {'sessionId': spec.sessionId, 'tabId': spec.id}
-        : {'zone': 'work'},
-  };
+  Future<void> sendReport(Json data) async {}
+
+  @override
+  Json get context => form != null
+      ? {'viewId': 'reportForm', 'state': form}
+      : {
+          'viewId': spec.browser ? 'browser' : 'room',
+          'generation': generation,
+          'selection': selection,
+          'state': spec.browser
+              ? {'sessionId': spec.sessionId, 'tabId': spec.id}
+              : {'zone': 'work'},
+        };
   @override
   Future<void> get ready => loading?.future ?? Future.value();
   @override

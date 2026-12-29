@@ -63,7 +63,7 @@ class _ReportFormState extends State<ReportForm> {
       final view = await w.api.appView(handler.id, token);
       if (!mounted) return;
       if (view['reportHandler'] != true) {
-        throw StateError('Report access is no longer enabled.');
+        throw ReportStartError('Report access is no longer enabled.');
       }
       final url = Uri.parse(view['url'] as String);
       page = w.pages(
@@ -88,7 +88,7 @@ class _ReportFormState extends State<ReportForm> {
       await page!.ready.timeout(const Duration(seconds: 20));
       if (!mounted) return;
       if (page!.context?['viewId'] != 'reportForm') {
-        throw StateError('This app does not support report forms.');
+        throw ReportStartError('This app does not support report forms.');
       }
       ready = true;
       notes.add('form shown');
@@ -100,16 +100,19 @@ class _ReportFormState extends State<ReportForm> {
 
   Future<void> changed() async {
     final context = page?.context;
-    if (!mounted ||
-        !ready ||
-        context?['viewId'] != 'reportForm' ||
-        error != null) {
-      return;
-    }
+    if (!mounted || !ready || context?['viewId'] != 'reportForm') return;
     final state = context?['state'];
     if (state is! Json || state['requestId'] is! String) return;
     final request = state['requestId'] as String;
     final outcome = state['outcome'];
+    if (error != null) {
+      // Too late for the dialog, but the notes still say how the start ended.
+      if (outcome != null && request == pending) {
+        pending = null;
+        notes.answered(outcome);
+      }
+      return;
+    }
     final api = widget.workspace.api;
     Future<void> record(String outcome) => api.updateBugReport(reportId!, {
       'attempt': {
@@ -123,7 +126,7 @@ class _ReportFormState extends State<ReportForm> {
       if (request != pending || reportId == null) return;
       pending = null;
       timeout?.cancel();
-      notes.add('outcome received', outcome: '$outcome');
+      notes.answered(outcome);
       try {
         await record(outcome as String);
         if (mounted && outcome == 'started') widget.started();

@@ -197,6 +197,41 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      // After a session that started, the notice does not deny it.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      f.service = (request) => switch (request.url.path) {
+        '/api/apps/helper/view' => f.reply({
+          'reportHandler': true,
+          'url': 'https://app.test/_relay/view?token=x',
+        }),
+        '/api/bug-reports/report' => f.reply({
+          'id': 'report',
+          'description': '',
+          'events': <Json>[],
+        }),
+        _ => null,
+      };
+      await tester.tap(find.byTooltip('Record a bug or request'));
+      await tester.pump();
+      await stop();
+      final form = f.pages.last;
+      form.form = {'requestId': 'a'};
+      form.changed(true);
+      await tester.pump();
+      await tester.pump();
+      form.form = {
+        'requestId': 'a',
+        'outcome': 'started',
+        'intent': {'viewId': 'example'},
+      };
+      form.changed(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Session started. Open it in Reports.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(notice, findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
