@@ -33,7 +33,9 @@ Json _waiting() =>
             },
         ],
       )
+      ..['offer'] = <String, dynamic>{'now': 1000, 'until': 21000}
       ..['permission'] = <String, dynamic>{
+        'stamp': 'as shown',
         'provider': 'DeepSeek',
         'models': ['deepseek-flash'],
         'cases': 3,
@@ -150,8 +152,8 @@ void main() {
       expect(enabled(tester, 'Asking Relay…'), isFalse);
       expect(relay.sent.single.$1, 'POST /api/comparisons/compared/allow');
       expect(relay.sent.single.$2, {
-        'provider': 'deepseek',
-        'cases': 3,
+        'stamp': 'as shown',
+        'until': 21000,
         'maxUsd': 0.5,
       });
       relay.hold!.complete();
@@ -167,10 +169,12 @@ void main() {
       'sent, it has ended, or Relay does not answer', (tester) async {
     final relay = await open(tester);
     await limit(tester, '0.5');
-    relay.compared['compared']!['permission']['cases'] = 2;
+    relay.compared['compared']!['permission']
+      ..['stamp'] = 'another'
+      ..['cases'] = 2;
     await tester.tap(button(send));
     await tester.pumpAndSettle();
-    expect(relay.sent, isEmpty);
+    expect(relay.compared['compared']!['permission']['state'], 'waiting');
     expect(said('What would be sent has changed,'), findsOneWidget);
     relay.compared['compared']!['permission']['models'] = ['deepseek-pro'];
     await limit(tester, '0.5');
@@ -181,9 +185,7 @@ void main() {
     const two = 'Send 2 test cases to DeepSeek, for at most \$0.50';
 
     relay.down = true;
-    await tester.tap(button(two));
-    await tester.pumpAndSettle();
-    expect(said('This press allowed nothing.'), findsOneWidget);
+    await readAgain(tester);
     expect(enabled(tester, 'Relay must answer first'), isFalse);
     relay.down = false;
     await readAgain(tester);
@@ -192,26 +194,9 @@ void main() {
     relay.compared['compared']!['permission']['state'] = 'ended';
     await tester.tap(button(two));
     await tester.pumpAndSettle();
-    expect(relay.sent, isEmpty);
-    expect(said('has changed since'), findsOneWidget);
+    expect(said('This press allowed nothing.'), findsOneWidget);
     expect(said('Nobody allowed it,'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-  });
-
-  testWidgets('after the screen is left nothing is allowed any more', (
-    tester,
-  ) async {
-    final relay = await open(tester);
-    await limit(tester, '0.5');
-    relay.holdsReads = Completer();
-    await tester.tap(button(send));
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    relay.holdsReads!.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
-    expect(relay.sent, isEmpty);
   });
 
   testWidgets('after no answer Relay first says whether the press counted', (
@@ -232,13 +217,15 @@ void main() {
       ..down = false
       ..hold = null;
     await readAgain(tester);
-    expect(said('It is not allowed so far.'), findsOneWidget);
+    expect(said('not known yet whether it is allowed'), findsOneWidget);
     expect(
-      said(
-        r'Your last press, with the limit of $0.50, can still arrive. If it arrives before your next one, that limit holds.',
-      ),
-      findsOneWidget,
+      enabled(tester, 'Relay must answer first'),
+      isFalse,
+      reason: 'the press can still arrive',
     );
+    relay.compared['compared']!['offer'] = {'now': 21000, 'until': 41000};
+    await readAgain(tester);
+    expect(said('cannot count any more.'), findsOneWidget);
     expect(relay.sent, hasLength(1), reason: 'nothing is sent by itself');
 
     relay
@@ -349,23 +336,24 @@ void main() {
     expect(said('You allowed it.'), findsOneWidget);
   });
 
-  testWidgets('a press that arrives after its time is told as allowed', (
-    tester,
-  ) async {
-    final relay = await open(tester);
-    await limit(tester, '0.5');
-    relay.dropsChanges = true;
-    await tester.tap(button(send));
-    await tester.pumpAndSettle();
-    expect(said('It is not allowed so far.'), findsOneWidget);
-    relay.compared['compared']!['permission'].addAll({
-      'state': 'given',
-      'allowed': {'cases': 3, 'maxUsd': 0.5, 'used': 0},
-    });
-    await readAgain(tester);
-    expect(said('It is not allowed so far.'), findsNothing);
-    expect(said('You allowed it.'), findsOneWidget);
-  });
+  testWidgets(
+    'a press whose answer was lost is told as allowed once Relay says so',
+    (tester) async {
+      final relay = await open(tester);
+      await limit(tester, '0.5');
+      relay.dropsChanges = true;
+      await tester.tap(button(send));
+      await tester.pumpAndSettle();
+      expect(said('not known yet whether it is allowed'), findsOneWidget);
+      relay.compared['compared']!['permission'].addAll({
+        'state': 'given',
+        'allowed': {'cases': 3, 'maxUsd': 0.5, 'used': 0},
+      });
+      await readAgain(tester);
+      expect(said('not known yet whether it is allowed'), findsNothing);
+      expect(said('You allowed it.'), findsOneWidget);
+    },
+  );
 
   testWidgets('a refusal is shown, and what then holds', (tester) async {
     final relay = await open(tester);

@@ -11,7 +11,7 @@ import type { EvaluationHost, PaidModels } from "./host.ts";
 import type { CaseInputs } from "./inputs.ts";
 import { manager } from "./manager.ts";
 import { mayLeave } from "./outgoing.ts";
-import { type Ended, type Paid, type Permission, permissionOf, Permissions } from "./permission.ts";
+import { type Ended, offeredFor, type Paid, type Permission, permissionOf, Permissions } from "./permission.ts";
 import { type Found, idsOf, type Missing, pastOf } from "./replay.ts";
 import { retrieval } from "./retrieval.ts";
 import { rubric } from "./rubric.ts";
@@ -94,6 +94,8 @@ export interface ComparisonView {
   chance: boolean;
   /** Only where a real model answers. */
   permission?: Permission;
+  /** Only while the permission waits: Relay's own time, and until when an Allow made from this reading counts. It stands apart from `permission`, which stays the same as long as nothing changes. */
+  offer?: { now: number; until: number };
   cases: Array<{
     id: string;
     /** Why its results cannot be shown now. */
@@ -144,6 +146,9 @@ const changed = "What this attempt used has changed.";
 const countedAs = { right: "right", wrong: "wrong", "to review": "toReview", "not ready": "notThere", "out of reach": "outOfReach" } as const;
 /** What must be the same for a verdict to stay true. */
 const asks = ({ question, expects, forbids }: Check) => JSON.stringify([question, expects, forbids]);
+
+/** Cases that were opened, by their way and id, since that takes most of the time. */
+type Opened = Map<string, ReturnType<Comparisons["open"]>>;
 
 /**
  * Comparisons of versions of memory on the confirmed cases. A command runs the
@@ -287,12 +292,28 @@ export class Comparisons {
     return hash(JSON.stringify([handed, used, this.host.run(inputs.data.runId!)?.projectId ?? null, source && this.usable.message(source)]));
   }
 
-  /** Hands out the inputs of an attempt, once. */
+  /** What a comparison would send now if it were allowed: a hash for each case that can be handed out, and a stamp for all of it. `opened`: as for `view`. */
+  private wouldSend(id: string, opened: Opened = new Map()) {
+    const way = this.wayOf(id), contents = new Map(this.db.prepare("SELECT DISTINCT case_id AS caseId FROM case_attempts WHERE comparison_id = ? ORDER BY case_id").all(id).flatMap(({ caseId }): Array<[string, string]> => {
+      const open = this.opened(this.cases.get(caseId as string)!, way, opened);
+      return "why" in open ? [] : [[caseId as string, this.handedHash(open)]];
+    }));
+    return { contents, stamp: hash(JSON.stringify([...contents])) };
+  }
+
+  /** Opens a case, once for the same `opened`. */
+  private opened(row: CaseRow, way: Way, opened: Opened) {
+    const key = `${JSON.stringify(way)} ${row.id}`, open = opened.get(key) ?? this.open(row, way);
+    opened.set(key, open);
+    return open;
+  }
+
+  /** Hands out the inputs of an attempt, once. One of a real model gets only what the user allowed. */
   startAttempt(id: string): Given {
     const { caseId, comparisonId, side } = this.attempt(id, "waiting"), { sides, paid } = this.comparison(comparisonId);
-    if (paid && !this.permissions.covers(comparisonId, caseId, paid)) throw conflict("The user has not allowed this, or not any more.");
+    if (paid && !this.permissions.holds(comparisonId)) throw conflict("The user has not allowed this, or not any more.");
     const open = this.open(this.cases.get(caseId)!, this.wayOf(comparisonId));
-    if ("why" in open) {
+    if ("why" in open || paid && !this.permissions.covers(comparisonId, caseId, this.handedHash(open))) {
       this.setStatus(id, "ended");
       throw conflict(changed);
     }
@@ -414,15 +435,14 @@ export class Comparisons {
     };
   }
 
-  /** A comparison as it can be shown now. `opened`: the cases already opened for another one of its kind and models, which takes most of the time. */
-  view(id: string, opened = new Map<string, ReturnType<Comparisons["open"]>>()): ComparisonView {
+  /** A comparison as it can be shown now. `opened`: what was already opened for another one. */
+  view(id: string, opened: Opened = new Map()): ComparisonView {
     const { sides, leftOut, lacks, attempts: made, paid, ...comparison } = this.comparison(id), attempts = this.attempts<Outcome | null>("comparison_id = ?", id);
     const totals = sides.map((side) => ({ ...side, times: side.times ?? 1, right: 0, wrong: 0, notThere: 0, outOfReach: 0, toReview: 0, better: 0 }));
     const mixed = new Set(sides.map(({ model }) => model === original)).size > 1;
     let outdated = 0;
     const cases = [...new Set(attempts.map(({ caseId }) => caseId))].map((caseId): ComparisonView["cases"][number] => {
-      const row = this.cases.get(caseId)!, way = wayOf(comparison.kind, sides), key = `${JSON.stringify(way)} ${caseId}`, open = opened.get(key) ?? this.open(row, way), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side), counted: string[] = [];
-      opened.set(key, open);
+      const row = this.cases.get(caseId)!, open = this.opened(row, wayOf(comparison.kind, sides), opened), own = attempts.filter((attempt) => attempt.caseId === caseId).sort((a, b) => a.side - b.side), counted: string[] = [];
       const found = own.map((attempt) => "why" in open ? undefined : this.judged(attempt, open));
       if (found.length === totals.reduce((sum, { times }) => sum + times, 0) && found.every((tried) => tried !== undefined)) {
         outdated += new Set(found.flatMap((tried) => tried.outdated)).size;
@@ -443,16 +463,18 @@ export class Comparisons {
       };
     });
     const differs = [...differing(sides.map(({ memory }) => memory)), ...new Set(sides.map(({ model }) => model)).size > 1 ? ["model"] : []], chance = totals.some(({ provider, times }) => provider && times === 1);
+    const waits = paid && !paid.allowed && comparison.status === "running" ? this.wouldSend(id, opened) : undefined, now = this.host.clock.now();
     return {
       id, ...comparison, sides: totals, differs, chance, cause: !chance && differs.length === 1 && (differs[0] === "model" ? !mixed : sides.some(({ memory }) => Object.hasOwn(memory.stages, differs[0]))) ? differs[0] : null, cases,
       counted: cases.reduce((sum, { counted }) => sum + counted.length, 0), unjudged: totals.reduce((sum, { toReview }) => sum + toReview, 0), outdated, leftOut, lacks, removed: made - attempts.length,
-      ...paid ? { permission: permissionOf(paid, { models: [...new Set(sides.flatMap(({ model, provider }) => provider ? model! : []))], cases: cases.length, over: comparison.status !== "running" }) } : {},
+      ...paid ? { permission: permissionOf(paid, { models: [...new Set(sides.flatMap(({ model, provider }) => provider ? model! : []))], cases: waits?.contents.size ?? cases.length, stamp: waits?.stamp, over: comparison.status !== "running" }) } : {},
+      ...waits ? { offer: { now, until: now + offeredFor } } : {},
     };
   }
 
   /** All of them, the newest first. */
   list(): ListedComparison[] {
-    const opened: Parameters<Comparisons["view"]>[1] = new Map();
+    const opened: Opened = new Map();
     return this.db.prepare("SELECT id FROM case_comparisons ORDER BY rowid DESC").all().map(({ id }) => {
       const { cases, ...rest } = this.view(id as string, opened);
       return { ...rest, cases: cases.length };
@@ -497,10 +519,13 @@ export class Comparisons {
     app.get("/api/comparisons", (c) => c.json(this.list()));
     app.get("/api/comparisons/:id", (c) => c.json(this.view(c.req.param("id"))));
     app.post("/api/comparisons/:id/allow", async (c) => {
-      const id = c.req.param("id"), { provider, cases, maxUsd } = fields(await c.req.json()), { status, paid } = this.comparison(id);
+      const id = c.req.param("id"), { stamp, until, maxUsd } = fields(await c.req.json()), { status, paid } = this.comparison(id);
       if (status !== "running" || !paid || paid.allowed) throw conflict("This comparison does not wait for a permission.");
-      if (provider !== paid.provider || !Number.isInteger(cases) || cases < 1 || !Number.isFinite(maxUsd) || maxUsd <= 0) throw invalid("Name the provider, the number of cases and the most to spend.");
-      this.permissions.give(id, models!.budget(maxUsd), { at: this.now(), cases, maxUsd, used: 0 });
+      if (typeof stamp !== "string" || !Number.isFinite(until) || !Number.isFinite(maxUsd) || maxUsd <= 0) throw invalid("Name what is allowed by its stamp, until when that counts, and the most to spend.");
+      if (this.host.clock.now() >= until) throw conflict("This press came too late. Nothing was allowed.");
+      const would = this.wouldSend(id);
+      if (would.stamp !== stamp) throw conflict("What would be sent has changed since. Nothing was allowed.");
+      this.permissions.give(id, models!.budget(maxUsd), would.contents, { at: this.now(), maxUsd });
       return c.json(this.view(id));
     });
     app.post("/api/comparisons/:id/end", (c) => {

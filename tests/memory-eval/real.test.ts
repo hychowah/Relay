@@ -23,7 +23,7 @@ test("a side's own agent asks a real model through Relay once the user allowed i
   assert.equal(waiting.state, "waiting");
   await delay(1500);
   assert.deepEqual([sent.length, relay.asked.some((route) => route.includes("/api/attempts/"))], [0, false]);
-  await db.request("POST", `/api/comparisons/${(await db.request("GET", "/api/comparisons"))[0].id}/allow`, { provider: "deepseek", cases: 1, maxUsd: 1 });
+  await allow(db.request, run.done);
   const { code, shown } = await run.done;
   assert.equal(code, 0, shown);
   const view = await relay.comparison(shown), [early, checked] = view.cases[0].sides;

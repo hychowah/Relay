@@ -21,6 +21,8 @@ export interface Permission {
   models: string[];
   /** How many cases would be sent. */
   cases: number;
+  /** Only while it waits: names all that would be sent now. An Allow must name it, and counts only while it is still the same. */
+  stamp?: string;
   /** What of each case is sent, in the words to show. */
   sends: string[];
   /** "waiting": nothing was sent, and nothing is until the user allows it. */
@@ -32,10 +34,14 @@ export interface Permission {
 }
 
 type Purse = ReturnType<PaidModels["budget"]>;
-interface Live { purse: Purse; cases: Set<string>; attempts: Map<string, ReturnType<Purse["connect"]>> }
+/** `contents`: what may be sent of each case, by its id. `used`: the cases that it was used for. */
+interface Live { purse: Purse; contents: Map<string, string>; used: Set<string>; attempts: Map<string, ReturnType<Purse["connect"]>> }
 
 /** How long a comparison that was allowed goes on in which nothing is started, asked or finished. A side takes 15 minutes at most (`tools/memory-eval/sides.ts`), so then its command is gone. */
 const quietFor = 20 * 60_000;
+
+/** How long an Allow counts after the reading that it was made from, in milliseconds. Not longer than the client waits for an answer (`relay_api.dart`), so that a press that it gave up on cannot count later. */
+export const offeredFor = 20_000;
 
 /**
  * The permissions that hold now. They are in memory alone, so that no restart
@@ -65,11 +71,12 @@ export class Permissions {
     this.clock.after(quietFor, quiet.signal).then(() => this.abandoned(comparisonId), () => {});
   }
 
-  give(comparisonId: string, purse: Purse, allowed: Paid["allowed"]) {
-    this.live.set(comparisonId, { purse, cases: new Set(), attempts: new Map() });
+  /** `contents`: a hash of what may be sent of each case, by its id. */
+  give(comparisonId: string, purse: Purse, contents: Map<string, string>, limit: { at: string; maxUsd: number }) {
+    this.live.set(comparisonId, { purse, contents, used: new Set(), attempts: new Map() });
     this.quiet.set(comparisonId, new AbortController());
     this.stir(comparisonId);
-    this.note(comparisonId, (paid) => { paid.allowed = allowed; });
+    this.note(comparisonId, (paid) => { paid.allowed = { ...limit, cases: contents.size, used: 0 }; });
   }
 
   end(comparisonId: string, why: Ended) {
@@ -87,13 +94,17 @@ export class Permissions {
     for (const id of [...this.live.keys()]) this.end(id, why);
   }
 
-  /** Whether the permission covers this case, which then counts as one that it was used for. */
-  covers(comparisonId: string, caseId: string, { allowed }: Paid): boolean {
-    const live = this.live.get(comparisonId);
-    if (!live || !live.cases.has(caseId) && live.cases.size >= allowed!.cases) return false;
-    live.cases.add(caseId);
+  holds(comparisonId: string): boolean {
+    return this.live.has(comparisonId);
+  }
+
+  /** Whether the permission that holds is for this content of a case, which then counts as one that it was used for. */
+  covers(comparisonId: string, caseId: string, content: string): boolean {
+    const live = this.live.get(comparisonId)!;
+    if (live.contents.get(caseId) !== content) return false;
+    live.used.add(caseId);
     this.stir(comparisonId);
-    this.note(comparisonId, ({ allowed }) => { allowed!.used = live.cases.size; });
+    this.note(comparisonId, ({ allowed }) => { allowed!.used = live.used.size; });
     return true;
   }
 
@@ -122,10 +133,10 @@ export class Permissions {
 }
 
 /** A comparison's real model for a person. `over`: the comparison has ended. */
-export function permissionOf({ provider, allowed, costs }: Paid, { models, cases, over }: { models: string[]; cases: number; over: boolean }): Permission {
+export function permissionOf({ provider, allowed, costs }: Paid, { models, cases, stamp, over }: { models: string[]; cases: number; stamp?: string; over: boolean }): Permission {
   const { ended, ...rest } = allowed ?? { ended: undefined }, state = ended || over ? "ended" : allowed ? "given" : "waiting";
   return {
-    provider: providerNames[provider], models, cases, sends, state, ended: ended ?? (over && allowed ? "over" : null), allowed: allowed ? rest as Permission["allowed"] : null,
+    provider: providerNames[provider], models, cases, ...stamp ? { stamp } : {}, sends, state, ended: ended ?? (over && allowed ? "over" : null), allowed: allowed ? rest as Permission["allowed"] : null,
     spentUsd: Object.values(costs).reduce((sum, usd) => sum + usd, 0),
   };
 }

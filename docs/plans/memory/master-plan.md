@@ -95,7 +95,7 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    key to `projects` (`conversations`, `messages`, `memories`,
    `project_pages`), with a database copy first, before another manager goes
    live.
-5. Later: the server checks a stamp over what a decision on a test case or a
-   permission for a comparison rests on, in place of the client's read before
-   it sends. That also closes two known gaps: a decision made elsewhere in the
-   moment between, and an Allow that arrives after its timeout.
+5. Later: the server checks a stamp over what a decision on a test case rests
+   on, as it does for the permission of a comparison, in place of the client's
+   read before it sends. Until then a decision made elsewhere in the moment
+   between is not seen.

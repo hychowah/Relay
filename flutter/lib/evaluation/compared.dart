@@ -15,6 +15,16 @@ class Compared {
   late final cases = (data['cases'] as List).cast<Json>();
   Json? get permission => data['permission'];
   bool get waits => permission?['state'] == 'waiting';
+
+  /// Relay's own time, and until when a press on what is shown counts. Only
+  /// while it waits.
+  ({int now, int until})? get offer => switch (data['offer']) {
+    {'now': final int now, 'until': final int until} => (
+      now: now,
+      until: until,
+    ),
+    _ => null,
+  };
   bool get running => data['status'] == 'running';
 
   /// Whether the user allowed it to send, and it still may.

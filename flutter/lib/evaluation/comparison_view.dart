@@ -22,7 +22,14 @@ const _changed = (
   'What would be sent has changed,',
   'so nothing is allowed. Read it again, and type a limit again.',
 );
-const _notAllowed = 'It is not allowed so far.';
+const _notKnown = (
+  'Relay did not answer.',
+  'It is not known yet whether it is allowed. Relay is asked again.',
+);
+const _notAllowed = (
+  'It is not allowed.',
+  'Your last press did not count, and cannot count any more.',
+);
 
 class ComparisonView extends StatefulWidget {
   const ComparisonView({
@@ -64,9 +71,9 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
   /// Hears the result to judge once it can be read.
   final _justCame = JustCame();
 
-  /// The limit of the press that allows when Relay did not answer it, so that
-  /// Relay must first say whether that counted.
-  double? unsure;
+  /// Until when, by Relay's time, a press that allows can still count that Relay
+  /// did not answer. Before that nobody can press again.
+  int? unsure;
 
   /// Relay did not answer the last press on Stop. This stands apart from
   /// [notice], since it holds as long as there is something to stop.
@@ -147,16 +154,12 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
         notice = _changed;
       }
       take(next);
-      if (unsure case final usd?) {
-        unsure = null;
-        notice = next.waits
-            ? (
-                _notAllowed,
-                'Relay still waits for your permission. Your last press, with the limit of ${dollars(usd)}, can still arrive. If it arrives before your next one, that limit holds.',
-              )
-            : null;
+      if (unsure case final until?) {
+        final open = next.waits && (next.offer?.now ?? until) < until;
+        if (!open) unsure = null;
+        notice = open ? _notKnown : _notAllowed;
       }
-      if (!next.waits && (notice == _changed || notice?.$1 == _notAllowed)) {
+      if (!next.waits && (notice == _changed || notice == _notAllowed)) {
         notice = null;
       }
     };
@@ -204,55 +207,27 @@ class _ComparisonViewState extends State<ComparisonView> with KeptFresh {
     );
   }
 
-  /// Only what is shown can be allowed. It is read once more first, since it
-  /// may have changed in the seconds since.
+  /// Allows what is shown. Relay refuses it when that has changed since.
   void allow(Compared shown, double maxUsd) {
-    final dialog = ModalRoute.of(context);
     if (!shown.waits || unsure != null || error != null) return;
-    var asked = false;
+    final until = shown.offer?.until;
     unawaited(
       send(
-        () async {
-          final now = Compared(await widget.api.comparison(widget.id));
-          if (!mounted ||
-              dialog?.isActive == false ||
-              jsonEncode(now.permission) != jsonEncode(shown.permission)) {
-            return now;
-          }
-          asked = true;
-          return Compared(
-            await widget.api.allowComparison(
-              widget.id,
-              provider:
-                  shown.sides.map((side) => side['provider']).nonNulls.first
-                      as String,
-              cases: shown.permission!['cases'] as int,
-              maxUsd: maxUsd,
-            ),
-          );
-        },
-        (now) {
-          take(now);
-          notice = asked
-              ? null
-              : now.waits
-              ? _changed
-              : (
-                  'This press allowed nothing.',
-                  'This comparison has changed since. This is how it is now.',
-                );
+        () => widget.api.allowComparison(
+          widget.id,
+          stamp: shown.permission!['stamp'],
+          until: until,
+          maxUsd: maxUsd,
+        ),
+        (data) {
+          notice = null;
+          take(Compared(data));
         },
         refused: (error) {
-          unsure = asked && !isRefusal(error) ? maxUsd : null;
+          unsure = isRefusal(error) ? null : until;
           notice = unsure != null
-              ? (
-                  'Relay did not answer.',
-                  'It is not known yet whether it is allowed. Relay is asked again.',
-                )
-              : (
-                  'This press allowed nothing.',
-                  isRefusal(error) ? '$error' : 'Relay did not answer.',
-                );
+              ? _notKnown
+              : ('This press allowed nothing.', '$error');
         },
       ),
     );

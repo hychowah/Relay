@@ -6,7 +6,11 @@ import { confirm, exception } from "./fixtures/invented-cases.ts";
 import { inventedProvider, request } from "./fixtures/invented-provider.ts";
 
 const sides = [{ ...made("old"), model: "deepseek-flash" }, { ...made("new", { ranking: "ranking 2" }), model: "deepseek-flash" }];
-const allowed = { provider: "deepseek", cases: 1, maxUsd: 1 };
+/** Allows a comparison as it reads now. */
+async function allowing(db: Awaited<ReturnType<typeof exception>>["db"], id: string, more = {}) {
+  const { permission, offer } = await db.request("GET", `/api/comparisons/${id}`) as ComparisonView;
+  return db.send("POST", `/api/comparisons/${id}/allow`, { stamp: permission!.stamp ?? "", until: offer?.until ?? 0, maxUsd: 1, ...more });
+}
 
 /** The housing example with a comparison of it by a real model, which is made up here. */
 async function waiting(t: TestContext, meets?: Parameters<typeof inventedProvider>[1]) {
@@ -14,16 +18,16 @@ async function waiting(t: TestContext, meets?: Parameters<typeof inventedProvide
   await confirm(db, id);
   const comparison = await db.request("POST", "/api/comparisons", { kind: "manager", sides }) as Made, [first, second] = comparison.attempts;
   const route = `/api/comparisons/${comparison.id}`, ask = (attempt = first, text = "Which housing?", model?: string) => db.send("POST", `/api/attempts/${attempt.id}/model`, request(text, model));
-  return { ...made, sent, comparison, first, second, ask, allow: (more = {}) => db.send("POST", `${route}/allow`, { ...allowed, ...more }), view: () => db.request("GET", route) as Promise<ComparisonView>, route };
+  return { ...made, sent, comparison, first, second, ask, allow: (more = {}) => allowing(db, comparison.id, more), view: () => db.request("GET", route) as Promise<ComparisonView>, route };
 }
 
 test("a comparison with a real model says what would leave, to whom and for how many cases, and nothing goes before it is allowed", async (t) => {
   const { db, view, first, ask, allow, sent } = await waiting(t), { permission } = await view();
-  assert.deepEqual({ ...permission, sends: permission!.sends.length > 2 }, { provider: "DeepSeek", models: ["deepseek-flash"], cases: 1, sends: true, state: "waiting", ended: null, allowed: null, spentUsd: 0 });
+  assert.deepEqual({ ...permission, sends: permission!.sends.length > 2, stamp: typeof permission!.stamp }, { provider: "DeepSeek", models: ["deepseek-flash"], cases: 1, stamp: "string", sends: true, state: "waiting", ended: null, allowed: null, spentUsd: 0 });
   assert.equal((await db.send("POST", `/api/attempts/${first.id}/start`)).status, 409);
   assert.equal((await ask()).status, 409);
-  for (const limit of ["1e999", "-1", "true", "[1]"]) assert.equal((await db.fetch(new Request(`http://relay/api/comparisons/${(await view()).id}/allow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: `{"provider":"deepseek","cases":1,"maxUsd":${limit}}` }))).status, 400, limit);
-  for (const wrong of [{ provider: "openai" }, { cases: 0 }, { maxUsd: 0 }, { maxUsd: "1" }, { maxUsd: undefined }]) assert.equal((await allow(wrong)).status, 400);
+  for (const limit of ["1e999", "-1", "true", "[1]"]) assert.equal((await db.fetch(new Request(`http://relay/api/comparisons/${(await view()).id}/allow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: `{"stamp":"${permission!.stamp}","until":1e15,"maxUsd":${limit}}` }))).status, 400, limit);
+  for (const wrong of [{ stamp: undefined }, { until: undefined }, { maxUsd: 0 }, { maxUsd: "1" }, { maxUsd: undefined }]) assert.equal((await allow(wrong)).status, 400);
   assert.deepEqual((await Promise.all([allow(), allow({ maxUsd: 5 })])).map(({ status }) => status), [200, 409], "Once only, also at the same time");
   // Not started, it has nothing to ask about.
   assert.equal((await ask()).status, 409);
@@ -149,25 +153,51 @@ test("a comparison whose command is gone ends by itself also when its permission
   assert.deepEqual([await state(), (await view()).cases[0].sides.map(({ status }) => status), waits.size], [["stopped", "ended", "limit"], ["ended", "ended"], 0]);
 });
 
-test("a permission covers so many cases and no more", async (t) => {
-  const { db, id, sent, ask, hand, said, later } = await waiting(t);
+/** Asks the first check of a case in other words. */
+async function reword({ db, look, id }: Pick<Awaited<ReturnType<typeof waiting>>, "db" | "look" | "id">, text: string) {
+  const { expected } = await look(), [first] = expected.data.checks;
+  await confirm(db, id, [{ ...first, question: { text, projectId: (first.expects as { projectId: string }).projectId }, verified: true }]);
+}
+
+test("an Allow counts only for what was read, and only for so long", async (t) => {
+  const all = await waiting(t), { db, view, first, allow, later, sent } = all, { permission, offer } = await view(), read = { stamp: permission!.stamp, until: offer!.until };
+  assert.deepEqual((await view()).permission, permission, "It stays the same while nothing changes");
+  await reword(all, "Which housing now?");
+  const changed = await allow(read);
+  assert.deepEqual([changed.status, /has changed since/.test(await changed.text())], [409, true]);
+  const { offer: again } = await view();
+  later(20_000);
+  const late = await allow({ until: again!.until });
+  assert.deepEqual([late.status, /too late/.test(await late.text())], [409, true]);
+  assert.equal((await db.send("POST", `/api/attempts/${first.id}/start`)).status, 409);
+  assert.equal((await allow()).status, 200);
+  await start(db, first);
+  assert.deepEqual(sent, []);
+});
+
+test("a case that changes after it was allowed is not sent, and the others are", async (t) => {
+  const all = await waiting(t), { db, id, sent, said, later } = all;
   // A second case, of the same kind.
   later(1000);
   const { run, answer } = db.ask(said, "And the housing for the bench now?", "The housing is 18 mm.");
   await db.flag(said, answer, "Still the prototype");
   db.store.evaluation.prepare();
   const other = (await db.cases()).find((one) => one.id !== id)!, first = (await db.request("GET", `/api/cases/${id}`)).expected.data;
-  const { version } = await db.request("PUT", `/api/cases/${other.id}/source`, { version: other.version, messageId: first.source });
+  await db.request("PUT", `/api/cases/${other.id}/source`, { version: other.version, messageId: first.source });
   await confirm(db, other.id, [{ ...first.checks[0], id: "one", question: { messageId: run.messageId }, verified: true }]);
-  assert.ok(version && hand);
-  const both = await db.request("POST", "/api/comparisons", { kind: "manager", sides }) as Made;
-  assert.equal(new Set(both.attempts.map((attempt) => attempt.case)).size, 2);
-  await db.request("POST", `/api/comparisons/${both.id}/allow`, allowed);
-  const [one, two] = [id, other.id].map((wanted) => both.attempts.filter((attempt) => attempt.case === wanted));
-  for (const attempt of one) await start(db, attempt);
-  assert.equal((await db.send("POST", `/api/attempts/${two[0].id}/start`)).status, 409);
-  assert.equal((await ask(one[0])).status, 200);
-  assert.equal(sent.length, 1);
+  const both = await db.request("POST", "/api/comparisons", { kind: "manager", sides }) as Made, view = () => db.request("GET", `/api/comparisons/${both.id}`) as Promise<ComparisonView>;
+  assert.equal((await allowing(db, both.id)).status, 200);
+  await reword(all, "Written after the permission?");
+  const of = (wanted: string) => both.attempts.filter((attempt) => attempt.case === wanted);
+  for (const attempt of of(id)) assert.equal((await db.send("POST", `/api/attempts/${attempt.id}/start`)).status, 409);
+  for (const attempt of of(other.id)) {
+    const inputs = await start(db, attempt);
+    assert.equal((await db.send("POST", `/api/attempts/${attempt.id}/model`, request("Which housing?"))).status, 200);
+    await db.request("PUT", `/api/attempts/${attempt.id}`, saidAgain(inputs, [], "20 mm"));
+  }
+  const { permission, cases } = await view();
+  assert.deepEqual([sent.length, permission!.state, permission!.allowed!.cases, permission!.allowed!.used], [2, "given", 2, 1]);
+  assert.deepEqual([id, other.id].map((wanted) => cases.find((one) => one.id === wanted)!.sides.map(({ status }) => status)), [["ended", "ended"], ["done", "done"]]);
 });
 
 test("a forget, a deleted chat, Trash and a moved question end what runs, and no request goes out after that", async (t) => {

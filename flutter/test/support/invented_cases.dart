@@ -140,20 +140,19 @@ class InventedCases {
       if (asked['state'] != 'waiting') {
         return (409, {'error': 'This comparison does not wait.'});
       }
-      final {'provider': provider, 'cases': cases, 'maxUsd': maxUsd} = body!;
-      final sides = view['sides'] as List;
-      if (provider == null ||
-          provider !=
-              sides.map((side) => side['provider']).nonNulls.firstOrNull ||
-          cases is! int ||
-          cases < 1 ||
-          maxUsd is! num ||
-          maxUsd <= 0) {
-        return (400, {'error': 'Name the provider, the cases and the limit.'});
+      final {'stamp': stamp, 'until': until, 'maxUsd': maxUsd} = body!;
+      if (stamp is! String || until is! int || maxUsd is! num || maxUsd <= 0) {
+        return (400, {'error': 'Name the stamp, its time and the limit.'});
+      }
+      if (view['offer']['now'] >= until) {
+        return (409, {'error': 'This press came too late.'});
+      }
+      if (stamp != asked['stamp']) {
+        return (409, {'error': 'What would be sent has changed since.'});
       }
       asked
         ..['state'] = 'given'
-        ..['allowed'] = {'cases': cases, 'maxUsd': maxUsd, 'used': 0};
+        ..['allowed'] = {'cases': asked['cases'], 'maxUsd': maxUsd, 'used': 0};
       return (200, view);
     }
     if (kind == 'comparisons' && rest.single == 'end') {
