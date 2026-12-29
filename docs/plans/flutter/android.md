@@ -151,9 +151,8 @@ lists, reload and Tools. Here is who chose what, and why.
   got and did not scroll. The
   [development guide](../../development.md#bug-reports-and-requests) and Next say how
   to read them.
-- **Screen notes in bug recordings** (2026-12-29, after the user's report of
-  the whole app blinking white). They say what a blink coincided with
-  (`ScreenNotes.kt`); the same guide says how to read them.
+- **Screen notes in bug recordings** (2026-12-29). They say what a blink
+  coincided with (`ScreenNotes.kt`); the same guide says how to read them.
 - **Crash reports** (the user's request, 2026-12-23, after a heavy design
   page took the whole app down). The next start reports a crash by itself,
   from Android's own record (`ExitReasons.kt`), so its cause is read, not
@@ -170,13 +169,13 @@ screenshots, tab hover cards and self-updating (install each APK by hand).
 
 Most were found by reading the code; none is tested on a phone.
 
-- **The whole app blinks white now and then** (the user's report,
-  2026-12-29; cause unproven). First suspect: Flutter 3.50.0 with native
-  layers keeps graphics memory for every frame it draws over a page (chat, a
-  sheet, the progress line) until Relay leaves the screen
+- **The whole app blinks white** (the user's report, 2026-12-29) from when an
+  animated page opens until it closes, also on another tab. Cause unproven.
+  First suspect: native layers with a page that always draws. By Chromium's
+  source, a hidden tab's page is not told so and may draw on. Weaker:
+  graphics memory that Flutter 3.50.0 frees only when Relay leaves the screen
   ([194406](https://github.com/flutter/flutter/issues/194406), fixed in
-  3.50.4). Second: the window behind Flutter has the phone's theme colour,
-  white in light mode, and could show on return.
+  3.50.4).
 - **PDFs.** Android's WebView shows no PDF. The Mac has its own viewer and
   WebView2 has one built in, so Research PDF reports will not show.
 - **File picker.** Unlike the Mac's, it opens for a page in a hidden tab

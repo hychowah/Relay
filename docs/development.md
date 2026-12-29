@@ -193,12 +193,20 @@ with, at the phone's own time: **app started**, **resumed**, **paused** and
 Flutter draws on; **first frame drawn** on a new one and **drawing stopped**;
 and **page shown** and **page hidden**, a tab's web view going on or off the
 screen (hidden, and shown again, only with native layers: without them Android
-keeps a hidden tab's view in place). A saved report's `client.android` has the Relay, Android and WebView
-versions, `nativeLayers` (whether Hybrid Composition++ is in use), `phoneDark`
-(the phone's own theme, whose colour is behind Flutter's surface), and
-`graphicsMb` and `totalMb`, the memory Relay held as the report was saved
-(Android measures it at most every few minutes and repeats the last figures in
-between). No note sees the blink itself. Save a report within two minutes of
+keeps a hidden tab's view in place); and **network changed**, with the kind of
+connection before and after (`from`, `to`), never a network's name: `Wi-Fi`,
+`mobile`, `Wi-Fi and mobile`, `none` or `other`. `VPN over` one of the first
+three is the phone's own VPN app, such as Tailscale, not a tab's route; `VPN`
+alone means that Android names no network under it, as when the phone has no
+connection while its VPN app stays on.
+
+A saved report's `client.android` has the Relay, Android and WebView versions,
+`nativeLayers` (whether Hybrid Composition++ is in use), `phoneDark` (the
+phone's own theme, whose colour is behind Flutter's surface), `network` (the
+kind of connection as the report was saved), and `graphicsMb` and `totalMb`,
+the memory Relay held then (Android measures it at most every few minutes and
+repeats the last figures in between). `client.android` is left out when the
+phone does not answer within three seconds. No note sees the blink itself. Save a report within two minutes of
 one, without leaving Relay first, and read what stands at that moment. What
 each pattern would suggest, none yet seen on a phone:
 
@@ -209,9 +217,17 @@ each pattern would suggest, none yet seen on a phone:
 - **page hidden**, then **page shown**, with no tab switch, **expand
   conversation** or **show workspace** between them: Flutter may have dropped
   the page's native layer for a moment.
+- **network changed**: a page may have lost what it was loading, such as a
+  picture. That alone does not blank Relay's own bar. `none`, followed at once
+  by another kind, is Android passing from one network to the next, not a time
+  without a connection.
 - None of these, with a `graphicsMb` much higher than after a restart: memory
-  for drawing may have run short
-  ([the first suspect](plans/flutter/android.md#known-gaps)).
+  for drawing may have run short ([a suspect](plans/flutter/android.md#known-gaps)).
+- Blinks that start as a page that draws all the time opens, go on after a tab
+  switch and end as it closes, as the user described: the page's own drawing
+  is likely part of the cause. **page hidden** says only that Android no
+  longer shows the page. By Chromium's source, WebView does not tell the page
+  so, and a canvas that a worker draws may go on at the full rate.
 - Notes that begin with Relay's own start: Android had ended Relay and it
   started again. The first of its screen notes are lost.
 

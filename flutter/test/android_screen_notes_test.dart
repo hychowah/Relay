@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -76,5 +78,21 @@ void main() {
       (call) => throw PlatformException(code: 'gone'),
     );
     expect(await androidScreenState(), isNull);
+  });
+
+  testWidgets('a phone that never answers does not hold up the report', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('app.relay/browser'),
+      (call) => Completer<Object?>().future,
+    );
+    Object? answer = 'waiting';
+    unawaited(androidScreenState().then((state) => answer = state));
+
+    await tester.pump(const Duration(seconds: 2));
+    expect(answer, 'waiting');
+    await tester.pump(const Duration(seconds: 2));
+    expect(answer, isNull);
   });
 }
