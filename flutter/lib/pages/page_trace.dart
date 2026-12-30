@@ -42,7 +42,7 @@ class PageTrace {
   /// from its back/forward cache may have to stop it.
   Future<void> sync() async {
     // Android has no page trace. Even the stop script would prevent a new
-    // WebView from taking its VPN profile when the tab is first shown.
+    // WebView from taking its VPN or local profile when the tab is first shown.
     final recorder = _recorder;
     if (recorder == null) return;
     final full = recorder.recording;

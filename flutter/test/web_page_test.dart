@@ -85,6 +85,15 @@ void main() {
       ),
       isTrue,
     );
+    expect(
+      await browserChannelCall(
+        const MethodCall('allowPopupPage', {
+          'url': 'http://relay.localhost:9766/',
+          'profile': 'local',
+        }),
+      ),
+      isTrue,
+    );
     // Other spellings of an IPv4 address are refused; browsers read them as
     // addresses, which only plain dotted decimal shows to the rule.
     for (final host in [

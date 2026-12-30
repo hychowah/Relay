@@ -372,17 +372,22 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   BrowserRoute get _route =>
       spec.vpn && !vpnTabsOpen ? BrowserRoute.device : spec.route;
   bool get _vpn => _route == BrowserRoute.vpn;
-  // A VPN tab must load nothing until routed. On Android even a script
+  // A proxied tab must load nothing until routed. On Android even a script
   // (including a picture's password check) would lock in the default profile.
   bool _routed = false;
   @override
-  bool get routeReady => !_vpn || _routed;
+  bool get routeReady => _route == BrowserRoute.device || _routed;
   void _requireRoute() {
     if (routeReady) return;
     if (!_ready.isCompleted) {
-      throw Exception('Relay is setting up this VPN tab. Try again shortly.');
+      throw Exception(
+        _vpn
+            ? 'Relay is setting up this VPN tab. Try again shortly.'
+            : 'Relay is setting up this local tab. Try again shortly.',
+      );
     }
-    throw _vpnFailed('the tab could not be set up.');
+    if (_vpn) throw _vpnFailed('the tab could not be set up.');
+    throw Exception('Relay could not set up this local tab.');
   }
 
   @override
@@ -474,7 +479,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           url,
           largest: largest,
           followRedirects: followRedirects,
-          proxy: _vpn ? spec.relayOrigin : null,
+          route: _route,
+          backend: spec.relayOrigin,
         );
 
   late final _icon = SiteIcon(
@@ -648,7 +654,7 @@ class _BrowserPage extends _WebPage with BrowserSurface {
           if (!_disposed) changed(false);
         },
         onWebResourceError: _resourceError,
-        onHttpAuthRequest: proxyLoginOnAndroid(vpn: _vpn),
+        onHttpAuthRequest: proxyLoginOnAndroid(_route),
       ),
     );
     await _downloads?.attach(controller, _route);
@@ -1488,7 +1494,7 @@ abstract class _HostedPage extends _WebPage {
           return NavigationDecision.prevent;
         },
         onWebResourceError: _resourceError,
-        onHttpAuthRequest: proxyLoginOnAndroid(vpn: false),
+        onHttpAuthRequest: proxyLoginOnAndroid(BrowserRoute.device),
       ),
     );
     if (Platform.isAndroid) await ignoreDownloadsOnAndroid(controller);

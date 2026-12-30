@@ -190,7 +190,7 @@ pages or transcripts. Install a newer build.
 4. From another device, open that address: in a browser it shows the web
    page. Do this after every restart of the service, not only on the host.
 
-The service's port also lets the Browser's local tabs on the Mac open
+The service's port also lets the Browser's local tabs on the Mac and Android open
 pages the host serves on its own localhost, any port, so every tailnet device
 can reach those pages too.
 

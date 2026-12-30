@@ -11,62 +11,69 @@ import 'package:webview_flutter_platform_interface/webview_flutter_platform_inte
 import 'support/web_platform.dart';
 
 void main() {
-  test('showing a new Android VPN tab runs no script before setup', () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    final platform = TestWebPlatform();
-    WebViewPlatform.instance = platform;
-    final api = RelayApi(
-      Uri.parse('http://relay.test'),
-      client: MockClient((_) async => http.Response('[]', 200)),
-    );
-    final workspace = Workspace(
-      api: api,
-      deviceId: 'phone',
-      saveConversation: (_) async {},
-      // Android records loads and touches without the desktop page trace.
-      pages: (spec, changed) => createWebPage(spec, changed, history: api),
-    );
-    addTearDown(workspace.dispose);
-    workspace.apps.add(
-      WorkspaceApp.fromJson({'id': 'browser', 'name': 'Browser'}),
-    );
-    ShownPageTraces(workspace);
-    workspace.recorder.keepRecent();
+  for (final local in [false, true]) {
+    test(
+      'showing a new Android ${local ? "local" : "VPN"} tab runs no script before setup',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final platform = TestWebPlatform();
+        WebViewPlatform.instance = platform;
+        final api = RelayApi(
+          Uri.parse('http://relay.test'),
+          client: MockClient((_) async => http.Response('[]', 200)),
+        );
+        final workspace = Workspace(
+          api: api,
+          deviceId: 'phone',
+          saveConversation: (_) async {},
+          // Android records loads and touches without the desktop page trace.
+          pages: (spec, changed) => createWebPage(spec, changed, history: api),
+        );
+        addTearDown(workspace.dispose);
+        workspace.apps.add(
+          WorkspaceApp.fromJson({'id': 'browser', 'name': 'Browser'}),
+        );
+        ShownPageTraces(workspace);
+        workspace.recorder.keepRecent();
 
-    final opening = workspace.openInNewTab(
-      'opener',
-      'https://site.test/',
-      vpn: true,
-      local: false,
-      show: true,
+        final opening = workspace.openInNewTab(
+          'opener',
+          local ? 'http://127.0.0.1:9766/form' : 'https://site.test/',
+          vpn: !local,
+          local: local,
+          show: true,
+        );
+        final controller = platform.controller;
+        expect(workspace.active!.vpn, !local);
+        final page = workspace.active!.page!;
+        final allowed = page.screenAllowed();
+        final browser = page.browser!;
+        final cue = browser.showAgent((now: AgentActivity.think, step: null));
+        final playing = browser.playing();
+        final reload = browser.browserAction('reload');
+        final read = browser.read();
+        await Future.wait([
+          for (final request in [reload, read])
+            expectLater(
+              request,
+              throwsA(predicate((e) => e.toString().contains('Try again'))),
+            ),
+        ]);
+        await cue;
+        expect(await playing, isFalse);
+        expect(await allowed, isFalse);
+        final address = await controller.loaded.future;
+        if (local) expect('$address', 'http://relay.localhost:9766/form');
+        controller.location = '$address';
+        expect(controller.scripts, isEmpty);
+        expect(controller.resultScripts, isEmpty);
+        controller.delegate.finished(controller.location);
+        await opening;
+        expect(workspace.error, isNull);
+        expect((await browser.read())['url'], controller.location);
+      },
     );
-    final controller = platform.controller;
-    expect(workspace.active!.vpn, isTrue);
-    final page = workspace.active!.page!;
-    final allowed = page.screenAllowed();
-    final browser = page.browser!;
-    final cue = browser.showAgent((now: AgentActivity.think, step: null));
-    final playing = browser.playing();
-    final reload = browser.browserAction('reload');
-    final read = browser.read();
-    await Future.wait([
-      for (final request in [reload, read])
-        expectLater(
-          request,
-          throwsA(predicate((e) => e.toString().contains('Try again'))),
-        ),
-    ]);
-    await cue;
-    expect(await playing, isFalse);
-    expect(await allowed, isFalse);
-    await controller.loaded.future;
-    expect(controller.scripts, isEmpty);
-    expect(controller.resultScripts, isEmpty);
-    controller.delegate.finished(controller.location);
-    await opening;
-    expect(workspace.error, isNull);
-    expect((await browser.read())['url'], controller.location);
-  });
+  }
 
   test(
     'the background traces only a shown page, lightly, and not while the '

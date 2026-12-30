@@ -47,8 +47,8 @@ WebViewController routedController(BrowserRoute route, Uri relayOrigin) =>
 /// its route's proxy login (server/browser-proxy.ts): `vpn`, whose loads leave
 /// WSL through NordVPN, with WebRTC off, or `local`, which reaches only the
 /// backend computer's localhost. A profile without a login would never finish
-/// a load the backend asks a login for. On Android [routeVpnTabOnAndroid]
-/// routes a VPN page; on Windows [routedController] already did.
+/// a load the backend asks a login for. On Android [routeTabOnAndroid]
+/// routes a VPN or local page; on Windows [routedController] already did.
 Future<void> routeWebView(
   WebViewController controller,
   BrowserRoute route,
@@ -65,16 +65,16 @@ Future<void> routeWebView(
       'webRtc': route == BrowserRoute.local,
     });
   } else if (Platform.isAndroid) {
-    await routeVpnTabOnAndroid(controller, relayOrigin);
+    await routeTabOnAndroid(controller, route, relayOrigin);
   }
 }
 
 /// The route of a page in the WebKit [profile] the Mac window names for a
 /// popup or a download, or in the WebView profile Android names for a popup
-/// (`vpn`, see VpnTabs.kt); null is the default profile.
+/// (`vpn` or `local`, see VpnTabs.kt); null is the default profile.
 BrowserRoute routeOfProfile(String? profile) =>
     switch (profile?.toLowerCase()) {
       _vpnProfile || 'vpn' => BrowserRoute.vpn,
-      _localProfile => BrowserRoute.local,
+      _localProfile || 'local' => BrowserRoute.local,
       _ => BrowserRoute.device,
     };

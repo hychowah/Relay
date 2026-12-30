@@ -103,16 +103,16 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   with it, a STUN server still found Windows' own address in a VPN tab. A
   document-start script removes WebRTC in every frame before any load.
 - **Android proxy and profile.** Android's WebView has one proxy setting
-  for the whole app and none per profile or web view. From the first VPN
+  for the whole app and none per profile or web view. From the first VPN or local
   tab until the app quits, every web view's loads go to a tab proxy inside
   the app (`flutter/lib/pages/android_vpn.dart`, in an isolate of its own), which
   answers 407 until a load carries a proxy login. Each page answers the
-  login with its kind: `vpn` from a VPN tab, `direct` from any other page.
-  VPN tabs share a WebView profile of their own (`VpnTabs.kt`), so a login
-  cached by one kind is not reused by the other. `vpn` connections go
-  unchanged to the backend's proxy, which applies the gate as for the
-  desktop; `direct` ones leave from the phone. A page script removes WebRTC
-  in every frame, as on Windows. A session with no VPN tab keeps the
+  login with its kind. VPN and local tabs have separate WebView profiles
+  (`VpnTabs.kt`) so they never reuse each other's login. Both `vpn` and
+  `local` connections go unchanged to the backend's proxy, which applies
+  the address rule above. Other pages use `direct` and leave from the
+  phone. A page script removes WebRTC in every frame of a VPN tab, as on
+  Windows. A session with no VPN or local tab keeps the
   WebView's own networking. Rejected: a second Android process for VPN tabs
   (a cross-process web view adapter, and Android 11 against the app's
   minimum of Android 7), and sending every page through the backend (normal
@@ -206,7 +206,7 @@ V01, V03 and V04 were defaults chosen while planning; the user kept them.
   profile keeps its own proxy login. If profiles shared it, a VPN tab could
   send loads over the phone's network. Until the check passes, use VPN tabs
   on Android only for harmless sites.
-- On Android, once a VPN tab has opened, normal tabs and app pages also
+- On Android, once a VPN or local tab has opened, normal tabs and app pages also
   pass through the in-app proxy until the app quits. Any app on the phone
   can use that proxy; it reaches nothing that phone apps cannot already
   reach over Tailscale. A plain-http page in a VPN tab that the backend

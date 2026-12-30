@@ -30,17 +30,29 @@ void main() {
     }
   });
 
-  test('only the user opens a local tab, on the Mac and Windows', () {
+  test('only the user opens a local tab on Mac, Windows and Android', () {
     final url = Uri.parse('http://localhost:9766/');
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    expect(BrowserRoute.of(url, vpn: false, local: true), BrowserRoute.local);
-    expect(BrowserRoute.of(url, vpn: true, local: false), BrowserRoute.vpn);
-    expect(
-      BrowserRoute.of(Uri.parse('https://a.example/'), vpn: false, local: true),
-      BrowserRoute.device,
-    );
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    expect(BrowserRoute.of(url, vpn: false, local: true), BrowserRoute.device);
+    for (final platform in [
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.android,
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(BrowserRoute.of(url, vpn: false, local: true), BrowserRoute.local);
+      expect(BrowserRoute.of(url, vpn: true, local: false), BrowserRoute.vpn);
+      expect(
+        BrowserRoute.of(url, vpn: false, local: false),
+        BrowserRoute.device,
+      );
+      expect(
+        BrowserRoute.of(
+          Uri.parse('https://a.example/'),
+          vpn: false,
+          local: true,
+        ),
+        BrowserRoute.device,
+      );
+    }
   });
 
   test('a local tab opens only localhost, by relay.localhost', () async {

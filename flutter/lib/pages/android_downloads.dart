@@ -10,6 +10,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../relay_records.dart';
 import 'browser_route.dart';
 import 'page_script.dart';
+import 'tab_fetch.dart';
 
 const _browserChannel = MethodChannel('app.relay/browser');
 
@@ -148,10 +149,7 @@ Future<String?> downloadOnAndroid(
   final url = event['url'] as String;
   if (url == 'about:blank' || !await pageAllowed(url, route)) return null;
   const wait = Duration(seconds: 30);
-  final client = HttpClient()..connectionTimeout = wait;
-  if (route == BrowserRoute.vpn) {
-    client.findProxy = (_) => 'PROXY ${backend.host}:${backend.port}';
-  }
+  final client = tabHttpClient(route, backend, wait);
   try {
     final request = await client.getUrl(Uri.parse(url)).timeout(wait);
     request.followRedirects = false;

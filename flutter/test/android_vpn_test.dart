@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/pages/android_vpn.dart';
+import 'package:relay_flutter/pages/browser_route.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 // The tab proxy, through its port, against a stand-in backend proxy and site
@@ -103,7 +104,7 @@ void main() {
   test('a page answers the login with its kind on Android', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final answers = <String>[];
-    void ask(bool vpn, String realm) => proxyLoginOnAndroid(vpn: vpn)!(
+    void ask(BrowserRoute route, String realm) => proxyLoginOnAndroid(route)!(
       HttpAuthRequest(
         host: '127.0.0.1',
         realm: realm,
@@ -111,40 +112,46 @@ void main() {
         onCancel: () => answers.add('cancelled'),
       ),
     );
-    ask(true, 'Relay tabs');
-    ask(false, 'Relay tabs');
-    ask(true, 'A site');
+    ask(BrowserRoute.vpn, 'Relay tabs');
+    ask(BrowserRoute.local, 'Relay tabs');
+    ask(BrowserRoute.device, 'Relay tabs');
+    ask(BrowserRoute.local, 'A site');
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    expect(proxyLoginOnAndroid(vpn: true), isNull);
+    expect(proxyLoginOnAndroid(BrowserRoute.vpn), isNull);
     debugDefaultTargetPlatformOverride = null;
-    expect(answers, ['vpn', 'direct', 'cancelled']);
+    expect(answers, ['vpn', 'local', 'direct', 'cancelled']);
   });
 
-  test('a vpn connection goes unchanged to the backend, answer and all', () async {
-    final request =
-        'POST http://example.com/form HTTP/1.1\r\n'
-        'Host: example.com\r\n${login('vpn')}\r\nContent-Length: 4\r\n\r\nbody';
-    final answer = await send(request);
-    expect(answer, startsWith('HTTP/1.1 503 '));
-    await settled(backendGot);
-    expect(backendGot, [request]);
-    expect(siteGot, isEmpty);
-  });
+  for (final (user, host) in [
+    ('vpn', 'example.com'),
+    ('local', 'relay.localhost'),
+  ]) {
+    test('a $user form goes unchanged to the backend, answer and all', () async {
+      final request =
+          'POST http://$host/form?x=1 HTTP/1.1\r\n'
+          'Host: $host\r\nOrigin: http://$host\r\n${login(user)}\r\nContent-Length: 4\r\n\r\nbody';
+      final answer = await send(request);
+      expect(answer, startsWith('HTTP/1.1 503 '));
+      await settled(backendGot);
+      expect(backendGot, [request]);
+      expect(siteGot, isEmpty);
+    });
 
-  test(
-    'a vpn connection gets 502 when the backend cannot be reached',
-    () async {
-      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final port = closed.port;
-      await closed.close();
-      final other = await startTabProxy(Uri.parse('http://127.0.0.1:$port'));
-      final answer = await send(
-        'CONNECT example.com:443 HTTP/1.1\r\n${login('vpn')}\r\n\r\n',
-        port: other,
-      );
-      expect(answer, startsWith('HTTP/1.1 502 '));
-    },
-  );
+    test(
+      'a $user connection gets 502 when the backend cannot be reached',
+      () async {
+        final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final port = closed.port;
+        await closed.close();
+        final other = await startTabProxy(Uri.parse('http://127.0.0.1:$port'));
+        final answer = await send(
+          'CONNECT $host:443 HTTP/1.1\r\n${login(user)}\r\n\r\n',
+          port: other,
+        );
+        expect(answer, startsWith('HTTP/1.1 502 '));
+      },
+    );
+  }
 
   test('a direct CONNECT is tunnelled to its host', () async {
     final socket = await Socket.connect(InternetAddress.loopbackIPv4, proxy);

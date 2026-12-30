@@ -110,7 +110,7 @@ class BrowserPopups(
     // address bar, with Close; back closes it too.
     private inner class Popup(opener: WebView) {
         val webView = WebView(activity)
-        private val vpn = vpnTabs.isVpn(opener)
+        private val profile = vpnTabs.routePopup(opener, webView)
         private val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         private val site = TextView(activity).apply {
             setSingleLine()
@@ -119,7 +119,6 @@ class BrowserPopups(
         }
 
         init {
-            vpnTabs.routePopup(opener, webView)
             webView.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -137,7 +136,7 @@ class BrowserPopups(
                 }
 
                 override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String?, realm: String?) =
-                    vpnTabs.proxyLogin(vpn, realm, handler)
+                    vpnTabs.proxyLogin(profile, realm, handler)
             }
             webView.webChromeClient = object : WebChromeClient() {
                 override fun onCloseWindow(window: WebView?) = dialog.dismiss()
@@ -175,7 +174,7 @@ class BrowserPopups(
         private fun askAddressRule(url: String) {
             channel.invokeMethod(
                 "allowPopupPage",
-                mapOf("url" to url, "profile" to if (vpn) "vpn" else null),
+                mapOf("url" to url, "profile" to profile),
                 object : MethodChannel.Result {
                     override fun success(result: Any?) {
                         if (result != true) dialog.dismiss()

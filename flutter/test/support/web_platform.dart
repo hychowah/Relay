@@ -33,7 +33,7 @@ class TestController extends PlatformWebViewController {
   late JavaScriptChannelParams channel;
   late TestNavigationDelegate delegate;
   var location = 'https://youtube.test/', history = false;
-  final loaded = Completer<void>();
+  final loaded = Completer<Uri>();
   final scripts = <String>[];
   final resultScripts = <String>[];
   @override
@@ -59,7 +59,7 @@ class TestController extends PlatformWebViewController {
 
   @override
   Future<void> loadRequest(LoadRequestParams params) async {
-    if (!loaded.isCompleted) loaded.complete();
+    if (!loaded.isCompleted) loaded.complete(params.uri);
   }
 
   @override

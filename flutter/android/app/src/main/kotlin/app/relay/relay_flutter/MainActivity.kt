@@ -75,7 +75,8 @@ class MainActivity : FlutterActivity() {
                     call.argument<Int>("quality")!!,
                     result,
                 )
-                "vpnPage" -> vpnTabs.vpnPage(
+                "proxyPage" -> vpnTabs.proxyPage(
+                    call.argument<String>("profile")!!,
                     call.argument<Number>("view")!!.toLong(),
                     call.argument<String>("script")!!,
                     result,

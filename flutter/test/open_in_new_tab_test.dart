@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay_flutter/pages/browser_route.dart';
+import 'package:relay_flutter/pages/links.dart';
 import 'package:relay_flutter/pages/page_surface.dart';
 
 import 'support/fake_page.dart';
@@ -70,6 +71,27 @@ void main() {
     expect((f.w.active!.page! as FakePage).spec.startPage, isFalse);
     expect((opener.page! as FakePage).spec.startPage, isTrue);
   });
+
+  test(
+    'Android opens a PC link from an app in a local tab and keeps its path',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final f = Fixture();
+      addTearDown(f.w.dispose);
+      await f.w.start();
+      final app = await f.w.openApp(f.w.apps[1]);
+      final url = Uri.parse('http://127.0.0.1:9766/sample-A_1?part=2#form');
+      await openLink(url, app.id, f.w.openInNewTab);
+      await pumpEventQueue();
+      final page = f.w.active!.page! as FakePage;
+      expect(page.spec.route, BrowserRoute.local);
+      expect(
+        await browserUrl(page.navigated.single, page.spec.route),
+        Uri.parse('http://relay.localhost:9766/sample-A_1?part=2#form'),
+      );
+    },
+  );
 
   test('on the Mac only a link the user opened gets a local tab', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;

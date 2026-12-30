@@ -17,13 +17,15 @@ test("bug reports save the recording with the server's conversation and without 
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   try {
+    const local = "http://relay.localhost:9766/private-link?token=1#part";
     const response = await post({
       description: "Stop did nothing",
       conversationId: conversation.id,
       screenshot: Buffer.from("png bytes").toString("base64"),
       pictures: { 3: Buffer.from("jpeg bytes").toString("base64") },
       events: [
-        { type: "action", name: "send" },
+        { type: "action", name: "open in new tab", url: "http://127.0.0.1:9766/private-link", openedBy: local },
+        { type: "page", url: local, page: { address: local, waitingFor: [`img ${local}`, "img https://public.example/a"] } },
         { type: "request", method: "POST", path: "/api/settings/provider", body: { mode: "deepseek", apiKey: "sk-private" } },
         { type: "picture", picture: 3, tab: "Desk" },
       ],
@@ -33,15 +35,17 @@ test("bug reports save the recording with the server's conversation and without 
     assert.equal(file, `bug-reports/${id}.json`);
     assert.deepEqual((await readdir(dir)).sort(), [`${id}-3.jpg`, `${id}.json`, `${id}.png`]);
     const text = await readFile(join(dir, `${id}.json`), "utf8");
-    assert.doesNotMatch(text, /sk-private/);
+    assert.doesNotMatch(text, /sk-private|private-link|token=1|#part/);
     const report = JSON.parse(text);
     assert.equal(report.description, "Stop did nothing");
-    assert.equal(report.events[1].body.apiKey, "[redacted]");
+    assert.equal(report.events[0].url, "http://127.0.0.1:9766/[redacted]");
+    assert.deepEqual(report.events[1].page.waitingFor, ["img http://relay.localhost:9766/[redacted]", "img https://public.example/a"]);
+    assert.equal(report.events[2].body.apiKey, "[redacted]");
     assert.equal(report.screenshot, `${id}.png`);
     assert.equal(report.serverConversation.conversation.title, "Desk question");
     assert.equal(await readFile(join(dir, `${id}.png`), "utf8"), "png bytes");
     assert.equal(report.pictures, undefined);
-    assert.deepEqual(report.events[2], { type: "picture", picture: 3, tab: "Desk", file: `${id}-3.jpg` });
+    assert.deepEqual(report.events[3], { type: "picture", picture: 3, tab: "Desk", file: `${id}-3.jpg` });
     const jpeg = await workspace.app.request(`/api/bug-reports/${id}/pictures/3`);
     assert.equal(jpeg.headers.get("content-type"), "image/jpeg");
     assert.equal(await jpeg.text(), "jpeg bytes");
@@ -51,9 +55,9 @@ test("bug reports save the recording with the server's conversation and without 
     assert.equal((await post({ description: "x", category: "idea", events: [] })).status, 400);
 
     const list = await (await workspace.app.request("/api/bug-reports")).json();
-    assert.deepEqual(list, [{ id, savedAt: report.savedAt, description: "Stop did nothing", category: "bug", status: "open", events: 3, screenshot: true }]);
+    assert.deepEqual(list, [{ id, savedAt: report.savedAt, description: "Stop did nothing", category: "bug", status: "open", events: 4, screenshot: true }]);
     const saved = await workspace.app.request(`/api/bug-reports/${id}`);
-    assert.equal((await saved.json()).events[1].body.apiKey, "[redacted]");
+    assert.equal((await saved.json()).events[2].body.apiKey, "[redacted]");
     const picture = await workspace.app.request(`/api/bug-reports/${id}/screenshot`);
     assert.equal(picture.headers.get("content-type"), "image/png");
     assert.equal(await picture.text(), "png bytes");
@@ -80,7 +84,7 @@ test("bug reports save the recording with the server's conversation and without 
     assert.equal(solved.status, "solved");
     assert.equal(solved.category, "request");
     const kept = JSON.parse(await readFile(join(dir, `${id}.json`), "utf8"));
-    assert.equal(kept.events.length, 3);
+    assert.equal(kept.events.length, 4);
 
     assert.equal((await workspace.app.request(`/api/bug-reports/${id}`, { method: "DELETE" })).status, 204);
     assert.deepEqual(await readdir(dir), []);

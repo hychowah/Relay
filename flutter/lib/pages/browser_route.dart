@@ -15,10 +15,9 @@ enum BrowserRoute {
   /// Out of WSL through the Relay backend and NordVPN, where `vpnTabsOpen`.
   vpn,
 
-  /// Desktop only. The pages the computer that runs the Relay backend serves
-  /// on its own localhost, by the name `relay.localhost`: on the Mac through
-  /// the backend's proxy, on Windows, which is that computer, directly. Only
-  /// the user opens one ([of]).
+  /// The backend computer's localhost pages, shown as `relay.localhost`.
+  /// Mac and Android use the backend's proxy. Windows reaches the pages
+  /// directly. Only the user opens one ([of]).
   local;
 
   /// The address shown by this route, including the backend's localhost alias.
@@ -28,8 +27,8 @@ enum BrowserRoute {
 
   /// The route of a tab that opens [url]. A shared file's address
   /// ([isSharedFileAddress]) gets [device], which always reaches Relay. A
-  /// local address gets [local] on the Mac and Windows when [local] says the
-  /// user opened it: typed, or a link in chat, in an app's tab or in a local
+  /// local address gets [local] when [local] says the user opened it by
+  /// typing or following a link in chat, in an app's tab or in a local
   /// page. Anything else gets [vpn] or [device], whose rule refuses local
   /// addresses, so a public page's link to one stays refused.
   static BrowserRoute of(Uri url, {required bool vpn, required bool local}) =>
@@ -38,7 +37,8 @@ enum BrowserRoute {
       : local &&
             _localHosts.contains(url.host) &&
             (defaultTargetPlatform == TargetPlatform.macOS ||
-                defaultTargetPlatform == TargetPlatform.windows)
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.android)
       ? BrowserRoute.local
       : vpn
       ? BrowserRoute.vpn

@@ -120,8 +120,9 @@ lists, reload and Tools.
   click the link in browser or app. It will open phone default browser").
   A web link in chat or an app's tab opens a new Browser tab beside its
   opener, as on the desktop; a mail link still opens the phone's mail app.
-  A local address gets no local tab on the phone, so it stays refused, and
-  a shared PDF has no inline viewer (see Known gaps).
+  A localhost link opens the backend computer's page in a
+  [local tab](../../../flutter/README.md#browser). A shared PDF has no
+  inline viewer (see Known gaps).
 - **Address switching on the phone** (the user's request, 2026-12-19). The
   experimental setting is in the phone's **Tabs** menu too and works as on
   the desktop. A tap on a page's web link that leaves the page goes to

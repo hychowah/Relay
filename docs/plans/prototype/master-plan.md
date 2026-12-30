@@ -44,7 +44,7 @@ behavior is described there and gets a row only when it is a new rule.
 | R22 | Read-only shared folders, form filling: [decision 0003](phases/phase-01/decisions/0003-shared-folders-and-form-filling.md). |
 | R23 | Tab search finds this device's open tabs by title, address and page text as the user types, despite a typo, and by meaning across languages on the backend's GPU ([model decision](phases/phase-02/decisions/0001-tab-search-model.md)). Meaning search is on by default; **Search tabs by meaning** turns it off for every device. VPN tabs and pages with a password field never send their text. The search box replaces the Browser's address field and also lists unopened apps and visited pages; picks stay on the device. Keys and details: [Tab search](../../../flutter/README.md#tab-search), [Browser](../../../flutter/README.md#browser). |
 | R24 | Ctrl+0–9 (Cmd+0–9 on the Mac) assigns a free number to the shown desktop tab or split. Another tab's number shows or reopens it on key-down. Binding changes require the tab to be selected before key-down. A tab shows its one number and lock. Bindings stay on the device across restarts. Clearing and locking: [Number shortcuts](../../../flutter/README.md#number-shortcuts). |
-| R25 | Mac and Windows: the user opens the backend computer's localhost pages in a local Browser tab, shown as `relay.localhost`. Public pages' links stay refused; the agent may read a local tab but not open or move one. Any tailnet device can reach them. Details: [Browser](../../../flutter/README.md#browser). Android later. |
+| R25 | Mac, Windows and Android: the user opens the backend computer's localhost pages in a local Browser tab, shown as `relay.localhost`. Public pages' links stay refused; the agent may read a local tab but not open or move one. Any tailnet device can reach them. Details: [Browser](../../../flutter/README.md#browser). |
 | R26 | Mac and Windows: the agent copies image files from the shown Browser tab into the chat unasked, never from pages with password fields. It passes images to apps by [relayFile](../../integration.md#images-in-arguments). Android later. |
 | R27 | Stored data deletes conversations at once, with their screenshots, copied images and agent session, when their last message is older than N days or they fall past the newest N. Both limits start off and confirm before deleting. Pinned conversations are kept, listed first and not counted. Those that a test case needs are kept too. |
 | R28 | Mac and Windows: a chat or app link to a shared file opens it [beside the opener](../../integration.md#shared-file-address): PDFs and pictures as they are, text as plain text. Android later. |
@@ -112,8 +112,9 @@ Open items only.
 - Flutter: save and reopen a Room recording on a device; verify its
   [sub-app activity](../../integration.md#bug-recordings) in Reports.
 - Mac: client checks in the [Flutter plan's Next](../flutter/master-plan.md#next).
-- Mac, Windows: trial local tabs (R25), image copies (R26), shared-file
-  links (R28).
+- Mac, Windows and Android: trial local tabs (R25). On Android open a link in
+  Coding sessions, submit a test form and check local, ordinary and VPN tabs together.
+- Mac, Windows: trial image copies (R26) and shared-file links (R28).
 - Mac: set both conversation limits, confirm a deletion, pin and unpin (R27).
 - Mac, Stable 0.0.29: Browser link after sleep, app tab whose view
   fails, chat selection while scrolling.

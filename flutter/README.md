@@ -387,16 +387,17 @@ a private address is checked (the Browser's address rule). All pages except VPN
 and local tabs share WebKit's persistent website data, which keeps cookies
 between starts.
 
-On macOS and Windows, a page that the computer running the Relay backend serves
-on its own localhost (`localhost` or `127.0.0.1`), such as a preview at
-`localhost:9766`, opens in a **local tab**: type its address, or click a link to it in chat, in an app's tab or in
-another local tab. The tab shows it as `relay.localhost:9766`, and a page that
-sends it to plain `localhost`, by a full link or a redirect, is refused there.
+On Mac, Windows and Android, a **local tab** opens pages served by the
+computer running the Relay backend. Type an address such as `localhost:9766`
+or follow a `localhost` or `127.0.0.1` link in chat, in an app such as Coding
+sessions or in another local tab. Relay shows the page as `relay.localhost:9766`.
+The server must accept that name. A redirect to plain `localhost` is refused.
 A public page's link to a local address stays refused, and the agent cannot
 open one, though it can read a local tab you opened. A local tab shows only
 those pages: a link to a public site opens in a new tab. On the Mac, images and
 scripts a local page takes from public sites come through the Relay backend and
-NordVPN, so they load only while NordVPN is on. Local tabs have no VPN switch.
+NordVPN, so they load only while NordVPN is on. On Android a local tab loads
+images and scripts only from `relay.localhost`. Local tabs have no VPN switch.
 Through the Relay backend, any device on your tailnet can reach that
 computer's localhost pages.
 

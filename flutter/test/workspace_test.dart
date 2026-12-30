@@ -447,43 +447,47 @@ void main() {
     expect(f.acks.last['status'], 'stale');
     expect(f.w.active!.appId, isNull);
   });
-  test('on the Mac a typed local address gets a local page, which the agent '
-      'leaves alone and the session keeps', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final f = Fixture();
-    addTearDown(f.w.dispose);
-    await f.w.start();
-    final tab = await f.w.openApp(f.w.apps[0]);
-    final normal = tab.page as FakePage;
-    await f.w.openTyped('localhost:9766');
-    final local = tab.page as FakePage;
-    expect(normal.disposed, isTrue);
-    expect(local.spec.route, BrowserRoute.local);
-    expect(local.navigated, ['localhost:9766']);
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+    test(
+      'on $platform a typed local address gets a local page, which the agent '
+      'leaves alone and the session keeps',
+      () async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final f = Fixture();
+        addTearDown(f.w.dispose);
+        await f.w.start();
+        final tab = await f.w.openApp(f.w.apps[0]);
+        final normal = tab.page as FakePage;
+        await f.w.openTyped('localhost:9766');
+        final local = tab.page as FakePage;
+        expect(normal.disposed, isTrue);
+        expect(local.spec.route, BrowserRoute.local);
+        expect(local.navigated, ['localhost:9766']);
 
-    await f.w.send('Open example.com');
-    f.commands = [f.command('open-site', 'browser')];
-    await f.w.refresh();
-    expect(f.acks.last['status'], 'applied');
-    expect(f.w.active, isNot(tab));
-    expect(local.lastCommand, isNull);
+        await f.w.send('Open example.com');
+        f.commands = [f.command('open-site', 'browser')];
+        await f.w.refresh();
+        expect(f.acks.last['status'], 'applied');
+        expect(f.w.active, isNot(tab));
+        expect(local.lastCommand, isNull);
 
-    local.url = 'http://relay.localhost:9766/';
-    await f.w.saveSession();
-    final saved = f.stored.last['tabs'][0] as Json;
-    expect(saved['local'], isTrue);
-    final next = Fixture(
-      session: jsonDecode(jsonEncode(f.stored.last)) as Json,
+        local.url = 'http://relay.localhost:9766/';
+        await f.w.saveSession();
+        final saved = f.stored.last['tabs'][0] as Json;
+        expect(saved['local'], isTrue);
+        final next = Fixture(
+          session: jsonDecode(jsonEncode(f.stored.last)) as Json,
+        );
+        addTearDown(next.w.dispose);
+        await next.w.start();
+        expect(next.w.tabs.first.route, BrowserRoute.local);
+        next.w.select(next.w.tabs.first);
+        await next.w.openTyped('https://example.org/');
+        expect(next.w.active!.route, BrowserRoute.device);
+      },
     );
-    addTearDown(next.w.dispose);
-    await next.w.start();
-    expect(next.w.tabs.first.route, BrowserRoute.local);
-    next.w.select(next.w.tabs.first);
-    await next.w.openTyped('https://example.org/');
-    expect(next.w.active!.route, BrowserRoute.device);
-  });
-
+  }
   test('a typed address opens in the selected Browser tab, else in a new '
       'Browser tab in place of a blank one, and counts as typed', () async {
     final f = Fixture();

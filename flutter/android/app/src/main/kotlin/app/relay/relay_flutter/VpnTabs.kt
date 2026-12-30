@@ -12,7 +12,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
 
-// VPN Browser tabs' web view settings; flutter/lib/pages/android_vpn.dart routes them.
+// VPN and local Browser tabs' web view settings; flutter/lib/pages/android_vpn.dart routes them.
 // Both calls reply with an error when the phone's WebView lacks the feature.
 class VpnTabs(private val engine: FlutterEngine) {
     // The script VPN pages run, kept for their popups.
@@ -27,36 +27,36 @@ class VpnTabs(private val engine: FlutterEngine) {
         ProxyController.getInstance().setProxyOverride(config, { main.post(it) }) { result.success(null) }
     }
 
-    // Puts the web view [view] into the profile all VPN tabs share, before
-    // anything loads in it, and runs [script] at the start of every document
-    // in every frame.
-    fun vpnPage(view: Long, script: String, result: MethodChannel.Result) = answer(result) {
+    // Each proxied route has its own login cache. A VPN page also needs
+    // WebRTC disabled before any page script runs.
+    fun proxyPage(profile: String, view: Long, script: String, result: MethodChannel.Result) = answer(result) {
         require(WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) { "no profiles" }
-        require(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) { "no page scripts" }
         @Suppress("DEPRECATION")
         val webView = requireNotNull(WebViewFlutterAndroidExternalApi.getWebView(engine, view)) { "no page" }
-        WebViewCompat.setProfile(webView, VPN_PROFILE)
-        WebViewCompat.addDocumentStartJavaScript(webView, script, setOf("*"))
-        vpnScript = script
+        WebViewCompat.setProfile(webView, profile)
+        if (profile == VPN_PROFILE) {
+            require(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) { "no page scripts" }
+            WebViewCompat.addDocumentStartJavaScript(webView, script, setOf("*"))
+            vpnScript = script
+        }
         result.success(null)
     }
 
-    // Whether the web view [view] is a VPN page.
-    fun isVpn(view: WebView) =
-        WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
-            WebViewCompat.getProfile(view).name == VPN_PROFILE
-
-    // Gives a new [popup] the route of its [opener], before anything loads in it.
-    fun routePopup(opener: WebView, popup: WebView) {
-        if (!isVpn(opener)) return
-        WebViewCompat.setProfile(popup, VPN_PROFILE)
-        vpnScript?.let { WebViewCompat.addDocumentStartJavaScript(popup, it, setOf("*")) }
+    // Inherit the opener's route before loading anything. The returned
+    // profile is both the proxy login and the route for navigation checks.
+    fun routePopup(opener: WebView, popup: WebView): String? {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return null
+        val profile = WebViewCompat.getProfile(opener).name
+        if (profile != VPN_PROFILE && profile != "local") return null
+        WebViewCompat.setProfile(popup, profile)
+        if (profile == VPN_PROFILE) {
+            vpnScript?.let { WebViewCompat.addDocumentStartJavaScript(popup, it, setOf("*")) }
+        }
+        return profile
     }
 
-    // Answers the tab proxy's login as a page of the route [vpn] does
-    // (proxyLoginOnAndroid in android_vpn.dart); refuses any other login.
-    fun proxyLogin(vpn: Boolean, realm: String?, handler: HttpAuthHandler) {
-        if (realm == PROXY_REALM) handler.proceed(if (vpn) "vpn" else "direct", "") else handler.cancel()
+    fun proxyLogin(profile: String?, realm: String?, handler: HttpAuthHandler) {
+        if (realm == PROXY_REALM) handler.proceed(profile ?: "direct", "") else handler.cancel()
     }
 
     private fun answer(result: MethodChannel.Result, work: () -> Unit) {

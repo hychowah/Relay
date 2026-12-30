@@ -2,12 +2,18 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
+import 'browser_route.dart';
+
 /// A fetch Relay makes for a Browser tab, such as its site icon or a copied
 /// image: over the tab's own route (on the Mac `WKWebView.tabFetches` in
 /// BrowserFetch.swift; elsewhere [fetchDirectly], through the backend's proxy
-/// for a VPN tab), with no cookies, only a 2xx answer, at most [largest] bytes
-/// within 15 s; null on any failure. It applies no address rule: a caller
-/// whose bytes leave Relay's own listings checks `pageAllowed` first, and
+/// for a VPN tab or an Android local tab), with no cookies, only a 2xx answer,
+/// at most [largest] bytes within 15 s; null on any failure. It applies no
+/// address rule: a caller whose bytes leave Relay's own listings checks
+/// `pageAllowed` first, and
 /// turns off `followRedirects`, since that check never sees where a redirect
 /// leads.
 typedef TabFetch = Future<Uint8List?> Function(
@@ -16,19 +22,32 @@ typedef TabFetch = Future<Uint8List?> Function(
   bool followRedirects,
 });
 
-/// The [TabFetch] off the Mac: through the HTTP proxy at [proxy]'s host and
-/// port when given, else on this device's own network.
+/// HTTP requests made outside the web view use the same route as the page.
+/// Windows resolves local pages directly. Android reaches them through the
+/// backend, with the local login on both plain requests and CONNECT.
+HttpClient tabHttpClient(BrowserRoute route, Uri backend, Duration timeout) {
+  final client = HttpClient()..connectionTimeout = timeout;
+  final local =
+      route == BrowserRoute.local &&
+      defaultTargetPlatform == TargetPlatform.android;
+  if (route == BrowserRoute.vpn || local) {
+    // Dart's proxy syntax requires a nonempty password. Only the name matters.
+    final login = local ? 'local:relay@' : '';
+    client.findProxy = (_) => 'PROXY $login${backend.host}:${backend.port}';
+  }
+  return client;
+}
+
+/// The [TabFetch] off the Mac.
 Future<Uint8List?> fetchDirectly(
   Uri url, {
   required int largest,
   bool followRedirects = true,
-  Uri? proxy,
+  required BrowserRoute route,
+  required Uri backend,
 }) async {
   const within = Duration(seconds: 15);
-  final client = HttpClient()..connectionTimeout = within;
-  if (proxy != null) {
-    client.findProxy = (_) => 'PROXY ${proxy.host}:${proxy.port}';
-  }
+  final client = tabHttpClient(route, backend, within);
   try {
     return await () async {
       final request = await client.getUrl(url);

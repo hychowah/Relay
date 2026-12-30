@@ -18,6 +18,14 @@ const startFields = ["at", "dialog", "appId", "step", "reportId", "requestId", "
 
 const pictureFile = (id: string, number: number | string) => `${id}-${number}.jpg`;
 
+// A local page can grant access by its path alone. Addresses occur in
+// navigation events, load details, open tabs and the conversation snapshot.
+function reportText(report: unknown) {
+  return JSON.stringify(report, (_, value) => typeof value === "string"
+    ? value.replace(/\b(https?:\/\/(?:127\.0\.0\.1|(?:relay\.)?localhost)(?::\d+)?)[/?#][^\s<>"']*/gi, "$1/[redacted]")
+    : value, 2);
+}
+
 // Recordings include request bodies, such as provider settings with an API key.
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
@@ -82,7 +90,7 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
       else attempts.push(entry);
     }
     const changed = { ...report, ...(status === undefined ? {} : { status }), ...(category === undefined ? {} : { category }) };
-    writeFileSync(path, `${JSON.stringify(changed, null, 2)}\n`, { mode: 0o600 });
+    writeFileSync(path, `${reportText(changed)}\n`, { mode: 0o600 });
     return c.json({ id: report.id, status: changed.status ?? "open", category: changed.category ?? "bug" });
   });
   app.delete("/api/bug-reports/:id", (c) => {
@@ -135,7 +143,7 @@ export function addBugReports(app: Hono, dir: string, store: Store) {
       // The server's own record of the conversation: messages, runs, tool calls and view commands.
       serverConversation: conversation ?? null,
     };
-    writeFileSync(join(dir, `${id}.json`), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+    writeFileSync(join(dir, `${id}.json`), `${reportText(report)}\n`, { mode: 0o600 });
     return c.json({ id, file: `bug-reports/${id}.json` }, 201);
   });
 }

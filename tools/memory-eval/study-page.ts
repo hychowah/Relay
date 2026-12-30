@@ -1,6 +1,6 @@
 // The pages on which the user reviews a study, allows a paid run and grades the
-// answers. They show private text, so they are served to this computer alone,
-// answer only the address they were given, and let the browser keep nothing.
+// answers. They show private text, so they listen on loopback,
+// answer only the PC and Relay local addresses, and forbid caching.
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -25,10 +25,12 @@ const headers = {
 /** Serves routes on this computer, under a path that nobody can guess, until `close`. */
 async function local(routes: (base: string) => Served) {
   const base = `/${randomBytes(32).toString("base64url")}`, app: Served = new Hono();
-  let host = "";
+  let port: number;
   app.use(async (c, next) => {
     // Another site can lead the browser here, by a name of its own or with a form.
-    if (c.req.header("host") !== host || c.req.method !== "GET" && c.req.header("origin") !== `http://${host}`) return c.body(null, 403);
+    const host = c.req.header("host");
+    if (host !== `127.0.0.1:${port}` && host !== `relay.localhost:${port}`) return c.body(null, 403);
+    if (c.req.method !== "GET" && c.req.header("origin") !== `http://${host}`) return c.body(null, 403);
     await next();
     for (const [name, value] of Object.entries(headers)) c.header(name, value);
   });
@@ -37,8 +39,8 @@ async function local(routes: (base: string) => Served) {
   app.onError((error, c) => c.html(page("This did not work", `<p class="lead">${error instanceof MemoryError ? html(error.message) : "The page failed."}</p><p><a href="${base}">Back to the list</a></p>`), 409));
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
   if (!server.listening) await once(server, "listening");
-  host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { address: `http://${host}${base}`, close: () => { server.close(); if ("closeAllConnections" in server) server.closeAllConnections(); } };
+  port = (server.address() as AddressInfo).port;
+  return { address: `http://127.0.0.1:${port}${base}`, close: () => { server.close(); if ("closeAllConnections" in server) server.closeAllConnections(); } };
 }
 
 const states = { confirmed: ["right", "Confirmed"], "needs a change": ["wrong", "Needs a change"], open: ["unknown", "To be reviewed"] } as const;

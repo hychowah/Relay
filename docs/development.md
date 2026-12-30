@@ -124,7 +124,8 @@ Text already inside input fields, text areas and editable elements is not read,
 but a name can still hold text the page shows elsewhere: an editor drawn from
 plain elements, a preview, a suggestion or a sent message. The trace's first note keeps the page's full address, query
 included, and stack lines keep the addresses of the page's scripts; the
-service's redaction goes by field name, so tokens in an address stay. A
+service hides paths, queries and fragments of local HTTP and HTTPS links
+in the saved report text. Tokens in other addresses and in pictures can stay. A
 page's own scripts can send notes too: Relay takes only the trace's kinds of
 note and fields, the address cut to 2,000 characters and other text to 500 or
 less, at most 6,000 characters a note as saved; the report counts other notes
@@ -868,10 +869,13 @@ give the user the address and wait.**
   stops at that again and again, raise that limit.
 
 One command at a time works on a study. It prints ids, counts and states, so put
-nothing private in an id. Its pages are served on 127.0.0.1 only, under a random key that holds until the command ends.
-With Relay in WSL, open the same address in a browser on Windows. Who has the
-address can read the study and decide on it, and so can any program under your
-account, which can open the folder itself.
+nothing private in an id. Open the printed link in Relay or in a browser on
+the PC running the command. The page listens on `127.0.0.1`. Relay opens it
+as `relay.localhost` on the same port. Forms require the origin of the page
+that served them. Keep the whole link private. Until the command ends,
+anyone with the link and access to the PC or Relay's proxy can read the
+page and act on it, including approving a paid run. Programs running under
+your account can also open the study folder.
 
 What `study.json` holds is typed and explained in `server/evaluation/study.ts`
 (`StudyQuestion`, `ChatCheck`, `EvidenceSource`), and an entry with a fault is
@@ -1239,19 +1243,20 @@ ms`.
   that setting does not load VPN tabs. On Windows, VPN tabs run in a WebView2
   browser of their own started with the proxy (`windowsProxiedPage`), and a
   document-start script removes WebRTC in every frame. Android's WebView has
-  one proxy for the whole app, so from the first VPN tab on, every web view's
-  loads go to a small proxy inside the app (`flutter/lib/pages/android_vpn.dart`)
-  that asks for a proxy login: VPN tabs, which share a WebView profile of
-  their own, answer `vpn` and are passed on to the backend's proxy; other
-  pages answer `direct` and leave from the phone. The same script removes
-  WebRTC there (`VpnTabs.kt`).
-- On the Mac, local tabs use the same proxy with the proxy login `local`,
+  one proxy for the whole app. From the first VPN or local tab on, every
+  web view's loads go to a proxy inside the app (`flutter/lib/pages/android_vpn.dart`).
+  VPN and local tabs use separate WebView profiles. The proxy forwards
+  requests with their logins (`vpn` or `local`) to the backend. Other pages
+  answer `direct` and leave from the phone. The same script removes WebRTC
+  in VPN tabs (`VpnTabs.kt`).
+- On the Mac and Android, local tabs use the backend's proxy with the proxy login `local`,
   which skips the VPN gate and reaches only `relay.localhost`, connected as
   WSL's `localhost`. A request for that name without a login gets 407,
   because WebKit sends a profile's login only when asked; Mac VPN tabs answer
   with `vpn`, which gets the VPN gate. Each kind of tab has a WebKit profile of
-  its own, so no tab sends another's login. A local page's requests for
-  other hosts carry no login, so they pass the VPN gate like a VPN tab's.
+  its own, so no tab sends another's login. On the Mac a local page's
+  requests for other hosts carry no login, so they pass the VPN gate.
+  On Android these requests carry `local` and the backend refuses them.
   Windows local tabs load
   `relay.localhost` directly: Windows resolves it to its own loopback, and
   WSL's localhost forwarding carries it into WSL.

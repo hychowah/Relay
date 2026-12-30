@@ -70,7 +70,7 @@ class PageSpec {
 /// whether the tab is a VPN tab.
 typedef PageRead = void Function(String tabId, bool vpn, Json read);
 
-/// Desktop only. Opens [url], which the page of tab [openerId] asked to open
+/// Opens [url], which the page of tab [openerId] asked to open
 /// in a new tab, as a new Browser tab on the opener's network ([vpn]), or on
 /// VPN for a listed VPN site (`VpnSites`); [show]
 /// selects it, else it loads behind the shown tab. [local] says the user

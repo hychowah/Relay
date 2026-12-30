@@ -1,14 +1,7 @@
-// Android only. VPN Browser tabs on Android.
-//
-// Android's WebView has one proxy setting for the whole app, so every web
-// view's loads go to the tab proxy here, which asks each connection for a
-// proxy login. Each page answers with its kind ([proxyLoginOnAndroid]): a VPN
-// tab with `vpn`, any other page with `direct`. VPN tabs share a WebView
-// profile of their own (`VpnTabs.kt`), whose login and connections are kept
-// apart from the default profile's, so one kind's login never goes out on the
-// other kind's requests. `vpn` connections go unchanged to the Relay backend's
-// proxy, which sends them out of WSL through NordVPN and applies the address
-// rule; `direct` ones leave from the phone.
+// Android has one proxy setting for the app. After the first local or VPN
+// tab, the proxy below asks each connection for a login. Each route has its
+// own WebView profile so cached logins and connections stay on that route.
+// The backend enforces the destination rules for both proxied routes.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -20,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'browser_route.dart';
 import 'page_surface.dart';
 
 const _browserChannel = MethodChannel('app.relay/browser');
@@ -30,37 +24,41 @@ Future<void>? _proxyOn;
 
 /// Before [controller]'s first load: the first time, turns on the tab proxy
 /// for every web view in the app until it quits, then puts this web view into
-/// the VPN profile without WebRTC. Throws when the phone's WebView cannot do
+/// the profile for [route]. Throws when the phone's WebView cannot do
 /// this; the tab then loads nothing.
-Future<void> routeVpnTabOnAndroid(
+Future<void> routeTabOnAndroid(
   WebViewController controller,
+  BrowserRoute route,
   Uri backend,
 ) async {
   await (_proxyOn ??= () async {
     final port = await startTabProxy(backend);
     await _browserChannel.invokeMethod<void>('tabProxy', {'port': port});
   }());
-  await _browserChannel.invokeMethod<void>('vpnPage', {
+  await _browserChannel.invokeMethod<void>('proxyPage', {
+    'profile': route.name,
     'view': (controller.platform as AndroidWebViewController).webViewIdentifier,
     'script': noWebRtcScript,
   });
 }
 
-/// On Android, the answer a page gives the tab proxy's login: `vpn` for a VPN
-/// tab, `direct` for any other page. Other login requests are refused, as
-/// before. Null elsewhere.
-void Function(HttpAuthRequest)? proxyLoginOnAndroid({required bool vpn}) =>
+/// The profile name doubles as the proxy login. App pages use the default
+/// profile and leave from the phone, just like ordinary Browser tabs.
+void Function(HttpAuthRequest)? proxyLoginOnAndroid(BrowserRoute route) =>
     defaultTargetPlatform == TargetPlatform.android
     ? (request) => request.realm == _realm
           ? request.onProceed(
-              WebViewCredential(user: vpn ? 'vpn' : 'direct', password: ''),
+              WebViewCredential(
+                user: route == BrowserRoute.device ? 'direct' : route.name,
+                password: '',
+              ),
             )
           : request.onCancel()
     : null;
 
 /// Serves the tab proxy on a free loopback port, in an isolate of its own so
 /// page traffic never waits on the app's frames, until the app quits; returns
-/// the port. A connection without a known login gets 407. With `vpn`, its
+/// the port. A connection without a known login gets 407. With `vpn` or `local`, its
 /// bytes, the request head included, go unchanged to [backend]'s proxy and
 /// back, or it gets 502 if the backend cannot be reached. With `direct`, a
 /// CONNECT is tunnelled to its host, and a plain http request is sent there in
@@ -97,7 +95,7 @@ Future<void> _answer(Socket client, String backendHost, int backendPort) async {
     final [method, target, version] = request;
     final rest = _rest(early, reading);
     switch (_login(lines.skip(1))) {
-      case 'vpn':
+      case 'vpn' || 'local':
         final backend = await _connect(backendHost, backendPort);
         if (backend == null) return await _refuse(client, '502 Bad Gateway');
         backend.add(latin1.encode(text));

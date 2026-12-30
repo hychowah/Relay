@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { serve } from "@hono/node-server";
+import { attachBrowserProxy } from "../server/browser-proxy.ts";
 import { type Arm, arms, type Place, type StudyModels, type StudyRun, studyResult, type Verdict, withoutSources } from "../server/evaluation/index.ts";
 import { refuse, type ProviderConnection } from "../server/provider-connection.ts";
 import { confirmPage, gradePage, permissionPage } from "../tools/memory-eval/study-page.ts";
@@ -177,6 +182,34 @@ test("pictures go only to a model that takes them, and a form that is not on the
   allow(run, models, 9);
   await askFor(run, models, id, { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } }] }] });
   assert.deepEqual([sent.length, run.permission(models).why], [before, "unlisted"]);
+});
+
+test("a local Relay tab can open the permission page and submit only from its own origin", async (t) => {
+  const { study } = await capturedStudy(t), models = paidAt(wires(() => ({ text: "ok" })).connection), run = planned(study, models);
+  const page = await permissionPage(run, models);
+  t.after(page.close);
+  const server = serve({ fetch: () => new Response(null, { status: 404 }), hostname: "127.0.0.1", port: 0 });
+  const proxy = attachBrowserProxy(server, async () => { throw new Error("VPN off"); });
+  t.after(() => { proxy.close(); server.close(); });
+  await once(server, "listening");
+  const url = new URL(page.address);
+  url.hostname = "relay.localhost";
+  const send = (method: "GET" | "POST", origin?: string, host = url.host) => new Promise<number | undefined>((resolve, reject) => {
+    const body = method === "POST" ? new URLSearchParams({ stamp: run.asking(models).stamp, maxUsd: "2" }).toString() : "";
+    request({
+      host: "127.0.0.1", port: (server.address() as AddressInfo).port, path: url.href + (body ? "/allow" : ""), method,
+      headers: { Host: host, "Proxy-Authorization": `Basic ${Buffer.from("local:").toString("base64")}`,
+        "Content-Type": "application/x-www-form-urlencoded", "Content-Length": body.length, ...origin && { Origin: origin } },
+    }, (response) => { response.resume(); resolve(response.statusCode); }).on("error", reject).end(body);
+  });
+  assert.equal(await send("GET"), 200);
+  assert.equal(await send("GET", undefined, "relay.localhost:1"), 403);
+  for (const origin of [undefined, new URL(page.address).origin, "http://relay.localhost:1", "https://elsewhere.example"])
+    assert.equal(await send("POST", origin), 403);
+  assert.equal(run.permission(models).state, "waiting");
+  assert.equal(await send("POST", url.origin), 303);
+  await page.allowed;
+  assert.equal(run.permission(models).state, "given");
 });
 
 test("the page asks for a limit below what would leave, and then shows how far the run is", async (t) => {
