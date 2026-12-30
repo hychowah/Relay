@@ -1,5 +1,6 @@
-// Two sources disagree on what the user asked, and nobody says so. The scripted
-// model shows what reaches a model and what it can call, not what a real one does.
+// Two sources disagree on what the user asked, whose message does not say so: the
+// prompt tells the agent to say it and to search the web. The scripted model shows
+// what reaches a model and what it can call, not what a real one does.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +9,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWorkspace, type RegisteredApp } from "../server/app.ts";
 import { createBrowser } from "../server/browser.ts";
-import { Harness } from "../server/harness.ts";
+import { agentPrompt, Harness } from "../server/harness.ts";
 import { startProviderGateway } from "../server/provider-gateway.ts";
 import { createPublicWeb, freeSend } from "../server/public-web.ts";
 import { Store } from "../server/store.ts";
@@ -29,13 +30,13 @@ const systemOf = (body: any): string => body.messages.filter(({ role }: { role: 
 async function answered(t: TestContext, allowed?: string[]) {
   const dir = await mkdtemp(join(tmpdir(), "relay-sources-")), parallel = await startParallel(() => found(page(url, "Rated for at most 8 bar.")));
   const browser = createBrowser(createPublicWeb({ requireNetwork: async () => {}, send: freeSend(parallel.origin) }));
-  // Reads both apps, then does what the text it was given says about sources that disagree.
+  // Reads both apps, tries a search once it was told what to do about sources that disagree, and answers from what came back.
   const { sent, connection } = wires(({ body, check, results }) => {
     if (check) return { text: '{"memories":[]}' };
-    const system = systemOf(body), told = /sources[^.]*disagree/.test(system), web = /"allowedApps":\[[^\]]*"id":"browser"/.test(system);
+    const told = /sources[^.]*disagree/.test(systemOf(body));
     if (!results) return { calls: [call("catalogue", "pump.read"), call("manual", "pump.read")] };
-    if (told && web && results === 2) return { calls: [call("browser", "browser.search", { objective: "Maximum pressure of the Orrin P7 pump", queries: ["Orrin P7 maximum pressure"] })] };
-    return { text: !told ? values.catalogue : `${values.catalogue} and ${values.manual} disagree. ${web ? `The web says 8 bar: ${url}` : "I could not check the web."}` };
+    if (told && results === 2) return { calls: [call("browser", "browser.search", { objective: "Maximum pressure of the Orrin P7 pump", queries: ["Orrin P7 maximum pressure"] })] };
+    return { text: !told ? values.catalogue : `${values.catalogue}, ${values.manual}. ${JSON.stringify(body).includes(url) ? `The web: ${url}` : "I could not check the web."}` };
   });
   const gateway = await startProviderGateway("deepseek", connection), store = new Store(":memory:");
   const workspace = createWorkspace(store, () => [browser.app, app("catalogue"), app("manual")], { mode: "deepseek", model: "deepseek-flash" });
@@ -56,13 +57,24 @@ async function answered(t: TestContext, allowed?: string[]) {
   return { text: messages.at(-1)!.text, tools, searches: parallel.calls.length, bodies: sent.map(({ body }) => body).filter((body) => !JSON.stringify(body).includes("<relay_memory_check>")) };
 }
 
-test("today nothing tells the agent what to do when its sources disagree, so one value stands alone", { timeout: 30_000 }, async (t) => {
+const both = `${values.catalogue}, ${values.manual}.`;
+
+test("the agent is told to say that its sources disagree and to search the web, beside the rule that keeps it from searching what apps show", { timeout: 30_000 }, async (t) => {
   const { text, tools, searches, bodies } = await answered(t);
-  assert.deepEqual([text, tools.length, searches], [values.catalogue, 2, 0]);
-  const last = JSON.stringify(bodies.at(-1));
-  assert.ok(last.includes(values.catalogue) && last.includes(values.manual), "The model had both");
+  assert.deepEqual([text, tools.length, searches], [`${both} The web: ${url}`, 3, 1]);
+  assert.equal(bodies.length, 3);
+  for (const body of bodies) assert.ok(systemOf(body).startsWith(agentPrompt), "It is whole in every request");
+  const lines = agentPrompt.split("\n"), usual = lines.findIndex((line) => line.includes("or what the user's apps already show.")), rule = lines[usual + 1];
+  assert.match(rule, /^- When the sources you used [^.]*disagree on what the user asked/);
+  for (const says of ["never pick one silently", "when the fact is public and the Browser is among your allowed apps, even though the user's apps already show it", "say so and leave it open", "If the fact is public but you could not check the web, say so."]) assert.ok(rule.includes(says), says);
+});
+
+test("a bot without the Browser gets the same rule, is not offered the Browser, and sends no search", { timeout: 30_000 }, async (t) => {
+  const { text, tools, searches, bodies } = await answered(t, ["catalogue", "manual"]);
+  assert.deepEqual([text, searches], [`${both} I could not check the web.`, 0]);
+  assert.match(JSON.stringify(tools.at(-1)!.output), /outside the bot's scope/);
   for (const body of bodies) {
-    assert.ok(!/\bsources?\b[^.]*(conflict|disagree)/i.test(JSON.stringify(body)), "Only memory has a rule, for its own values");
-    assert.ok(/Do not search for [^.]*what the user's apps already show\./.test(systemOf(body)), "It is told not to search for this");
+    assert.ok(systemOf(body).startsWith(agentPrompt));
+    assert.deepEqual([...systemOf(body).matchAll(/"id":"(browser|catalogue|manual)"/g)].map(([, id]) => id), ["catalogue", "manual"]);
   }
 });

@@ -103,5 +103,6 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    ordinary chats whether the agent finds an answer that only a book in another
    language holds; fix the empty deepseek-flash answers and the picture of a
    wrong figure.
-7. Relay's agent says when sources conflict and searches the web. The user said
-   "yes" to it on 2026-12-30; the orchestrator routes the change.
+7. Before the rule for sources that conflict (`agentPrompt`) goes live: a
+   real-model run on made-up cases, within a spending limit from the user. Do
+   models say it and search the web?
