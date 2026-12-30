@@ -58,8 +58,8 @@ test("the file for the AI shows of every answer what the page shows a person, an
   }
   assert.match(JSON.stringify(answers.find(({ answer }) => answer.includes("chat-decision"))!.decided), /Boat lift/);
 
-  // The AI is told to use the one verdict by which the report counts a correct abstention.
-  assert.match(forAi(folder).how.join("\n"), /"abstained" whenever the answer says that it cannot tell, also when `expects` says that this is right/);
+  // The AI is told to use the verdict that the report counts for a correct abstention, which is another one for a chat.
+  assert.match(forAi(folder).how.join("\n"), /`asked` is "question", such an answer is always "abstained"[^.]*\. Where it is "message", it is "right" when `expects` accepts/);
   aiPass(all, 3, (id) => run.plan.places.some((place) => place.id === id && place.question === "noise") ? "abstained" : "right");
   const { arms: result } = studyResult(study.frozen()!.questions, run.plan, run.outcomes(), counted(run), study.captured()!);
   assert.deepEqual(arms.map((arm) => [result[arm].abstentions, result[arm].good]), [[{ right: 1, of: 1 }, 7], [{ right: 1, of: 1 }, 6], [{ right: 1, of: 1 }, 7]]);
