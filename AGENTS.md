@@ -63,8 +63,9 @@ history shows what merged, and the live checkout what is deployed.
   build folders, test apps, and the settings and data of any test app.
 - Read [docs/architecture.md](docs/architecture.md) before adding code, and
   put new code where it says. One command's output cuts it short, so read it in
-  parts: "Areas", "Where new code goes", and the "Boundaries" entries for the
-  area you change. Some of those rules have no automatic check.
+  parts: "Areas", "Where new code goes", the "Boundaries" entries for the area
+  you change and, for the Flutter client, "The Flutter shell". Some of those
+  rules have no automatic check.
 - The pre-commit hook runs the structure check. Its size limit asks for a
   look at what the file's changes cost, not for a split: follow
   [Large files](docs/architecture.md#large-files). Never move code only to
