@@ -99,8 +99,9 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
    on, as it does for the permission of a comparison, in place of the client's
    read before it sends. Until then a decision made elsewhere in the moment
    between is not seen.
-6. The fixes that [Phase 2A](phases/phase-09/README.md) recommends, if the user
-   wants them: a question finds books in another language; then the empty
-   deepseek-flash answers and the picture of a wrong figure. Ask whether
-   Relay's agent shall say when sources conflict and search the web, as the
-   user wished on 2026-12-30 while reviewing the study's questions.
+6. After [Phase 2A](phases/phase-09/README.md), if the user wants it: test in
+   ordinary chats whether the agent finds an answer that only a book in another
+   language holds; fix the empty deepseek-flash answers and the picture of a
+   wrong figure.
+7. Relay's agent says when sources conflict and searches the web. The user said
+   "yes" to it on 2026-12-30; the orchestrator routes the change.
