@@ -1,8 +1,10 @@
-import { type Arm, arms, type Called, type Captured, type ChatCheck, type ChatPlan, type Graded, type Outcome, type Plan, type PlaceState, placeStates, type StudyQuestion, type Verdict, verdicts } from "./study.ts";
+import { type Arm, arms, type Called, type Captured, type ChatCheck, type ChatPlan, type Outcome, type Plan, type PlaceState, placeStates, type StudyQuestion } from "./study.ts";
+import { type Counted, type Verdict, verdicts } from "./study-grading.ts";
 
 // What counts in a study: what each arm got right, and what the evidence changed
 // from one arm to the next, and what the chats consulted. Whether an answer is right
-// comes from a person alone, and whether a chat consulted the app from Relay's record alone.
+// comes from a grade alone, which a person gave or, where none did, an AI, and whether
+// a chat consulted the app from Relay's record alone.
 
 export interface ArmResult {
   /** Every planned answer, by what became of it. */
@@ -53,7 +55,7 @@ export function independent(questions: Array<Pick<StudyQuestion, "id" | "sources
 const none = <const Name extends string>(names: readonly Name[]) => Object.fromEntries(names.map((name) => [name, 0])) as Record<Name, number>;
 
 /** The result of a run on these questions, by grades that belong to one version of what a right answer says. */
-export function studyResult(questions: StudyQuestion[], plan: Plan, outcomes: Map<string, Outcome>, grades: Map<string, Graded>, captured: Captured): StudyResult {
+export function studyResult(questions: StudyQuestion[], plan: Plan, outcomes: Map<string, Outcome>, grades: Map<string, Counted>, captured: Captured): StudyResult {
   const asked = new Map(questions.map((one) => [one.id, one]));
   const places = plan.places.filter(({ question }) => asked.has(question)).map((place) => ({ ...place, ...outcomes.get(place.id)!, ...grades.get(place.id), missing: asked.get(place.question)!.kind === "missing" }));
   const good = ({ verdict, missing }: { verdict?: Verdict; missing: boolean }) => verdict === "right" || missing && verdict === "abstained";
@@ -121,8 +123,8 @@ export interface ChatResult {
   open: number;
 }
 
-/** The result of a run of chats, in the order of the checks and then of the sides. Whether the app was used comes from the record alone, and whether an answer is right from a person alone. */
-export function chatResults(checks: ChatCheck[], app: string, plan: ChatPlan, outcomes: Map<string, Outcome>, grades: Map<string, Graded>): ChatResult[] {
+/** The result of a run of chats, in the order of the checks and then of the sides. Whether the app was used comes from the record alone, and whether an answer is right from the grades. */
+export function chatResults(checks: ChatCheck[], app: string, plan: ChatPlan, outcomes: Map<string, Outcome>, grades: Map<string, Counted>): ChatResult[] {
   return [...new Set(checks.map(({ kind }) => kind))].flatMap((kind) => plan.sides.map((_, side) => {
     const wants = new Map(checks.filter((one) => one.kind === kind).map(({ id, consults }) => [id, consults]));
     const own = plan.places.filter((place) => place.side === side && wants.has(place.question)).map((place) => ({ ...outcomes.get(place.id)!, ...grades.get(place.id), wants: wants.get(place.question)! }));

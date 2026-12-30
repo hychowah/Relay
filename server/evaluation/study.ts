@@ -6,6 +6,7 @@ import type { OperationResult } from "../../shared/types.ts";
 import { MemoryError } from "../memory/index.ts";
 import type { LiveProvider } from "./host.ts";
 import { unsafeFolderOf } from "./private-folder.ts";
+import { type AiGraded, aiGrading, type AiGrading, type Graded, sinceOf, type Support, type Verdict } from "./study-grading.ts";
 import { effort, exactly, longestAnswer, permissionFor, type Rough, roughly, type StudyPermission } from "./study-permission.ts";
 import { chatSends, promptOf, sends } from "./study-prompt.ts";
 
@@ -194,17 +195,6 @@ export interface Outcome {
 /** What ends a place. */
 export type Ending = Pick<Outcome, "text" | "delivered" | "ms"> & { state: PlaceState; calls?: Called<Buffer>[] };
 
-export const verdicts = ["right", "partly", "wrong", "abstained"] as const;
-export type Verdict = typeof verdicts[number];
-/** What a person says of an answer once they see what it cites and what the model was given. */
-export interface Support {
-  page: "right" | "wrong" | "none";
-  conditions: "stated" | "missing" | "none";
-  /** How many claims nothing supports. */
-  unsupported: number;
-}
-export interface Graded { verdict?: Verdict; support?: Support }
-
 /** A planned run with what became of it. */
 interface PlannedRun<Its extends Plan | ChatPlan> {
   readonly plan: Its;
@@ -216,10 +206,12 @@ interface PlannedRun<Its extends Plan | ChatPlan> {
   obstacle(): string | undefined;
   /** Ends a place that was asked, once. One whose request never left, or was turned away for the whole account, stays "not run". */
   finish(place: string, how: Ending): void;
-  /** Keeps a verdict or, once every answer has one, what a person says of its support. Each once for the expected facts as they are now. */
+  /** Keeps a person's verdict or, once they gave every answer one, what they say of its support. Each once for the expected facts as they are now. */
   grade(place: string, given: { verdict: Verdict } | { support: Support }): void;
-  /** By place, for the expected facts of a frozen version, the newest when left out. Places without text are not in it. */
+  /** What a person said, by place, for the expected facts of a frozen version, the newest when left out. Places without text are not in it. */
   grades(version?: number): Map<string, Graded>;
+  /** The same of what an AI said. Places of which it said nothing are not in it. */
+  aiGrades(version?: number): Map<string, AiGraded>;
 }
 export interface StudyRun extends PlannedRun<Plan>, StudyPermission {
   /** What the model gets for a place, with the evidence in it. */
@@ -261,6 +253,8 @@ export interface Study {
   runs(): StudyRun[];
   /** Every run of chats, the first one first. */
   chatRuns(): ChatRun[];
+  /** The grading by an AI, which a person checks a part of. Without it a person grades all. */
+  ai: AiGrading;
 }
 
 const refuse = (kind: MemoryError["kind"], message: string): never => { throw new MemoryError(kind, message); };
@@ -471,13 +465,7 @@ export function openStudy(folder: string, code: (checkout?: string) => Code = co
     };
     const outcomes = () => new Map(plan.places.map((one) => [one.id, outcome(one)]));
 
-    /** The version from which the expected facts of a question are as they are in this one. Its grades belong to that. */
-    function since(question: string, all: Frozen[]): number {
-      const facts = all.map(({ questions, chats }) => JSON.stringify([...questions, ...chats].find(({ id }) => id === question)!.expects));
-      while (facts.length > 1 && facts.at(-2) === facts.at(-1)) facts.pop();
-      return facts.length;
-    }
-    const gradeFile = ({ id, question }: Place | ChatPlace, all: Frozen[], what: string) => at("grades", `${id}-${since(question, all)}-${what}.json`);
+    const gradeFile = ({ id, question }: Place | ChatPlace, all: Frozen[], what: string) => at("grades", `${id}-${sinceOf(question, all)}-${what}.json`);
     function grades(version?: number) {
       const all = versions().slice(0, version);
       return new Map<string, Graded>(plan.places.filter((one) => outcome(one).text).map((one) =>
@@ -492,7 +480,7 @@ export function openStudy(folder: string, code: (checkout?: string) => Code = co
     }
 
     const run = {
-      plan, outcomes, underWay, grades,
+      plan, outcomes, underWay, grades, aiGrades: (version?: number) => of({ plan }, version),
       finish(name: string, { calls, ...how }: Ending) {
         underWay.delete(name);
         const noted = load<Noted>(place(name));
@@ -581,10 +569,12 @@ export function openStudy(folder: string, code: (checkout?: string) => Code = co
     catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM" ? pid : undefined; }
   }
 
+  const runs = () => plans().flatMap((plan, index) => plan.kind === "answers" ? openAnswers(plan, String(index + 1)) : []);
+  const chatRuns = () => plans().flatMap((plan, index) => plan.kind === "chats" ? openChats(plan, String(index + 1)) : []);
+  const { of, ...ai } = aiGrading({ file, load, write: (name, data) => write(name, pretty(data)), once, versions, runs: () => [...runs(), ...chatRuns()] });
+
   return {
-    draft, frozen, versions, captured, picture,
-    runs: () => plans().flatMap((plan, index) => plan.kind === "answers" ? openAnswers(plan, String(index + 1)) : []),
-    chatRuns: () => plans().flatMap((plan, index) => plan.kind === "chats" ? openChats(plan, String(index + 1)) : []),
+    draft, frozen, versions, captured, picture, runs, chatRuns, ai,
     held: () => holder() !== undefined,
     hold() {
       const busy = (pid: unknown) => refuse("conflict", `Another command (process ${pid}) is at work on this study. If there is none, delete the file named lock in the study's folder.`);

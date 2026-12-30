@@ -6,7 +6,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { type HttpBindings, serve } from "@hono/node-server";
 import { type Context, Hono } from "hono";
-import { type Asking, type Called, type ChatCheck, type ChatRun, charactersOf, type Decision, type Draft, type Exact, type Frozen, type Rough, type Study, type StudyModels, type StudyQuestion, type StudyRun, type Support, type Verdict, verdicts, withoutSources } from "../../server/evaluation/index.ts";
+import { type Asking, type Called, type ChatCheck, type ChatRun, charactersOf, type Decision, type Draft, type Exact, type Frozen, type Rough, shown, type Shown, type Study, type StudyModels, type StudyQuestion, type StudyRun, supportOf, verdictOf } from "../../server/evaluation/index.ts";
 import { MemoryError } from "../../server/memory/index.ts";
 import { amount, expectations, html, icon, plural, shapes, studyPage as page } from "./page.ts";
 import { callName, dollars, endings, given, kindNames as kinds, reachedNames, stateName, supports, verdictNames } from "./study-report.ts";
@@ -56,14 +56,14 @@ const readable = (value: unknown): string => Array.isArray(value)
     : `<p class="given">${html(String(value))}</p>`;
 
 const picture = (base: string, name: string, label: string) => `<figure><img src="${base}/pictures/${name}" alt="${html(label)}"></figure>`;
-const sourcesOf = ({ sources = [] }: Pick<ChatCheck, "sources">, base: string) => `<section><h2>Where it stands</h2>${sources.map(({ revision, title, page, picture: name }) =>
+const sourcesOf = (sources: StudyQuestion["sources"], base: string) => `<section><h2>Where it stands</h2>${sources.map(({ revision, title, page, picture: name }) =>
   `<p>${html(title)}, page ${html(page)} <small>${html(revision)}</small></p>${name ? picture(base, name, `Page ${page}`) : "<p>No picture of this page.</p>"}`).join("") || "<p>No source.</p>"}</section>`;
 const sendPicture = (c: Context, bytes: Buffer) => c.body(new Uint8Array(bytes), 200, { "Content-Type": "image/png" });
 
 function questionBody(one: StudyQuestion, { source: { budget }, overBudget }: Draft, base: string): string {
   return `<section><h2>Question, as every model gets it</h2><blockquote>${html(one.text)}</blockquote></section>
 ${expectations(one.expects)}
-${sourcesOf(one, base)}
+${sourcesOf(one.sources, base)}
 <section><h2>Verified material</h2><p>In one of three runs the model gets this in place of what the app finds. It must be right, and say no more than the sources do.</p>
 <p${overBudget.includes(one.id) ? ' class="over"' : ""}><small>${plural(charactersOf(one.verified.data), "character")} of at most ${amount(budget.characters)}, ${plural(one.verified.pictures.length, "picture")} of at most ${amount(budget.pictures)}</small></p>
 ${readable(one.verified.data)}${one.verified.pictures.map((name, index) => picture(base, name, `Picture ${index + 1} of the verified material`)).join("")}</section>`;
@@ -74,7 +74,7 @@ const chatBody = (one: ChatCheck, { source: { app } }: Draft, base: string) => `
 <section><h2>Situation</h2><dl><dt>App on the screen</dt><dd>${html(one.screen)}</dd><dt>${html(app.name)} in this chat</dt><dd>${one.without ? "Not allowed" : "Allowed"}</dd>${
   one.decided ? `<dt>Decided before in the project ${html(one.decided.project)}</dt><dd>${html(one.decided.name)}: ${html(one.decided.content)}</dd>` : ""}</dl></section>
 <section><h2>Should Relay consult ${html(app.name)}?</h2><p>${consults[one.consults]}</p></section>
-${expectations(one.expects)}${one.sources ? sourcesOf(one, base) : ""}`;
+${expectations(one.expects)}${one.sources ? sourcesOf(one.sources, base) : ""}`;
 
 /** Questions and chat checks together, in the order of the review. Of a frozen study only those with a corrected fact. */
 const items = (draft: Draft) => [...draft.questions, ...draft.chats].filter(({ id }) => !draft.differs || draft.differs.facts.includes(id));
@@ -217,56 +217,70 @@ export async function permissionPage(run: StudyRun | ChatRun, models: StudyModel
   return { address, allowed, close };
 }
 
-/** The answers that wait, by their own ids, which are random and so a random order. Every verdict comes before any look at the sources. */
-function queue(run: StudyRun | ChatRun): { pass: "verdict" | "support"; ids: string[]; of: number } {
-  const all = [...run.grades()], waiting = (pass: "verdict" | "support") => all.filter(([, grade]) => grade[pass] === undefined).map(([id]) => id).sort(), first = waiting("verdict");
+/** The answers that a person has to judge, by their own ids, which are random and so a random order. */
+interface Queue { pass: "verdict" | "support"; ids: string[]; of: number }
+/** All of a run. Every verdict comes before any look at the sources. */
+function wholeRun(run: StudyRun | ChatRun): Queue {
+  const all = [...run.grades()], waiting = (pass: Queue["pass"]) => all.filter(([, grade]) => grade[pass] === undefined).map(([id]) => id).sort(), first = waiting("verdict");
   return first.length ? { pass: "verdict", ids: first, of: all.length } : { pass: "support", ids: waiting("support"), of: all.length };
+}
+/** What a person checks after an AI, of all runs in one row. */
+function checkList(study: Study): Queue {
+  const all = study.ai.spotChecks();
+  return { pass: "verdict", ids: all.filter(({ person }) => !person).map(({ id }) => id).sort(), of: all.length };
 }
 const choice = (name: string, options: Record<string, string>) => Object.entries(options).map(([value, label]) => `<label><input type="radio" name="${name}" value="${value}" required> ${label}</label>`).join("");
 
 /** What the model of an answer was given, for whoever judges its support. */
-function givenTo(run: StudyRun | ChatRun, id: string, base: string): string {
-  if ("offers" in run) return callsShown(run.outcomes().get(id)!.calls ?? [], base);
-  const { evidence } = run.given(run.plan.places.find((one) => one.id === id)!);
-  return evidence ? `${readable(evidence.data)}${evidence.pictures.map((name, index) => picture(base, name, `Picture ${index + 1} that the model was given`)).join("")}` : "<p>No source.</p>";
+function givenTo(given: NonNullable<Shown["sources"]>["given"], base: string): string {
+  if (!given) return "<p>No source.</p>";
+  return "calls" in given ? callsShown(given.calls, base) : `${readable(given.data)}${given.pictures.map((name, index) => picture(base, name, `Picture ${index + 1} that the model was given`)).join("")}`;
 }
 const callsShown = (calls: Called[], base: string) => calls.length ? `<ol>${calls.map((call) => `<li><h3>${html(callName(call))}</h3>${readable(call.input)}<p>${reachedNames[call.reached.text]}.</p><details><summary>What came back</summary>${readable(call.output)}</details>${
   call.picture ? picture(base, call.picture, "Picture that came back") : ""}</li>`).join("")}</ol>` : "<p>The agent asked no app for anything.</p>";
 
-function grading(study: Study, run: StudyRun | ChatRun, base: string): string {
-  const { pass, ids: [id], ids, of } = queue(run), left = `<small>${of - ids.length} of ${of} done</small>`;
-  // So that the user sees a permission that is not theirs.
-  const allowed = run.permissions().map((one) => `<p><small>${given(one)}</small></p>`).join("");
+/** `runs`: those that the answers of the queue can be from. */
+function grading(study: Study, runs: Array<StudyRun | ChatRun>, { pass, ids: [id], ids, of }: Queue, base: string): string {
+  const left = `<small>${of - ids.length} of ${of} done</small>`;
+  // So that the user sees a permission that is not theirs. Of all runs, since those of one would tell which run an answer is from.
+  const allowed = runs.flatMap((run) => run.permissions()).map((one) => `<p><small>${given(one)}</small></p>`).join("");
   if (!id) return page("All answers are graded", `<p class="lead">The command has ended, and you can close this page. The step “report” writes the result.</p>`);
-  const places: Array<{ id: string; question: string }> = run.plan.places, asked = places.find((one) => one.id === id)!.question, { questions, chats } = study.frozen()!;
-  const question = [...questions, ...chats].find((one) => one.id === asked)!, decided = "decided" in question && question.decided, { text: answer = "", state: how } = run.outcomes().get(id)!;
-  const shown = (body: string) => `<article><section><h2>${"offers" in run ? "Message" : "Question"}</h2><blockquote>${html(question.text)}</blockquote>${
-    decided ? `<p>Decided before in the project ${html(decided.project)}: ${html(decided.name)}, ${html(decided.content)}</p>` : ""}</section>${expectations(question.expects)}<section><h2>Answer</h2><p class="given">${html(body)}</p>${how === "cut short" ? "<p><strong>It was cut off at the longest answer.</strong></p>" : ""}</section>`;
-  if (pass === "verdict") return page("Is this answer right?", `<nav>${left}</nav>${shown(withoutSources(answer) || "It holds nothing but a list.")}</article>
+  const { asked, text, decided, expects, answer, cutShort, sources } = shown(study.frozen()!, runOf(runs, id)!, id, pass);
+  const body = `<article><section><h2>${asked === "message" ? "Message" : "Question"}</h2><blockquote>${html(text)}</blockquote>${
+    decided ? `<p>Decided before in the project ${html(decided.project)}: ${html(decided.name)}, ${html(decided.content)}</p>` : ""}</section>${expectations(expects)}<section><h2>Answer</h2><p class="given">${html(answer)}</p>${cutShort ? "<p><strong>It was cut off at the longest answer.</strong></p>" : ""}</section>`;
+  if (!sources) return page("Is this answer right?", `<nav>${left}</nav>${body}</article>
 <form class="decide" method="post" action="${base}/${id}"><fieldset>${choice("verdict", verdictNames)}</fieldset><button class="main">Keep this verdict</button><small>It does not change afterwards.</small></form>${allowed}`);
-  return page("Do its sources support it?", `<nav>${left}</nav>${shown(answer)}
-<section><h2>What the model was given</h2>${givenTo(run, id, base)}</section>${sourcesOf(question, base)}</article>
+  return page("Do its sources support it?", `<nav>${left}</nav>${body}
+<section><h2>What the model was given</h2>${givenTo(sources.given, base)}</section>${sourcesOf(sources.stands, base)}</article>
 <form class="decide" method="post" action="${base}/${id}"><fieldset><legend>Page</legend>${choice("page", supports.page)}</fieldset><fieldset><legend>Conditions</legend>${choice("conditions", supports.conditions)}</fieldset>
 <label>Claims without support <input name="unsupported" type="number" min="0" step="1" required></label><button class="main">Keep this</button></form>${allowed}`);
 }
+const runOf = (runs: Array<StudyRun | ChatRun>, id: string) => runs.find(({ plan }) => (plan.places as Array<{ id: string }>).some((place) => place.id === id));
 
-/** Serves the blind grading of a run. It never tells the browser which answer had which evidence, or which model or version gave it. What a chat consulted comes after every verdict. */
-export async function gradePage(study: Study, run: StudyRun | ChatRun): Promise<{ address: string; graded: Promise<void>; close(): void }> {
+/**
+ * Serves the blind grading of a run or, without one, of the check list that a
+ * person judges after an AI. It never tells the browser which answer had which
+ * evidence, or which model or version gave it, nor what the AI said or why an
+ * answer is on the list. What a chat consulted comes after every verdict.
+ */
+export async function gradePage(study: Study, run?: StudyRun | ChatRun): Promise<{ address: string; graded: Promise<void>; close(): void }> {
   let done: () => void;
   const graded = new Promise<void>((resolve) => { done = resolve; });
+  const runs = run ? [run] : [...study.runs(), ...study.chatRuns()], queue = () => run ? wholeRun(run) : checkList(study);
   const { address, close } = await local((base) => new Hono<{ Bindings: HttpBindings }>()
     .get("/", (c) => {
-      if (!queue(run).ids.length) c.env.outgoing.once("close", () => done());
-      return c.html(grading(study, run, base));
+      const now = queue();
+      if (!now.ids.length) c.env.outgoing.once("close", () => done());
+      return c.html(grading(study, runs, now, base));
     })
     .get("/pictures/:name", (c) => /^[0-9a-f]{64}\.png$/.test(c.req.param("name")) ? sendPicture(c, study.picture(c.req.param("name"))) : c.notFound())
     .post("/:place", async (c) => {
-      const form = await c.req.parseBody(), { verdict, page: cited, conditions } = form, unsupported = Number(form.unsupported || Number.NaN);
-      const one = verdicts.includes(verdict as Verdict) ? { verdict: verdict as Verdict }
-        : typeof cited === "string" && typeof conditions === "string" && Object.hasOwn(supports.page, cited) && Object.hasOwn(supports.conditions, conditions) && Number.isInteger(unsupported) && unsupported >= 0
-          ? { support: { page: cited, conditions, unsupported } as Support } : undefined;
+      const form = await c.req.parseBody(), id = c.req.param("place"), verdict = verdictOf(form.verdict), support = supportOf({ ...form, unsupported: Number(form.unsupported || Number.NaN) });
+      const one = verdict ? { verdict } : support && { support };
       if (!one) return c.body(null, 400);
-      run.grade(c.req.param("place"), one);
+      // The rest of the study is not a person's to grade once an AI has.
+      if (!run && (!verdict || !study.ai.spotChecks().some((check) => check.id === id))) return c.notFound();
+      (run ?? runOf(runs, id)!).grade(id, one);
       return c.redirect(base, 303);
     }));
   return { address, graded, close };

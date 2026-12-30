@@ -132,9 +132,9 @@ test("scripted models answer the example without a permission, and the answers a
   assert.equal(study.runs().length, 0);
   await quiet(0, /^Next: answer, with each model/m);
 
-  await quiet(0, /^Planned run 1: script-text gets 4 questions; script-picture gets 3 questions, 1 with pictures\.[\s\S]*21 answers\. Answered: 20\. Unavailable: 1\. Spent \$0\.0000\.\nGraded: 0 of 20 .*\nNext: grade\.\n$/, "answer", "script-text=4", "script-picture=3");
+  await quiet(0, /^Planned run 1: script-text gets 4 questions; script-picture gets 3 questions, 1 with pictures\.[\s\S]*21 answers\. Answered: 20\. Unavailable: 1\. Spent \$0\.0000\.\nGraded: 0 of 20 .*\nNext: grade, or for-ai to have an AI grade first\.\n$/, "answer", "script-text=4", "script-picture=3");
   await quiet(1, /has a state already/, "answer");
-  await quiet(0, /^Next: grade\.$/m);
+  await quiet(0, /^Next: grade, or for-ai to have an AI grade first\.$/m);
 
   const grading = start(folder, "grade"), address = await addressOf(grading), [graded] = openStudy(folder).runs();
   await quiet(1, /^Another command \(process \d+\) is at work on this study/, "report");
@@ -147,6 +147,46 @@ test("scripted models answer the example without a permission, and the answers a
   await quiet(0, /A, without a source: 0 good of 7 graded\.\nB, with what the app found: 6 good of 6 graded\.[\s\S]*From A to C: 7 gains, 0 regressions\./, "report");
   assert.match(readFileSync(join(folder, "report.html"), "utf8"), /planted/, "The report is for the user alone");
   await quiet(0, /^Next: report\.$/m);
+});
+
+test("an AI grades the example first and a person checks a part, with nothing private shown", async (t) => {
+  const word = `planted-${randomUUID()}`, { folder } = await capturedStudy(t, ({ questions, source }) => {
+    for (const one of questions) { one.text += ` ${word}`; one.expects[0].fact += word; one.verified.data.note = word; }
+    source.app.name += word;
+    source.budget.characters = 2000;
+  });
+  const quiet = async (code: number, says: RegExp, ...step: string[]) => {
+    const { shown, ...ended } = await run(folder, ...step);
+    assert.deepEqual([ended.code, shown.includes("planted")], [code, false], shown);
+    assert.match(shown, says);
+  };
+  const grader = () => promisify(execFile)(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../fixtures/memory-eval/handbook-grader.ts", import.meta.url)), folder], { cwd: checkout });
+  await quiet(1, /^No answer waits for an AI\.\n$/, "for-ai");
+  await quiet(0, /or for-ai to have an AI grade first\.\n$/, "answer", "script-text=4", "script-picture=3");
+  await quiet(0, /holds 20 answers for a verdict\.[\s\S]*\nNext: from-ai, with how many .* such as from-ai 10\.\n$/, "for-ai");
+  assert.match(readFileSync(join(folder, "for-ai.json"), "utf8"), /planted/);
+  await quiet(0, /\nNext: from-ai, once the AI has written from-ai\.json\.\n$/);
+  await quiet(1, /^There is no from-ai\.json/, "from-ai", "10");
+  for (const bad of [word, JSON.stringify({ [word]: 1 }), JSON.stringify({ batch: word, model: word, answers: [word] })]) {
+    writeFileSync(join(folder, "from-ai.json"), bad);
+    await quiet(1, /^from-ai\.json: .* Nothing of it was kept\.\n$/, "from-ai", "10");
+  }
+  await quiet(1, /^Use: /, "from-ai", word);
+  await grader();
+  await quiet(1, /^Say how many/, "from-ai");
+  await quiet(0, /^Kept 20 verdicts of the AI\. A person checks 2 that it was unsure of and 10 others at random\.\nNext: for-ai, since 20 answers wait for an AI to look at the sources; and grade, where 12 answers wait for a person\.\n$/, "from-ai", "10");
+  await quiet(0, /holds 20 answers for a look at the sources\.[\s\S]*\nNext: from-ai\.\n$/, "for-ai");
+  await grader();
+  await quiet(0, /^Kept for 20 answers .*\nNext: grade, where 12 answers wait for a person\.\n$/, "from-ai");
+
+  const grading = start(folder, "grade"), address = await addressOf(grading);
+  for (const { id } of openStudy(folder).ai.spotChecks()) await fetch(`${address}/${id}`, { method: "POST", headers: { Origin: new URL(address).origin }, body: new URLSearchParams({ verdict: "right" }) }).then((answer) => answer.text());
+  const { code, shown } = await grading.done;
+  assert.deepEqual([code, shown.includes("planted")], [0, false], shown);
+  assert.match(shown, /Verdicts that count: 8 by an AI, 12 by a person\. Checked against their sources: 20 by an AI, 0 by a person\.\nNext: report\.\n$/);
+  await quiet(1, /^There is no answer that waits for a person\. Next: report\.\n$/, "grade");
+  await quiet(0, /Verdicts that count: 8 by an AI, 12 by a person\./, "report");
+  assert.match(readFileSync(join(folder, "report.html"), "utf8"), /Graded by AI, spot-checked by you/);
 });
 
 // These start many agents. They stand here, one after the other, so as not to take the computer from the tests beside this file that measure time.

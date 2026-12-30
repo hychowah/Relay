@@ -767,7 +767,7 @@ reviewed by a person and frozen before any answer exists. Then the same model
 answers each question three times: without a source (A), with what the app found
 (B) and with material that a person verified (C). The chat checks go to Relay's
 agent in ordinary chats. A person grades all answers without seeing where each
-comes from.
+comes from, or an AI does and a person checks a part.
 
 A study is a folder of your own with a `study.json`, outside any Git checkout
 and open to your account only (`chmod 700`). The example in
@@ -828,6 +828,7 @@ message names it, and `script-never` never.
   have one does it show what each answer cites and was given, to judge the page,
   the conditions and the claims. Chats are graded the same way, without model or
   version.
+- **`for-ai`** and **`from-ai <number>`** let an AI grade first (below).
 - **`report`** writes `report.html` into the study's folder and prints counts.
   The file holds private text. The chats stand apart from the paired answers: for
   each kind of check in how many the app was consulted, and for each chat every
@@ -835,6 +836,43 @@ message names it, and `script-never` never.
   comes from Relay's own record, not from the person. A call that failed counts
   as "only tried". A chat check may name its `sources`, as a question does. The
   report then says which checks and questions rest on the same page.
+
+**Let an AI grade first** when a person has no time for every answer. The AI is
+one that you start yourself, such as a fresh agent that knows nothing of the
+study. Relay calls no model for this. In the example a script stands in for it:
+
+```sh
+node --import tsx tools/memory-eval.ts --study ~/handbook-study for-ai      # writes for-ai.json
+node --import tsx tests/fixtures/memory-eval/handbook-grader.ts ~/handbook-study    # the AI, which writes from-ai.json
+node --import tsx tools/memory-eval.ts --study ~/handbook-study from-ai 10  # keeps the verdicts and draws the check list
+node --import tsx tools/memory-eval.ts --study ~/handbook-study for-ai      # the same again, for the sources
+node --import tsx tests/fixtures/memory-eval/handbook-grader.ts ~/handbook-study
+node --import tsx tools/memory-eval.ts --study ~/handbook-study from-ai
+node --import tsx tools/memory-eval.ts --study ~/handbook-study grade       # a person checks the list
+node --import tsx tools/memory-eval.ts --study ~/handbook-study report
+```
+
+- `for-ai.json` holds the answers of all runs that have no grade yet, as the page
+  shows them to a person, and says what to write into `from-ai.json` beside it:
+  for each answer a verdict and whether the AI is sure of it, and once the name
+  of its model. The second time it holds what each answer cites and was given.
+- `from-ai` keeps the whole file or nothing of it, and then deletes both. Each
+  pass stays in `ai-grades/`, apart from a person's grades. The number says how
+  many verdicts that the AI was sure of a person also checks. The code draws
+  them, from a seed that the pass keeps.
+- `grade` then shows the check list of all runs: those random ones and all that
+  the AI was unsure of. It says neither what the AI said nor why an answer is
+  there. A person's verdict counts before the AI's, and both are kept.
+- The report says that an AI graded and which, how many answers a person looked
+  at, how often the two agree, apart for the random and the unsure ones, and each
+  difference. Judge the whole list before you read the report, which shows what
+  the AI said. No person checks what the AI says of the sources, and the report
+  says that too.
+- After a corrected fact, or more answers, the same steps ask for those alone and
+  draw a check list for them.
+- The rest of the folder tells which answer is from where. Relay cannot keep an
+  AI that can open files from looking, so tell it to open only `for-ai.json` and
+  the pictures that it names.
 
 **The permission for a paid run** is given on the page whose address `answer` or
 `chats` prints. The page shows each company and model with its number of answers
@@ -881,9 +919,9 @@ What `study.json` holds is typed and explained in `server/evaluation/study.ts`
 (`StudyQuestion`, `ChatCheck`, `EvidenceSource`), and an entry with a fault is
 named by its place. `source` says how to ask the app: its address, the operation
 that lists its revisions, its search, its pictures and the budget. The rest of
-the folder is Relay's: `reviews.json`, `frozen/`, `captured.json`, `runs/`, `lock`
-and `pictures-kept/`, where a picture is called by its hash. A run's folder holds
-its plan, places, permissions and grades.
+the folder is Relay's: `reviews.json`, `frozen/`, `captured.json`, `runs/`,
+`ai-grades/`, `lock` and `pictures-kept/`, where a picture is called by its hash.
+A run's folder holds its plan, places, permissions and a person's grades.
 
 ## Flutter client
 

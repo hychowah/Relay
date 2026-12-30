@@ -162,7 +162,7 @@ test("the example runs its chats from plan to report, with nothing private shown
   await quiet(1, /^One of these models is not known/, "chats", word);
   await quiet(1, /^One of these folders is no checkout/, "chats", `script-never@/${word}`);
   await quiet(1, /^A study takes no --max-usd/, "chats", "script-never", "--max-usd", "5");
-  await quiet(0, /^Planned run 1: script-unasked on commit [0-9a-f]+.* gets 4 chats\.\nRun 1, .*: 4 chats\. Answered: 4\. Spent \$0\.0000\.\nGraded: 0 of 4 .*\nNext: grade\.\n$/, "chats", "script-unasked");
+  await quiet(0, /^Planned run 1: script-unasked on commit [0-9a-f]+.* gets 4 chats\.\nRun 1, .*: 4 chats\. Answered: 4\. Spent \$0\.0000\.\nGraded: 0 of 4 .*\nNext: grade, or for-ai to have an AI grade first\.\n$/, "chats", "script-unasked");
   await quiet(1, /Every chat of this run has a state already/, "chats");
 
   const grading = start({}, "grade");
