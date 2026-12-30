@@ -78,6 +78,7 @@ test("Claude's native Messages adapter receives a Relay tool image without DeepS
       assert.equal(new URL(request.path,"http://fixture").pathname,"/v1/messages");
       assert.equal(request.key,"fake-anthropic-key");
       assert.equal(request.body.model,"claude-sonnet-5-5");
+      assert.equal(request.body.max_tokens,8192);
       assert.equal(request.body.reasoning_effort,undefined);
     }
     assert.ok(JSON.stringify(state.messages).includes("Claude tool round trip completed."));

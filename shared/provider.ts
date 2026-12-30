@@ -5,7 +5,9 @@ export const liveProviders = {
     effortModels: ["deepseek-flash", "deepseek-v4-pro"],
     // `deepseek-v4-pro` takes none: https://api-docs.deepseek.com/quick_start/pricing/, looked up on 2026-12-30.
     imageModels: ["deepseek-flash"],
-    limit: { context: 1048576, output: 8192 },
+    // The thinking counts too, and at 8,192 it could leave no room for an answer. At most 393,216:
+    // https://api-docs.deepseek.com/api/create-chat-completion, looked up on 2026-12-30.
+    limit: { context: 1048576, output: 64000 },
     envPrefix: "DEEPSEEK", package: "@opencode/ai/providers/deepseek",
     basePath: "/v1",
     auth: { header: "authorization", prefix: "Bearer " },

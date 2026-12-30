@@ -88,6 +88,29 @@ test("an answer is cut at the longest that was held back, whatever the request s
   }
 });
 
+test("a request is held back at the length that it is sent with, which may be longer for one model than for another within one limit", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  let length = 0, bytes = 0;
+  const budget = withinBudget({ status: async () => { throw new Error(); }, send: async (_mode, _path, { body }) => {
+    const { max_tokens, max_output_tokens } = JSON.parse(Buffer.from(body!).toString());
+    [length, bytes] = [max_tokens ?? max_output_tokens, body!.byteLength];
+    return new Response("{}");
+  } } satisfies ProviderConnection, 99);
+  // A Wednesday, first off-peak and then in peak hours, which only DeepSeek has.
+  for (const [hour, rate] of [["05", 1], ["07", 2]] as const) {
+    t.mock.timers.setTime(Date.parse(`2026-12-30T${hour}:00:00Z`));
+    for (const [provider, model, longest, asked, sent, input, output] of [
+      ["deepseek", "deepseek-flash", 64_000, { max_tokens: 64_000 }, 64_000, 0.15 * rate, 0.6 * rate], ["deepseek", "deepseek-flash", 64_000, { max_tokens: 8192 }, 8192, 0.15 * rate, 0.6 * rate],
+      ["anthropic", "claude-sonnet-5-6", 8192, { max_tokens: 64_000 }, 8192, 4, 10], ["openai", "gpt-6.2-sol", 8192, {}, 8192, 2.5, 10],
+    ] as const) {
+      let most = 0;
+      await budget.connect((usd) => { most = usd; }, longest).connection.send(provider, "/", { method: "POST", headers: {}, body: new TextEncoder().encode(JSON.stringify({ model, ...asked })) });
+      assert.equal(length, sent, model);
+      assert.ok(Math.abs(most - (sent * output + bytes * input) / 1e6) < 1e-9, `${model} at ${hour}: ${most}`);
+    }
+  }
+});
+
 test("a picture may leave only for a study, in the request itself, and to a model that takes pictures", () => {
   const data = "iVBORw0KGgo=", claude = (source: object) => asks({ type: "text", text: "Which?" }, { type: "image", source }), gpt = (more: object) => says({ type: "message", role: "user", content: [{ type: "input_image", ...more }] });
   const flash = (part: object, role = "user") => says({ role, content: [{ type: "text", text: "Which?" }, part] }), shown = (url: string, more: object = {}) => ({ type: "image_url", image_url: { url, ...more } });
@@ -113,13 +136,13 @@ test("a picture is held back at the most that it can count as, and a longer answ
     sent.push(JSON.parse(Buffer.from(body!).toString()));
     return new Response(`data: ${JSON.stringify({ message: { usage: { input_tokens: 5000, cache_read_input_tokens: 100, output_tokens: 1 } } })}\n\ndata: ${JSON.stringify({ usage: { output_tokens: 300 } })}\n\n`);
   } } satisfies ProviderConnection;
-  const request = () => ({ method: "POST", headers: {}, body: new TextEncoder().encode(JSON.stringify(text)) }), held: number[] = [], budget = withinBudget(live, 1, 8192), way = budget.connect((usd) => { held.push(usd); });
+  const request = () => ({ method: "POST", headers: {}, body: new TextEncoder().encode(JSON.stringify(text)) }), held: number[] = [], budget = withinBudget(live, 1), way = budget.connect((usd) => { held.push(usd); }, 8192);
   await (await way.connection.send("anthropic", "/", request())).text();
   // 8,192 tokens of answer at $10 a million, and at $4 the picture's 4,784 and fewer than 250 bytes.
   assert.ok(held[0] > 0.08192 + 0.019 && held[0] < 0.08192 + 0.0202, String(held[0]));
   assert.deepEqual([sent[0].max_tokens, way.used(), way.spent() < held[0]], [8192, { input: 5100, output: 300 }, true]);
 
-  const stopped = budget.connect(() => { throw new Error("Not now."); });
+  const stopped = budget.connect(() => { throw new Error("Not now."); }, 8192);
   await assert.rejects(stopped.connection.send("anthropic", "/", request()), /Not now/);
   assert.deepEqual([sent.length, stopped.spent()], [1, 0], "Nothing goes and nothing is charged");
   await (await withinBudget(live, 1).connect().connection.send("anthropic", "/", request())).text();
@@ -130,7 +153,7 @@ test("a picture for DeepSeek is held back at 1,024 tokens, and at double in peak
   const url = `data:image/png;base64,${"A".repeat(400_000)}`, { atMost, budget } = paidModels({ status: async () => { throw new Error(); }, send: async () => new Response("{}") });
   const held = async (...content: object[]) => {
     let most = 0;
-    await budget(1, 8192).connect((usd) => { most = usd; }).connection.send("deepseek", "/", { method: "POST", headers: {}, signal: AbortSignal.timeout(5000),
+    await budget(1).connect((usd) => { most = usd; }, 8192).connection.send("deepseek", "/", { method: "POST", headers: {}, signal: AbortSignal.timeout(5000),
       body: new TextEncoder().encode(JSON.stringify({ model: "deepseek-flash", max_tokens: 8192, messages: [{ role: "user", content }] })) });
     return most;
   };
@@ -167,7 +190,7 @@ test("a picture in a tool's result counts as a picture at Claude, by its bytes a
   const held = async (provider: LiveProvider, body: object) => {
     let most = 0;
     const live = { status: async () => { throw new Error(); }, send: async () => new Response("{}") } satisfies ProviderConnection;
-    await withinBudget(live, 99, 8192).connect((usd) => { most = usd; }).connection.send(provider, "/", { method: "POST", body: new TextEncoder().encode(JSON.stringify(body)) });
+    await withinBudget(live, 99).connect((usd) => { most = usd; }, 8192).connection.send(provider, "/", { method: "POST", body: new TextEncoder().encode(JSON.stringify(body)) });
     return Number(most.toFixed(7));
   };
   // As they were before a tool's result was looked into.

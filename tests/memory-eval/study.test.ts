@@ -223,6 +223,7 @@ test("the three answers to a question are asked for in the same words but for th
     assert.equal(new Set(requests.map(({ body }) => /<sources>.*<\/sources>/.exec(JSON.stringify(body))![0])).size > 1, true);
     assert.doesNotMatch(JSON.stringify(requests), /relay_memory|relay_state|The handbook does not say how loud|captured|verified|"arm"/);
     for (const arm of arms) assert.equal(run.plan.places.find((one) => one.question === id && one.arm === arm)!.model, model);
+    assert.ok(requests.every(({ body }) => (body.max_tokens ?? body.max_output_tokens) === { deepseek: 64_000, anthropic: 8192, openai: 8192 }[mode as LiveMode]), `The length of an answer at ${mode}`);
     seen.add(mode);
   }
   assert.equal(seen.size, 3, "All three wire formats");

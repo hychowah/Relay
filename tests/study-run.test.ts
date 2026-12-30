@@ -79,6 +79,15 @@ test("nothing leaves before Allow, whose stamp holds only while nothing that it 
   assert.equal((await askFor(reopen().runs()[0], models, second))!.ok, true, "It holds for the run as it was");
 });
 
+test("a plan keeps the longest answer of each model, and an older one with a single number is still shown", async (t) => {
+  const { folder, study, reopen } = await capturedStudy(t), models = paidAt(wires(() => ({ text: "ok" })).connection), run = planned(study, models, ["deepseek-flash=3", "claude-sonnet-5-6=2", "gpt-6.2-sol=2"]);
+  assert.deepEqual(run.plan.longestAnswer, { "deepseek-flash": 64_000, "claude-sonnet-5-6": 8192, "gpt-6.2-sol": 8192 });
+  assert.match(studyReport(study, study.runs()), /deepseek-flash: 64,000, claude-sonnet-5-6: 8,192, gpt-6\.2-sol: 8,192 tokens/);
+  const file = join(folder, "runs/1/run.json");
+  writeFileSync(file, JSON.stringify({ ...run.plan, longestAnswer: 8192 }));
+  assert.match(studyReport(study, reopen().runs()), /<dd>8,192 tokens/);
+});
+
 test("a limit holds over restarts, a higher one goes on with the same run, and Stop ends it", async (t) => {
   const { study, reopen } = await capturedStudy(t), { sent, connection } = wires(() => ({ text: "ok" }));
   let hang = false;

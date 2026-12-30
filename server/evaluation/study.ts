@@ -137,7 +137,8 @@ interface Planned {
   /** Of the frozen study that it asks from. */
   fingerprint: string;
   plannedAt: string;
-  longestAnswer: number;
+  /** The longest answer that the study lets each model give, in tokens. In a chat, an older version of Relay can ask for less. An older plan has one number for all of them. */
+  longestAnswer: number | Record<string, number>;
   effort: string;
   models: Record<string, { provider: LiveProvider; free?: true }>;
   /** Of the checkout that asks, which counts the cost and checks what leaves. */
@@ -554,7 +555,8 @@ export function openStudy(folder: string, code: (checkout?: string) => Code = co
   function keepPlan<Its extends Plan | ChatPlan>(models: Planned["models"], others: Code[], whole: (planned: Planned) => Its): Its {
     const now = code(), codes = [now, ...others];
     if (codes.some((one) => one.uncommitted) && Object.values(models).some(({ free }) => !free)) refuse("conflict", uncommitted);
-    const id = String(plans().length + 1), plan = whole({ id, fingerprint: frozen()!.fingerprint, plannedAt: new Date().toISOString(), longestAnswer, effort, models, code: now.trees });
+    const id = String(plans().length + 1), longest = Object.fromEntries(Object.entries(models).map(([model, { provider }]) => [model, longestAnswer(provider)]));
+    const plan = whole({ id, fingerprint: frozen()!.fingerprint, plannedAt: new Date().toISOString(), longestAnswer: longest, effort, models, code: now.trees });
     for (const name of ["places", "permissions", "grades"]) mkdirSync(file("runs", id, name), { recursive: true, mode: 0o700 });
     once(file("runs", id, "run.json"), plan);
     return plan;

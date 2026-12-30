@@ -10,8 +10,8 @@ import type { AppOperation, ChatPlace, ChatPlan, Outcome, Place, Plan, PlaceStat
 // run and with a limit in dollars. It is a file in the run's folder, so that it
 // outlives the command.
 
-/** Where an answer is cut, in tokens. What a model reasons counts too. As long as in a chat, where the agent sets it. */
-export const longestAnswer = liveProviders.deepseek.limit.output;
+/** The longest answer that a study lets a model give, in tokens. What a model reasons counts too. As long as the agent is told for a chat with the same provider. */
+export const longestAnswer = (provider: LiveProvider) => liveProviders[provider].limit.output;
 /** The effort that a run records. A model is told none, so it has Relay's own. */
 export const effort = "default";
 
@@ -126,7 +126,7 @@ const around = 2000;
 
 /** What these prompts can cost, each asked once. */
 export function exactly(models: StudyModels, asked: Array<{ model: string; prompt: string; pictures: Buffer[] }>): Exact {
-  const costs = asked.map(({ model, prompt, pictures }) => models.paid.atMost(model, Buffer.byteLength(JSON.stringify(prompt)) + around, pictures.length, longestAnswer));
+  const costs = asked.map(({ model, prompt, pictures }) => models.paid.atMost(model, Buffer.byteLength(JSON.stringify(prompt)) + around, pictures.length, longestAnswer(models.paid.providerOf(model)!)));
   return { inputUsd: costs.reduce((sum, { input }) => sum + input, 0), atMostUsd: costs.reduce((sum, { all }) => sum + all, 0) };
 }
 
@@ -198,7 +198,7 @@ export function permissionFor<Estimate>({ plan, sends, reads, estimate, obstacle
   /** What is left of the limit, for all requests of this process together. */
   function budget(models: StudyModels) {
     const given = all();
-    if (purse?.of !== given.length) purse = { of: given.length, budget: models.paid.budget(given.at(-1)!.maxUsd - spent(), longestAnswer) };
+    if (purse?.of !== given.length) purse = { of: given.length, budget: models.paid.budget(given.at(-1)!.maxUsd - spent()) };
     return purse.budget;
   }
 
@@ -231,7 +231,7 @@ export function permissionFor<Estimate>({ plan, sends, reads, estimate, obstacle
         let left = false, nth = 0;
         const noted = (usd: number) => { costs[nth] = usd; return { usd: costs.reduce((sum, one) => sum + one, 0) }; };
         const leaving = (usd: number) => { left = true; nth = costs.length; began ||= performance.now(); note(id, noted(usd)); };
-        const own = free ? { connection: models.free[place.model].connection, spent: () => 0, used: () => undefined, refused: () => undefined } : budget(models).connect(leaving);
+        const own = free ? { connection: models.free[place.model].connection, spent: () => 0, used: () => undefined, refused: () => undefined } : budget(models).connect(leaving, longestAnswer(provider));
         if (free) leaving(0);
         const answer = await own.connection.send(provider, path, { method: "POST", headers: sent.headers, body, signal }), text = await answer.text();
         const used = own.used();

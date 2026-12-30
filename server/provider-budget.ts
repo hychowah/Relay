@@ -90,12 +90,12 @@ const lengths = ["max_tokens", "max_output_tokens", "max_completion_tokens"];
  * only when all that was spent, the worst case of each request under way and its
  * own still fit in it. An answer whose cost it cannot tell costs its worst case.
  */
-export function withinBudget(live: ProviderConnection, maxUsd: number, longestAnswer = usualLongest) {
+export function withinBudget(live: ProviderConnection, maxUsd: number) {
   // A request under way counts at its worst case.
   let spent = 0, overLimit: string | undefined;
   /** Why the connection sends nothing more to a provider. */
   const refusedBy = new Map<Service, string>();
-  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], own: Own, leaving: (usd: number) => void) => {
+  const send = async (mode: Service, path: string, request: Parameters<ProviderConnection["send"]>[2], own: Own, leaving: (usd: number) => void, longestAnswer: number) => {
     const sent = JSON.parse(Buffer.from(request.body!).toString());
     const price = prices[sent.model];
     if (!price) return refuse(`The memory evaluation has no price for the model ${sent.model}.`);
@@ -105,7 +105,7 @@ export function withinBudget(live: ProviderConnection, maxUsd: number, longestAn
     sent[length] = Math.min(asked, longestAnswer);
     const body = new TextEncoder().encode(JSON.stringify(sent));
     const pictures = price.picture ? picturesIn(sent) : [], rate = rateNow(price);
-    const worst = worstCase(price, body.length - pictures.reduce((sum, length) => sum + length, 0), pictures.length, longestAnswer, rate).all;
+    const worst = worstCase(price, body.length - pictures.reduce((sum, length) => sum + length, 0), pictures.length, sent[length], rate).all;
     if (spent + worst > maxUsd) return refuse(overLimit = "The memory evaluation's spending limit is reached.");
     const charge = (usd: number) => { spent += usd; own.spent += usd; };
     leaving(worst);
@@ -164,10 +164,10 @@ export function withinBudget(live: ProviderConnection, maxUsd: number, longestAn
     }
   };
   return {
-    /** A connection that also counts what went through it alone. `leaving` hears the most that a request can cost just before it goes; when it throws, the request does not go. */
-    connect(leaving: (usd: number) => void = () => {}) {
+    /** A connection that also counts what went through it alone. `leaving` hears the most that a request can cost just before it goes; when it throws, the request does not go. `longestAnswer`: where an answer is cut, in tokens. */
+    connect(leaving: (usd: number) => void = () => {}, longestAnswer = usualLongest) {
       const own: Own = { spent: 0 };
-      const connection: ProviderConnection = { ...live, send: (mode, path, request) => send(mode, path, request, own, leaving) };
+      const connection: ProviderConnection = { ...live, send: (mode, path, request) => send(mode, path, request, own, leaving, longestAnswer) };
       return { connection, spent: () => own.spent, used: () => own.used, refused: () => own.refused };
     },
     spent: () => spent,
@@ -184,5 +184,5 @@ export const paidModels = (live: ProviderConnection) => ({
   providerOf: (model: string): LiveMode | undefined => Object.hasOwn(prices, model) ? prices[model].provider : undefined,
   /** At the dearest hours of the provider. */
   atMost: (model: string, bytes: number, pictures: number, longestAnswer: number) => worstCase(prices[model], bytes, pictures, longestAnswer, prices[model].provider === "deepseek" ? peak : 1),
-  budget: (maxUsd: number, longestAnswer?: number) => withinBudget(live, maxUsd, longestAnswer),
+  budget: (maxUsd: number) => withinBudget(live, maxUsd),
 });

@@ -63,6 +63,7 @@ test("DeepSeek's adapter reaches the provider through key-gate and shows key-gat
     for(const request of requests) {
       assert.equal(new URL(request.path,"http://fixture").pathname,"/v1/chat/completions");
       assert.equal(request.key,"Bearer fake-deepseek-key","The upstream sees only key-gate's key");
+      assert.equal(request.body.max_tokens,64_000,"Room for the thinking and the answer");
     }
     assert.ok(JSON.stringify(state.messages).includes("DeepSeek tool round trip completed."));
     keyGate.setNordVPN(false);

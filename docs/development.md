@@ -676,7 +676,7 @@ later is not sent, and the others go on. The command takes no
 `--max-usd` here, since a coding agent that runs it must not decide that. Relay
 sends the requests itself, over the connection that chats use, so the command
 and the sides have no key. An answer is cut at 1,500 tokens, where chats allow
-8,192. Before each request it holds back the most that this can cost, with a
+more. Before each request it holds back the most that this can cost, with a
 token for each byte of what is sent.
 
 The permission ends when the next request does not fit, when Relay cannot reach
@@ -892,9 +892,12 @@ give the user the address and wait.**
   code of each checkout and for what the app offers.
 - The limit is for the whole run, over all restarts. Each request counts at the
   most that it can cost until its real cost is known, so one that a kill broke
-  off stays counted like that. When the next request does not fit, the run
-  stops. The same step then asks for a higher limit and goes on. A chat takes
-  many requests, and up to two chats under way break off when that happens.
+  off stays counted like that. That most includes the longest answer allowed:
+  64,000 tokens for DeepSeek, 8,192 for Claude and OpenAI. In a chat, a version
+  of Relay from before 2026-12-30 asks DeepSeek for 8,192. When the next request
+  does not fit, the run stops. The same step then asks for a higher limit and
+  goes on. A chat takes many requests, and up to two chats under way break off
+  when that happens.
 - **Stop** on the page ends the permission. Requests under way still finish,
   since they are paid for. A chat under way then breaks off.
 - A paid run does not start while `TMPDIR` points under your home folder.

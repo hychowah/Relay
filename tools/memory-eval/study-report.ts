@@ -101,9 +101,9 @@ function answer(arm: Arm, model: string, outcome: Outcome, graded: Counted | und
 
 /** Under what a run was allowed and held. */
 function conditions(run: StudyRun | ChatRun): string {
-  const { plan } = run, permissions = run.permissions(), spent = [...run.outcomes().values()].reduce((sum, { usd }) => sum + usd, 0);
+  const { plan } = run, { longestAnswer } = plan, permissions = run.permissions(), spent = [...run.outcomes().values()].reduce((sum, { usd }) => sum + usd, 0);
   return `<dt>Spent</dt><dd>${dollars(spent)}</dd><dt>Permission</dt><dd>${permissions.length ? permissions.map(given).join("<br>") : Object.values(plan.models).every(({ free }) => free) ? "None needed, since the models are scripted" : "None given, so nothing was sent"}</dd>
-<dt>Longest answer</dt><dd>${amount(plan.longestAnswer)} tokens, with the thinking of the model. Effort: ${plan.effort}</dd><dt>Fingerprint of the frozen study</dt><dd><code>${plan.fingerprint}</code></dd>`;
+<dt>Longest answer allowed</dt><dd>${typeof longestAnswer === "number" ? amount(longestAnswer) : Object.entries(longestAnswer).map(([model, tokens]) => `${html(model)}: ${amount(tokens)}`).join(", ")} tokens, with the thinking of the model. Effort: ${plan.effort}</dd><dt>Fingerprint of the frozen study</dt><dd><code>${plan.fingerprint}</code></dd>`;
 }
 const paragraph = (line: string) => line && `<p>${line}</p>`;
 /** The versions of what a right answer says that a run is judged by, with how each is named. */
