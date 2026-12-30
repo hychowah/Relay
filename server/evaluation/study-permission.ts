@@ -172,7 +172,7 @@ export function permissionFor<Estimate>({ plan, sends, reads, estimate, obstacle
       run: plan.id,
       parts: Object.keys(plan.models).filter((model) => paid.some((place) => place.model === model)).map((model) => {
         const { provider } = plan.models[model];
-        return { company: providerNames[provider], model, places: paid.filter((place) => place.model === model).length, pictures: supportsImageInput(provider) };
+        return { company: providerNames[provider], model, places: paid.filter((place) => place.model === model).length, pictures: supportsImageInput(provider, model) };
       }),
       sends, reads, estimate: estimate(models, paid),
     };

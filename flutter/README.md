@@ -634,9 +634,9 @@ the page or the pane is clicked or closed. While the video plays, the pane
 highlights the paragraph being spoken and scrolls to it, except during ads.
 Scrolling or selecting in the pane stops the scrolling until **Follow video**.
 
-With page context included, Claude and OpenAI can look at the active app
-or Browser page when a question needs visual detail, such as a chart or a
-layout. Each look sends the model a fresh image of that pane, including any
+With page context included, Claude, OpenAI and `deepseek-flash` can look at the
+active app or Browser page when a question needs visual detail, such as a chart
+or a layout. Each look sends the model a fresh image of that pane, including any
 visible text and form values. Chat, other panes and the desktop stay outside
 it. The image can remain in the agent session. To keep the page private,
 click the page name above the message field to exclude it before sending.
@@ -649,8 +649,9 @@ Use **Capture an area** beside the model picker, then drag over the active tab
 itself; chat stays open on desktop. Releasing the drag flashes the area like a
 camera, and the picture flies into the composer, attached for the next
 question. With Reduce Motion it attaches at once. Escape or **Cancel** leaves
-the tab unchanged. Image input works with Claude and OpenAI. The service keeps
-a sent screenshot with its message, so reopening the chat shows it again; Trash
+the tab unchanged. Image input works with Claude, OpenAI and `deepseek-flash`;
+`deepseek-v4-pro` takes no pictures. The service keeps a sent screenshot with
+its message, so reopening the chat shows it again; Trash
 hides it and the 24-hour Trash cleanup deletes it with the conversation.
 
 On Mac and Windows, the agent can copy a picture from the Browser tab

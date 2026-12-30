@@ -67,7 +67,7 @@ test("no screen request without shared context, vision support and current bot p
   assert.match((await call("anthropic")).error, /No app view/);
   store.finishRun(noView.id, "completed");
   store.startRun(chat.id, "Look", "device", "window", undefined, { appId: room.id, viewToken: "first" });
-  assert.match((await call("deepseek")).error, /provider/);
+  assert.match((await call("deepseek")).error, /model cannot view images/);
   store.saveBot({ ...bot, appIds: [] }, bot.id);
   assert.match((await call("anthropic")).error, /outside the bot/);
   assert.equal(requests, 0);

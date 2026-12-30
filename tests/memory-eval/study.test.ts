@@ -215,7 +215,7 @@ test("the three answers to a question are asked for in the same words but for th
     const [{ mode, body: { model } }] = requests, bodies = requests.map(({ body }) => {
       // A session's own id, which the agent makes up anew.
       const { prompt_cache_key: _, ...rest } = body;
-      return JSON.stringify(rest).replace(/<sources>.*<\/sources>/, "").replace(/,\{"type":"(image|input_image)".*?(\}\}|"\})(?=[\],])/g, "").replace(/,"cache_control":\{"type":"ephemeral"\}/g, "");
+      return JSON.stringify(rest).replace(/<sources>.*<\/sources>/, "").replace(/,\{"type":"(image|input_image|image_url)".*?(\}\}|"\})(?=[\],])/g, "").replace(/"content":\[\{"type":"text","text":("(?:[^"\\]|\\.)*")\}\]/g, '"content":$1').replace(/,"cache_control":\{"type":"ephemeral"\}/g, "");
     });
     assert.equal(requests.length, id === "old-rope" ? 2 : 3, id);
     assert.equal(new Set(bodies).size, 1, `${id} at ${mode}`);
@@ -226,7 +226,7 @@ test("the three answers to a question are asked for in the same words but for th
     seen.add(mode);
   }
   assert.equal(seen.size, 3, "All three wire formats");
-  assert.ok(sent.every(({ mode, body }) => mode !== "deepseek" || !/base64|iVBORw/.test(JSON.stringify(body))));
+  assert.equal(run.plan.places.find(({ question }) => question === "drum")!.model, "deepseek-flash", "The question with a picture");
   for (const { id, question, arm } of run.plan.places) {
     const { state, delivered } = outcomes.get(id)!;
     assert.deepEqual([state, delivered?.text, delivered?.pictures], question === "old-rope" && arm === "B" ? ["unavailable", undefined, undefined]

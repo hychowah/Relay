@@ -12,6 +12,7 @@ import { refuse, type ProviderConnection } from "../server/provider-connection.t
 import { confirmPage, gradePage, permissionPage } from "../tools/memory-eval/study-page.ts";
 import { studyReport } from "../tools/memory-eval/study-report.ts";
 import { allow, askFor, capturedStudy, confirmAll, paidAt, planned } from "./fixtures/invented-study.ts";
+import { handbookModels } from "./fixtures/memory-eval/handbook-models.ts";
 import { wires } from "./fixtures/wire.ts";
 
 const sum = (run: StudyRun) => [...run.outcomes().values()].reduce((all, { usd }) => all + usd, 0);
@@ -162,15 +163,15 @@ test("a request that is turned away while another finds the limit reached is sti
 
 test("pictures go only to a model that takes them, and a form that is not on the list ends the permission", async (t) => {
   const { study } = await capturedStudy(t), { sent, connection } = wires(() => ({ text: "ok" })), models = paidAt(connection);
-  assert.throws(() => planned(study, models, ["deepseek-flash=7"]), /Questions with pictures: 1\. .* get only 0, and DeepSeek takes none/);
+  assert.throws(() => planned(study, { ...models, free: handbookModels }, ["script-text=7"]), /Questions with pictures: 1\. .* get only 0\. Give them more questions/);
   for (const wanted of [["deepseek-flash=3"], ["deepseek-flash=8"], ["deepseek-flash"], ["deepseek-flash=6", "deepseek-flash=1"], ["planted=7"]]) assert.throws(() => planned(study, models, wanted));
   assert.equal(study.runs().length, 0);
   for (let times = 0; times < 5; times++) {
-    const run = planned(study, models, ["deepseek-flash=5", "gpt-6.2-sol=1", "claude-sonnet-5-6=1"]);
-    assert.ok(run.plan.places.every(({ question, model }) => question !== "drum" || model !== "deepseek-flash"));
+    const run = planned(study, { ...models, free: handbookModels }, ["script-text=5", "gpt-6.2-sol=1", "deepseek-flash=1"]);
+    assert.ok(run.plan.places.every(({ question, model }) => question !== "drum" || model !== "script-text"));
     assert.deepEqual([...new Set(run.plan.places.map(({ question, model }) => `${question} ${model}`))].length, 7, "A question keeps its model");
   }
-  for (const [model, wanted] of [["gpt-6.2-sol", ["gpt-6.2-sol=7"]], ["claude-sonnet-5-6", ["claude-sonnet-5-6=7"]]] as const) {
+  for (const [model, wanted] of [["deepseek-flash", ["deepseek-flash=7"]], ["gpt-6.2-sol", ["gpt-6.2-sol=7"]], ["claude-sonnet-5-6", ["claude-sonnet-5-6=7"]]] as const) {
     const run = planned(study, models, [...wanted]), drum = run.plan.places.find(({ question, arm }) => question === "drum" && arm === "C")!;
     allow(run, models, 9);
     assert.equal((await askFor(run, models, drum.id))!.ok, true, model);
@@ -180,7 +181,7 @@ test("pictures go only to a model that takes them, and a form that is not on the
   }
   const run = planned(study, models), id = asked(run, "deepseek")[0], before = sent.length;
   allow(run, models, 9);
-  await askFor(run, models, id, { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } }] }] });
+  await askFor(run, models, id, { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "https://elsewhere.example/x.png" } }] }] });
   assert.deepEqual([sent.length, run.permission(models).why], [before, "unlisted"]);
 });
 
@@ -217,7 +218,7 @@ test("the page asks for a limit below what would leave, and then shows how far t
   const { address, allowed, close } = await permissionPage(run, models);
   t.after(close);
   const shown = await page(address), { stamp, estimate } = run.asking(models);
-  const order = ["Nothing is sent before you allow it", `DeepSeek</th><td>deepseek-flash</td><td>${asked(run, "deepseek").length}</td><td>Gets no pictures`, `claude-sonnet-5-6</td><td>${asked(run, "claude").length}</td><td>Gets the pictures`, "Answer A: your question", "Answer B: your question, with the passages and pictures that Handbook returned", "Answer C: your question", "Not sent: what a right answer says",
+  const order = ["Nothing is sent before you allow it", `DeepSeek</th><td>deepseek-flash</td><td>${asked(run, "deepseek").length}</td><td>Gets the pictures`, `claude-sonnet-5-6</td><td>${asked(run, "claude").length}</td><td>Gets the pictures`, "Answer A: your question", "Answer B: your question, with the passages and pictures that Handbook returned", "Answer C: your question", "Not sent: what a right answer says",
     `$${estimate.inputUsd.toFixed(2)}`, `$${estimate.atMostUsd.toFixed(2)}`, 'name="maxUsd"', "Allow this run"].map((one) => [one, shown.indexOf(one)] as const);
   for (const [one, at] of order) assert.ok(at > 0, one);
   assert.deepEqual(order.map(([, at]) => at), order.map(([, at]) => at).toSorted((a, b) => a - b));

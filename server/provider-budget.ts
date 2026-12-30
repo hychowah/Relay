@@ -17,7 +17,8 @@ interface Price {
 /** The paid models that a memory evaluation can name. Add one with its prices; without them it cannot be kept within a budget. */
 export const prices: Record<string, Price> = {
   // The off-peak prices; `rateNow` doubles them in peak hours.
-  "deepseek-flash": { provider: "deepseek", checked: "2026-12-26", input: 0.15, output: 0.6, write: 0.15, write1h: 0.15, read: 0.003 },
+  // Looked up on 2026-12-30: it makes a larger picture smaller, to 1,024 tokens. https://api-docs.deepseek.com/guides/vision/
+  "deepseek-flash": { provider: "deepseek", checked: "2026-12-26", input: 0.15, output: 0.6, write: 0.15, write1h: 0.15, read: 0.003, picture: 1_024 },
   // Looked up on 2026-12-29: OpenAI refuses a picture of more than 30,000 patches, and a patch counts as 1.2 tokens with
   // the current models that its guide lists, which does not list this one. Claude makes a larger picture smaller, to 4,784.
   // https://developers.openai.com/api/docs/guides/images-vision, https://platform.claude.com/docs/en/build-with-claude/vision
@@ -59,6 +60,7 @@ function counted({ provider }: Price, usage: any): { input: number; output: numb
  * The length of each picture that the user's messages hold as base64, which counts by its size in pixels and not by its bytes.
  * So does one in a tool's result for Claude, as its guides said on 2026-12-30:
  * https://platform.claude.com/docs/en/build-with-claude/vision and .../agents-and-tools/tool-use/overview#pricing.
+ * For DeepSeek the agent puts one from a tool in a user's message.
  * OpenAI's guides did not say how one in a tool's result counts, so there its bytes do.
  */
 function picturesIn(sent: any): number[] {
@@ -66,7 +68,8 @@ function picturesIn(sent: any): number[] {
   return messages.flatMap((message) => message?.role === "user" && Array.isArray(message.content) ? message.content : [])
     .flatMap((part: any) => part?.type === "tool_result" && Array.isArray(part.content) ? part.content : [part]).flatMap((part: any) =>
     part?.type === "image" && typeof part.source?.data === "string" ? [part.source.data.length]
-      : part?.type === "input_image" && typeof part.image_url === "string" && part.image_url.startsWith("data:") ? [part.image_url.length] : []);
+      : part?.type === "input_image" && typeof part.image_url === "string" && part.image_url.startsWith("data:") ? [part.image_url.length]
+      : part?.type === "image_url" && typeof part.image_url?.url === "string" && part.image_url.url.startsWith("data:") ? [part.image_url.url.length] : []);
 }
 
 /** The most that a request can cost: what is sent alone, and with the longest answer. No token is less than a byte, and in tables of numbers or rare characters many are hardly more. */

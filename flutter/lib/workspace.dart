@@ -1302,7 +1302,7 @@ class Workspace extends ChangeNotifier {
       if (capture != null) {
         if (provider['supportsImageInput'] != true) {
           throw StateError(
-            'Choose Claude or OpenAI on a capture-enabled Relay backend to send this image.',
+            'This model takes no pictures. Choose deepseek-flash, Claude or OpenAI to send this image.',
           );
         }
         if (!allowedApps.any((app) => app.id == capture.appId)) {

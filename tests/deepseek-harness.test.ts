@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { createKeyGate } from "../server/key-gate.ts";
 import { startProviderGateway } from "../server/provider-gateway.ts";
-import { Harness } from "../server/harness.ts";
+import { Harness, type Screenshot } from "../server/harness.ts";
+import { mayLeave } from "../server/evaluation/outgoing.ts";
 import { startKeyGate } from "./fixtures/key-gate.ts";
+import { wires } from "./fixtures/wire.ts";
 
 test("DeepSeek's adapter reaches the provider through key-gate and shows key-gate's refusal after one request", {timeout:30_000}, async () => {
   await mkdir(resolve("tmp"),{recursive:true});
@@ -75,5 +78,53 @@ test("DeepSeek's adapter reaches the provider through key-gate and shows key-gat
     await gateway.close();
     await keyGate.close();
     await rm(dir,{recursive:true,force:true});
+  }
+});
+
+const png = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nO3NMQ0AAAgDsPn/cILEqeAgadK/meypCAQCgUAgEAgEgi9BAZhHBEy8PGiYAAAAAElFTkSuQmCC";
+/** Says it to the agent and waits for the end of its answer. */
+async function said(harness: Harness, session: string, text: string, image?: Screenshot) {
+  await harness.prompt(session, text, undefined, undefined, undefined, image);
+  while ((await harness.inspect(session)).status === "running") await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+test("a chat that goes on with deepseek-v4-pro is told of each picture that this model cannot see", { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "deepseek-switch-")), { sent, connection } = wires(({ results }) => results ? { text: "Seen." } : { calls: [{ tool: "app_call", input: { appId: "research", operation: "sample.frame", arguments: {} } }] });
+  const gateway = await startProviderGateway("deepseek", connection);
+  t.after(async () => { await gateway.close(); await rm(dir, { recursive: true, force: true }); });
+  const start = (model: string) => Harness.start({ dataDir: dir, mode: "deepseek", model, gateway, toolHandler: async () => ({ data: { label: "Synthetic frame" }, image: { mimeType: "image/png", base64: png } }) });
+  const flash = await start("deepseek-flash");
+  let session = "";
+  try {
+    session = await flash.createSession("Pictures");
+    await said(flash, session, "What is this?", { png, relayFile: "screenshot-1" });
+  } finally { await flash.close(); }
+  const before = sent.length, pro = await start("deepseek-v4-pro");
+  try { await said(pro, session, "And now?"); } finally { await pro.close(); }
+  assert.deepEqual([before, sent.length], [2, 3]);
+  const { model, messages } = sent[2].body, asked = messages.find(({ role, content }: any) => role === "user" && content.includes("What is this?"));
+  assert.equal(model, "deepseek-v4-pro");
+  assert.doesNotMatch(JSON.stringify(messages), /image_url|base64/);
+  assert.match(messages.find(({ role }: any) => role === "tool").content, /Synthetic frame[\s\S]*active model cannot view PNG attachments/);
+  assert.match(asked.content, /does not support image input/);
+});
+
+test("deepseek-flash gets the user's and a tool's pictures in the one form that may leave, and deepseek-v4-pro gets none", { timeout: 60_000 }, async (t) => {
+  for (const [model, takes] of [["deepseek-flash", true], ["deepseek-v4-pro", false]] as const) {
+    const dir = await mkdtemp(join(tmpdir(), "deepseek-pictures-")), { sent, connection } = wires(({ results }) => results ? { text: "Seen." } : { calls: [{ tool: "app_call", input: { appId: "research", operation: "sample.frame", arguments: {} } }] });
+    const gateway = await startProviderGateway("deepseek", connection);
+    t.after(async () => { await gateway.close(); await rm(dir, { recursive: true, force: true }); });
+    const harness = await Harness.start({ dataDir: dir, mode: "deepseek", model, gateway, toolHandler: async () => ({ data: { label: "Synthetic frame" }, image: { mimeType: "image/png", base64: png } }) });
+    try {
+      const session = await harness.createSession("Pictures");
+      await said(harness, session, "What is this?", takes ? { png, relayFile: "screenshot-1" } : undefined);
+      const shown = { type: "image_url", image_url: { url: `data:image/png;base64,${png}` } }, { messages, tools } = sent[1].body;
+      const pictures = messages.flatMap(({ role, content }: any) => Array.isArray(content) ? content.filter(({ type }) => type !== "text").map((part) => [role, part]) : []);
+      assert.deepEqual([sent.length, pictures], [2, takes ? [["user", shown], ["user", shown]] : []], model);
+      assert.equal(tools.some((tool: any) => tool.function.name === "app_screen"), takes, "Whether it can look at the screen");
+      assert.equal(/active model cannot view PNG attachments/.test(JSON.stringify(messages)), !takes);
+      assert.ok(takes || !JSON.stringify(sent).includes(png.slice(0, 40)));
+      for (const { path, headers, body } of sent) assert.equal(mayLeave("deepseek", model, { path, headers: Object.fromEntries(["content-type", "accept"].filter((name) => name in headers).map((name) => [name, headers[name]])), body: JSON.stringify(body) }, { pictures: true }), true, model);
+    } finally { await harness.close(); }
   }
 });

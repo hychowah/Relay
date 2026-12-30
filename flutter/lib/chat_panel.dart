@@ -509,7 +509,8 @@ class ChatPanel extends StatelessWidget {
                   subtitle: w.provider['supportsImageInput'] == true
                       ? null
                       : const Text(
-                          'Choose Claude or OpenAI to send this image.',
+                          'This model takes no pictures. Choose deepseek-flash, '
+                          'Claude or OpenAI to send this image.',
                         ),
                   title: Text(
                     'Screenshot · ${attachment.appId}',

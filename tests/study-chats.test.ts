@@ -202,6 +202,8 @@ test("a cut result without passages reached the model in part, and a mark on its
   const result = (text: string) => ({ type: "tool_result", tool_use_id: "1", content: text }), shown = (data: string) => ({ type: "image", source: { type: "base64", media_type: "image/png", data } });
   assert.deepEqual([said(result(whole)).text, said(result(`${whole.slice(0, 600)}\n(cut)`)).text, said(result("Something else")).text], ["whole", "partly", "not"]);
   assert.deepEqual([said(), said(shown(picture.toString("base64"))), said(shown("AAAA"))].map(({ pictures: { same, changed } }) => [same, changed]), [[0, 0], [1, 0], [0, 1]]);
+  const flash = (type: string, data: string) => said({ type: "image_url", image_url: { url: `data:image/${type};base64,${data}` } }).pictures;
+  assert.deepEqual([flash("png", picture.toString("base64")), flash("jpeg", "AAAA")], [{ same: 1, changed: 0, of: 1 }, { same: 0, changed: 1, of: 1 }], "As DeepSeek gets one");
 });
 
 test("a chat check may name its sources, and a study without them stays the one that it was", async (t) => {

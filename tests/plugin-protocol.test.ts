@@ -203,7 +203,7 @@ test("operation images reach the harness and tool records retain only MIME metad
     assert.deepEqual(result, { data: { time: 2 }, image, relayFile });
     const content = operationToolContent(result, false);
     assert.equal(typeof content, "string");
-    assert.match(String(content), /cannot view PNG attachments/);
+    assert.match(String(content), /active model cannot view PNG attachments/);
     assert.ok(!String(content).includes(image.base64));
     assert.deepEqual(store.snapshot(conversation.id)!.tools[0].output, { data: { time: 2 }, image: { mimeType: "image/png" }, relayFile });
     for (const invalid of [{ ...image, mimeType: "text/html" }, { ...image, base64: image.base64.slice(0, 44) }]) {

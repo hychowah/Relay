@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode/plugin";
 import { agentTools } from "./agent-tools.ts";
-import { operationToolContent } from "./integrations/operation-image.ts";
+import { operationToolContent, unseenImage } from "./integrations/operation-image.ts";
 import { stepHeader } from "./run-steps.ts";
 
 // This is trusted service code. It never evaluates model-supplied code.
@@ -26,10 +26,10 @@ export default Plugin.define({
         });
         if (!response.ok) throw new Error("Relay thinking settings are unavailable.");
         const { reasoningEffort } = await response.json() as { reasoningEffort: string };
-        // A session can have image results from an earlier provider.
+        // A session can have image results from an earlier model.
         if (!options.imageInput) event.messages = event.messages.map((message) => message.role === "tool"
           ? { ...message, content: message.content.map((part) => part.result.type === "content"
-            ? { ...part, result: { ...part.result, value: part.result.value.filter((item) => item.type === "text" || !item.mime.startsWith("image/")) } }
+            ? { ...part, result: { ...part.result, value: part.result.value.map((item) => item.type === "text" || !item.mime.startsWith("image/") ? item : { type: "text" as const, text: unseenImage }) } }
             : part) }
           : message);
         if (reasoningEffort !== "default") event.options.reasoningEffort = reasoningEffort;

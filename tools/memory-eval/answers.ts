@@ -51,8 +51,8 @@ export function planAnswers(study: Study, wanted: string[], known: StudyModels):
   const total = [...room.values()].reduce((sum, count) => sum + count, 0);
   if (total !== questions.length) throw new Refused(`These models get ${total} questions, and the study has ${questions.length}. The numbers must add up to that.`);
 
-  const seeing = [...room.keys()].filter((model) => supportsImageInput(models[model].provider)), places = seeing.reduce((sum, model) => sum + room.get(model)!, 0);
-  if (places < withPictures.length) throw new Refused(`Questions with pictures: ${withPictures.length}. The models here that take pictures get only ${places}, and DeepSeek takes none. Give the others more questions.`);
+  const seeing = [...room.keys()].filter((model) => supportsImageInput(models[model].provider, model)), places = seeing.reduce((sum, model) => sum + room.get(model)!, 0);
+  if (places < withPictures.length) throw new Refused(`Questions with pictures: ${withPictures.length}. The models here that take pictures get only ${places}. Give them more questions.`);
   const chosen = new Map<string, string>(), give = (question: string, model: string) => { chosen.set(question, model); room.set(model, room.get(model)! - 1); };
   // In turn to the one with the most room, so that each keeps its share of the rest.
   for (const id of shuffled(withPictures)) give(id, seeing.reduce((most, model) => room.get(model)! > room.get(most)! ? model : most));

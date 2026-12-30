@@ -50,7 +50,7 @@ export async function capturedStudy(t: TestContext, change: (study: any) => void
 
 /** The real models by name and price, at a made-up provider. */
 export const paidAt = (connection: ProviderConnection): StudyModels => ({ paid: paidModels(connection), free: {} });
-/** A run of the example, whose seven questions two models share. Only the second takes pictures. */
+/** A run of the example, whose seven questions two models share. */
 export const planned = (study: Study, models: StudyModels, wanted = ["deepseek-flash=5", "claude-sonnet-5-6=2"]) => planAnswers(study, wanted, models);
 /** A run of the example's seven chat checks on each side, which knows what the app offers now. */
 export async function plannedChats(study: Study, models: StudyModels, wanted: string[]) {
@@ -64,7 +64,7 @@ export const allow = (run: StudyRun | ChatRun, models: StudyModels, maxUsd: numb
 export async function askFor(run: StudyRun, models: StudyModels, id: string, more: object = {}) {
   const place = run.plan.places.find((one) => one.id === id)!, { prompt, pictures } = run.given(place), { provider } = run.plan.models[place.model], shown = pictures.map((picture) => picture.toString("base64"));
   const [path, headers, body] = {
-    deepseek: () => ["/v1/chat/completions", {}, { model: place.model, stream: true, max_tokens: 8192, messages: [{ role: "user", content: prompt }] }] as const,
+    deepseek: () => ["/v1/chat/completions", {}, { model: place.model, stream: true, max_tokens: 8192, messages: [{ role: "user", content: shown.length ? [{ type: "text", text: prompt }, ...shown.map((data) => ({ type: "image_url", image_url: { url: `data:image/png;base64,${data}` } }))] : prompt }] }] as const,
     anthropic: () => ["/v1/messages?beta=true", { "anthropic-version": "2023-06-01" }, { model: place.model, stream: true, max_tokens: 8192,
       messages: [{ role: "user", content: [{ type: "text", text: prompt }, ...shown.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/png", data } }))] }] }] as const,
     openai: () => ["/v1/responses", {}, { model: place.model, stream: true, store: false,

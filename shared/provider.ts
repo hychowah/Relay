@@ -3,6 +3,8 @@ export const liveProviders = {
   deepseek: {
     name: "DeepSeek", defaultModel: "deepseek-flash",
     effortModels: ["deepseek-flash", "deepseek-v4-pro"],
+    // `deepseek-v4-pro` takes none: https://api-docs.deepseek.com/quick_start/pricing/, looked up on 2026-12-30.
+    imageModels: ["deepseek-flash"],
     limit: { context: 1048576, output: 8192 },
     envPrefix: "DEEPSEEK", package: "@opencode/ai/providers/deepseek",
     basePath: "/v1",
@@ -62,8 +64,9 @@ export function pickListedModel(mode: ProviderMode, current: string, models: {id
   return [current, defaultModels[mode]].find(id => models.some(model => model.id === id)) ?? "";
 }
 
-export function supportsImageInput(mode: ProviderMode): boolean {
-  return mode === "anthropic" || mode === "openai";
+/** Whether the model takes pictures. Claude's and OpenAI's chat models all count as taking them. */
+export function supportsImageInput(mode: ProviderMode, model: string): boolean {
+  return mode === "deepseek" ? liveProviders.deepseek.imageModels.includes(model.trim()) : mode !== "fixture";
 }
 
 export function supportsReasoningEffort(mode: ProviderMode, model: string): boolean {

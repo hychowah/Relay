@@ -189,7 +189,7 @@ export class Harness {
           options: {
             callbackUrl,
             callbackToken: token,
-            imageInput: supportsImageInput(this.options.mode),
+            imageInput: supportsImageInput(this.options.mode, this.options.model),
           },
         },
       ],
@@ -225,7 +225,7 @@ export class Harness {
           models: {
             [model]: {
               limit: this.fixture ? { context: 32000, output: 8192 } : transport.limit,
-              capabilities: { tools: true, input: supportsImageInput(this.options.mode) ? ["text", "image"] : ["text"], output: ["text"] },
+              capabilities: { tools: true, input: supportsImageInput(this.options.mode, this.options.model) ? ["text", "image"] : ["text"], output: ["text"] },
             },
           },
         },

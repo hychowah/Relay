@@ -7,7 +7,7 @@ const texts = (value: unknown): string[] => typeof value === "string" ? [value] 
 /** Every picture in a request, as base64, alone or behind what kind it is. The mark on a model's reasoning is base64 too, and is none. */
 const picturesIn = (value: unknown): string[] => {
   if (typeof value !== "object" || value === null) return [];
-  const { type, source, image_url } = value as { type?: unknown; source?: { data?: unknown }; image_url?: unknown }, own = type === "image" ? source?.data : type === "input_image" ? image_url : undefined;
+  const { type, source, image_url } = value as { type?: unknown; source?: { data?: unknown }; image_url?: unknown }, own = type === "image" ? source?.data : type === "input_image" ? image_url : type === "image_url" ? (image_url as { url?: unknown } | undefined)?.url : undefined;
   return typeof own === "string" ? [own] : Object.values(value).flatMap(picturesIn);
 };
 /** So much of the beginning tells what was cut from what was never sent. */

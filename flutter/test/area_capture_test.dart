@@ -369,7 +369,10 @@ void main() {
     );
     await _settle(tester, find.byTooltip('Remove screenshot'));
     await tester.pumpAndSettle();
-    final ask = find.text('Choose Claude or OpenAI to send this image.');
+    final ask = find.text(
+      'This model takes no pictures. Choose deepseek-flash, '
+      'Claude or OpenAI to send this image.',
+    );
     expect(ask, findsOneWidget);
     f.w.provider = {'supportsImageInput': true};
     f.w.changed();

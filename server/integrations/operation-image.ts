@@ -47,12 +47,15 @@ export function operationToolResult(result: unknown) {
 }
 
 
+/** What a model that takes no pictures reads in place of one. */
+export const unseenImage = "The active model cannot view PNG attachments.";
+
 // OpenCode can send a file as media rather than encoding it into the result text.
 export function operationToolContent(result: unknown, imageInput: boolean) {
   const { output, image } = operationToolResult(result);
   const text = JSON.stringify(output);
   if (!image) return text;
-  if (!imageInput) return text + "\nThe active provider cannot view PNG attachments.";
+  if (!imageInput) return `${text}\n${unseenImage}`;
   return [
     { type: "text", text },
     { type: "file", uri: `data:${image.mimeType};base64,${image.base64}`, mime: image.mimeType, name: "capture.png" },

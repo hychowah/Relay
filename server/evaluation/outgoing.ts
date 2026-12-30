@@ -41,12 +41,13 @@ const betas = ["interleaved-thinking-2025-05-14", "thinking-binding-controls-202
  * and nothing that it is asked to keep. The beta names of Claude only say how it
  * treats its own reasoning, and without the second it refuses what the agent sends.
  */
-const requests = (more: Record<"anthropic" | "openai", { asked: Form[]; results: Form[] }>): Record<LiveProvider, { path: string; headers: Form; body: Form }> => ({
+const requests = (more: Record<"anthropic" | "openai", { asked: Form[]; results: Form[] }> & { deepseek: { asked: Form[] } }): Record<LiveProvider, { path: string; headers: Form; body: Form }> => ({
   // https://api-docs.deepseek.com/api/create-chat-completion
   deepseek: {
     path: "/v1/chat/completions", headers: only(json, accept),
     body: only({ model: text, stream: is(true), messages: list(either(
       only({ role: is("system", "user"), content: text }),
+      only({ role: is("user"), content: either(...more.deepseek.asked) }),
       only({ role: is("assistant"), content: either(text, is(null)) }, { reasoning_content: text, tool_calls: list(only({ ...type("function"), id: text, function: only({ name: text, arguments: text }) })) }),
       only({ role: is("tool"), tool_call_id: text, content: text }),
     )) }, {
@@ -85,20 +86,25 @@ const requests = (more: Record<"anthropic" | "openai", { asked: Form[]; results:
   },
 });
 
-const textAlone = requests({ anthropic: { asked: [], results: [] }, openai: { asked: [], results: [] } });
+const textAlone = requests({ deepseek: { asked: [] }, anthropic: { asked: [], results: [] }, openai: { asked: [], results: [] } });
+const inline = matches(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/);
 /**
  * A picture in the user's message, in the request itself and not by its address:
  * whole, or made into a smaller JPEG by the agent when it is large. Recorded and
- * looked up as above, on 2026-12-29. DeepSeek is sent none.
+ * looked up as above, on 2026-12-29, for DeepSeek on 2026-12-30.
  */
 const pictures = {
+  // https://api-docs.deepseek.com/guides/vision/
+  deepseek: only({ ...type("image_url"), image_url: only({ url: inline }) }),
   // https://platform.claude.com/docs/en/build-with-claude/vision
   anthropic: only({ ...type("image"), source: only({ ...type("base64"), media_type: is("image/png", "image/jpeg"), data: matches(/^[A-Za-z0-9+/]+={0,2}$/) }) }),
   // https://developers.openai.com/api/docs/guides/images-vision
-  openai: only({ ...type("input_image"), image_url: matches(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/) }),
+  openai: only({ ...type("input_image"), image_url: inline }),
 };
 /** The result of a tool can also be a list: with such a picture, or in two texts where the agent cut a long one. Recorded and looked up on 2026-12-30. */
 const withPictures = requests({
+  // One from a tool's result comes in a user's message of its own, after the results.
+  deepseek: { asked: [list(either(only({ ...type("text"), text }), pictures.deepseek))] },
   // https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
   anthropic: { asked: [pictures.anthropic], results: [list(either(only({ ...type("text"), text }), pictures.anthropic))] },
   // https://developers.openai.com/api/reference/resources/responses/methods/create

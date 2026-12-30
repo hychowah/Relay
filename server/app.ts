@@ -299,7 +299,7 @@ export function createWorkspace(
       return store.saveCheckpoint(run.conversationId, textField(input.content, "content").slice(0, 4000));
     },
     app_screen({ run, signal }) {
-      if (!supportsImageInput(provider.mode)) throw new Error("The active provider cannot view images.");
+      if (!supportsImageInput(provider.mode, provider.model)) throw new Error("The active model cannot view images.");
       const original = run.appContext?.appId ?? run.context?.source.appId;
       const token = run.appContext?.viewToken ?? run.context?.viewToken;
       if (!original || !token) throw new Error("No app view was shared with this question.");
@@ -442,7 +442,7 @@ export function createWorkspace(
 
   app.get("/api/config", (c) =>
     c.json({
-      provider: {...provider, supportsImageInput: supportsImageInput(provider.mode), effortChoices: effortChoices(provider.mode, provider.model), supportsReasoningEffort: supportsReasoningEffort(provider.mode, provider.model)},
+      provider: {...provider, supportsImageInput: supportsImageInput(provider.mode, provider.model), effortChoices: effortChoices(provider.mode, provider.model), supportsReasoningEffort: supportsReasoningEffort(provider.mode, provider.model)},
       apps: apps().map(({ id, name, description, resourceId, protocolVersion, capabilities, reportHandler, integration }) => ({
         id,
         name,
@@ -636,8 +636,8 @@ export function createWorkspace(
     const appContext = body.appContext as AppContext | undefined;
     let image: string | undefined;
     if (body.capture !== undefined) {
-      if (!supportsImageInput(provider.mode))
-        throw new HTTPException(400, {message: "Choose Claude or OpenAI to send a screenshot."});
+      if (!supportsImageInput(provider.mode, provider.model))
+        throw new HTTPException(400, {message: "This model takes no pictures. Choose deepseek-flash, Claude or OpenAI to send a screenshot."});
       const capture = body.capture;
       if (!jsonObject(capture)) throw new HTTPException(400, {message: "Invalid screenshot."});
       allowedApp(id, textField(capture.appId, "Screenshot app"));

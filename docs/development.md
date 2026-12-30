@@ -809,7 +809,8 @@ message names it, and `script-never` never.
   changes nothing and says to how many questions the app gives another answer today.
 - **`answer <model>=<questions> ...`** plans a run, such as `deepseek-flash=15
   gpt-6.2-sol=8 claude-sonnet-5-6=7`. The numbers must add up to all questions.
-  Those with pictures go to models that take pictures, which DeepSeek does not.
+  Those with pictures go to models that take pictures, as all three here do.
+  Runs and chats on older code, such as commit `ded7175`, gave `deepseek-flash` none.
   A run with a real model waits for a permission (below). Without a model,
   `answer` goes on with the newest run and asks only for what never left, or was
   turned away for the whole account (below). Nothing else is asked twice, also

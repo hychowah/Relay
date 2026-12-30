@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { LiveProvider } from "../server/evaluation/index.ts";
 import { mayLeave } from "../server/evaluation/outgoing.ts";
-import { withinBudget } from "../server/provider-budget.ts";
+import { paidModels, withinBudget } from "../server/provider-budget.ts";
 import type { ProviderConnection } from "../server/provider-connection.ts";
 
 type Request = { path: string; headers: Record<string, string>; body: Record<string, any> };
@@ -90,16 +90,20 @@ test("an answer is cut at the longest that was held back, whatever the request s
 
 test("a picture may leave only for a study, in the request itself, and to a model that takes pictures", () => {
   const data = "iVBORw0KGgo=", claude = (source: object) => asks({ type: "text", text: "Which?" }, { type: "image", source }), gpt = (more: object) => says({ type: "message", role: "user", content: [{ type: "input_image", ...more }] });
+  const flash = (part: object, role = "user") => says({ role, content: [{ type: "text", text: "Which?" }, part] }), shown = (url: string, more: object = {}) => ({ type: "image_url", image_url: { url, ...more } });
   const may = (provider: LiveProvider, change: (request: Request) => unknown, options?: { pictures: boolean }) => {
     const request = structuredClone(real[provider]);
     change(request);
     return mayLeave(provider, "m", { ...request, body: JSON.stringify(request.body) }, options);
   };
   const good = [["anthropic", claude({ type: "base64", media_type: "image/png", data })], ["anthropic", claude({ type: "base64", media_type: "image/jpeg", data })],
-    ["openai", gpt({ image_url: `data:image/png;base64,${data}` })], ["openai", gpt({ image_url: `data:image/jpeg;base64,${data}` })]] as const;
+    ["openai", gpt({ image_url: `data:image/png;base64,${data}` })], ["openai", gpt({ image_url: `data:image/jpeg;base64,${data}` })],
+    ["deepseek", flash(shown(`data:image/png;base64,${data}`))], ["deepseek", flash(shown(`data:image/jpeg;base64,${data}`))]] as const;
   for (const [provider, change] of good) assert.deepEqual([may(provider, change, { pictures: true }), may(provider, change)], [true, false]);
   const bad = [["anthropic", claude({ type: "url", url: picture })], ["anthropic", claude({ type: "file", file_id: "f" })], ["anthropic", claude({ type: "base64", media_type: "image/svg+xml", data })], ["anthropic", claude({ type: "base64", media_type: "image/png", data: picture })],
-    ["openai", gpt({ image_url: picture })], ["openai", gpt({ file_id: "f" })], ["openai", gpt({ image_url: `data:image/png;base64,${data}`, detail: "original" })], ["deepseek", asks({ type: "image_url", image_url: { url: `data:image/png;base64,${data}` } })]] as const;
+    ["openai", gpt({ image_url: picture })], ["openai", gpt({ file_id: "f" })], ["openai", gpt({ image_url: `data:image/png;base64,${data}`, detail: "original" })],
+    ["deepseek", flash(shown(picture))], ["deepseek", flash(shown(`data:image/gif;base64,${data}`))], ["deepseek", flash(shown(`data:image/png;base64,${data}`, { detail: "low" }))], ["deepseek", flash({ type: "file", file_data: `data:image/png;base64,${data}` })],
+    ["deepseek", flash({ type: "video_url", video_url: { url: `data:video/mp4;base64,${data}` } })], ...["assistant", "system", "tool"].map((role) => ["deepseek", flash(shown(`data:image/png;base64,${data}`), role)] as const)] as const;
   for (const [provider, change] of bad) assert.equal(may(provider, change, { pictures: true }), false);
 });
 
@@ -122,7 +126,25 @@ test("a picture is held back at the most that it can count as, and a longer answ
   assert.equal(sent[1].max_tokens, 1500, "Whoever does not say keeps the usual length");
 });
 
-test("a tool's result may be a list of texts and pictures for a study, in the request itself, and never a picture for DeepSeek", () => {
+test("a picture for DeepSeek is held back at 1,024 tokens, and at double in peak hours", async (t) => {
+  const url = `data:image/png;base64,${"A".repeat(400_000)}`, { atMost, budget } = paidModels({ status: async () => { throw new Error(); }, send: async () => new Response("{}") });
+  const held = async (...content: object[]) => {
+    let most = 0;
+    await budget(1, 8192).connect((usd) => { most = usd; }).connection.send("deepseek", "/", { method: "POST", headers: {}, signal: AbortSignal.timeout(5000),
+      body: new TextEncoder().encode(JSON.stringify({ model: "deepseek-flash", max_tokens: 8192, messages: [{ role: "user", content }] })) });
+    return most;
+  };
+  t.mock.timers.enable({ apis: ["Date"] });
+  // A Wednesday, first off-peak and then in peak hours.
+  for (const [hour, rate] of [["05", 1], ["07", 2]] as const) {
+    t.mock.timers.setTime(Date.parse(`2026-12-30T${hour}:00:00Z`));
+    const picture = await held({ type: "image_url", image_url: { url } }) - await held({ type: "image_url", image_url: { url: "" } });
+    assert.ok(Math.abs(picture - rate * (1024 * 0.15) / 1e6) < 1e-9, `${hour}: ${picture}`);
+  }
+  assert.ok(Math.abs(atMost("deepseek-flash", 0, 2, 0).input - 2 * 2 * 1024 * 0.15 / 1e6) < 1e-12, "The estimate for the user is at the peak price");
+});
+
+test("a tool's result may be a list of texts and pictures for a study, in the request itself, and for DeepSeek only in a message of the user", () => {
   const data = "iVBORw0KGgo=", png = { type: "image", source: { type: "base64", media_type: "image/png", data } }, shown = { type: "input_image", image_url: `data:image/png;base64,${data}` };
   const may = (provider: LiveProvider, change: (request: Request) => unknown, options?: { pictures: boolean }) => {
     const request = structuredClone(real[provider]);

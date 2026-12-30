@@ -35,14 +35,14 @@ async function stubApp() {
   return { calls, integration, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
 }
 
-async function setup() {
+async function setup(provider: Parameters<typeof createWorkspace>[2] = { mode: "anthropic", model: "fixture" }) {
   const app = await stubApp();
   const store = new Store(":memory:");
   const browser: RegisteredApp = { id: "browser", name: "Browser", description: "Fixture", integration: {
     call: async () => ({ data: { name: "photo.jpg" }, image: { mimeType: "image/png", base64: png },
       file: { name: "photo.jpg", mimeType: "image/jpeg", bytes: jpeg } }) } };
   const workspace = createWorkspace(store, () => [browser, { id: "notes", name: "Notes", description: "Stub", protocolVersion: 2, integration: app.integration }],
-    { mode: "anthropic", model: "fixture" });
+    provider);
   const prompts: (Screenshot | undefined)[] = [];
   workspace.setHarness({ complete: async () => "", deleteSession: async () => {}, createSession: async () => "session",
     prompt: async (_session, _text, _context, _appContext, _effort, image) => { prompts.push(image); },
@@ -107,5 +107,19 @@ test("an unknown relayFile id, or one from another chat, fails the call before t
     assert.equal(app.calls.length, 0);
   } finally {
     await close();
+  }
+});
+
+test("a screenshot goes to deepseek-flash, and for deepseek-v4-pro nothing is sent and the user is told what to choose", async () => {
+  for (const [model, takes] of [["deepseek-flash", true], ["deepseek-v4-pro", false]] as const) {
+    const { workspace, prompts, close } = await setup({ mode: "deepseek", model });
+    try {
+      assert.equal((await (await workspace.app.request("/api/config")).json()).provider.supportsImageInput, takes, model);
+      const { id } = await (await send(workspace, "/api/conversations", {})).json();
+      const sent = await send(workspace, `/api/conversations/${id}/messages`, { text: "What is this?", deviceId: "mac", tabId: "tab", capture: { appId: "notes", png } });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.deepEqual([sent.status, prompts.map((image) => image?.png)], takes ? [202, [png]] : [400, []], model);
+      if (!takes) assert.match(await sent.text(), /This model takes no pictures\. Choose deepseek-flash, Claude or OpenAI/);
+    } finally { await close(); }
   }
 });
