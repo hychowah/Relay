@@ -89,6 +89,8 @@ client and the web page from the same records.
   [master plan](plans/prototype/master-plan.md)): keep its chat and app
   opening working and fix bugs in place; it is not split.
 - Tests: `tests/<feature>.test.ts` and `flutter/test/<feature>_test.dart`.
+  Tests of the memory evaluation that start Relays or sides go in
+  `tests/memory-eval/`, which `npm test` leaves out.
   Shared Flutter fakes go in `flutter/test/support/`, Mac-run helpers beside
   `flutter/integration_test/fixture.dart`. Production code never imports them.
 

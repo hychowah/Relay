@@ -21,6 +21,17 @@ python3 tools/check_structure.py
 For a change to the Flutter client, also run its [checks](#flutter-client).
 The embedder's tests use fakes and need neither its packages nor a GPU.
 
+`npm test` leaves out the memory evaluation's tests that start Relays or sides. Run
+them too after any change to `server/memory/`, `server/evaluation/`,
+`tools/memory-eval.ts`, `tools/memory-eval/`, `shared/provider.ts`, or
+`agent-tools.ts`, `harness.ts`, `provider-*.ts`, `releases.ts`, `runtime.ts` or
+`word-search.ts` in `server/`, with a
+[`TMPDIR` outside any checkout](#memory-evaluation):
+
+```sh
+node --import tsx --test tests/memory-eval/*.test.ts
+```
+
 ## Structure and records checks
 
 The pre-commit hook in `tools/hooks/pre-commit` runs
@@ -591,8 +602,8 @@ under way counts at its worst case, so leave room for four conversations.
 After a refusal no new paid run starts: with that provider, or at the limit
 with any.
 
-After a change to the command, to comparisons, to studies or to the interface of
-`server/memory/`, also run the tests that start Relays or sides, which `npm test` leaves out: `node --import tsx --test tests/memory-eval/*.test.ts`.
+[Before a change is merged](#before-a-change-is-merged) says when to run the
+tests in `tests/memory-eval/`.
 The tests of studies, also those in `npm test`, need a `TMPDIR` outside any checkout, since a study inside one is refused.
 
 ### Compare on your own test cases
