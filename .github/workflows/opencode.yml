@@ -68,6 +68,9 @@ jobs:
           offline pinned node --import tsx tests/fixtures/opencode-session.ts create
           step="opening the pinned session with the candidate"
           offline candidate node --import tsx tests/fixtures/opencode-session.ts upgrade
+          if [[ -f session/system-changed ]]; then
+            echo "**Review needed.** OpenCode changed the system text around Relay’s instructions." >> "$GITHUB_STEP_SUMMARY"
+          fi
           step="reopening the upgraded session with the pinned version"
           offline pinned node --import tsx tests/fixtures/opencode-session.ts reopen
           echo "The synthetic chat survived the upgrade and return to the pinned version." >> "$GITHUB_STEP_SUMMARY"
@@ -120,11 +123,16 @@ jobs:
           git add package.json package-lock.json
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "$title"
           git push origin "$branch"
-          gh pr create --draft --base "$GITHUB_REF_NAME" --head "$branch" --title "$title" --body "
+          if ! url=$(gh pr create --draft --base "$GITHUB_REF_NAME" --head "$branch" --title "$title" --body "
           Pins the CLI, plugin and CLI install permission together with the plugin's Effect dependency.
 
           [Checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) passed on both versions with scripted providers, including tool permissions, context, memory, compaction, cancellation and restart. A synthetic session survived switching versions both ways.
 
-          Review [upstream releases](https://github.com/anomalyco/opencode/releases), plugin hooks, default tools and the lockfile before merging. Real model quality, cost and latency, private chats and Mac, Windows and Android clients remain untested." >> "$GITHUB_STEP_SUMMARY"
+          Check the run summary for changes to the system text around Relay’s instructions. Review [upstream releases](https://github.com/anomalyco/opencode/releases), plugin hooks, default tools and the lockfile before merging. Real model quality, cost and latency, private chats and Mac, Windows and Android clients remain untested."); then
+            # Only remove the branch if it still points to the commit we pushed.
+            git push --force-with-lease="refs/heads/$branch:$(git rev-parse HEAD)" origin --delete "$branch"
+            exit 1
+          fi
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
       - if: failure()
-        run: echo "Checks passed but the draft failed. Check the job log and the repository’s Actions permission to create pull requests." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Checks passed but the draft failed. Check the job log and the **Allow GitHub Actions to create and approve pull requests** permission." >> "$GITHUB_STEP_SUMMARY"

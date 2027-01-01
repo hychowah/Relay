@@ -35,8 +35,8 @@ node --import tsx --test tests/memory-eval/*.test.ts
 ## OpenCode upgrades
 
 **Actions → OpenCode upgrade** checks npm on Mondays at 03:17 UTC. Choose
-**Run workflow** on the default branch for an earlier check. Pushing the
-workflow to the default branch activates the schedule. To let it open drafts,
+**Run workflow** on the default branch for an earlier check. The schedule
+runs from the default branch. To let the workflow open drafts,
 enable **Settings → Actions → General → Workflow permissions → Allow GitHub
 Actions to create and approve pull requests**.
 
@@ -48,7 +48,8 @@ synthetic providers. One chat goes from the pinned version to the candidate
 and back. Its timings and scripted token counts in the log do not measure
 real model performance.
 
-Read the run summary for failures. A separate job with write access opens a
+Read the run summary for failures and changes to the system text around
+Relay’s instructions. A separate job with write access opens a
 draft with the tested files, or links the existing open PR. Before merging,
 review the upstream changes to hooks, instructions, permissions and providers.
 A synthetic chat cannot establish that a live store can be downgraded.

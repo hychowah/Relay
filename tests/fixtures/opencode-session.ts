@@ -44,7 +44,7 @@ try {
   assert.ok(system.includes(agentPrompt) && system.includes("Keep the source."), "Missing Relay instructions");
   if (previous) {
     assert.deepEqual(tools.toSorted(), previous.tools, "The tools changed");
-    if (system !== previous.system) console.log("OpenCode changed the surrounding system text. Review upstream instructions.");
+    if (stage === "upgrade" && system !== previous.system) writeFileSync("/session/system-changed", "");
   }
   writeFileSync(saved, JSON.stringify({ session, messages: state.messages, tools: tools.toSorted(), system }));
   console.log(stage, Math.round(performance.now() - start), "ms, scripted token counts", state.usage);
