@@ -370,6 +370,18 @@ saved** can be one of them. An **outcome received** after a `Start unconfirmed`
 error came too late: the report's attempt stays `unknown`. Notes that cannot be
 sent wait in memory for the next one, so they are lost if Relay quits first.
 
+### Memory rewrites
+
+When `memory_save` returns a `proposalId`, the proposal waits in the chat's
+`memoryRewrites`. `POST /api/memories/rewrites/:run` takes `action` (approve
+or dismiss) and `changes`, each with a `proposalId` and optionally edited
+`content` for approval. A stale decision returns 409 and changes nothing.
+The tool record keeps the proposal in its input and the decision and time
+in its output. Approval adds the new version there and in memory, with the
+earlier version's ID, source message and time, proposal ID and whether the
+user edited it. That numbered change belongs to the user. Forget clears
+the text from the records as it does for other saves.
+
 ### Answers marked wrong
 
 `GET /api/wrong-answers` lists the answers marked with **This was wrong**, by

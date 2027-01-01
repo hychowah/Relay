@@ -97,6 +97,7 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
     for (const { runId, suggestionId } of made("project_page_suggest"))
       if (from && suggestionId && together.some((item) => item.id === runId || saves.some((save) => save.runId === runId && save.sourceMessageId === item.messageId)))
         store.dismissSuggestion(from, suggestionId);
+    for (const item of together) memories.rewrites.corrected(item);
     const moved = together.map((item) => ({ item, values: from === null ? [] : memories.move({ messageId: item.messageId,
       versionIds: tools.filter((tool) => tool.runId === item.id).flatMap((tool) => (tool.output as { versionId?: string } | null)?.versionId ?? []),
     }, from, project) }));

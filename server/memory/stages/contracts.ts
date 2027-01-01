@@ -7,7 +7,7 @@ import type { Bot, Memory, MemoryValue, MemoryVersion, Project, Run } from "../.
  * given, and reads or writes no record. `describe` names it by the hash of its
  * file. The number of a stage here goes up when its contract changes shape.
  */
-export const contracts = { routing: 1, extraction: 1, schedule: 1, updates: 1, search: 1, ranking: 1, context: 1 };
+export const contracts = { routing: 1, extraction: 1, schedule: 1, updates: 2, search: 1, ranking: 1, context: 1 };
 
 // What the stages and the stored records agree on. An edit here shows in `rest`
 // of what `describe` gives, not in the id of a stage.
@@ -83,6 +83,8 @@ export interface Schedule {
 export interface Updates {
   /** Both are of the `versions` given, as the same objects. The others are earlier ones. */
   standing(versions: MemoryVersion[], today: string): { now: MemoryVersion | undefined; planned: MemoryVersion[] };
+  /** A user decision that only approval could replace under the same conditions. */
+  rewriteBase(versions: MemoryVersion[], suggestion: MemoryVersion, today: string): MemoryVersion | undefined;
   /** Whether a value outlives a forget the user asked for at `at`. */
   outlives(value: MemoryValue, at: string): boolean;
 }

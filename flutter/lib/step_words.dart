@@ -252,6 +252,20 @@ _Said _say(
         },
       );
     case 'memory_save':
+      if (output['proposalId'] != null) {
+        return _Said(
+          StepKind.memory,
+          'Suggesting',
+          'Suggested',
+          'suggest',
+          _text(input['content']) ?? 'a memory change',
+          switch (output['decision']) {
+            'approved' => 'You approved this change',
+            'dismissed' => 'You dismissed this change',
+            _ => 'Suggested for your review',
+          },
+        );
+      }
       final project = _text(output['projectName']);
       return _Said(
         StepKind.memory,

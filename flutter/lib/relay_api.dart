@@ -202,6 +202,18 @@ class RelayApi {
   Future<void> correctProject(String run, String? project) =>
       _request('/api/runs/$run/project', {'projectId': project}, 'PUT');
 
+  /// Decide exactly the suggestions shown, together. A 409 means the list is stale.
+  Future<void> reviewMemories(
+    String run,
+    List<Json> changes, {
+    required bool approve,
+  }) => _request(
+    '/api/memories/rewrites/$run',
+    {'action': approve ? 'approve' : 'dismiss', 'changes': changes},
+    'POST',
+    true,
+  );
+
   Future<List<Json>> memories(MemoryOwner owner) async =>
       (await _request<List>(switch (owner) {
         (:final String projectId, botId: _) =>

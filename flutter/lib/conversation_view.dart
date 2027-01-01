@@ -5,6 +5,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'agent_steps.dart';
 import 'chat_images.dart';
 import 'chat_list.dart';
+import 'memory_rewrites.dart';
 import 'memory_saves.dart';
 import 'pages/pages.dart';
 import 'projects.dart';
@@ -191,6 +192,16 @@ class ConversationMessages extends StatelessWidget {
                 onUndo: workspace.undoMemory,
                 onForget: (id) => workspace.undoMemory(id, forGood: true),
               ),
+              if (snapshot.memoryRewrites.isNotEmpty)
+                for (final run in runs)
+                  MemoryRewrites(
+                    key: ValueKey(run.id),
+                    api: workspace.api,
+                    refresh: workspace.refresh,
+                    changes: snapshot.memoryRewrites
+                        .where((item) => item['runId'] == run.id)
+                        .toList(),
+                  ),
               PageSuggestions(workspace, tools, onSelected),
               if (sources.isNotEmpty) ...[
                 Padding(

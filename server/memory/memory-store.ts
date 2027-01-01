@@ -2,23 +2,28 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { MemoryError } from "./error.ts";
 import { type EndedValue, type History, type RecordedValue, versionOf } from "./history.ts";
-import type { Memory, MemoryValue, MemoryVersion, SavedMemory, Snapshot } from "../../shared/types.ts";
+import type { Memory, MemoryDecision, MemoryProposal, MemoryValue, MemoryVersion, SavedMemory, Snapshot } from "../../shared/types.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
 import type { ProjectStore } from "./project-store.ts";
 import { localDay, type MemoryScope, scopeOf, tidy } from "./stages/contracts.ts";
+import { MemoryRewrites } from "./rewrites.ts";
 import { updates } from "./stages/updates.ts";
+
+type Name = Partial<MemoryScope> & { key: string; appliesTo?: string };
 
 /** Names a memory's owner in SQL. Bot and project ids never meet, and the shared memories' owner is ''. */
 const owner = "COALESCE(memories.project_id, memories.bot_id, '')";
 
 /** The memories, their values and what each run was given of them. */
 export class MemoryStore {
+  readonly rewrites: MemoryRewrites;
   private db: DatabaseSync;
   private host: Pick<MemoryHost, "rewriteTools" | "clock" | "forgotten">;
   private projects: Pick<ProjectStore, "forget" | "dropCopies">;
   private history: History;
 
-  constructor(db: DatabaseSync, host: Pick<MemoryHost, "rewriteTools" | "clock" | "forgotten">, projects: Pick<ProjectStore, "forget" | "dropCopies">, history: History) {
+  constructor(db: DatabaseSync, host: MemoryHost, projects: ProjectStore, history: History) {
+    this.rewrites = new MemoryRewrites(db, host, projects, history, this);
     this.db = db;
     this.host = host;
     this.projects = projects;
@@ -84,9 +89,12 @@ export class MemoryStore {
   /**
    * Adds a value to the memory these name, new or not. Refuses one that would
    * not stand: the user has said something newer, or an inferred value meets
-   * anything the user said, edited or forgot.
+   * anything the user said, edited or forgot. A run may instead leave a
+   * proposed rewrite for the user to review.
    */
-  save(name: Partial<MemoryScope> & { key: string; appliesTo?: string }, value: MemoryValue): SavedMemory {
+  save(name: Name, value: MemoryValue): SavedMemory;
+  save(name: Name, value: MemoryValue, runId: string): SavedMemory | MemoryProposal;
+  save(name: Name, value: MemoryValue, runId?: string): SavedMemory | MemoryProposal {
     const { botId = null, projectId = null } = name, ownerId = projectId ?? botId ?? "";
     const key = tidy(name.key), appliesTo = tidy(name.appliesTo ?? "");
     if (!key || !value.content.trim()) throw new MemoryError("invalid", "Memory key and content are required");
@@ -99,8 +107,16 @@ export class MemoryStore {
         .get(ownerId, key, appliesTo)?.id as string | undefined;
       const id = existing ?? randomUUID(), savedAt = timeNow(this.host);
       const version: MemoryVersion = { ...value, versionId: randomUUID(), savedAt };
-      const { now, planned } = updates.standing([...this.versions(id), version], localDay(this.host.clock.now()));
-      if (now !== version && !planned.includes(version)) throw new MemoryError("conflict", "The user has already said something newer or plainer about this.");
+      const versions = this.versions(id), today = localDay(this.host.clock.now());
+      const { now, planned } = updates.standing([...versions, version], today);
+      if (now !== version && !planned.includes(version)) {
+        if (runId && existing && value.origin === "inferred") {
+          const base = updates.rewriteBase(versions, version, today);
+          if (base) return this.rewrites.offer(runId, id, base.versionId, value);
+        }
+        throw new MemoryError("conflict", "The user has already said something newer or plainer about this.");
+      }
+      if (existing) this.rewrites.changed(id);
       if (!existing) this.history.addMemory({ id, botId, projectId, key, appliesTo, createdAt: savedAt });
       this.history.save(id, version);
       return { id, botId, projectId, key, appliesTo, ...version };
@@ -120,6 +136,7 @@ export class MemoryStore {
     if (!found) throw new MemoryError("missing", "Memory not found.");
     const id = found.memory_id as string, memory = this.place(id)!, kept = versionOf(found.data).sourceConversationId !== undefined;
     this.history.change(() => {
+      this.rewrites.changed(id);
       this.history.end(versionId);
       if (!kept) this.eraseUnneeded();
       if (this.versions(id).length) return;
@@ -161,8 +178,13 @@ export class MemoryStore {
       }
       // The chat's line for the save says where it is now.
       const now = moved ? { ...moved, projectName: to!.name } : { takenBack: true, sourceMessageId: value.sourceMessageId };
-      this.host.rewriteTools(["memory_save"], (record) =>
-        (record.output as Partial<SavedMemory> | null)?.versionId === versionId ? { ...record, output: now } : record);
+      this.host.rewriteTools(["memory_save"], (record) => {
+        const output = record.output as Partial<SavedMemory & MemoryDecision> | null;
+        if (output?.versionId !== versionId) return record;
+        const { proposalId, targetId, baseVersionId, decision, decidedAt } = output;
+        return { ...record, output: proposalId ? { ...now, proposalId, targetId, baseVersionId, decision, decidedAt } : now };
+      });
+      this.rewrites.changed(id as string);
       this.history.end(versionId, moved?.versionId ?? null);
       const gone = this.db.prepare("DELETE FROM memories WHERE id = ? AND NOT EXISTS (SELECT 1 FROM memory_versions WHERE memory_id = memories.id)").run(id).changes > 0;
       // Forgetting it in `to` later would not reach the records of it here, such as a search that found it.
@@ -184,6 +206,7 @@ export class MemoryStore {
     const versions = this.versions(id), kept = asked === undefined ? [] : versions.filter((version) => updates.outlives(version, asked));
     const gone = versions.filter((version) => !kept.includes(version));
     this.history.change(() => {
+      this.rewrites.changed(id);
       this.history.forgetName(memory, memory.key, asked ?? timeNow(this.host));
       this.erase([...gone.map((version) => version.versionId), ...ended], memory);
       this.projects.forget(memory.projectId, memory.key, gone.map((version) => version.content), kept.map((version) => version.content));
@@ -233,10 +256,10 @@ export class MemoryStore {
    */
   private clearRecords(forgotten: (entry: { id?: string; versionId?: string; scope: string; key?: string }) => boolean) {
     this.host.rewriteTools(["memory_search", "memory_save", "memory_forget"], (record) => {
-      const input = record.input as { id: string; scope: string; key: string }, output = record.output as Partial<SavedMemory> | null;
+      const input = record.input as { id: string; scope: string; key: string }, output = record.output as Partial<SavedMemory & MemoryProposal> | null;
       if (Array.isArray(output)) record.output = output.map((entry) =>
         forgotten({ ...entry, versionId: undefined }) ? { id: entry.id, scope: entry.scope, key: entry.key, forgotten: true } : entry);
-      else if (record.name === "memory_save" && output && forgotten({ ...input, id: output.id, versionId: output.versionId })) {
+      else if (record.name === "memory_save" && output && forgotten({ ...input, id: output.id ?? output.targetId, versionId: output.versionId ?? output.baseVersionId })) {
         record.input = { scope: input.scope, key: input.key };
         if (output.id) record.output = { id: output.id, versionId: output.versionId, sourceMessageId: output.sourceMessageId, key: output.key, content: output.key, forgotten: true };
       } else if (record.name === "memory_forget" && output?.key && forgotten({ ...input, versionId: undefined }))
@@ -257,6 +280,7 @@ export class MemoryStore {
    * A value from it that is kept only privately goes, unless a test uses it.
    */
   chatDeleted(conversationId: string) {
+    this.rewrites.chatDeleted(conversationId);
     this.eraseUnneeded(conversationId);
     this.db.prepare(`UPDATE memory_versions SET data = json_remove(data, '$.sourceConversationId', '$.sourceMessageId')
       WHERE json_extract(data, '$.sourceConversationId') = ?`).run(conversationId);

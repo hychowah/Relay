@@ -33,6 +33,7 @@ export const extraction: Extraction = {
     "Also call it before replying \"noted\", \"got it\" or \"I'll remember\". Save in the same step as your answer; saving does not replace answering.",
     "Write the content as one short sentence. To change a memory, save under its key and appliesTo as they are; the earlier value is kept.",
     "words: copied exactly from the user's latest message, the part that says this. Set inferred true when it is your reading of the message rather than what the user said; an inferred value never replaces what they said.",
+    "When a change implies updates to existing memories, call memory_save with inferred true for each rewrite under its existing key and conditions. A proposalId means it awaits the user's review. Say what you proposed, never that it was saved. Do not retry it as stated.",
     "If a save is refused, follow the reason or leave it.",
   ].join("\n"),
 

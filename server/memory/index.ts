@@ -158,7 +158,7 @@ export interface Memory extends MemoryManager {
    */
   correct(runId: string, projectId: string | null): string[];
   /** What a chat shows of its saves and page suggestions. */
-  shownIn(chatId: string): Pick<Snapshot, "memoryIds" | "memoryVersions" | "undoneVersions" | "openSuggestions">;
+  shownIn(chatId: string): Pick<Snapshot, "memoryIds" | "memoryVersions" | "undoneVersions" | "openSuggestions" | "memoryRewrites">;
   /**
    * Keeps the memories a chat left, without their link to it. Erases what was
    * recorded of its readings, and the values from it that are kept only
@@ -244,7 +244,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
       }, { chatId });
     },
     correct: (runId, projectId) => history.change(() => placing.correct(runId, projectId, "user"), { chatId: host.run(runId)!.conversationId }),
-    shownIn: (chatId) => ({ ...memories.savesFrom(chatId), openSuggestions: projects.openSuggestions(chatId) }),
+    shownIn: (chatId) => ({ ...memories.savesFrom(chatId), memoryRewrites: memories.rewrites.pending(chatId), openSuggestions: projects.openSuggestions(chatId) }),
     projectName: (id) => projects.nameOf(id),
     eraseUnneeded: () => memories.eraseUnneeded(),
     chatDeleted(chatId) {
@@ -254,6 +254,7 @@ export function openMemory(db: DatabaseSync, host: MemoryHost): Memory {
     routes() {
       const app = new Hono();
       addMemories(app, host, projects, memories);
+      memories.rewrites.routes(app);
       addProjects(app, projects);
       return app;
     },

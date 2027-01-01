@@ -77,6 +77,20 @@ Json call(String app, String operation, Json arguments, [Object? data]) => {
 };
 
 void main() {
+  test('A proposed memory is described as a suggestion until approved', () {
+    final step = words([
+      {
+        'name': 'memory_save',
+        'input': {'content': 'Use the new editor.'},
+        'output': {'proposalId': 'p'},
+      },
+    ]).single;
+    expect(
+      line(step.$2),
+      'Suggested Use the new editor. | Suggested for your review',
+    );
+  });
+
   test("Relay's own tools, Browser and Files say what they did", () {
     final steps = words([
       call(

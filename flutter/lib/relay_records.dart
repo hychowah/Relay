@@ -196,6 +196,7 @@ class ConversationSnapshot {
       undoneVersions = ((json['undoneVersions'] as List?) ?? [])
           .cast<String>()
           .toSet(),
+      memoryRewrites = ((json['memoryRewrites'] as List?) ?? []).cast<Json>(),
       openSuggestions = ((json['openSuggestions'] as List?) ?? [])
           .cast<String>()
           .toSet(),
@@ -225,6 +226,9 @@ class ConversationSnapshot {
 
   /// The project pages suggested here that still wait for the user.
   final Set<String> openSuggestions;
+
+  /// Pending changes grouped by the run that proposed them.
+  final List<Json> memoryRewrites;
 
   /// The note of each answer marked wrong, by its message id.
   final Map<String, String> wrongAnswers;

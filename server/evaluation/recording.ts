@@ -33,8 +33,8 @@ export interface Recorded {
 
 /** A suggested page that met another one waiting was not suggested. */
 function callOf({ name, input, output }: ToolRecord): RecordedCall {
-  const { error, waitingId, id } = (output ?? { error: true }) as { error?: unknown; waitingId?: string; id?: string };
-  return { tool: name, input: /^(memory|project|history)_/.test(name) ? input : {}, gave: error !== undefined || waitingId !== undefined ? null : { id: name === "memory_save" ? id ?? null : null } };
+  const { error, waitingId, id, proposalId } = (output ?? { error: true }) as { error?: unknown; waitingId?: string; id?: string; proposalId?: string };
+  return { tool: name, input: /^(memory|project|history)_/.test(name) ? input : {}, gave: error !== undefined || waitingId !== undefined ? null : { id: name === "memory_save" && !proposalId ? id ?? null : null } };
 }
 
 /** What was recorded of the answer to a message, or undefined when that is not all there, or says something forgotten. */
@@ -56,6 +56,6 @@ export function recorded(host: EvaluationHost, usable: Usable, chat: Chat, messa
     }),
     end: { ms: last < steps.length ? ends - time(steps[last].at) : 0, text: run.status === "completed" ? texts.map((text) => "text" in text ? text.text : "").join("\n") : null },
     check: !first || first.outcome === "skipped" ? null : { ms: time(first.endedAt) - time(first.startedAt), whole: !first.refused?.length && first.outcome !== "timed out",
-      saved: ["saved", "nothing", "refused"].includes(first.outcome) ? checked.map(callOf) : null },
+      saved: ["saved", "proposed", "nothing", "refused"].includes(first.outcome) ? checked.map(callOf) : null },
   };
 }

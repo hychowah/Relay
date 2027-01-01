@@ -141,6 +141,7 @@ function checkEnded(review: AnswerReview | undefined): string {
   switch (check?.outcome) {
     case undefined: return "Relay did not check the message after its reply.";
     case "saved": return "The check after the reply saved something else.";
+    case "proposed": return "The check suggested a rewrite for review.";
     case "nothing": return "The check after the reply found nothing to save.";
     case "refused": return `Relay refused the save: ${check.refused?.join(" ")}`;
     case "failed": return "The check after the reply failed.";

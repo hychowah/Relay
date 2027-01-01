@@ -35,6 +35,16 @@ export const updates: Updates = {
     return { now: inferred.now, planned: told.planned.length ? told.planned : inferred.planned };
   },
 
+  rewriteBase(versions, suggestion, today) {
+    const told = versions.filter((version) => version.origin !== "inferred");
+    const { now, planned } = newest(told, today);
+    const base = suggestion.appliesFrom ? [now, ...planned].find((version) =>
+      tidy(version?.appliesFrom ?? "") === tidy(suggestion.appliesFrom!)) : now;
+    if (!base || base.content === suggestion.content || suggestion.endsPlans || !!base.open !== !!suggestion.open) return;
+    const approved = newest([...told, suggestion], today);
+    if (approved.now === suggestion || approved.planned.includes(suggestion)) return base;
+  },
+
   /** Only what the user said themselves, at that time or later, does. */
   outlives: (value, at) => value.origin !== "inferred" && value.statedAt >= at,
 };

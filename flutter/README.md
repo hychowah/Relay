@@ -99,6 +99,13 @@ is separate from a bot: chats with different bots can share one.
 - **Decisions** are saved in the message's project ("Remembered in Arm: …"). A
   message sees its own project's memories, its bot's and the shared ones. A
   project's value beats a bot's, which beats a shared one.
+- **Memory changes** appear under a reply when Relay thinks something you
+  said or edited needs new wording. **Review changes** shows your message,
+  the current wording and the proposed replacement. You can edit it and
+  choose which changes to approve or dismiss. **Approve all** saves the whole
+  group together. Until approval, the old wording still applies. If a memory
+  changes elsewhere, review the remaining suggestions again. **Undo** restores
+  the earlier wording. **Memory** shows when you approved the change.
 - **Comparing:** name another project in your message and Relay can read that
   project's page and memories. It saves nothing there.
 - **Old chats:** the agent can look up messages of the same project and those in

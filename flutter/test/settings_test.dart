@@ -342,6 +342,16 @@ void main() {
           ],
           'earlier': [
             {
+              'content': '19 mm.',
+              'origin': 'approved',
+              'words': 'New tooling',
+              'statedAt': '2026-12-04T12:00:00.000Z',
+              'approval': {
+                'edited': true,
+                'sourceAt': '2026-12-03T12:00:00.000Z',
+              },
+            },
+            {
               'content': '18 mm.',
               'origin': 'hand edit',
               'statedAt': '2026-12-01T12:00:00.000Z',
@@ -362,6 +372,7 @@ void main() {
       'Applies only for bench prototype.',
       'You said on Dec 5, 2026: “Make it 20 mm”',
       'Planned from the next build: 22 mm.\nRelay’s reading of what you said on Dec 6, 2026: “we may need 22”',
+      'Earlier: 19 mm.\nYou edited and approved this on Dec 4, 2026. Based on your message from Dec 3, 2026 — “New tooling”',
       'Earlier: 18 mm.\nYou wrote this on Dec 1, 2026.',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);

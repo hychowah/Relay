@@ -1,5 +1,5 @@
 import type { Hono } from "hono";
-import type { Memory, MemoryCheck, MemoryVersion, Message, Run, SavedMemory } from "../../shared/types.ts";
+import type { Memory, MemoryCheck, MemoryProposal, MemoryVersion, Message, Run, SavedMemory } from "../../shared/types.ts";
 import { plain } from "../word-search.ts";
 import { MemoryError } from "./error.ts";
 import { type MemoryHost, timeNow } from "./host.ts";
@@ -64,7 +64,7 @@ const misquoted = "words must be copied exactly from the user's latest message. 
  * which value stands apply the same way to each. All of it is for one run,
  * which sees and saves in the project its question is about, though the user
  * may move the conversation before the after-reply check ends. That check records
- * each save as a completed memory_save tool record on the run, the same shape
+ * each save or proposal as a completed memory_save tool record on the run, the same shape
  * as the agent's own, so the chat shows both alike.
  */
 export function agentMemories(host: MemoryHost, projects: ProjectStore, store: MemoryStore, history: History, reads: Reads) {
@@ -77,7 +77,7 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
    * a page, an app or an older message is saved as the user's.
    */
   function save(run: Run, message: Pick<Message, "id" | "text" | "createdAt">,
-    input: Record<string, unknown>): SavedMemory & { projectName?: string } {
+    input: Record<string, unknown>): (SavedMemory & { projectName?: string }) | MemoryProposal {
     const { botId, projectId } = scope(run);
     const owner = input.scope === "shared" ? {} : input.scope === "bot" && botId ? { botId }
       : input.scope === "project" && projectId ? { projectId } : undefined;
@@ -103,9 +103,9 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
       ...(input.open === true ? { open: true } : {}),
       ...(input.endsPlans === true ? { endsPlans: true } : {}),
       sourceConversationId: run.conversationId, sourceMessageId: message.id,
-    });
-    if (!memory.projectId) return memory;
-    projects.settle(run);
+    }, run.id);
+    if (input.scope === "project") projects.settle(run);
+    if ("proposalId" in memory || !memory.projectId) return memory;
     return { ...memory, projectName: projects.get(memory.projectId)!.name };
   }
 
@@ -162,7 +162,7 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
     search(run: Run, query: string, reader: Reader) {
       const found = ranking.order(search.find(query, store.visible(scope(run))));
       const full = (version: MemoryVersion) => ({
-        ...context.value(version), origin: version.origin, words: version.words,
+        ...context.value(version), origin: version.origin, words: version.words, approval: version.approval,
         sourceConversationId: version.sourceConversationId, sourceMessageId: version.sourceMessageId,
       });
       const shown = found.slice(0, ranking.limit).map((memory) => ({
@@ -190,7 +190,7 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
         return { forgotten: true, key: memory.key, ...(newer === undefined ? {} : { now: newer }) };
       }
       const last = [memory, ...memory.planned, ...memory.earlier]
-        .filter((version) => version.origin !== "hand edit" && version.statedAt < asked)
+        .filter((version) => version.origin !== "hand edit" && version.origin !== "approved" && version.statedAt < asked)
         .toSorted((a, b) => b.savedAt.localeCompare(a.savedAt))[0];
       if (!last) throw new MemoryError("conflict", "The user wrote this memory themselves, or said it in or after this message.");
       const kept = store.undo(last.versionId, asked), before = now();
@@ -230,16 +230,22 @@ export function agentMemories(host: MemoryHost, projects: ProjectStore, store: M
         if (!proposed) return "failed";
         // While it was checked, the next answer may have put the question in a project and saved its decision there.
         const now = host.run(run.id)!, settled = now.projectId !== run.projectId || now.projectBy !== run.projectBy;
+        let saved = false, suggested = false;
         for (const input of proposed) {
           try {
             if (settled && input.scope === "project") throw new MemoryError("conflict", "The message was put in another project during the check.");
-            history.change(() => host.addTool(run.id, "memory_save", input, save(run, { ...message, createdAt: run.startedAt }, input)),
-              { runId: run.id, chatId: run.conversationId });
+            const result = history.change(() => {
+              const output = save(run, { ...message, createdAt: run.startedAt }, input);
+              host.addTool(run.id, "memory_save", input, output);
+              return output;
+            }, { runId: run.id, chatId: run.conversationId });
+            if ("proposalId" in result) suggested = true;
+            else saved = true;
           } catch (error) {
             refused.push((error as Error).message);
           }
         }
-        return proposed.length > refused.length ? "saved" : refused.length ? "refused" : "nothing";
+        return saved ? "saved" : suggested ? "proposed" : refused.length ? "refused" : "nothing";
       };
       const outcome = await check().catch(() => {
         if (!signal.aborted) console.warn("The after-reply memory check did not finish.");

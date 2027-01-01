@@ -136,7 +136,9 @@ export interface Bot extends BotInput {
 export interface MemoryValue {
   content: string;
   /** Inferred: the agent's reading of what the user said. It never replaces what the user stated or edited. */
-  origin: "stated" | "inferred" | "hand edit";
+  origin: "stated" | "inferred" | "hand edit" | "approved";
+  /** Approval is a new user decision. The quote and source belong to the earlier message. */
+  approval?: { proposalId: string; baseVersionId: string; sourceAt: string; edited: boolean };
   /** The user's exact words; none for a hand edit, or for a value saved before Relay kept them. */
   words?: string;
   /** When the user said or typed it. The newest statement wins, whenever it is saved. */
@@ -149,6 +151,30 @@ export interface MemoryValue {
   endsPlans?: boolean;
   sourceConversationId?: string;
   sourceMessageId?: string;
+}
+
+/** An inferred rewrite awaiting a decision, never a saved version. */
+export interface MemoryProposal {
+  proposalId: string;
+  sourceMessageId?: string;
+  targetId: string;
+  baseVersionId: string;
+}
+
+/** The decision stays with a proposal even when a correction moves the resulting version. */
+export interface MemoryDecision extends MemoryProposal {
+  decision: "approved" | "dismissed";
+  decidedAt: string;
+}
+
+/** The changes a person can review under the reply that proposed them. */
+export interface MemoryRewrite extends MemoryProposal {
+  runId: string;
+  key: string;
+  owner: string;
+  appliesTo: string;
+  before: string;
+  proposed: MemoryValue;
 }
 
 export interface MemoryVersion extends MemoryValue {
@@ -255,12 +281,12 @@ export interface MemoryCheck {
   startedAt: string;
   endedAt: string;
   /**
-   * "saved": at least one value. "nothing": the model proposed none, or only
+   * "saved": at least one value. "proposed": only suggestions, no save. "nothing": the model proposed none, or only
    * what stands already. "refused": it proposed some and none was saved.
    * "failed": no answer that can be read, or Relay stopped. "skipped": the
    * agent had already called memory_save, not just misquoted, or memory_forget.
    */
-  outcome: "saved" | "nothing" | "refused" | "failed" | "timed out" | "skipped";
+  outcome: "saved" | "proposed" | "nothing" | "refused" | "failed" | "timed out" | "skipped";
   /** Relay's own reason for each save it refused. */
   refused?: string[];
 }
@@ -335,6 +361,7 @@ export interface Snapshot {
   wrongAnswers: WrongAnswer[];
   /** Ids of the project pages suggested in this conversation that still wait for the user. */
   openSuggestions: string[];
+  memoryRewrites: MemoryRewrite[];
 }
 
 export interface WorkspaceConfig {

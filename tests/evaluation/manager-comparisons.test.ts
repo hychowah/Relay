@@ -284,3 +284,18 @@ test("calls that were not all recorded, or say something forgotten, keep a case 
   await db.request("DELETE", `/api/memories/${paint.id}`);
   assert.deepEqual([await lacks(playing), await lacks(manager)], [[0, { calls: 1 }], [1, {}]]);
 });
+
+test("replay keeps a proposed rewrite as the model made it, without the user's later approval", async (t) => {
+  const { db, id, run, decided, look } = await exception(t, { inReply: true });
+  await db.request("PUT", `/api/cases/${id}/source`, { version: (await look()).version, messageId: decided.messageId });
+  const input = { scope: "project", project: "Robot hand", key: "housing", words: "bench prototype", content: "Use the bench housing.", inferred: true };
+  await db.store.memory.afterReply(run.id, async () => JSON.stringify({ memories: [input] }), new AbortController().signal);
+  const { memoryRewrites } = db.store.snapshot(run.conversationId)!;
+  assert.equal(memoryRewrites.length, 1);
+  await db.request("POST", `/api/memories/rewrites/${run.id}`, { action: "approve", changes: [{ proposalId: memoryRewrites[0].proposalId, content: "Use the new housing." }] });
+  await confirm(db, id);
+  const comparison = await compare(db, { kind: "manager", sides: [{ ...made("a"), model: "recorded" }, { ...made("b"), model: "script" }] });
+  const { recording } = await start(db, comparison.attempts[0]) as ManagerInputs & { recording: Recorded[] };
+  assert.deepEqual(recording.find((record) => record.messageId === run.messageId)?.check?.saved,
+    [{ tool: "memory_save", input, gave: { id: null } }]);
+});

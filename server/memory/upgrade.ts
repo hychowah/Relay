@@ -27,6 +27,11 @@ export function openTables(db: DatabaseSync, host: Pick<MemoryHost, "transaction
         id TEXT PRIMARY KEY, memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE, data TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS memory_versions_memory ON memory_versions(memory_id);
+      CREATE TABLE IF NOT EXISTS memory_rewrites (
+        id TEXT PRIMARY KEY, memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        base_id TEXT NOT NULL, run_id TEXT NOT NULL, chat_id TEXT NOT NULL, data TEXT NOT NULL,
+        UNIQUE(chat_id, memory_id)
+      );
       CREATE TABLE IF NOT EXISTS forgotten_memories (
         scope TEXT NOT NULL, key TEXT NOT NULL, forgotten_at TEXT, PRIMARY KEY (scope, key)
       );

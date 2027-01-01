@@ -532,6 +532,9 @@ class _MemoryValues extends StatelessWidget {
     String day(Json value) => MaterialLocalizations.of(context)
         .formatShortDate(DateTime.parse(value['statedAt'] as String).toLocal());
     String source(Json value) => switch (value) {
+      {'origin': 'approved', 'approval': final Json approval} =>
+        'You ${approval['edited'] == true ? 'edited and approved' : 'approved'} this on ${day(value)}. '
+            'Based on your message from ${day({'statedAt': approval['sourceAt']})} — “${value['words']}”',
       {'origin': 'hand edit'} => 'You wrote this on ${day(value)}.',
       {'origin': 'inferred', 'words': final String words} =>
         'Relay’s reading of what you said on ${day(value)}: “$words”',

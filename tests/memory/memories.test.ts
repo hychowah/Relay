@@ -5,6 +5,7 @@ import { createWorkspace, type AgentHarness } from "../../server/app.ts";
 import { type SavedRun, Store } from "../../server/store.ts";
 import type { Inspection } from "../../server/harness.ts";
 import type { Memory, SavedMemory, Snapshot } from "../../shared/types.ts";
+import { open } from "../fixtures/invented-cases.ts";
 import { inside } from "../fixtures/memory-inside.ts";
 
 async function until(condition: () => boolean) {
@@ -232,8 +233,12 @@ test("the agent searches a memory's history and takes back a wrong save", async 
   t.after(() => store.close());
   const chat = store.createConversation("Chat", "session");
   const memories = inside(store).agent;
-  const say = (id: string, text: string, content: string, minute: number) => memories.save(runOf(chat.id),
-    { id, text, createdAt: `2026-12-01T09:0${minute}:00.000Z` }, { scope: "shared", key: "housing limit", content, words: text });
+  const say = (id: string, text: string, content: string, minute: number) => {
+    const result = memories.save(runOf(chat.id),
+      { id, text, createdAt: `2026-12-01T09:0${minute}:00.000Z` }, { scope: "shared", key: "housing limit", content, words: text });
+    assert.ok("id" in result);
+    return result;
+  };
   say("first", "Use 18 mm for the housing", "18 mm", 1);
   const { id } = say("second", "Make it 20 mm, the motor grew", "20 mm", 2);
   const [found] = memories.search(runOf(chat.id), "why housing limit", { step: null });
@@ -309,4 +314,175 @@ test("what is not there answers 404, and a refused save says why", async (t) => 
   assert.equal(await status(`/api/memories/versions/${versionId}`), 200);
   assert.deepEqual([await status(`/api/memories/versions/${versionId}`), await status(`/api/memories/${id}`), await status(`/api/memories/${id}`)],
     [404, 200, 404], "With only an undone value left, it can still be forgotten");
+});
+
+const inferredRewrite = (key: string) => ({ scope: "shared", key, words: "new editor", content: `Use the new editor for ${key}.`, inferred: true });
+
+test("inferred rewrites wait for approval, retain the request and decision, and undo to the previous version", async (t) => {
+  const { request, store, agentWillCall, chat, snapshot } = setup(t, async () => "");
+  const originals = await Promise.all(["notes", "titles"].map(async (key) =>
+    (await request("/api/memories", "POST", { key, content: `Use the old editor for ${key}.` })).json() as Promise<SavedMemory>));
+  agentWillCall(["memory_save", inferredRewrite("notes")], ["memory_save", inferredRewrite("titles")]);
+  const before = store.memory.position();
+  const after = await chat("I switched to the new editor.");
+  const { id } = after.conversation, run = after.runs[0], [notes, titles] = after.memoryRewrites;
+  assert.equal(store.memory.position(), before);
+  assert.deepEqual(after.memoryRewrites.map((draft) => draft.before), originals.map((item) => item.content));
+  assert.equal((after.tools[0].output as SavedMemory).versionId, undefined);
+  assert.doesNotMatch(JSON.stringify(store.memory.context({ runId: run.id, step: null }).memories), /new editor/);
+  assert.doesNotMatch(JSON.stringify(store.memory.call({ runId: run.id, step: null }, "memory_search", {})), /new editor/);
+  const review = (action: string, changes: unknown[]) => request(`/api/memories/rewrites/${run.id}`, "POST", { action, changes });
+  const changes = [{ proposalId: notes.proposalId, content: "Use the new editor for all notes." }, { proposalId: titles.proposalId }];
+  assert.equal((await review("approve", [{ ...changes[0], content: " " }])).status, 400);
+  const response = await request(`/api/conversations/${id}`), tag = response.headers.get("etag");
+  assert.equal((await review("approve", changes)).status, 204);
+  assert.equal(store.memory.position(), before + 1);
+  assert.equal((await review("approve", changes)).status, 409);
+  const approved = await snapshot(id);
+  assert.notEqual((await request(`/api/conversations/${id}`)).headers.get("etag"), tag);
+  assert.deepEqual(approved.memoryRewrites, []);
+  const saved = approved.tools[0].output as SavedMemory;
+  assert.equal(saved.origin, "approved");
+  assert.deepEqual(saved.approval, { proposalId: notes.proposalId, baseVersionId: originals[0].versionId, sourceAt: run.startedAt, edited: true });
+  assert.equal(saved.sourceMessageId, run.messageId);
+  assert.equal(saved.words, "new editor");
+  assert.deepEqual(approved.tools[0].input, inferredRewrite("notes"));
+  assert.equal(approved.memoryVersions[saved.versionId], "stands");
+  assert.equal(store.memory.changes(before, before + 1)[0].runId, null, "The approval came from the user");
+  assert.equal(store.memory.values([saved.versionId])[0].approval?.proposalId, notes.proposalId);
+  assert.equal(inside(store).memory.get(saved.id)?.content, changes[0].content);
+  assert.equal(inside(store).memory.get(saved.id)?.earlier[0].versionId, originals[0].versionId);
+  assert.equal((await request(`/api/memories/versions/${saved.versionId}`, "DELETE")).status, 200);
+  assert.equal(inside(store).memory.get(saved.id)?.versionId, originals[0].versionId);
+  await request(`/api/memories/undone/${saved.versionId}`, "DELETE");
+  assert.doesNotMatch(JSON.stringify((await snapshot(id)).tools), /new editor for (all )?notes/);
+});
+
+test("a concurrent edit stops the whole batch and a dismissal is logged without changing memory", async (t) => {
+  const { request, chat, store, snapshot } = setup(t, async () => proposal([inferredRewrite("notes"), inferredRewrite("titles")]));
+  for (const key of ["notes", "titles"]) await request("/api/memories", "POST", { key, content: "Use the old editor." });
+  const after = await chat("I switched to the new editor.");
+  assert.equal(after.runs[0].memoryChecks![0].outcome, "proposed");
+  const path = `/api/memories/rewrites/${after.runs[0].id}`, [notes, titles] = after.memoryRewrites;
+  await request(`/api/memories/${titles.targetId}`, "POST", { content: "Use a pencil." });
+  const position = store.memory.position(), read = () => snapshot(after.conversation.id);
+  assert.equal((await request(path, "POST", { action: "approve", changes: [notes, titles] })).status, 409);
+  assert.equal(inside(store).memory.get(notes.targetId)?.content, notes.before);
+  assert.deepEqual((await read()).memoryRewrites, [notes]);
+  assert.equal((await request(path, "POST", { action: "dismiss", changes: [notes] })).status, 204);
+  assert.deepEqual((await read()).memoryRewrites, []);
+  assert.partialDeepStrictEqual((await read()).tools[0].output, { decision: "dismissed", proposalId: notes.proposalId });
+  assert.equal(store.memory.position(), position);
+  await request(`/api/memories/${notes.targetId}`, "DELETE");
+  assert.doesNotMatch(JSON.stringify((await read()).tools), /new editor for notes/);
+});
+
+test("pending rewrites survive restart, stay in their chat and expire on project correction, Forget or deletion", async (t) => {
+  const db = open(t), project = await db.project("Desk");
+  const owner = await db.byHand("notes", "Use paper.", { projectId: project });
+  const chat = db.chat("desk"), other = db.chat("other");
+  const propose = async () => {
+    const run = db.store.startRun(chat.id, "Use the new editor.", "device", "tab");
+    await db.tool("desk", "project_use", { project: "Desk" });
+    const change = await db.tool("desk", "memory_save", { ...inferredRewrite("notes"), scope: "project", project: "Desk" });
+    db.store.finishRun(run.id, "completed");
+    assert.ok(change.proposalId);
+    return { run, approve: () => db.send("POST", `/api/memories/rewrites/${run.id}`, { action: "approve", changes: [change] }) };
+  };
+  const first = await propose();
+  db.reopen();
+  assert.deepEqual(db.store.snapshot(other.id)!.memoryRewrites, []);
+  assert.equal(db.store.snapshot(chat.id)!.memoryRewrites[0].targetId, owner.id);
+  db.store.memory.correct(first.run.id, null);
+  assert.equal((await first.approve()).status, 409);
+  const second = await propose();
+  await db.request("DELETE", `/api/memories/${owner.id}`);
+  assert.equal((await second.approve()).status, 409);
+  assert.doesNotMatch(JSON.stringify(db.store.snapshot(chat.id)!.tools), /new editor for notes/);
+  await db.byHand("notes", "Use paper.", { projectId: project });
+  const run = db.store.startRun(chat.id, "Use the new editor.", "device", "tab");
+  const input = { ...inferredRewrite("notes"), scope: "project", project: "Desk" };
+  await db.tool("desk", "project_use", { project: "Desk" });
+  assert.match((await db.tool("desk", "memory_save", input)).error, /forgot/);
+  db.store.finishRun(run.id, "completed");
+  await db.byHand("titles", "Use paper.");
+  const last = db.store.startRun(chat.id, "Use the new editor.", "device", "tab");
+  await db.tool("desk", "memory_save", inferredRewrite("titles"));
+  db.store.finishRun(last.id, "completed");
+  assert.equal(db.store.memory.shownIn(chat.id).memoryRewrites.length, 1);
+  db.store.deleteConversation(chat.id);
+  assert.equal(db.store.memory.shownIn(chat.id).memoryRewrites.length, 0);
+});
+
+test("a project proposal settles the question and keeps its approval when the user moves it", async (t) => {
+  const db = open(t), desk = await db.project("Desk"), lab = await db.project("Lab"), chat = db.chat("desk");
+  await db.byHand("notes", "Use paper.", { projectId: desk });
+  const first = db.store.startRun(chat.id, "Desk", "device", "tab");
+  await db.tool("desk", "project_use", { project: "Desk" });
+  db.store.finishRun(first.id, "completed");
+  const run = db.store.startRun(chat.id, "Use the new editor.", "device", "tab");
+  const draft = await db.tool("desk", "memory_save", { ...inferredRewrite("notes"), scope: "project", project: "Desk" });
+  assert.equal(draft.sourceMessageId, run.messageId);
+  assert.match((await db.tool("desk", "project_use", { project: "Lab" })).error, /already settled/);
+  db.store.finishRun(run.id, "completed");
+  await db.request("POST", `/api/memories/rewrites/${run.id}`, { action: "approve", changes: [draft] });
+  db.store.memory.correct(run.id, lab);
+  const moved = db.store.snapshot(chat.id)!.tools.find((tool) => tool.name === "memory_save")!.output;
+  assert.partialDeepStrictEqual(moved, { proposalId: draft.proposalId, decision: "approved", projectId: lab });
+  assert.equal(inside(db.store).memory.list(desk)[0].content, "Use paper.");
+  assert.equal(inside(db.store).memory.list(lab)[0].approval?.proposalId, draft.proposalId);
+});
+
+test("review changes only the matching plan and cannot silently close a decision or cancel plans", async (t) => {
+  const db = open(t), chat = db.chat("notes");
+  const original = await db.byHand("notes", "Use paper.");
+  const first = db.store.startRun(chat.id, "Next term use tablets.", "device", "tab");
+  const plan = await db.tool("notes", "memory_save", { scope: "shared", key: "notes", appliesFrom: "next term", content: "Use tablets.", words: "use tablets" });
+  db.store.finishRun(first.id, "completed");
+  const run = db.store.startRun(chat.id, "Use the new editor.", "device", "tab");
+  const draft = { ...inferredRewrite("notes"), appliesFrom: "next term" };
+  const change = await db.tool("notes", "memory_save", draft);
+  assert.equal(change.baseVersionId, plan.versionId);
+  for (const flags of [{ open: true }, { endsPlans: true }]) assert.ok((await db.tool("notes", "memory_save", { ...draft, ...flags })).error);
+  db.store.finishRun(run.id, "completed");
+  await db.request("POST", `/api/memories/rewrites/${run.id}`, { action: "approve", changes: [change] });
+  const memory = inside(db.store).memory.get(original.id)!;
+  assert.equal(memory.versionId, original.versionId);
+  assert.equal(memory.planned[0].content, draft.content);
+});
+
+test("an earlier check that finishes late cannot displace a newer suggestion", async (t) => {
+  const db = open(t), chat = db.chat("desk");
+  await db.byHand("notes", "Use paper.");
+  const first = db.ask(chat, "I have a new editor.", "OK");
+  let release!: (text: string) => void;
+  const pending = db.store.memory.afterReply(first.run.id, () => new Promise((done) => { release = done; }), new AbortController().signal);
+  await delay(2);
+  const newer = db.store.startRun(chat.id, "Try the new editor.", "device", "tab");
+  const draft = await db.tool("desk", "memory_save", inferredRewrite("notes"));
+  db.store.finishRun(newer.id, "completed");
+  release(proposal([{ ...inferredRewrite("notes"), content: "Use the other editor." }]));
+  await pending;
+  assert.deepEqual(db.store.snapshot(chat.id)!.memoryRewrites.map((item) => item.proposalId), [draft.proposalId]);
+});
+
+test("forgetting an undone rewrite keeps the next proposal's original wording", async (t) => {
+  const db = open(t), chat = db.chat("desk");
+  const original = await db.byHand("notes", "Use paper.");
+  async function propose(content: string) {
+    const run = db.store.startRun(chat.id, "I have a new editor.", "device", "tab");
+    const { proposalId } = await db.tool("desk", "memory_save", { ...inferredRewrite("notes"), content });
+    db.store.finishRun(run.id, "completed");
+    return () => db.request("POST", `/api/memories/rewrites/${run.id}`, { action: "approve", changes: [{ proposalId, content: content + " For work." }] });
+  }
+  await (await propose("First proposal."))();
+  const saved = inside(db.store).memory.get(original.id)!;
+  await db.request("DELETE", `/api/memories/versions/${saved.versionId}`);
+  const approve = await propose("Second proposal.");
+  await db.request("DELETE", `/api/memories/undone/${saved.versionId}`);
+  await approve();
+  const tools = db.store.snapshot(chat.id)!.tools;
+  assert.doesNotMatch(JSON.stringify(tools), /First proposal/);
+  assert.partialDeepStrictEqual(tools[1].input, { content: "Second proposal." });
+  assert.partialDeepStrictEqual(tools[1].output, { content: "Second proposal. For work." });
 });
