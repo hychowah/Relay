@@ -12,12 +12,16 @@ import 'workspace_style.dart';
 /// The conversations the user can open, or those in Trash, as last asked for.
 /// Loads only while something shows them ([watch]), again when the shown chat
 /// is saved, renamed or moved, and drops late answers. The shell owns it: the
-/// list, the new conversation's recent ones and Android's Back share it.
+/// list, the new conversation's recent ones and Android's Back share it. The
+/// search, the bot filter and Trash belong to the shown list ([enter]).
 class ConversationList extends ChangeNotifier {
-  ConversationList(this.workspace) {
+  ConversationList(this.workspace, this._onChosen) {
     workspace.addListener(_follow);
   }
   final Workspace workspace;
+
+  /// The shell's part after another chat was opened from here.
+  final VoidCallback _onChosen;
 
   /// What the user types to find a conversation.
   final search = TextEditingController();
@@ -26,7 +30,7 @@ class ConversationList extends ChangeNotifier {
   String? _scope, _error;
   bool _open = false, _trash = false, _loading = false, _working = false;
   bool _disposed = false;
-  int _watchers = 0, _request = 0;
+  int _watchers = 0, _lists = 0, _request = 0;
   late var _shown = _shownChat;
 
   /// Covers the chat, in a panel too narrow to show both.
@@ -48,13 +52,16 @@ class ConversationList extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _inScope(Conversation item) =>
-      scope == '*' || (item.botId ?? '') == scope;
-  List<Conversation> get items => _found.where(_inScope).toList();
+  List<Conversation> get items => [
+    for (final item in _found)
+      if (scope == '*' || (item.botId ?? '') == scope) item,
+  ];
 
-  /// The newest few, pinned or not and whatever the user searches for.
+  /// The newest few of the chat's own bot, pinned or not and whatever the list
+  /// shows.
   List<Conversation> get recent {
-    final all = _all.where(_inScope).toList()
+    final bot = workspace.selectedBotId ?? '';
+    final all = _all.where((item) => (item.botId ?? '') == bot).toList()
       ..sort((a, b) => (b.createdAt ?? '').compareTo(a.createdAt ?? ''));
     return all.take(3).toList();
   }
@@ -84,8 +91,31 @@ class ConversationList extends ChangeNotifier {
 
   void unwatch() => _watchers--;
 
+  /// A list shows, until it calls [leave].
+  void enter() {
+    _lists++;
+    watch();
+  }
+
+  /// The list is gone, closed or by a change of the panel's width, and its
+  /// search, filter and Trash with it. When it moved beside the chat, the other
+  /// one has entered already. Runs as the tree is torn down and tells nobody
+  /// until after it.
+  void leave() {
+    unwatch();
+    if (--_lists > 0) return;
+    _typing?.cancel();
+    search.clear();
+    _scope = null;
+    _trash = _loading = false;
+    _request++;
+    _found = _all;
+    scheduleMicrotask(() {
+      if (_watchers > 0) unawaited(load());
+    });
+  }
+
   void open() {
-    _reset();
     _open = true;
     _loading = true;
     notifyListeners();
@@ -94,17 +124,8 @@ class ConversationList extends ChangeNotifier {
   }
 
   void close() {
-    _reset();
     _open = false;
     notifyListeners();
-    if (_watchers > 0) unawaited(load());
-  }
-
-  void _reset() {
-    _typing?.cancel();
-    search.clear();
-    _scope = null;
-    _trash = false;
   }
 
   /// The panel closed, or is wide enough to show the list beside the chat.
@@ -169,16 +190,27 @@ class ConversationList extends ChangeNotifier {
   }
 
   /// Shows the conversation, and the chat in place of the list.
-  Future<bool> choose(String id) async {
+  Future<void> choose(String id) async {
     final done = await _change(() => workspace.selectConversation(id));
-    if (done && _open && !_disposed) close();
-    return done;
+    if (!done || _disposed) return;
+    if (_open) close();
+    _onChosen();
   }
 
   Future<bool> pin(Conversation item) =>
       _change(() => workspace.pinConversation(item.id, !item.pinned));
-  Future<bool> moveToTrash(String id) =>
-      _change(() => workspace.trashConversation(id));
+
+  /// The shown chat gives way to a new one.
+  Future<bool> moveToTrash(String id) async {
+    final shown = id == workspace.conversationId;
+    final done = await _change(() async {
+      await workspace.trashConversation(id);
+      _all = [..._all.where((item) => item.id != id)];
+    });
+    if (done && shown && !_disposed) _onChosen();
+    return done;
+  }
+
   Future<bool> restore(String id) =>
       _change(() => workspace.restoreConversation(id));
 
@@ -199,7 +231,6 @@ class ConversationRail extends StatefulWidget {
     this.list, {
     super.key,
     required this.searching,
-    required this.onChoose,
     required this.onNew,
     required this.onTrash,
     this.onClose,
@@ -208,7 +239,7 @@ class ConversationRail extends StatefulWidget {
 
   /// The search field's keyboard focus.
   final FocusNode searching;
-  final ValueChanged<String> onChoose, onTrash;
+  final ValueChanged<String> onTrash;
   final VoidCallback onNew;
   final VoidCallback? onClose;
 
@@ -223,12 +254,12 @@ class _ConversationRailState extends State<ConversationRail> {
   @override
   void initState() {
     super.initState();
-    list.watch();
+    list.enter();
   }
 
   @override
   void dispose() {
-    list.unwatch();
+    list.leave();
     super.dispose();
   }
 
@@ -472,7 +503,7 @@ class _ConversationRailState extends State<ConversationRail> {
               child: InkWell(
                 onTap: list.trash || list.working || w.sending
                     ? null
-                    : () => widget.onChoose(item.id),
+                    : () => list.choose(item.id),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     minHeight: pressHeight(theme, 36),

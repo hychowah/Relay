@@ -431,7 +431,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.saveDraft,
   );
   late final folds = StepFolds();
-  late final conversations = ConversationList(w);
+  late final conversations = ConversationList(w, _selectedConversation);
   late final actions = ShellActions(
     context,
     w,

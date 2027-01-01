@@ -111,21 +111,14 @@ class _ChatPanelState extends State<ChatPanel> {
     setState(() => _notice = null);
   }
 
-  Future<void> _choose(String id) async {
-    // The panel can close before the answer comes.
-    final chosen = widget.onConversationChosen;
-    if (await list.choose(id)) chosen();
-  }
-
   void _new() {
     if (list.isOpen) list.close();
     widget.onNewConversation();
   }
 
   Future<void> _trash(String id) async {
-    final shown = id == w.conversationId, chosen = widget.onConversationChosen;
+    final shown = id == w.conversationId;
     if (!await list.moveToTrash(id)) return;
-    if (shown) chosen();
     if (!mounted) return;
     // The pressed button is gone, and the keyboard with it.
     if (!_keys.hasFocus) _keys.requestFocus();
@@ -135,7 +128,7 @@ class _ChatPanelState extends State<ChatPanel> {
         _quiet();
         if (!await list.restore(id)) return;
         // Back to where the user was, unless they moved on.
-        if (mounted && shown && w.conversationId == null) await _choose(id);
+        if (mounted && shown && w.conversationId == null) await list.choose(id);
       },
     );
   }
@@ -256,7 +249,6 @@ class _ChatPanelState extends State<ChatPanel> {
   Widget _rail({VoidCallback? onClose}) => ConversationRail(
     list,
     searching: _searching,
-    onChoose: _choose,
     onNew: _new,
     onTrash: _trash,
     onClose: onClose,
@@ -405,12 +397,7 @@ class _ChatPanelState extends State<ChatPanel> {
                     folds: folds,
                     askAgain: input.asking ? null : _askAgain,
                     say: _say,
-                    empty: NewConversation(
-                      input,
-                      list,
-                      recent: !wide,
-                      onChoose: _choose,
-                    ),
+                    empty: NewConversation(input, list, recent: !wide),
                     downloads: widget.downloads,
                   ),
                 ),

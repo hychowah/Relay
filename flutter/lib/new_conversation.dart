@@ -23,12 +23,10 @@ class NewConversation extends StatefulWidget {
     this.list, {
     super.key,
     required this.recent,
-    required this.onChoose,
   });
   final ChatInput input;
   final ConversationList list;
   final bool recent;
-  final ValueChanged<String> onChoose;
   @override
   State<NewConversation> createState() => _NewConversationState();
 }
@@ -104,7 +102,7 @@ class _NewConversationState extends State<NewConversation> {
                               },
                               w.busy || widget.list.working
                                   ? null
-                                  : () => widget.onChoose(item.id),
+                                  : () => widget.list.choose(item.id),
                             ),
                         ],
                       ),

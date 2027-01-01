@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/new_conversation.dart';
 import 'package:relay_flutter/phone_bar_hiding.dart';
 import 'package:relay_flutter/relay_api.dart';
 
@@ -412,6 +413,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.w.conversationId, 'chair');
     expect(f.w.error, isNull);
+    await close(tester);
+  });
+
+  testWidgets('the recent conversations stay right after the list beside the '
+      'chat was searched, filtered or showed Trash', (tester) async {
+    final (_, _, trash) = await open(
+      tester,
+      shown: null,
+      bots: [
+        {'id': 'helper', 'name': 'Arm helper', 'appIds': []},
+      ],
+    );
+    Future<void> pick(String item) async {
+      await tester.tap(find.byTooltip('Conversation options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    Finder recent(String title) => find.descendant(
+      of: find.byType(NewConversation),
+      matching: find.text(title),
+    );
+    expect(recent('Chair clearance'), findsOneWidget);
+
+    // Searched, and the one found moved to Trash.
+    await pick('Expand conversation');
+    await tester.enterText(search, 'chair');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Move conversation to Trash'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Move to Trash'));
+    await tester.pumpAndSettle();
+    expect(trash, ['chair']);
+    await pick('Show workspace');
+    expect(recent('Chair clearance'), findsNothing);
+    expect(recent('Standing desk'), findsOneWidget);
+
+    // Restored from Trash.
+    await pick('Expand conversation');
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    await tester.tap(find.text('Trash'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Restore conversation'));
+    await tester.pumpAndSettle();
+    await pick('Show workspace');
+    expect(recent('Chair clearance'), findsOneWidget);
+
+    // Another bot's conversations listed.
+    await pick('Expand conversation');
+    await tester.tap(find.text('Personal chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arm helper').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Monitor arm'), findsOneWidget);
+    await pick('Show workspace');
+    expect(recent('Monitor arm'), findsNothing);
+    expect(recent('Standing desk'), findsOneWidget);
+    await close(tester);
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('a search goes on when the list moves from over the chat to '
+      'beside it, and ends with the list', (tester) async {
+    await open(tester, size: const Size(700, 800));
+    await tester.tap(history);
+    await tester.pumpAndSettle();
+    await tester.enterText(search, 'chair');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(890, 800);
+    await tester.pumpAndSettle();
+    expect(find.text('In desk'), findsOneWidget, reason: 'Beside the chat');
+    expect(find.text('Chair clearance'), findsOneWidget);
+    expect(find.text('Lamp order'), findsNothing);
+    tester.view.physicalSize = const Size(700, 800);
+    await tester.pumpAndSettle();
+    await tester.tap(history);
+    await tester.pumpAndSettle();
+    expect(find.text('Lamp order'), findsOneWidget);
     await close(tester);
   });
 }
