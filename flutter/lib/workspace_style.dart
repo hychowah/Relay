@@ -46,7 +46,62 @@ const _Palette _dark = (
   failed: Color(0xff3a2622),
 );
 
-ThemeData workspaceTheme(Brightness brightness) {
+ThemeData workspaceTheme(Brightness brightness) =>
+    _theme(brightness, brightness == Brightness.dark ? _dark : _light);
+
+/// The chat panel's theme: the workspace's with darker muted text, and with
+/// these further colours, for the panel alone. Connected apps get
+/// [workspaceTheme]'s ([appTheme]). A stronger line is outlineVariant, the
+/// square behind a step's icon secondaryContainer, and words for a failure
+/// error.
+ThemeData agentPanelTheme(Brightness brightness) =>
+    brightness == Brightness.dark ? _panelDark : _panelLight;
+
+final _panelLight = _panelTheme(
+  Brightness.light,
+  muted: const Color(0xff5d6964),
+  edge: const Color(0xffc9d1cb),
+  chip: const Color(0xffe4ebe6),
+  bad: const Color(0xffa33a22),
+);
+final _panelDark = _panelTheme(
+  Brightness.dark,
+  muted: const Color(0xffa3aea9),
+  edge: const Color(0xff45514c),
+  chip: const Color(0xff2c3834),
+  bad: const Color(0xfff0a08c),
+);
+
+ThemeData _panelTheme(
+  Brightness brightness, {
+  required Color muted,
+  required Color edge,
+  required Color chip,
+  required Color bad,
+}) {
+  final palette = brightness == Brightness.dark ? _dark : _light;
+  final theme = _theme(brightness, (
+    ink: palette.ink,
+    muted: muted,
+    accent: palette.accent,
+    onAccent: palette.onAccent,
+    canvas: palette.canvas,
+    surface: palette.surface,
+    aside: palette.aside,
+    line: palette.line,
+    tint: palette.tint,
+    failed: palette.failed,
+  ));
+  return theme.copyWith(
+    colorScheme: theme.colorScheme.copyWith(
+      outlineVariant: edge,
+      secondaryContainer: chip,
+      error: bad,
+    ),
+  );
+}
+
+ThemeData _theme(Brightness brightness, _Palette palette) {
   final (
     :ink,
     :muted,
@@ -58,9 +113,7 @@ ThemeData workspaceTheme(Brightness brightness) {
     :line,
     :tint,
     :failed,
-  ) = brightness == Brightness.dark
-      ? _dark
-      : _light;
+  ) = palette;
   final scheme =
       ColorScheme.fromSeed(
         seedColor: _light.accent,

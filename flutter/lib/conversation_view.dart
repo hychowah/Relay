@@ -1,121 +1,19 @@
-import 'dart:convert';
-
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
+import 'agent_steps.dart';
 import 'chat_images.dart';
 import 'memory_saves.dart';
 import 'pages/pages.dart';
 import 'projects.dart';
 import 'relay_api.dart';
 import 'reply_math.dart';
+import 'response_turns.dart';
+import 'step_words.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
 import 'wrong_answers.dart';
-
-class ResponseTurn {
-  final messages = <ChatMessage>[];
-  final runs = <ConversationRun>[];
-  final tools = <ToolRecord>[];
-  final commands = <ViewCommand>[];
-}
-
-List<ResponseTurn> responseTurns(ConversationSnapshot snapshot) {
-  final turns = <ResponseTurn>[];
-  for (final message in snapshot.messages) {
-    if (message.role == 'user' || turns.isEmpty) turns.add(ResponseTurn());
-    turns.last.messages.add(message);
-  }
-  final runTurns = <String, ResponseTurn>{};
-  for (final run in snapshot.runs) {
-    if (turns.isEmpty) break;
-    final turn =
-        turns
-            .where(
-              (turn) =>
-                  (turn.messages.first.createdAt ?? '').compareTo(
-                    run.startedAt ?? '',
-                  ) <=
-                  0,
-            )
-            .lastOrNull ??
-        turns.first;
-    turn.runs.add(run);
-    runTurns[run.id] = turn;
-  }
-  for (final tool in snapshot.tools) {
-    runTurns[tool.runId]?.tools.add(tool);
-  }
-  for (final command in snapshot.commands) {
-    runTurns[command.runId]?.commands.add(command);
-  }
-  return turns;
-}
-
-List<Json> responseSources(List<ToolRecord> tools) {
-  final sources = <String, Json>{};
-  for (final tool in tools) {
-    final output = tool.output;
-    if (output is! Map) continue;
-    final found = tool.name == 'app_call'
-        ? (output['sources'] as List? ?? [])
-        : tool.name == 'app_read' && output['source'] != null
-        ? [output['source']]
-        : [];
-    for (final raw in found) {
-      final source = Map<String, dynamic>.from(raw as Map);
-      sources[jsonEncode([
-            source['appId'],
-            source['resourceId'],
-            source['revision'],
-          ])] =
-          source;
-    }
-  }
-  return sources.values.toList();
-}
-
-Json? citedSource(String href, List<Json> sources) {
-  final absolute = Uri.tryParse(href);
-  if (absolute?.hasScheme == true) {
-    return sources
-        .where((s) => Uri.tryParse(s['sourceUrl'] as String) == absolute)
-        .firstOrNull;
-  }
-  if (href.startsWith('//')) return null;
-  final matches = sources.where((s) {
-    if (s['sourceUrl'] == href) return true;
-    final uri = Uri.tryParse(s['sourceUrl'] as String);
-    if (uri == null) return false;
-    return href.startsWith('#/')
-        ? '#${uri.fragment}' == href
-        : '${uri.path}${uri.hasQuery ? '?${uri.query}' : ''}${uri.hasFragment ? '#${uri.fragment}' : ''}' ==
-              href.replaceFirst(RegExp(r'^\./'), '/');
-  }).toList();
-  return matches.length == 1 ? matches.first : null;
-}
-
-Json? sourceFocus(Json source, List<ViewCommand> commands) {
-  for (final c in commands.reversed) {
-    final presenting = c.kind == 'present';
-    final shown = presenting ? c.intent!['source'] : c.source;
-    if (c.status != 'applied' ||
-        shown == null ||
-        ['appId', 'resourceId', 'revision'].any((k) => shown[k] != source[k])) {
-      continue;
-    }
-    final ids = presenting
-        ? (c.intent!['targetIds'] ?? c.intent!['highlightIds']) as List?
-        : c.highlightIds;
-    return {
-      'sectionId': presenting ? ids?.firstOrNull : c.sectionId,
-      'highlightIds': ids ?? [],
-      if (c.viewState != null) 'viewState': c.viewState,
-    };
-  }
-  return null;
-}
 
 class ConversationMessages extends StatelessWidget {
   const ConversationMessages({
@@ -123,9 +21,11 @@ class ConversationMessages extends StatelessWidget {
     required this.workspace,
     required this.controller,
     required this.onSelected,
+    required this.folds,
     this.downloads,
   });
   final Workspace workspace;
+  final StepFolds folds;
   final ScrollController controller;
   final VoidCallback onSelected;
 
@@ -161,18 +61,33 @@ class ConversationMessages extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final snapshot = workspace.snapshot;
-    if (snapshot == null) return _welcome(context);
-    final forwards = snapshot.forwards;
-    if (snapshot.messages.isEmpty &&
+    final forwards = snapshot?.forwards ?? const [];
+    final checkpoint = snapshot?.checkpoint;
+    final turns = snapshot == null
+        ? const <ResponseTurn>[]
+        : responseTurns(snapshot);
+    if (turns.isEmpty &&
         forwards.isEmpty &&
-        snapshot.checkpoint == null) {
+        checkpoint == null &&
+        !workspace.busy) {
       return _welcome(context);
     }
-    final turns = responseTurns(snapshot);
-    final known = responseSources(snapshot.tools);
+    // A message on its way, which has no turn of its own yet.
+    final sending = workspace.busy && turns.lastOrNull?.running != true;
+    final tools = snapshot?.tools ?? const <ToolRecord>[];
+    final known = responseSources(tools);
+    final names = StepNames(workspace.apps, tools);
     final list = ListView.builder(
       controller: controller,
       reverse: true,
+      // A short chat stands at the panel's top, not at its foot.
+      shrinkWrap: true,
+      // A new turn moves every other one's place in the list; each keeps what
+      // it holds.
+      findChildIndexCallback: (key) {
+        final at = turns.indexWhere((turn) => ValueKey(turn.id) == key);
+        return at < 0 ? null : turns.length - 1 - at;
+      },
       padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
       itemCount: turns.length + 1,
       itemBuilder: (context, index) {
@@ -198,11 +113,12 @@ class ConversationMessages extends StatelessWidget {
                   },
                 ),
               ),
-              if (snapshot.checkpoint != null)
+              if (checkpoint != null)
                 ExpansionTile(
                   title: const Text('Task checkpoint'),
-                  children: [Text(snapshot.checkpoint!['content'] as String)],
+                  children: [Text(checkpoint['content'] as String)],
                 ),
+              if (sending && turns.isEmpty) const RelayWorking('Thinking'),
             ],
           );
         }
@@ -220,11 +136,11 @@ class ConversationMessages extends StatelessWidget {
           ),
         ];
         final runs = turn.runs;
-        final latestRun = runs.lastOrNull;
-        final answer = latestRun?.status == 'running'
-            ? null
-            : turn.messages.where((m) => m.role != 'user').lastOrNull?.id;
+        final latestRun = turn.run;
+        final answer = turn.answer?.id;
+        final stepRuns = turn.steps.any((s) => s.status == StepStatus.running);
         return Padding(
+          key: ValueKey(turn.id),
           padding: const EdgeInsets.only(bottom: 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -232,85 +148,14 @@ class ConversationMessages extends StatelessWidget {
               ...turn.messages
                   .where((m) => m.role == 'user')
                   .map((m) => _message(context, m, citations, commands)),
-              if (tools.isNotEmpty || commands.isNotEmpty)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 18),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: colors.outline),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: ExpansionTile(
-                    dense: true,
-                    leading: Icon(
-                      latestRun?.status == 'running'
-                          ? Icons.more_horiz
-                          : Icons.check_circle_outline,
-                      size: 16,
-                      color: colors.primary,
-                    ),
-                    title: Text(
-                      latestRun?.status == 'running'
-                          ? 'Working in your apps'
-                          : 'Activity',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    subtitle: tools.isEmpty
-                        ? null
-                        : Text(
-                            '${tools.length} tool ${tools.length == 1 ? 'call' : 'calls'}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                    children: [
-                      ...tools.map(
-                        (tool) => ExpansionTile(
-                          dense: true,
-                          title: Text(
-                            '${tool.name} · ${tool.status ?? 'completed'}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          children: [
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: colors.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                const JsonEncoder.withIndent('  ').convert({
-                                  'input': tool.input,
-                                  'progress': tool.progress,
-                                  'result': tool.output,
-                                }),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      ...commands.map(
-                        (c) => ListTile(
-                          dense: true,
-                          leading: Icon(
-                            c.status == 'applied'
-                                ? Icons.check_circle_outline
-                                : Icons.info_outline,
-                            size: 16,
-                          ),
-                          title: Text(
-                            '${c.kind == 'present' ? 'App presentation' : 'View navigation'}: ${c.status}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          subtitle: c.error == null ? null : Text(c.error!),
-                        ),
-                      ),
-                    ],
+              if (turn.steps.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AgentSteps(
+                    turn,
+                    names,
+                    folds,
+                    appIcon: workspace.appIcons.of,
                   ),
                 ),
               for (final tool in tools)
@@ -333,11 +178,16 @@ class ConversationMessages extends StatelessWidget {
               ...turn.messages
                   .where((m) => m.role != 'user')
                   .map((m) => _message(context, m, citations, commands)),
+              if (turn.running && !stepRuns)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: RelayWorking(turn.writing ? 'Working' : 'Thinking'),
+                ),
               if (latestRun case final run? when run.placed)
                 ReplyProject(workspace, run),
               MemorySaves(
                 tools: tools,
-                memoryIds: snapshot.memoryIds,
+                memoryIds: snapshot!.memoryIds,
                 versions: snapshot.memoryVersions,
                 undone: snapshot.undoneVersions,
                 onUndo: workspace.undoMemory,
@@ -430,6 +280,11 @@ class ConversationMessages extends StatelessWidget {
                   note: snapshot.wrongAnswers[answer],
                 ),
               const Divider(),
+              if (sending && index == 0)
+                const Padding(
+                  padding: EdgeInsets.only(top: 14),
+                  child: RelayWorking('Thinking'),
+                ),
             ],
           ),
         );
@@ -442,7 +297,16 @@ class ConversationMessages extends StatelessWidget {
         // block: in this reversed list SelectableText moves a drag's start
         // the wrong way as the list scrolls, and one selection can run across
         // messages and tool calls.
-        Positioned.fill(child: SelectionArea(child: list)),
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (context, size) => ChatRoom(
+              height: size.maxHeight,
+              child: SelectionArea(
+                child: Align(alignment: Alignment.topCenter, child: list),
+              ),
+            ),
+          ),
+        ),
         AnimatedBuilder(
           animation: controller,
           builder: (context, _) =>

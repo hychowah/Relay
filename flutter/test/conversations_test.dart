@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:relay_flutter/main.dart';
-import 'package:relay_flutter/conversation_view.dart';
+import 'package:relay_flutter/response_turns.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/workspace.dart';
 

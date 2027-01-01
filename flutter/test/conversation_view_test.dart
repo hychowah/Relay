@@ -35,8 +35,8 @@ void main() {
   );
 
   testWidgets(
-    'a selection in a long tool call keeps its start while the chat scrolls, '
-    'and copies across the call',
+    'a selection in a long open step keeps its start while the chat scrolls, '
+    'and copies across the step',
     (tester) async {
       final f = Fixture();
       f.w.conversationId = 'conversation';
@@ -68,7 +68,10 @@ void main() {
             'runId': 'run',
             'name': 'app_call',
             'input': {
-              'lines': [for (var i = 0; i < 120; i++) 'line $i'],
+              'operation': 'hand.pose',
+              'arguments': {
+                for (var i = 0; i < 120; i++) 'joint $i': 'line $i',
+              },
             },
             'output': {'status': 'ok'},
           },
@@ -98,12 +101,10 @@ void main() {
         RelayApp(workspace: f.w, saveDraft: (_) async {}),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Activity'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('app_call · completed'));
+      await tester.tap(find.textContaining('Used', findRichText: true));
       await tester.pumpAndSettle();
 
-      final json = find.textContaining('"lines"');
+      final json = find.text('hand.pose');
       final chat = find.byType(ConversationMessages);
       final list = tester.state<ScrollableState>(
         find.descendant(of: chat, matching: find.byType(Scrollable)).first,
@@ -133,8 +134,8 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pump();
-      expect(copied, startsWith('{'));
-      expect(copied, contains('"line 5"'));
+      expect(copied, startsWith('hand.pose'));
+      expect(copied, contains('line 5'));
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),

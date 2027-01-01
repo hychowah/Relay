@@ -18,10 +18,16 @@ with Undo to return to the value before it; Relay keeps what you undo privately,
 for tests, until you press the bin there and then **Forget for good**, or its
 chat is deleted), [projects](#projects), a mark for a wrong answer, which makes
 a private [test case](#test-cases) of it, forwarding, Markdown with equations
-and citations, saved sources with their revisions and highlights, activity,
+and citations, saved sources with their revisions and highlights,
 checkpoints and app search. Desktop chat width is saved, and chat can fill the
 window on its own (chat-only mode); phones use an overlay, and while it is
 closed a slim progress line with Stop shows only while the agent works.
+
+Above each answer, Relay lists the steps it took, such as the page it read or
+the files it searched, each with its result. Press a step for what it was given
+and got back, with **Copy raw data** for its whole record. Press the line above
+the steps to fold them; **Hide all steps** in the conversation's options does
+so for every answer until Relay restarts.
 
 Devices share one server. The conversation last opened on any device opens on
 each device when it starts or comes back to the front, unless that device chose

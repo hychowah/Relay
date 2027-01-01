@@ -602,9 +602,7 @@ void main() {
   });
 
   testWidgets('the chat header names the conversation and its bot, and the '
-      'status row shows the status, or works while a reply runs', (
-    tester,
-  ) async {
+      'chat shows that Relay thinks while a reply runs', (tester) async {
     // No start, so no poll replaces the status set here.
     final f = Fixture();
     tester.view.physicalSize = const Size(1200, 800);
@@ -615,8 +613,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Conversation'), findsOneWidget);
     expect(find.text('Personal workspace'), findsOneWidget);
-    expect(find.text('Working…'), findsNothing);
-    expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+    expect(find.text('Thinking'), findsNothing);
 
     Json snapshot({bool running = false}) => {
       'conversation': {'id': 'conversation', 'title': 'Desk plan'},
@@ -631,43 +628,16 @@ void main() {
         {'id': 'desk', 'name': 'Desk helper', 'appIds': []},
       ]
       ..selectedBotId = 'desk'
-      ..status = 'Read the page'
       ..changed();
     await tester.pumpAndSettle();
     expect(find.text('Desk plan'), findsOneWidget);
     expect(find.text('Desk helper'), findsOneWidget);
-    final status = find.ancestor(
-      of: find.text('Read the page'),
-      matching: find.byType(Row),
-    );
-    expect(
-      find.descendant(
-        of: status.first,
-        matching: find.byIcon(Icons.check_circle_outline),
-      ),
-      findsOneWidget,
-    );
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-
-    // A running reply without a status of its own.
     f.w
       ..snapshot = ConversationSnapshot.fromJson(snapshot(running: true))
-      ..status = null
       ..changed();
     await tester.pump();
-    final working = find.ancestor(
-      of: find.text('Working…'),
-      matching: find.byType(Row),
-    );
-    expect(working, findsWidgets);
-    expect(
-      find.descendant(
-        of: working.first,
-        matching: find.byType(CircularProgressIndicator),
-      ),
-      findsOneWidget,
-    );
-    expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+    expect(find.text('Thinking'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -779,7 +749,7 @@ void main() {
       ..changed();
     // The spinner of a running reply never settles.
     await tester.pump();
-    await tester.tap(find.text('Thinking'));
+    await tester.tap(find.widgetWithText(TextButton, 'Thinking'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(

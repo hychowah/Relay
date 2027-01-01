@@ -125,10 +125,16 @@ class ToolRecord {
       input = json['input'],
       output = json['output'],
       progress = (json['progress'] as List?)?.cast<Json>(),
+      createdAt = json['createdAt'],
+      step = json['step'],
       file = json['file'];
   final String? id;
   final String runId, name;
-  final String? status;
+  final String? status, createdAt;
+
+  /// The run's model step that made the call, from 1; null where the server
+  /// did not record it.
+  final int? step;
   final Object? input, output;
   final List<Json>? progress;
 

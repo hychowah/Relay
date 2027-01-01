@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'address_switching.dart';
 import 'agent_cues.dart';
 import 'agent_screen.dart';
+import 'agent_steps.dart';
 import 'android_crash_reports.dart';
 import 'android_frame_rate.dart';
 import 'android_full_screen.dart';
@@ -427,6 +428,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.initialDraft,
     widget.app.saveDraft,
   );
+  late final folds = StepFolds();
   late final actions = ShellActions(
     context,
     w,
@@ -543,6 +545,7 @@ class _RelayShellState extends State<RelayShell> {
     unawaited(_asks?.cancel());
     widget.app.tabMemory?.dispose();
     chat.dispose();
+    folds.dispose();
     search.dispose();
     layout.dispose();
     capture.dispose();
@@ -739,6 +742,7 @@ class _RelayShellState extends State<RelayShell> {
                 actions,
                 _selectedConversation,
                 _newConversation,
+                folds: folds,
                 downloads: widget.app.downloads,
               ),
             );

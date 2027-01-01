@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'agent_steps.dart';
 import 'area_capture.dart';
 import 'chat_dock.dart';
 import 'conversation_history.dart';
@@ -184,6 +185,7 @@ class ChatPanel extends StatelessWidget {
     this.onConversationChosen,
     this.onNewConversation, {
     super.key,
+    required this.folds,
     this.downloads,
   });
   final Workspace workspace;
@@ -193,6 +195,7 @@ class ChatPanel extends StatelessWidget {
   final ShellActions actions;
   final VoidCallback onConversationChosen;
   final VoidCallback onNewConversation;
+  final StepFolds folds;
 
   /// Desktop only. Saves images the agent copied into the chat.
   final BrowserDownloads? downloads;
@@ -200,6 +203,14 @@ class ChatPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = agentPanelTheme(Theme.of(context).brightness);
+    return Theme(
+      data: theme,
+      child: Builder(builder: _panel),
+    );
+  }
+
+  Widget _panel(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: colors.surface,
@@ -301,6 +312,16 @@ class ChatPanel extends StatelessWidget {
                         layout.only ? 'Show workspace' : 'Expand conversation',
                       ),
                     ),
+                    ListenableBuilder(
+                      listenable: folds,
+                      builder: (context, _) => MenuItemButton(
+                        leadingIcon: const Icon(Icons.checklist, size: 17),
+                        onPressed: () => folds.hideAll(!folds.allHidden),
+                        child: Text(
+                          folds.allHidden ? 'Show all steps' : 'Hide all steps',
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -319,43 +340,12 @@ class ChatPanel extends StatelessWidget {
                         workspace: w,
                         controller: input.messages,
                         onSelected: onConversationChosen,
+                        folds: folds,
                         downloads: downloads,
                       ),
                     ),
                   ),
                 ),
-                if (w.busy || w.status != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-                    child: Row(
-                      children: [
-                        if (w.busy)
-                          const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(strokeWidth: 1.5),
-                          )
-                        else
-                          Icon(
-                            Icons.check_circle_outline,
-                            size: 14,
-                            color: colors.primary,
-                          ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            w.status ?? 'Working…',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 Align(
                   alignment: Alignment.bottomCenter,
                   child: ConstrainedBox(

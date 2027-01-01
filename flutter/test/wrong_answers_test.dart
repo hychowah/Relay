@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:relay_flutter/agent_steps.dart';
 import 'package:relay_flutter/conversation_view.dart';
 import 'package:relay_flutter/relay_api.dart';
 import 'package:relay_flutter/workspace.dart';
@@ -57,6 +58,7 @@ void main() {
               workspace: workspace,
               controller: ScrollController(),
               onSelected: () {},
+              folds: StepFolds(),
             ),
           ),
         ),
