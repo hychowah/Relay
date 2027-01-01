@@ -20,8 +20,7 @@ session there adds the paper under that repository's own rules.
 | C02 | For a draft, the user reads the request, edits it if needed and presses Start. For a report, the user starts directly on the embedded Coding form. The Relay agent cannot start a session. |
 | C03 | The session opens beside the chat, where the user approves its steps. |
 | C04 | The session stays linked to the conversation and can be reopened from it. |
-| C05 | On request, the Relay agent reads the session and reports its state and result. |
-| C06 | The Relay agent can prepare a follow-up message; the user confirms each one before it is sent. |
+| C05, C06 | Reading a session on request, and follow-up messages: now in [One assistant in Relay](../assistant/master-plan.md). |
 | C07 | Commits, merges and server restarts happen inside the coding session, with the user's approval there and under that repository's rules. |
 | C08 | The user can open any recent session of the session tool from the coding app's screen, not only one the app started. |
 | C09 | The coding screen feels like part of Relay, not another app: it fills the tab and follows Relay's look. A folding left bar shows the workspace (a configured repository), its worktrees and its sessions; the right side shows one session's conversation, changes and terminal with one composer. The session tool's own page is only a link. |
@@ -58,8 +57,8 @@ to its own server.
 The Start, Send, Approve, Deny and Stop controls are on the coding app's own
 screen. The Relay agent
 reaches the app only through published operations, and no operation starts a
-session or sends a message. This keeps C02 and C06 true without a confirm step
-in Relay.
+session or sends a message. This keeps C02 true without a confirm step in
+Relay.
 
 Drafts use configured targets. The user sees the exact draft text and the
 target's approval mode before Start. A report can also use a local folder
@@ -165,20 +164,9 @@ Agreed with the user on 2026-11-23:
 
 ### Phase 3 — Check-back
 
-Reading sessions for the Relay agent, and follow-up drafts the user sends from
-the screen. Covers C05–C06. The agent's reading reuses the screen's session
-snapshot rather than a second normalizer.
-
-- Operations to list sessions and read one, agreed on 2026-11-23: title, project name, agent, status (running, waiting for approval,
-  idle, finished), waiting approvals, recent messages and the result. Never the
-  tool's token or address, or folder paths.
-- A follow-up draft shows as a card on the session screen; only the user's
-  Send delivers it.
-- Answer Relay's app search with sessions, so the agent's search no longer
-  fails with 404.
-
-Done when: the agent reports a session correctly while it runs and after it
-ends, and a follow-up reaches the session only after the user sends it.
+Replaced on 2027-01-01 by [One assistant in Relay](../assistant/master-plan.md),
+which holds what the Relay agent reads of sessions and how a follow-up is
+drafted.
 
 ### Phase 4 — First real use
 
@@ -196,7 +184,6 @@ their Claude Code and Codex transcripts.
 
 - Verify the report handoff on the Mac with the registered form, including workspace selection, preferences, a saved report and reopening two sessions.
 
-1. Phase 3 (check-back).
-2. Suggested on 2026-11-19, not yet agreed: show in Relay's tab bar and in the
+1. Suggested on 2026-11-19, not yet agreed: show in Relay's tab bar and in the
    conversation when a session waits for approval or finishes (display only),
    and send a Browser selection or capture to a session as a draft.

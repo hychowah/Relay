@@ -128,6 +128,7 @@ Open items only.
 - Memory as a subsystem, and private tests: the
   [memory plan's Next](../memory/master-plan.md#next).
 - Coding sessions: its [plan's Next](../coding-sessions/master-plan.md#next).
+- One assistant in Relay: its [plan's Next](../assistant/master-plan.md#next).
 - Android's back gesture inside connected apps: the
   [plan's Next](../app-back/master-plan.md#next).
 - Defer read/write effects to the first write, access scopes to R13's
