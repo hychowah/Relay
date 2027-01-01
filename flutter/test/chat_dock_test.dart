@@ -34,11 +34,7 @@ void main() {
           asks: asks.stream,
         ),
       );
-      final box = find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField &&
-            widget.decoration?.hintText == 'Ask Relay about your workspace…',
-      );
+      final box = find.byKey(const ValueKey('message-box'));
       expect(box, findsNothing);
       asks.add(null);
       await tester.pumpAndSettle();
@@ -140,7 +136,7 @@ void main() {
     ];
     await f.w.refresh();
     await tester.pumpAndSettle();
-    expect(find.text('Thinking…'), findsOneWidget);
+    expect(find.text('Thinking'), findsOneWidget);
     f.w.recorder.start();
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
@@ -152,7 +148,7 @@ void main() {
 
     final panel = find.byKey(const ValueKey('conversation-panel'));
     expect(panel, findsNothing);
-    await tester.tap(find.text('Thinking…'));
+    await tester.tap(find.text('Thinking'));
     // Open chat shows a running indicator while the reply runs, so it never
     // settles.
     await tester.pump();
@@ -161,11 +157,11 @@ void main() {
 
     await tester.tap(find.byTooltip('Toggle chat'));
     await tester.pumpAndSettle();
-    expect(find.text('Thinking…'), findsOneWidget);
+    expect(find.text('Thinking'), findsOneWidget);
     f.runs = [];
     await f.w.refresh();
     await tester.pumpAndSettle();
-    expect(find.text('Thinking…'), findsNothing);
+    expect(find.text('Thinking'), findsNothing);
     expect(find.text('Stop'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -414,7 +410,7 @@ void main() {
     ];
     await f.w.refresh();
     await tester.pumpAndSettle();
-    final bar = find.text('Thinking…');
+    final bar = find.text('Thinking');
     expect(bar, findsOneWidget);
     await pageFullScreen(true);
     expect(bar, findsNothing);

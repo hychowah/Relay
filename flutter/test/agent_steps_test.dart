@@ -307,6 +307,25 @@ void main() {
     });
   }
 
+  testWidgets('Latest answer shows as soon as what opened is far longer than '
+      'the panel, and leads back', (tester) async {
+    await open(
+      tester,
+      snapshot([for (var i = 0; i < 9; i++) read('t$i', 'note$i.md')]),
+      size: const Size(1200, 1500),
+    );
+    final latest = find.text('Latest answer');
+    expect(latest, findsNothing);
+    await tester.tap(find.text('Open all'));
+    await tester.pumpAndSettle();
+    expect(latest, findsOneWidget);
+    await tester.tap(latest);
+    await tester.pumpAndSettle();
+    expect(latest, findsNothing);
+    expect(find.text('Answer line 0'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'the text being read keeps its place as all steps hide and show',
     (tester) async {

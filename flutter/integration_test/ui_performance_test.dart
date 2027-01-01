@@ -95,11 +95,7 @@ void main() {
 
     // Typing in the composer, one character per frame: each frame handles a
     // keystroke, as the platform's text input delivers it.
-    final composer = find.byWidgetPredicate(
-      (widget) =>
-          widget is TextField &&
-          widget.decoration?.hintText == 'Ask Relay about your workspace…',
-    );
+    final composer = find.byKey(const ValueKey('message-box'));
     await tester.tap(composer);
     await settle();
     final input = tester.state<EditableTextState>(

@@ -91,7 +91,7 @@ void main() {
 
     await captureArea();
     expect(find.byType(RegionCapture), findsNothing);
-    expect(find.text('Screenshot · room-layout'), findsOneWidget);
+    expect(find.text('Screenshot'), findsOneWidget);
     // The picture flies to the composer, whose thumbnail shows once it lands.
     expect(find.byType(CaptureFlight), findsOneWidget);
     expect(tester.widget<Opacity>(thumbnail.first).opacity, 0);
@@ -194,7 +194,7 @@ void main() {
       );
       await settle(find.byTooltip('Remove screenshot'));
       await tester.pumpAndSettle();
-      final attached = find.text('Screenshot · room-layout');
+      final attached = find.text('Screenshot');
       expect(attached, findsOneWidget);
       await tester.tap(find.byTooltip('Toggle chat'));
       await tester.pumpAndSettle();
@@ -285,7 +285,7 @@ void main() {
       ];
       await f.w.refresh();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(enabled(), isFalse);
+      expect(find.byTooltip('Capture an area'), findsNothing);
       f.runs = [];
       await f.w.refresh();
       await tester.pump(const Duration(milliseconds: 100));
@@ -347,13 +347,13 @@ void main() {
     );
     await _settle(tester, find.byTooltip('Remove screenshot'));
     await tester.pumpAndSettle();
-    expect(find.text('Screenshot · room-layout'), findsOneWidget);
+    expect(find.text('Screenshot'), findsOneWidget);
     f.w.provider = {'supportsImageInput': true};
     await tester.enterText(find.byType(EditableText).first, 'What is this?');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect((f.sent!['capture'] as Json)['appId'], 'room-layout');
-    expect(find.text('Screenshot · room-layout'), findsNothing);
+    expect(find.text('Screenshot'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -369,11 +369,21 @@ void main() {
     );
     await _settle(tester, find.byTooltip('Remove screenshot'));
     await tester.pumpAndSettle();
+    expect(find.byTooltip('Screenshot of Room layout'), findsOneWidget);
     final ask = find.text(
-      'This model takes no pictures. Choose deepseek-flash, '
-      'Claude or OpenAI to send this image.',
+      'This model takes no pictures. Pick another model or remove the '
+      'screenshot.',
     );
     expect(ask, findsOneWidget);
+    // The message waits in the box meanwhile.
+    await tester.enterText(
+      find.byKey(const ValueKey('message-box')),
+      'What is this?',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(f.sent, isNull);
+    expect(find.text('What is this?'), findsOneWidget);
     f.w.provider = {'supportsImageInput': true};
     f.w.changed();
     await tester.pumpAndSettle();

@@ -179,7 +179,7 @@ class ConversationMessages extends StatelessWidget {
               if (turn.running && !stepRuns)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
-                  child: RelayWorking(turn.writing ? 'Working' : 'Thinking'),
+                  child: RelayWorking(betweenSteps(turn)),
                 ),
               if (latestRun case final run? when run.placed)
                 ReplyProject(workspace, run),
@@ -288,35 +288,11 @@ class ConversationMessages extends StatelessWidget {
         );
       },
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // One selection for the whole chat, rather than a SelectableText per
-        // block: in this reversed list SelectableText moves a drag's start
-        // the wrong way as the list scrolls, and one selection can run across
-        // messages and tool calls.
-        Positioned.fill(child: SelectionArea(child: list)),
-        AnimatedBuilder(
-          animation: controller,
-          builder: (context, _) =>
-              controller.positions.length == 1 && controller.offset > 200
-              ? Positioned(
-                  bottom: 8,
-                  right: 16,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => controller.animateTo(
-                      0,
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOut,
-                    ),
-                    icon: const Icon(Icons.arrow_downward, size: 14),
-                    label: const Text('Latest answer'),
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-      ],
-    );
+    // One selection for the whole chat, rather than a SelectableText per
+    // block: in this reversed list SelectableText moves a drag's start the
+    // wrong way as the list scrolls, and one selection can run across messages
+    // and tool calls.
+    return _LatestAnswer(controller, child: SelectionArea(child: list));
   }
 
   Widget _welcome(BuildContext context) {
@@ -648,4 +624,71 @@ class SourceCodeBuilder extends MarkdownElementBuilder {
       ),
     );
   }
+}
+
+/// The chat's [child] list, with a button back to its end once the user is far
+/// from it, by scrolling or because something large opened.
+class _LatestAnswer extends StatefulWidget {
+  const _LatestAnswer(this.messages, {required this.child});
+  final ScrollController messages;
+  final Widget child;
+  @override
+  State<_LatestAnswer> createState() => _LatestAnswerState();
+}
+
+class _LatestAnswerState extends State<_LatestAnswer> {
+  ScrollController get messages => widget.messages;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      // The controller tells of scrolling only, not of a list that grew.
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (_) {
+          setState(() {});
+          return false;
+        },
+        child: widget.child,
+      ),
+      Positioned(
+        bottom: 4,
+        left: 0,
+        right: 0,
+        child: Center(
+          child: AnimatedBuilder(
+            animation: messages,
+            builder: (context, _) =>
+                messages.positions.length == 1 && messages.offset > 200
+                ? _button(Theme.of(context))
+                : const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _button(ThemeData theme) => OutlinedButton(
+    onPressed: () => messages.animateTo(
+      0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    ),
+    style: OutlinedButton.styleFrom(
+      backgroundColor: theme.colorScheme.surface,
+      foregroundColor: theme.colorScheme.onSurface,
+      side: BorderSide(color: theme.colorScheme.outlineVariant),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      elevation: 2,
+      visualDensity: VisualDensity.standard,
+      minimumSize: Size(
+        132,
+        theme.platform == TargetPlatform.android ? 44 : 36,
+      ),
+    ),
+    child: const Text(
+      'Latest answer',
+      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+    ),
+  );
 }

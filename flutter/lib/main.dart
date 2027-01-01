@@ -20,6 +20,7 @@ import 'android_screen_notes.dart';
 import 'area_capture.dart';
 import 'back_swipe.dart';
 import 'chat_dock.dart';
+import 'chat_composer.dart';
 import 'chat_panel.dart';
 import 'desktop_bar.dart';
 import 'page_press.dart';

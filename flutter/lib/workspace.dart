@@ -268,7 +268,7 @@ class Workspace extends ChangeNotifier {
   WorkspaceTab? get focusedPage => pageShown ? active : null;
   WorkspaceTab? get screenPage => _commandId == null ? focusedPage : null;
   void _recordFocus() => recorder.focus(focusedPage?.appId, focusedPage?.id);
-  String? conversationId, error, status, _commandId;
+  String? conversationId, error, _commandId;
   bool sending = false, _polling = false, _disposed = false;
   int _manualRevision = 0;
   int presentations = 0;
@@ -1399,7 +1399,6 @@ class Workspace extends ChangeNotifier {
     draftEffort = null;
     snapshot = null;
     _snapshotText = null;
-    status = null;
     error = null;
     // A new chat is not polled, so no later poll would clear this.
     pollError = null;
@@ -1496,15 +1495,6 @@ class Workspace extends ChangeNotifier {
       );
       selectedBotId = next.conversation?.botId;
       project = next.conversation?.project;
-      final tool = next.tools
-          .where((tool) => tool.status == 'running')
-          .lastOrNull;
-      final progress = tool?.progress ?? [];
-      status = running == null
-          ? null
-          : progress.isNotEmpty
-          ? progress.last['message'] as String?
-          : tool?.name ?? 'Thinking…';
       pollError = null;
       changed();
       for (final command in next.commands) {
@@ -1521,7 +1511,6 @@ class Workspace extends ChangeNotifier {
         conversationId = null;
         snapshot = null;
         _snapshotText = null;
-        status = null;
         await saveConversation(null);
         // Polling stops here, so nothing would clear a poll error.
         error = e.toString();

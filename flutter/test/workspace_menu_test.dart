@@ -530,11 +530,7 @@ void main() {
     await tester.pumpAndSettle();
     // Typed just before, so its 300 ms save has not run yet.
     await tester.enterText(
-      find.byWidgetPredicate(
-        (w) =>
-            w is TextField &&
-            w.decoration?.hintText == 'Ask Relay about your workspace…',
-      ),
+      find.byKey(const ValueKey('message-box')),
       'Unsent words',
     );
     // A change the workspace has not saved yet.

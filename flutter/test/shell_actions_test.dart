@@ -422,11 +422,7 @@ void main() {
       expect(find.text('Old draft'), findsNothing);
 
       await tester.enterText(
-        find.byWidgetPredicate(
-          (w) =>
-              w is TextField &&
-              w.decoration?.hintText == 'Ask Relay about your workspace…',
-        ),
+        find.byKey(const ValueKey('message-box')),
         'Unsent words',
       );
       await tester.tap(find.byTooltip('Conversation options'));

@@ -87,16 +87,12 @@ void main() {
     expect(find.text('“the desk”'), findsOneWidget);
 
     await tester.tap(
-      find.byTooltip(
-        'The agent can see this page when needed. Click to exclude.',
-      ),
+      find.byTooltip('Relay can see this page. Click to leave it out.'),
     );
     await tester.pumpAndSettle();
     await tapField();
     expect(page.selectionRefreshes, 1);
-    await tester.tap(
-      find.byTooltip('Current page excluded. Click to include.'),
-    );
+    await tester.tap(find.byTooltip('Click to let Relay see this page.'));
     await tester.pumpAndSettle();
 
     f.w
@@ -185,6 +181,7 @@ void main() {
     // Edited while the server takes the message: the edit stays.
     f.holdSnapshot = Completer();
     await tester.enterText(_composer, 'Hello');
+    await tester.pump();
     await tester.tap(send);
     await tester.pump();
     await tester.enterText(_composer, 'Hello again');
@@ -203,8 +200,4 @@ void main() {
 }
 
 /// The chat's message field.
-final _composer = find.byWidgetPredicate(
-  (w) =>
-      w is TextField &&
-      w.decoration?.hintText == 'Ask Relay about your workspace…',
-);
+final _composer = find.byKey(const ValueKey('message-box'));

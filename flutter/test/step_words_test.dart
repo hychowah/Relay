@@ -5,6 +5,46 @@ import 'package:relay_flutter/step_words.dart';
 
 import 'support/fixture.dart' show apps;
 
+ConversationSnapshot snapshotOf(
+  List<Json> tools, {
+  String run = 'completed',
+  List<Json> commands = const [],
+  bool answered = false,
+}) => ConversationSnapshot.fromJson({
+  'messages': [
+    {
+      'id': 'ask',
+      'role': 'user',
+      'text': 'Ask',
+      'createdAt': '2026-12-09T08:00:00Z',
+    },
+    if (answered)
+      {
+        'id': 'answer',
+        'role': 'assistant',
+        'text': 'Answer',
+        'createdAt': '2026-12-09T08:00:59Z',
+      },
+  ],
+  'runs': [
+    {'id': 'run', 'status': run, 'startedAt': '2026-12-09T08:00:00Z'},
+  ],
+  'tools': [
+    for (final (index, tool) in tools.indexed)
+      {
+        'id': 'tool$index',
+        'runId': 'run',
+        'status': 'completed',
+        'createdAt': '2026-12-09T08:00:0${index + 1}Z',
+        ...tool,
+      },
+  ],
+  'commands': [
+    for (final command in commands)
+      {'runId': 'run', 'deviceId': 'd', 'tabId': 't', ...command},
+  ],
+});
+
 /// The steps of a reply with [tools] and [commands], in words.
 List<(StepStatus, StepWords)> words(
   List<Json> tools, {
@@ -12,40 +52,12 @@ List<(StepStatus, StepWords)> words(
   List<Json> commands = const [],
   bool answered = false,
 }) {
-  final snapshot = ConversationSnapshot.fromJson({
-    'messages': [
-      {
-        'id': 'ask',
-        'role': 'user',
-        'text': 'Ask',
-        'createdAt': '2026-12-09T08:00:00Z',
-      },
-      if (answered)
-        {
-          'id': 'answer',
-          'role': 'assistant',
-          'text': 'Answer',
-          'createdAt': '2026-12-09T08:00:59Z',
-        },
-    ],
-    'runs': [
-      {'id': 'run', 'status': run, 'startedAt': '2026-12-09T08:00:00Z'},
-    ],
-    'tools': [
-      for (final (index, tool) in tools.indexed)
-        {
-          'id': 'tool$index',
-          'runId': 'run',
-          'status': 'completed',
-          'createdAt': '2026-12-09T08:00:0${index + 1}Z',
-          ...tool,
-        },
-    ],
-    'commands': [
-      for (final command in commands)
-        {'runId': 'run', 'deviceId': 'd', 'tabId': 't', ...command},
-    ],
-  });
+  final snapshot = snapshotOf(
+    tools,
+    run: run,
+    commands: commands,
+    answered: answered,
+  );
   final names = StepNames([
     for (final app in apps) WorkspaceApp.fromJson(app),
   ], snapshot.tools);
@@ -294,5 +306,41 @@ void main() {
     final cut = words(tools, run: 'cancelled').last.$2;
     expect(line(cut), 'Using Room layout | Stopped before it finished');
     expect(cut.problem, isFalse);
+  });
+
+  test('one line says what Relay does now', () {
+    String line(List<Json> tools, {String run = 'running'}) => workingWords([
+      for (final app in apps) WorkspaceApp.fromJson(app),
+    ], snapshotOf(tools, run: run));
+    const running = {'status': 'running', 'output': null};
+    final inspect = call('room-layout', 'layout.inspect', {});
+    expect(line([]), 'Thinking');
+    expect(
+      line([
+        {
+          ...call('files', 'files.read', {'path': '/n/room-notes.md'}),
+          ...running,
+        },
+      ]),
+      'Reading room-notes.md',
+    );
+    expect(
+      line([
+        {...inspect, ...running},
+      ]),
+      'Using Room layout',
+    );
+    expect(
+      line([
+        {
+          ...inspect,
+          ...running,
+          'progress': [
+            {'message': 'Inspecting the work zone'},
+          ],
+        },
+      ]),
+      'Using Room layout: Inspecting the work zone',
+    );
   });
 }

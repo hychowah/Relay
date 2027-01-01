@@ -29,6 +29,296 @@ Map<String, String> effortNames(Json provider) {
   };
 }
 
+/// The saved or default model of each provider that has a key, which the user
+/// can switch to without the settings dialog.
+Future<List<Json>> _modelChoices(RelayApi api) async {
+  final settings = await Future.wait([
+    for (final mode in providerNames.keys)
+      if (mode != 'fixture') api.providerSettings(mode),
+  ]);
+  return [
+    for (final choice in settings)
+      if (choice['hasKey'] == true && choice['model'] is String) choice,
+  ];
+}
+
+/// Makes [settings]' model the one that answers, in every chat.
+Future<void> _useModel(Workspace w, Json settings) async {
+  await w.api.saveProvider({
+    for (final key in ['mode', 'model', 'reasoningEffort']) key: ?settings[key],
+  });
+  await w.loadConfig();
+}
+
+/// The button that names the chat's model, and its menu: the model, its
+/// thinking effort and how long answers are. [onSettings] opens the dialog for
+/// other models and keys.
+class ModelMenu extends StatefulWidget {
+  const ModelMenu(
+    this.workspace,
+    this.controller, {
+    super.key,
+    required this.onSettings,
+  });
+  final Workspace workspace;
+  final MenuController controller;
+  final VoidCallback onSettings;
+  @override
+  State<ModelMenu> createState() => _ModelMenuState();
+}
+
+class _ModelMenuState extends State<ModelMenu> {
+  List<Json> _choices = [];
+  bool _failed = false;
+  Workspace get w => widget.workspace;
+
+  Future<void> _load() async {
+    try {
+      final choices = await _modelChoices(w.api);
+      if (mounted) {
+        setState(() {
+          _choices = choices;
+          _failed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _change(Future<void> Function() change) async {
+    try {
+      await change();
+    } catch (e) {
+      w.error = e.toString();
+      w.changed();
+    }
+  }
+
+  String get _label => [
+    w.provider['model'] as String? ?? 'Choose model',
+    if (w.provider['supportsReasoningEffort'] == true)
+      switch (w.effort) {
+        null || 'inherit' || 'default' => null,
+        'none' => 'thinking off',
+        final effort =>
+          '${(effortNames(w.provider)[effort] ?? effort).toLowerCase()} effort',
+      },
+    if (w.responseStyle != 'standard') w.responseStyle,
+  ].nonNulls.join(', ');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final small = TextStyle(
+      fontSize: 12,
+      height: 18 / 12,
+      color: colors.onSurfaceVariant,
+    );
+    return MenuAnchor(
+      controller: widget.controller,
+      animated: !MediaQuery.disableAnimationsOf(context),
+      onOpen: _load,
+      builder: (context, controller, _) => TextButton(
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        style: TextButton.styleFrom(
+          foregroundColor: colors.onSurfaceVariant,
+          padding: const EdgeInsets.all(6),
+          visualDensity: VisualDensity.standard,
+          minimumSize: Size(
+            0,
+            theme.platform == TargetPlatform.android ? 44 : 32,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            Flexible(
+              child: Text(
+                _label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, letterSpacing: 0),
+              ),
+            ),
+            const Icon(Icons.expand_more, size: 14),
+          ],
+        ),
+      ),
+      menuChildren: [
+        for (final choice in _shown)
+          MenuItemButton(
+            closeOnActivate: false,
+            trailingIcon: _current(choice)
+                ? Icon(Icons.check, size: 16, color: colors.primary)
+                : null,
+            onPressed: w.busy || _current(choice)
+                ? null
+                : () => _change(() => _useModel(w, choice)),
+            child: Semantics(
+              selected: _current(choice),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      choice['model'] as String,
+                      style: _current(choice)
+                          ? TextStyle(color: colors.onSurface)
+                          : null,
+                    ),
+                    if (providerNames[choice['mode']] case final provider?)
+                      Text(provider, style: small),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (_failed)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text('Could not load your other models.', style: small),
+          ),
+        MenuItemButton(
+          onPressed: widget.onSettings,
+          child: const Text('Other models and keys…'),
+        ),
+        const Divider(height: 12),
+        if (w.provider['supportsReasoningEffort'] == true)
+          _Choices(
+            'Thinking effort',
+            {'inherit': 'Connection default', ...effortNames(w.provider)},
+            chosen: w.effort ?? 'inherit',
+            onChosen: w.busy
+                ? null
+                : (effort) => _change(
+                    () => w.changeEffort(effort == 'inherit' ? null : effort),
+                  ),
+          ),
+        _Choices(
+          'Answer length',
+          const {
+            'quick': 'Quick',
+            'standard': 'Standard',
+            'detailed': 'Detailed',
+          },
+          chosen: w.responseStyle,
+          onChosen: (style) {
+            w
+              ..responseStyle = style
+              ..changed();
+          },
+        ),
+        if (w.busy)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Text(
+              'Model and effort can change once Relay is done.',
+              style: small,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The models to choose from, the current one among them at once, before the
+  /// others are known.
+  List<Json> get _shown => [
+    if (w.provider['model'] is String && !_choices.any(_current)) w.provider,
+    ..._choices,
+  ];
+
+  bool _current(Json choice) =>
+      choice['model'] == w.provider['model'] &&
+      choice['mode'] == w.provider['mode'];
+}
+
+/// A few choices side by side under their name, one of them [chosen].
+class _Choices extends StatelessWidget {
+  const _Choices(
+    this.name,
+    this.names, {
+    required this.chosen,
+    required this.onChosen,
+  });
+  final String name;
+  final Map<String, String> names;
+  final String chosen;
+  final ValueChanged<String>? onChosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text(
+            name,
+            style: TextStyle(
+              fontSize: 12,
+              height: 18 / 12,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          Container(
+            width: 280,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: theme.hoverColor,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Wrap(
+              children: [
+                for (final MapEntry(key: id, value: label) in names.entries)
+                  Semantics(
+                    selected: id == chosen,
+                    child: TextButton(
+                      onPressed: onChosen == null ? null : () => onChosen!(id),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.onSurface,
+                        backgroundColor: id == chosen
+                            ? colors.surface
+                            : Colors.transparent,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        visualDensity: VisualDensity.standard,
+                        minimumSize: Size(
+                          0,
+                          theme.platform == TargetPlatform.android ? 44 : 30,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: id == chosen
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class ProviderSettings extends StatefulWidget {
   const ProviderSettings({super.key, required this.workspace});
   final Workspace workspace;
@@ -103,14 +393,12 @@ class _ProviderSettingsState extends State<ProviderSettings> {
       error = null;
     });
     try {
-      await api.saveProvider({
-        'mode': settings!['mode'],
-        'model': settings!['model'],
+      await _useModel(widget.workspace, {
+        ...settings!,
         'reasoningEffort': effort
             ? settings!['reasoningEffort'] ?? 'default'
             : 'default',
       });
-      await widget.workspace.loadConfig();
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() => error = e.toString());

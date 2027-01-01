@@ -51,7 +51,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(
-        find.byTooltip('Current page included. Click to exclude.'),
+        find.byTooltip('Relay can see this page. Click to leave it out.'),
       );
       await tester.pump();
       expect(f.w.includeContext, isFalse);
@@ -361,25 +361,25 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    Finder checked(String item) => find.descendant(
-      of: find.widgetWithText(MenuItemButton, item),
-      matching: find.byIcon(Icons.check),
+    Finder checked(String item) => find.byWidgetPredicate(
+      (w) =>
+          w is Semantics &&
+          w.properties.selected == true &&
+          w.child is TextButton &&
+          ((w.child! as TextButton).child! as Text).data == item,
     );
-    await tester.tap(find.text('Thinking'));
+    await tester.tap(find.text('gpt-6.1-terra'));
     await tester.pumpAndSettle();
-    expect(find.text('THINKING EFFORT'), findsOneWidget);
+    expect(find.text('Thinking effort'), findsOneWidget);
     expect(find.text('Medium'), findsOneWidget);
     expect(checked('Connection default'), findsOneWidget);
     expect(checked('Extra high'), findsNothing);
     await tester.tap(find.text('Extra high'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Response style: standard'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Quick'));
     await tester.pumpAndSettle();
     expect((f.w.responseStyle, f.w.draftEffort), ('quick', 'xhigh'));
-    await tester.tap(find.text('Extra high'));
-    await tester.pumpAndSettle();
+    expect(find.text('gpt-6.1-terra, extra high effort, quick'), findsOne);
     expect(checked('Connection default'), findsNothing);
     expect(checked('Extra high'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -390,7 +390,7 @@ void main() {
     f.failSnapshot = true;
     f.w.changed();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Thinking'));
+    await tester.tap(find.textContaining('gpt-6.1-terra'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Low'));
     await tester.pumpAndSettle();
@@ -421,8 +421,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       f.w.recorder.start();
-      // The model button opens the provider settings.
+      // The model menu leads to the provider settings.
       await tester.tap(find.text('DeepSeek'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Other models and keys…'));
       await tester.pumpAndSettle();
       expect(find.byType(ProviderSettings), findsOneWidget);
       expect(
@@ -447,10 +449,11 @@ void main() {
       // A send waiting for the server.
       f.holdSnapshot = Completer();
       await tester.enterText(composer, 'Hello');
+      await tester.pump();
       await tester.tap(find.byTooltip('Send message'));
       await settle();
       expect(f.w.sending, isTrue);
-      expect(find.byTooltip('Stop response'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Stop'), findsOneWidget);
       expect(enabled(Icons.history_rounded), isFalse);
       expect(enabled(Icons.edit_square), isFalse);
       f.runs = [
@@ -461,10 +464,10 @@ void main() {
       await settle();
       // A reply running after the send leaves them usable.
       expect((f.w.sending, f.w.busy), (false, true));
-      expect(find.byTooltip('Stop response'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Stop'), findsOneWidget);
       expect(enabled(Icons.history_rounded), isTrue);
       expect(enabled(Icons.edit_square), isTrue);
-      await tester.tap(find.byTooltip('Stop response'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Stop'));
       await settle();
       expect(
         f.w.recorder.events.where((e) => e['name'] == 'stop reply'),
@@ -654,31 +657,22 @@ void main() {
     final page = f.pages.last;
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    final included = find.byTooltip('Current page included. Click to exclude.');
-    final excluded = find.byTooltip('Current page excluded. Click to include.');
+    final included = find.byTooltip(
+      'Relay can see this page. Click to leave it out.',
+    );
+    final excluded = find.byTooltip('Click to let Relay see this page.');
     final capture = find.byTooltip('Capture an area');
     final colors = Theme.of(tester.element(included)).colorScheme;
-    Color? shade(Finder chip) =>
-        (tester
-                    .widget<Container>(
-                      find
-                          .descendant(
-                            of: chip,
-                            matching: find.byType(Container),
-                          )
-                          .first,
-                    )
-                    .decoration
-                as BoxDecoration)
-            .color;
+    Color? shade(Finder chip) => tester
+        .widget<Material>(
+          find.descendant(of: chip, matching: find.byType(Material)).first,
+        )
+        .color;
     Finder inChip(Finder chip, Finder child) =>
         find.descendant(of: chip, matching: child);
 
     expect(inChip(included, find.text('“selected passage”')), findsOneWidget);
-    expect(
-      inChip(included, find.byIcon(Icons.check_circle_outline)),
-      findsOneWidget,
-    );
+    expect(inChip(included, find.byIcon(Icons.check)), findsOneWidget);
     expect(shade(included), colors.primaryContainer);
     // The page cannot be captured yet.
     expect(capture, findsNothing);
@@ -693,10 +687,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.w.includeContext, isFalse);
     expect(included, findsNothing);
-    expect(
-      inChip(excluded, find.byIcon(Icons.add_circle_outline)),
-      findsOneWidget,
-    );
+    expect(inChip(excluded, find.byIcon(Icons.add)), findsOneWidget);
     expect(shade(excluded), Colors.transparent);
     await tester.tap(excluded);
     await tester.pumpAndSettle();
@@ -736,7 +727,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    expect(find.text('Thinking'), findsNothing);
+    await tester.tap(find.text('DeepSeek'));
+    await tester.pumpAndSettle();
+    expect(find.text('Answer length'), findsOneWidget);
+    expect(find.text('Thinking effort'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
 
     f.w
       ..provider = {'model': 'DeepSeek', 'supportsReasoningEffort': true}
@@ -749,12 +745,12 @@ void main() {
       ..changed();
     // The spinner of a running reply never settles.
     await tester.pump();
-    await tester.tap(find.widgetWithText(TextButton, 'Thinking'));
+    await tester.tap(find.text('DeepSeek'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(
       tester
-          .widget<MenuItemButton>(find.widgetWithText(MenuItemButton, 'High'))
+          .widget<TextButton>(find.widgetWithText(TextButton, 'High'))
           .onPressed,
       isNull,
     );
@@ -763,8 +759,4 @@ void main() {
 }
 
 /// The chat's message field.
-final composer = find.byWidgetPredicate(
-  (w) =>
-      w is TextField &&
-      w.decoration?.hintText == 'Ask Relay about your workspace…',
-);
+final composer = find.byKey(const ValueKey('message-box'));

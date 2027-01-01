@@ -113,6 +113,23 @@ StepWords describeStep(TurnStep step, StepNames names) {
   );
 }
 
+/// What a running [turn] does while none of its steps runs.
+String betweenSteps(ResponseTurn turn) => turn.writing ? 'Working' : 'Thinking';
+
+/// What Relay does now, in one line for where no steps show: the running step
+/// with the app's progress message, or that Relay thinks or writes.
+String workingWords(List<WorkspaceApp> apps, ConversationSnapshot? snapshot) {
+  final turn = snapshot == null ? null : responseTurns(snapshot).lastOrNull;
+  if (turn == null || !turn.running) return 'Thinking';
+  final step = turn.steps
+      .where((step) => step.status == StepStatus.running)
+      .lastOrNull;
+  if (step == null) return betweenSteps(turn);
+  final words = describeStep(step, StepNames(apps, snapshot!.tools));
+  final progress = _text(step.tool?.progress?.lastOrNull?['message']);
+  return ['${words.verb} ${words.object}', ?progress].join(': ');
+}
+
 /// The words of one kind of step: what it does now, did, and "could not" do.
 class _Said {
   const _Said(

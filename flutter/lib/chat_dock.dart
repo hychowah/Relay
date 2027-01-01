@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'step_words.dart';
 import 'workspace.dart';
 import 'workspace_style.dart';
 
@@ -251,7 +252,7 @@ class ChatDock extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    w.status ?? 'Working…',
+                    workingWords(w.apps, w.snapshot),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 13),

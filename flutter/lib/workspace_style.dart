@@ -52,9 +52,11 @@ ThemeData workspaceTheme(Brightness brightness) =>
 /// The chat panel's theme: the workspace's with darker muted text, and with
 /// these further colours, for the panel alone; the dialogs it opens keep the
 /// workspace's ([showWorkspaceDialog]). Connected apps get
-/// [workspaceTheme]'s ([appTheme]). A stronger line is outlineVariant, the
-/// square behind a step's icon secondaryContainer, and words for a failure
-/// error.
+/// [workspaceTheme]'s ([appTheme]). A stronger line is outlineVariant, a
+/// control's edge secondary, the square behind a step's icon
+/// secondaryContainer, the message box surfaceContainerLowest, words for a
+/// failure error, and the quiet fill of a track or a disabled button
+/// hoverColor.
 ThemeData agentPanelTheme(Brightness brightness) =>
     brightness == Brightness.dark ? _panelDark : _panelLight;
 
@@ -77,6 +79,9 @@ final _panelLight = _panelTheme(
   edge: const Color(0xffc9d1cb),
   chip: const Color(0xffe4ebe6),
   bad: const Color(0xffa33a22),
+  control: const Color(0xff8a9690),
+  hover: const Color(0xffedf0ec),
+  box: const Color(0xffffffff),
 );
 final _panelDark = _panelTheme(
   Brightness.dark,
@@ -84,6 +89,9 @@ final _panelDark = _panelTheme(
   edge: const Color(0xff45514c),
   chip: const Color(0xff2c3834),
   bad: const Color(0xfff0a08c),
+  control: const Color(0xff6b7872),
+  hover: const Color(0xff2a3330),
+  box: const Color(0xff141917),
 );
 
 ThemeData _panelTheme(
@@ -92,6 +100,9 @@ ThemeData _panelTheme(
   required Color edge,
   required Color chip,
   required Color bad,
+  required Color control,
+  required Color hover,
+  required Color box,
 }) {
   final palette = brightness == Brightness.dark ? _dark : _light;
   final theme = _theme(brightness, (
@@ -107,8 +118,11 @@ ThemeData _panelTheme(
     failed: palette.failed,
   ));
   return theme.copyWith(
+    hoverColor: hover,
     colorScheme: theme.colorScheme.copyWith(
       outlineVariant: edge,
+      secondary: control,
+      surfaceContainerLowest: box,
       secondaryContainer: chip,
       error: bad,
     ),

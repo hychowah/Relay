@@ -21,7 +21,15 @@ a private [test case](#test-cases) of it, forwarding, Markdown with equations
 and citations, saved sources with their revisions and highlights,
 checkpoints and app search. Desktop chat width is saved, and chat can fill the
 window on its own (chat-only mode); phones use an overlay, and while it is
-closed a slim progress line with Stop shows only while the agent works.
+closed a slim progress line with Stop shows what the agent does, only while it
+works.
+
+The button under the message box names the model that answers. Press it to
+switch to another provider that has a key, for every chat, or to set how hard
+the model thinks and how long its answers are. You can write your next message
+while Relay works; it stays in the box until you send it. **Stop** or Escape
+ends the reply. A chip in the box shows the page that goes with your message;
+press it to leave the page out.
 
 Above each answer, Relay lists the steps it took, such as the page it read or
 the files it searched, each with its result. Press a step for what it was given
@@ -651,12 +659,13 @@ Relay skips a changed or hidden view, a page where it detects a password
 field and a page it cannot check, including unreadable embedded frames.
 The check cannot see inside closed shadow roots. Older apps without the screen check can still share text.
 
-Use **Capture an area** beside the model picker, then drag over the active tab
+Use **Capture an area** beside Send, then drag over the active tab
 itself; chat stays open on desktop. Releasing the drag flashes the area like a
-camera, and the picture flies into the composer, attached for the next
+camera, and the picture flies into the message box, attached for the next
 question. With Reduce Motion it attaches at once. Escape or **Cancel** leaves
 the tab unchanged. Image input works with Claude, OpenAI and `deepseek-flash`;
-`deepseek-v4-pro` takes no pictures. The service keeps a sent screenshot with
+`deepseek-v4-pro` takes no pictures, so Send waits until you pick another model
+or remove the screenshot. The service keeps a sent screenshot with
 its message, so reopening the chat shows it again; Trash
 hides it and the 24-hour Trash cleanup deletes it with the conversation.
 
