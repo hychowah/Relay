@@ -41,6 +41,7 @@ void main() {
     List<Json> replies = const [reply],
     Json run = const {'status': 'completed'},
     Json model = const {'model': 'deepseek-flash', 'supportsImageInput': true},
+    List<Json> rewrites = const [],
     Size size = const Size(1200, 800),
   }) async {
     final f = Fixture();
@@ -50,6 +51,7 @@ void main() {
       ..provider = model
       ..snapshot = ConversationSnapshot.fromJson({
         'messages': [asked, ...replies],
+        'memoryRewrites': rewrites,
         'runs': [
           {'id': 'run', 'startedAt': '2026-12-09T08:00:00Z', ...run},
         ],
@@ -83,6 +85,30 @@ void main() {
         {...reply, 'id': 'first', 'text': 'Let me look.'},
         reply,
       ],
+      rewrites: [
+        {
+          'proposalId': 'p',
+          'runId': 'run',
+          'owner': 'Shared',
+          'key': 'depth',
+          'before': '90 cm',
+          'proposed': {'content': 'The desk is 80 cm.', 'words': 'the desk'},
+        },
+      ],
+    );
+    // A memory change to approve stands between the answer and its row, and is
+    // no part of the answer.
+    expect(
+      tester.getRect(find.text('Update this memory?')).top,
+      greaterThan(
+        tester
+            .getRect(find.textContaining('80 cm deep', findRichText: true))
+            .bottom,
+      ),
+    );
+    expect(
+      tester.getRect(find.text('Approve')).bottom,
+      lessThan(tester.getRect(find.byTooltip('Copy answer')).top),
     );
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
