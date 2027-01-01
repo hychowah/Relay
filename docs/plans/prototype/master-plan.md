@@ -102,7 +102,7 @@ Open items only.
   style; the Remembered line and its Undo; earlier and planned
   values in the Memory dialog; review, approve and dismiss memory rewrites; **This was wrong**.
 - Mac, Windows, Android: a project's button, when Relay chose and when the user
-  did, a reply's project and **Wrong project**, and a project's screen, page and
+  did, a reply's project and its correction, and a project's screen, page and
   suggestion card (R09).
 - Mac: Spotify and YouTube video load after a restart or new build.
 - Mac: bug recordings omit keys typed in password fields.

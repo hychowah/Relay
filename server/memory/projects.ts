@@ -143,7 +143,7 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
       const project = String(input.project).trim() ? named(input.project) : null;
       const words = plain(String(input.earlier ?? ""));
       if (words) {
-        const button = "Ask the user to press Wrong project under the reply to that message";
+        const button = "Ask the user to press the project button under the reply to that message";
         if (!project) throw new MemoryError("invalid", `${button} and to choose No project.`);
         if (!saidIn(run, project)) throw new MemoryError("invalid", `The user's latest message does not name ${project.name}. Ask them which project the earlier message was for.`);
         const { messages, runs, tools } = host.chat(run.conversationId)!;
@@ -163,7 +163,7 @@ export function agentProjects(host: MemoryHost, store: ProjectStore, memories: M
         return { project: project.name, moved: elsewhere.length > 0, sourceMessageId: meant.messageId };
       }
       if (run.projectBy === "agent" && (project?.id ?? null) !== (run.projectId ?? null))
-        throw new MemoryError("conflict", "You already settled this message's project, and a message has one. Ask the user to send what is for another project in a message of its own or, if you settled it wrongly, to press Wrong project under your reply.");
+        throw new MemoryError("conflict", "You already settled this message's project, and a message has one. Ask the user to send what is for another project in a message of its own or, if you settled it wrongly, to press the project button under your reply.");
       store.place(run.id, project?.id ?? null, "agent");
       return { project: project?.name ?? null };
     },

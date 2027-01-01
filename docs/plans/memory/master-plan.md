@@ -66,7 +66,7 @@ In order; 7 and 8 can run side by side. Each leaves `main` releasable.
 - Undo keeps the value privately, for tests only, with **Forget for good**
   beside it.
 - An undone value goes with its chat, unless a test uses it, and so does one
-  that **Wrong project** took out without a new place.
+  taken out without a new place when a reply's project was corrected.
 - All chats are kept, so that every value can be traced to its source. They
   take little room, and automatic clean-up of chats is off in live Relay: a
   chat goes only when the user deletes it. What other chats looked up in it
