@@ -22,6 +22,7 @@ import 'back_swipe.dart';
 import 'chat_dock.dart';
 import 'chat_composer.dart';
 import 'chat_panel.dart';
+import 'conversation_list.dart';
 import 'desktop_bar.dart';
 import 'page_press.dart';
 import 'page_stack.dart';
@@ -430,6 +431,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.saveDraft,
   );
   late final folds = StepFolds();
+  late final conversations = ConversationList(w);
   late final actions = ShellActions(
     context,
     w,
@@ -547,6 +549,7 @@ class _RelayShellState extends State<RelayShell> {
     widget.app.tabMemory?.dispose();
     chat.dispose();
     folds.dispose();
+    conversations.dispose();
     search.dispose();
     layout.dispose();
     capture.dispose();
@@ -638,6 +641,7 @@ class _RelayShellState extends State<RelayShell> {
       w,
       layout,
       search,
+      conversations,
       child: Scaffold(
         // On a phone the keyboard slides over the page (see KeyboardOverPage).
         resizeToAvoidBottomInset: widget.app.phoneBar == null,
@@ -744,6 +748,7 @@ class _RelayShellState extends State<RelayShell> {
                 _selectedConversation,
                 _newConversation,
                 folds: folds,
+                conversations: conversations,
                 downloads: widget.app.downloads,
               ),
             );

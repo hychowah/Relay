@@ -72,8 +72,8 @@ new tab, as Ctrl does on a keyboard, and a copy button at the box's end copies
 its text, such as the page's address. **Tools** holds the page's own Record,
 Report, Back, Forward, VPN and Reload at the foot, with the workspace menu
 above them as tiles that all sit in the lower half of the screen; Appearance
-and Tabs open their settings inside the sheet. Android's back gesture closes the tab search
-or chat when one is open, then goes back to the Browser page before, or one
+and Tabs open their settings inside the sheet. Android's back gesture closes the tab search,
+the list of conversations or the chat when one is open, then goes back to the Browser page before, or one
 step back inside a connected app that supports it; with nothing to go back to,
 it leaves Relay as usual.
 
@@ -83,6 +83,14 @@ as a new message, with the page as it is now and the screenshot it had; **Try
 again** does so for an answer that was stopped or failed. Both are off for a
 question whose screenshot was sent without its page, because Relay did not save
 which app that came from.
+
+Your conversations are listed beside the chat where it is wide enough, as in
+chat-only mode, and otherwise over it, behind the clock button. Search looks
+through titles and messages. **Move to Trash** takes a second, red press, there
+or in the conversation's options; **Undo** brings the conversation back, and
+Trash keeps it for 24 hours. A new conversation shows your last three, where
+the list is not beside it, and, while the open page goes along, questions about
+it that are sent as you press them.
 
 ## Projects
 
@@ -94,7 +102,7 @@ is separate from a bot: chats with different bots can share one.
   one's project, and changes when it is clearly about another. When Relay cannot
   tell which project a decision is for, it asks and saves nothing.
 - **Your choice** in the button's menu holds for the whole chat, old messages
-  too, and Relay never changes it. The button is then filled. The menu also
+  too, and Relay never changes it. The button is then in colour. The menu also
   creates a project or opens its screen; **Workspace menu → Projects** lists
   them all.
 - The project's name under a reply is a button: press it to put the reply in the

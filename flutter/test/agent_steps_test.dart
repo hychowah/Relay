@@ -109,6 +109,8 @@ void main() {
     await tester.tap(said('Read room.md'));
     await tester.pumpAndSettle();
     expect(find.text('/notes/room.md'), findsOneWidget);
+    await tester.ensureVisible(find.text('Copy raw data'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Copy raw data'));
     await tester.pump();
     expect(copied, contains('"operation": "files.read"'));
@@ -232,12 +234,6 @@ void main() {
         Theme.of(tester.element(inside)).colorScheme.onSurfaceVariant;
     final own = workspaceTheme(Brightness.light).colorScheme.onSurfaceVariant;
     expect(muted(said('Read room.md')), isNot(own));
-
-    await tester.tap(find.byTooltip('Conversation history'));
-    await tester.pumpAndSettle();
-    expect(muted(find.byType(TextField).last), own);
-    Navigator.of(tester.element(find.byType(TextField).last)).pop();
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Review changes'));
     await tester.pumpAndSettle();

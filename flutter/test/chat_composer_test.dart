@@ -270,7 +270,7 @@ void main() {
     await escape();
     expect(stops, hasLength(2));
     // The header takes no focus of its own.
-    await click(find.text('Personal workspace'));
+    await click(find.text('New conversation'));
     await escape();
     expect(stops, hasLength(3));
     await tester.pumpWidget(const SizedBox());

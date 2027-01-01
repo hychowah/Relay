@@ -614,8 +614,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    expect(find.text('Conversation'), findsOneWidget);
-    expect(find.text('Personal workspace'), findsOneWidget);
+    expect(find.text('New conversation'), findsOneWidget);
+    expect(find.text('Desk helper'), findsNothing);
     expect(find.text('Thinking'), findsNothing);
 
     Json snapshot({bool running = false}) => {

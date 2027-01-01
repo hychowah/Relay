@@ -368,28 +368,6 @@ Map<String, Object> appTheme(ThemeData theme) {
   };
 }
 
-class RelayMark extends StatelessWidget {
-  const RelayMark({super.key, this.size = 26});
-  final double size;
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: colors.primary,
-        borderRadius: BorderRadius.circular(size * .3),
-      ),
-      child: Icon(
-        Icons.auto_awesome,
-        size: size * .58,
-        color: colors.onPrimary,
-      ),
-    );
-  }
-}
-
 class MenuLabel extends StatelessWidget {
   const MenuLabel(this.text, {super.key});
   final String text;
@@ -427,6 +405,10 @@ String timeAgo(DateTime time) {
   if (minutes < 24 * 60) return '${minutes ~/ 60} h ago';
   return '${minutes ~/ (24 * 60)} days ago';
 }
+
+/// How long the red second press of a delete waits, so that a double click is
+/// not both presses.
+const confirmSettling = Duration(milliseconds: 400);
 
 /// A trash button that asks for a second click instead of opening a dialog.
 /// The first click turns it into a red button that grows to the left, so the
@@ -468,7 +450,7 @@ class _ConfirmDeleteButtonState extends State<ConfirmDeleteButton> {
   void arm() {
     setState(() => armed = true);
     settling?.cancel();
-    settling = Timer(const Duration(milliseconds: 400), () {});
+    settling = Timer(confirmSettling, () {});
     focus.requestFocus();
   }
 
@@ -477,6 +459,37 @@ class _ConfirmDeleteButtonState extends State<ConfirmDeleteButton> {
     final colors = Theme.of(context).colorScheme;
     final onConfirmed = widget.onConfirmed;
     final showConfirm = armed && onConfirmed != null;
+    final motion = workspaceMotion(context);
+    final button = showConfirm
+        ? FilledButton.icon(
+            focusNode: focus,
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+              minimumSize: const Size(40, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            onPressed: () {
+              if (settling?.isActive ?? false) return;
+              setState(() => armed = false);
+              onConfirmed();
+            },
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: Text(widget.label),
+          )
+        : widget.text == null
+        ? IconButton(
+            tooltip: widget.tooltip,
+            onPressed: onConfirmed == null ? null : arm,
+            icon: const Icon(Icons.delete_outline),
+          )
+        : Tooltip(
+            message: widget.tooltip,
+            child: TextButton(
+              onPressed: onConfirmed == null ? null : arm,
+              child: Text(widget.text!),
+            ),
+          );
     return TapRegion(
       onTapOutside: (_) => disarm(),
       child: CallbackShortcuts(
@@ -484,41 +497,15 @@ class _ConfirmDeleteButtonState extends State<ConfirmDeleteButton> {
           if (showConfirm)
             const SingleActivator(LogicalKeyboardKey.escape): disarm,
         },
-        child: AnimatedSize(
-          duration: workspaceMotion(context),
-          curve: Curves.easeOut,
-          alignment: Alignment.centerRight,
-          child: showConfirm
-              ? FilledButton.icon(
-                  focusNode: focus,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.error,
-                    foregroundColor: colors.onError,
-                    minimumSize: const Size(40, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  onPressed: () {
-                    if (settling?.isActive ?? false) return;
-                    setState(() => armed = false);
-                    onConfirmed();
-                  },
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  label: Text(widget.label),
-                )
-              : widget.text == null
-              ? IconButton(
-                  tooltip: widget.tooltip,
-                  onPressed: onConfirmed == null ? null : arm,
-                  icon: const Icon(Icons.delete_outline),
-                )
-              : Tooltip(
-                  message: widget.tooltip,
-                  child: TextButton(
-                    onPressed: onConfirmed == null ? null : arm,
-                    child: Text(widget.text!),
-                  ),
-                ),
-        ),
+        // AnimatedSize takes no zero duration.
+        child: motion == Duration.zero
+            ? button
+            : AnimatedSize(
+                duration: motion,
+                curve: Curves.easeOut,
+                alignment: Alignment.centerRight,
+                child: button,
+              ),
       ),
     );
   }

@@ -373,7 +373,9 @@ has its own module:
 | `new_tab_page.dart` | `NewTabPage`: app search, other devices' tabs |
 | `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones, the dim behind a tab picture |
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
-| `chat_panel.dart` | `ChatPanel`: header, transcript pane, chat list, the notice above the message box, and what Esc does |
+| `chat_panel.dart` | `ChatPanel`: header with the options menu, transcript pane, the conversations beside the chat or over it, by the panel's own width, the notice above the message box, and what Esc does |
+| `conversation_list.dart` | `ConversationList`, which conversations are listed, the search, bot filter and Trash, which the shell owns; `ConversationRail`, its one view, for both places; `TrashMenuItem`, the same move from the options menu |
+| `new_conversation.dart` | `NewConversation`, what a chat without messages shows: recent conversations and questions about the open page |
 | `chat_composer.dart` | `ChatInput`, what the next message is made of, which the shell owns; `Composer`, the message box with its page and screenshot chips |
 | `provider_settings.dart` | `ModelMenu`, the message box's model, thinking effort and answer length, and `ProviderSettings`, the dialog for other models and keys; the one place that changes the provider |
 | `chat_list.dart` | `ChatList`, the chat's turns laid out from the foot up, and `ChatFold`, what opens and closes in it; the one owner of keeping the reader's place while they do |
@@ -408,7 +410,7 @@ has its own module:
 | `android_late_drawing.dart` | `noteLateDrawingOnAndroid` (Android only): the seconds in which a frame came late, with what Relay and the window drew and how the phone was, noted for bug reports; it hands on each second's frame rate |
 | `android_frame_rate.dart` | `FrameRate` and `FrameRateLabel` (Android only): Show frame rate, the last second's frame rate live on the screen |
 | `android_full_screen.dart` | `FullScreen` (Android only): Full screen, the status bar hidden |
-| `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes the open toolbar search, then a phone's chat, then goes back in the page, a website or a connected app |
+| `back_swipe.dart` | `BackSwipe`: the system back (sent only on Android, so no `Platform` check) closes the open toolbar search, then the conversations over a phone's chat, then that chat, then goes back in the page, a website or a connected app |
 
 On Android the shell shows `PhoneBar` below the page in place of the desktop
 bar, and its hiding (`phoneBar`, a `PhoneBarHiding`).

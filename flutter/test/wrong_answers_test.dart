@@ -61,6 +61,7 @@ void main() {
               folds: StepFolds(),
               askAgain: (_) {},
               say: (_) {},
+              empty: const SizedBox(),
             ),
           ),
         ),

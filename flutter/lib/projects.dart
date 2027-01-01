@@ -45,7 +45,7 @@ mixin _ProjectMenu<T extends StatefulWidget> on State<T> {
 }
 
 /// The project of the shown chat, in its header, with a menu to choose one for
-/// all of it. Filled when the user chose it; in outline, with Relay's mark,
+/// all of it. In colour when the user chose it; in grey, with Relay's mark,
 /// when Relay chooses for each message, and then it is the last message's.
 class ProjectButton extends StatefulWidget {
   const ProjectButton(this.workspace, this.onSelected, {super.key});
@@ -67,20 +67,37 @@ class _ProjectButtonState extends State<ProjectButton> with _ProjectMenu {
     }
   }
 
-  Widget choice(ProjectName? project) => MenuItemButton(
-    leadingIcon: Icon(
-      w.project?.id == project?.id ? Icons.check : null,
-      size: 16,
-    ),
-    onPressed: w.busy
-        ? null
-        : () => attempt(() => w.changeProject(w.conversationId, project)),
-    child: Text(project?.name ?? 'Relay chooses'),
-  );
+  Widget choice(ProjectName? project) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return MenuItemButton(
+      leadingIcon: Icon(
+        project == null ? relayChoosesIcon : projectIcon,
+        size: 16,
+      ),
+      trailingIcon: w.project?.id == project?.id
+          ? const Icon(Icons.check, size: 16, semanticLabel: 'Chosen')
+          : null,
+      onPressed: w.busy
+          ? null
+          : () => attempt(() => w.changeProject(w.conversationId, project)),
+      child: project != null
+          ? Text(project.name)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Relay chooses'),
+                Text(
+                  'For each message, from what you ask',
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+              ],
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context), colors = theme.colorScheme;
     final chosen = w.project;
     final project = chosen ?? w.snapshot?.runs.lastOrNull?.project;
     final color = chosen == null ? colors.onSurfaceVariant : colors.primary;
@@ -92,29 +109,47 @@ class _ProjectButtonState extends State<ProjectButton> with _ProjectMenu {
             : project != null
             ? 'Relay chose this project for the last message'
             : 'Relay chooses a project for each message',
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
+        child: TextButton(
+          style: TextButton.styleFrom(
             foregroundColor: color,
-            backgroundColor: chosen == null
-                ? null
-                : colors.primary.withValues(alpha: .08),
-            side: BorderSide(color: chosen == null ? colors.outline : color),
-            minimumSize: const Size(0, 28),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            minimumSize: Size(0, pressHeight(theme, 24)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+            ),
           ),
           onPressed: () => toggle(controller),
-          icon: Icon(chosen == null ? relayChoosesIcon : projectIcon, size: 14),
-          label: Text(
-            project?.name ?? 'Relay chooses',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Icon(chosen == null ? relayChoosesIcon : projectIcon, size: 13),
+              Flexible(
+                child: Text(
+                  project?.name ?? 'Relay chooses',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ),
+              const Icon(Icons.expand_more, size: 14),
+            ],
           ),
         ),
       ),
       menuChildren: [
-        const MenuLabel('PROJECT OF THIS CHAT'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: Text(
+            'Project for this chat',
+            style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+          ),
+        ),
         choice(null),
         for (final item in projects) choice((id: item.id, name: item.name)),
         const Divider(height: 9),
@@ -163,10 +198,12 @@ class _ReplyProjectState extends State<ReplyProject> with _ProjectMenu {
   Workspace get w => widget.workspace;
 
   Future<void> correct(Project? project) async {
+    // The chat can close before the answer comes.
+    final say = widget.say;
     setState(() => moving = true);
     await attempt(() async {
       await w.api.correctProject(widget.run.id, project?.id);
-      widget.say('This reply is in ${project?.name ?? 'no project'} now.');
+      say('This reply is in ${project?.name ?? 'no project'} now.');
     });
     await w.refresh();
     if (mounted) setState(() => moving = false);

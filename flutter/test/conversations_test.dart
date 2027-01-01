@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/main.dart';
 import 'package:relay_flutter/response_turns.dart';
 import 'package:relay_flutter/relay_api.dart';
@@ -162,12 +162,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(w.conversationId, isNull);
     expect(saved.last, isNull);
-    await tester.tap(find.byTooltip('Show Trash'));
+    // Still in the list, which says what happened.
+    expect(find.text('Moved to Trash.'), findsOneWidget);
+    await tester.tap(find.text('Trash'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Restore conversation'));
     await tester.pumpAndSettle();
     expect(trash, isEmpty);
-    await tester.tap(find.byTooltip('Close history'));
+    await tester.tap(find.byTooltip('Back to conversations'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved research'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('New conversation'));
     await tester.pumpAndSettle();

@@ -26,6 +26,7 @@ class ConversationMessages extends StatelessWidget {
     required this.folds,
     required this.askAgain,
     required this.say,
+    required this.empty,
     this.downloads,
   });
   final Workspace workspace;
@@ -38,6 +39,9 @@ class ConversationMessages extends StatelessWidget {
 
   /// Shows a short notice above the message box.
   final ValueChanged<String> say;
+
+  /// What shows before the first message.
+  final Widget empty;
 
   /// Desktop only. Saves an image the agent copied; without it there is no
   /// Save.
@@ -98,7 +102,7 @@ class ConversationMessages extends StatelessWidget {
         forwards.isEmpty &&
         checkpoint == null &&
         !workspace.busy) {
-      return _welcome(context);
+      return empty;
     }
     // A message on its way, which has no turn of its own yet.
     final sending = workspace.busy && turns.lastOrNull?.running != true;
@@ -318,66 +322,6 @@ class ConversationMessages extends StatelessWidget {
     // wrong way as the list scrolls, and one selection can run across messages
     // and tool calls.
     return _LatestAnswer(controller, child: SelectionArea(child: list));
-  }
-
-  Widget _welcome(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, size) => SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: size.maxHeight > 360 ? 50 : 8),
-            const RelayMark(size: 36),
-            const SizedBox(height: 22),
-            const Text(
-              'Let’s work on it.',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -.6,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Ask about what you’re viewing, compare information across apps, or pick up an earlier conversation.',
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.7,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 26),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: colors.outline),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.layers_outlined, size: 18, color: colors.primary),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Open an app to give Relay context. Your conversation stays with you as you switch tabs.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.6,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   /// The user's question, with the picture and the page that went with it.

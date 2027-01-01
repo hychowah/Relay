@@ -53,6 +53,16 @@ class ChatInput extends ChangeNotifier {
   /// The message box's keyboard focus.
   FocusNode get composer => _composer;
 
+  bool get _permitted => w.allowedApps.any((app) => app.id == w.active?.appId);
+  bool get _readable => _permitted && w.active?.page?.context != null;
+
+  /// The open page that goes with the message, by its title; null when none
+  /// does.
+  String? get page => _readable && w.includeContext ? w.active!.title : null;
+
+  /// The user left out an open page that could go with the message.
+  bool get pageLeftOut => _readable && !w.includeContext;
+
   /// Puts the cursor in the message box once chat, just opened, shows it.
   void write() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!_disposed) _composer.requestFocus();
@@ -155,6 +165,14 @@ class ChatInput extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Sends [question], a suggested one, as it stands. The draft stays.
+  Future<void> ask(String question) async {
+    if (w.busy || _asking) return;
+    try {
+      await w.send(question, selection: transcriptSelection);
+    } catch (_) {}
+  }
+
   /// Asks [question] once more as a new message, with the page as it is now and
   /// the screenshot it had. The draft and its attachment stay.
   Future<void> sendAgain(ChatMessage question) async {
@@ -231,14 +249,11 @@ class Composer extends StatelessWidget {
   final ValueChanged<String> say;
   Workspace get w => input.workspace;
 
-  /// The open page is one that the chat's bot may use.
-  bool get _permitted => w.allowedApps.any((app) => app.id == w.active?.appId);
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final page = _permitted ? w.active?.page : null;
+    final page = input._permitted ? w.active?.page : null;
     return ListenableBuilder(
       listenable: input.composer,
       builder: (context, child) => Container(
@@ -385,9 +400,10 @@ class Composer extends StatelessWidget {
   String get _hint {
     if (w.busy) return 'Write your next message while Relay works';
     if (w.snapshot?.messages.isNotEmpty == true) return 'Ask a follow-up';
-    return _permitted && w.includeContext && w.active?.page?.context != null
-        ? 'Ask about ${w.active!.title}'
-        : 'Ask Relay';
+    return switch (input.page) {
+      final page? => 'Ask about $page',
+      null => 'Ask Relay',
+    };
   }
 
   // No tooltip: an open one takes Esc before the panel does, and after a click
