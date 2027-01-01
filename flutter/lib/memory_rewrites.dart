@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'memory_saves.dart';
 import 'relay_api.dart';
 import 'workspace_dialogs.dart';
+import 'workspace_style.dart';
 
 class MemoryRewrites extends StatefulWidget {
   const MemoryRewrites({
@@ -41,10 +42,11 @@ class _MemoryRewritesState extends State<MemoryRewrites> {
     final shown = widget.changes;
     var changes = shown;
     if (approve == null) {
-      final choice = await showDialog<({bool approve, List<Json> changes})>(
-        context: context,
-        builder: (_) => _Review(shown),
-      );
+      final choice =
+          await showWorkspaceDialog<({bool approve, List<Json> changes})>(
+            context: context,
+            builder: (_) => _Review(shown),
+          );
       if (choice == null) return;
       approve = choice.approve;
       changes = choice.changes;

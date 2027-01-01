@@ -215,7 +215,19 @@ void main() {
   testWidgets('a dialog that the panel opens keeps the workspace theme', (
     tester,
   ) async {
-    final f = await open(tester, snapshot([read('a', 'room.md')]));
+    final f = await open(tester, {
+      ...snapshot([read('a', 'room.md')]),
+      'memoryRewrites': [
+        {
+          'proposalId': 'p',
+          'runId': 'run',
+          'owner': 'Shared',
+          'key': 'clearance',
+          'before': 'Keep 80 cm free.',
+          'proposed': {'content': 'Keep 90 cm free.', 'words': '90 cm'},
+        },
+      ],
+    });
     Color muted(Finder inside) =>
         Theme.of(tester.element(inside)).colorScheme.onSurfaceVariant;
     final own = workspaceTheme(Brightness.light).colorScheme.onSurfaceVariant;
@@ -231,6 +243,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(muted(find.byType(TextField).last), own);
     Navigator.of(tester.element(find.byType(TextField).last)).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Review changes'));
+    await tester.pumpAndSettle();
+    expect(muted(find.byType(TextFormField)), own);
+    Navigator.of(tester.element(find.byType(TextFormField))).pop();
     await tester.pumpAndSettle();
 
     unawaited(showProjects(tester.element(said('Read room.md')), f.w, () {}));
