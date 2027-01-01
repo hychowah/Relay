@@ -61,12 +61,12 @@ Recommendation:
 
 | Exit | Evidence |
 | --- | --- |
-| Confirming, freezing and capture keep their rules; the folder is private | `tests/study.test.ts` |
-| Nothing leaves before the user allows that run, within its limit; grading is blind; a corrected fact is a second version | `tests/study-run.test.ts` |
-| An AI's grade is never a person's | `tests/study-grades.test.ts` |
+| Confirming, freezing and capture keep their rules; the folder is private | `tests/evaluation/study.test.ts` |
+| Nothing leaves before the user allows that run, within its limit; grading is blind; a corrected fact is a second version | `tests/evaluation/study-run.test.ts` |
+| An AI's grade is never a person's | `tests/evaluation/study-grades.test.ts` |
 | A, B and C differ in the sources alone; every planned answer has a state; nothing private is printed | `tests/memory-eval/study.test.ts` |
 | Consulting unasked is told apart | `tests/memory-eval/chats.test.ts` |
-| One limit holds over the many requests of a chat | `tests/study-chats.test.ts` |
+| One limit holds over the many requests of a chat | `tests/evaluation/study-chats.test.ts` |
 | 30 questions and seven chat checks, frozen | Frozen 2026-12-30: `542d1bb8dc338435835c1a35ff8c15ea08d375cbffb3ab046c75018e624ed8eb` |
 | A report on all 90 planned answers | Run 5: 84 answered, 6 cut short with no text (all deepseek-flash), none failed or missing |
 | Chat results apart | Runs 2 and 3 (below): 28 of 28 right |

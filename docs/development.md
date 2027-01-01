@@ -1375,7 +1375,7 @@ ms`.
   text with `browser.read`.
 - The agent copies an image (desktop only) with `browser.copyImage`, by an id
   that `browser.read` lists, through `flutter/assets/page_images.js`
-  (`tests/page-images.test.ts` checks it in Chromium). A read lists up to 40
+  (`tests/pages/page-images.test.ts` checks it in Chromium). A read lists up to 40
   loaded images drawn at least 48 px, those in view first. A copy takes the
   page's cached file; when the page's content security policy blocks that, an
   image the page may read is drawn to a PNG, and another site's image is
@@ -1383,7 +1383,7 @@ ms`.
   reply over the socket at most 24 MB.
 - `AgentCues` (`agent_cues.dart`) shows the agent's work on a Browser page. It
   reads the running reply's tool records and passes `BrowserSurface.showAgent`
-  a cue, which `flutter/assets/page_cue.js` draws (`tests/page-cue.test.ts` checks it in Chromium). A cue lasts 3 seconds
+  a cue, which `flutter/assets/page_cue.js` draws (`tests/pages/page-cue.test.ts` checks it in Chromium). A cue lasts 3 seconds
   and is renewed each second while the reply runs, so a new document gets it
   and a page Relay lost touch with drops it. A model snapshot removes the
   cue immediately and suppresses renewals until capture finishes.
@@ -1392,7 +1392,7 @@ ms`.
   A drawing counts by its whole rectangle, so a dialog that holds a web view
   must paint its outline under its contents, as `ReportDialog` does.
 - The agent fills forms (desktop only) with `browser.form` and `browser.fill`,
-  through `flutter/assets/page_forms.js` (`tests/page-forms.test.ts` checks it
+  through `flutter/assets/page_forms.js` (`tests/pages/page-forms.test.ts` checks it
   in Chromium). A read lists the fields it finds a person can see, in the page
   and its open shadow roots: it draws (opacity and `opacity()` filters,
   multiplied down its ancestors, at least 0.1), is more than a dot, and its
@@ -1444,7 +1444,7 @@ ms`.
   the app's support folder for the next start. On Windows
   `flutter/lib/pages/rule_set.dart` decides each request through the WebView2
   package's request delegate, and `flutter/assets/page_ad_hiding.js` hides
-  elements (`tests/page-ad-hiding.test.ts` checks it in Chromium). The
+  elements (`tests/pages/page-ad-hiding.test.ts` checks it in Chromium). The
   sites turned off are kept per device in the app's settings.
 - The toolbar's search box, with its open tabs, visited pages, Alt keys and
   Ctrl+L, and highlights are not yet checked on Windows.

@@ -63,7 +63,7 @@ client and the web page from the same records.
   something new. What only uses pages, such as `browser_connection.dart`,
   stays outside.
 - A script run inside web pages: `flutter/assets/page_<feature>.js`, checked
-  in Chromium by `tests/page-<feature>.test.ts`.
+  in Chromium by `tests/pages/page-<feature>.test.ts`.
 - Desktop-only code (the Android build leaves it off): a whole feature in its
   own file whose first line says `Desktop only` (or `Desktop only (macOS)`),
   started behind a `Platform` check; a desktop-only member of a shared file
@@ -89,6 +89,9 @@ client and the web page from the same records.
   [master plan](plans/prototype/master-plan.md)): keep its chat and app
   opening working and fix bugs in place; it is not split.
 - Tests: `tests/<feature>.test.ts` and `flutter/test/<feature>_test.dart`.
+  Tests of memory go in `tests/memory/`, of what judges answers and of
+  `tools/memory-eval/` in `tests/evaluation/`, and of page scripts in
+  `tests/pages/`.
   Tests of the memory evaluation and of `tools/app-trial.ts` that start Relays
   or sides go in `tests/memory-eval/`, which `npm test` leaves out.
   Shared Flutter fakes go in `flutter/test/support/`, Mac-run helpers beside
