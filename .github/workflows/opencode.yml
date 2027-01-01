@@ -1,0 +1,130 @@
+name: OpenCode upgrade
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+concurrency: opencode-upgrade
+
+jobs:
+  check:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      current: ${{ steps.prepare.outputs.current }}
+      version: ${{ steps.prepare.outputs.version }}
+      digest: ${{ steps.prepare.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check npm and prepare the exact pins
+        id: prepare
+        run: |
+          mkdir pinned candidate session
+          git archive HEAD | tar -x -C pinned
+          cp -r pinned/. candidate/
+          cd candidate
+          node tools/opencode-upgrade.ts
+          echo "digest=$(cat package.json package-lock.json | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.prepare.outputs.version
+        with:
+          name: pins
+          path: |
+            candidate/package.json
+            candidate/package-lock.json
+          if-no-files-found: error
+      - name: Compare the runtimes offline
+        if: steps.prepare.outputs.version
+        run: |
+          set -o pipefail
+          step="installation"
+          trap 'echo "Failed during $step. See the check log for details. No PR was opened." >> "$GITHUB_STEP_SUMMARY"' ERR
+          for side in pinned candidate; do
+            (cd "$side" && npm ci --ignore-scripts --no-audit --no-fund)
+          done
+          # Only the throwaway source copies and the synthetic store enter the containers.
+          sudo chown -R 1000:1000 pinned candidate session
+          offline() {
+            docker run --rm --network none --user node --cap-drop ALL --security-opt no-new-privileges \
+              -v "$PWD/$1:/relay" -v "$PWD/session:/session" -w /relay node:24-bookworm "${@:2}"
+          }
+          for side in pinned candidate; do
+            step="$side CLI installation and type check"
+            offline "$side" bash -ec 'npm rebuild @opencode/cli && node_modules/.bin/tsc --noEmit'
+          done
+          step="synthetic session creation"
+          offline pinned node --import tsx tests/fixtures/opencode-session.ts create
+          step="opening the pinned session with the candidate"
+          offline candidate node --import tsx tests/fixtures/opencode-session.ts upgrade
+          step="reopening the upgraded session with the pinned version"
+          offline pinned node --import tsx tests/fixtures/opencode-session.ts reopen
+          echo "The synthetic chat survived the upgrade and return to the pinned version." >> "$GITHUB_STEP_SUMMARY"
+          for side in pinned candidate; do
+            step="$side runtime tests"
+            if ! offline "$side" bash -c '
+              node --import tsx --test --test-concurrency=2 --test-reporter=tap \
+                tests/*harness.test.ts tests/compaction.test.ts tests/workspace-text.test.ts \
+                tests/run-steps.test.ts tests/opencode-upgrade.test.ts
+            ' | tee "$RUNNER_TEMP/results" || ! grep -qx '# skipped 0' "$RUNNER_TEMP/results"; then
+              echo "Failed or skipped tests on $side. No PR was opened." >> "$GITHUB_STEP_SUMMARY"
+              sed -nE '/^not ok |^ok .*# SKIP/ {s/[^a-zA-Z0-9 .,-]/ /g; s/^/- /; p;}' "$RUNNER_TEMP/results" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            echo "Passed $step." >> "$GITHUB_STEP_SUMMARY"
+          done
+      - if: failure() && steps.upload.outcome != 'success'
+        run: echo "Could not prepare the upgrade. Check the npm versions and lockfile in the log." >> "$GITHUB_STEP_SUMMARY"
+
+  draft:
+    needs: check
+    if: needs.check.result == 'success' && needs.check.outputs.version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pins
+      - name: Open one draft for human review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ needs.check.outputs.current }}
+          VERSION: ${{ needs.check.outputs.version }}
+          DIGEST: ${{ needs.check.outputs.digest }}
+        run: |
+          test "$(cat package.json package-lock.json | sha256sum | cut -d' ' -f1)" = "$DIGEST"
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open" \
+            --jq '.[] | select(.head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("automation/opencode-"))) | .html_url')
+          if [[ -n "$existing" ]]; then
+            echo "An OpenCode PR is already open. Review $existing before proposing $VERSION." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="automation/opencode-$VERSION-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          title="Update OpenCode from $CURRENT to $VERSION"
+          git switch -c "$branch"
+          git add package.json package-lock.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "$title"
+          git push origin "$branch"
+          gh pr create --draft --base "$GITHUB_REF_NAME" --head "$branch" --title "$title" --body "
+          Pins the CLI, plugin and CLI install permission together with the plugin's Effect dependency.
+
+          [Checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) passed on both versions with scripted providers, including tool permissions, context, memory, compaction, cancellation and restart. A synthetic session survived switching versions both ways.
+
+          Review [upstream releases](https://github.com/anomalyco/opencode/releases), plugin hooks, default tools and the lockfile before merging. Real model quality, cost and latency, private chats and Mac, Windows and Android clients remain untested." >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: echo "Checks passed but the draft failed. Check the job log and the repository’s Actions permission to create pull requests." >> "$GITHUB_STEP_SUMMARY"

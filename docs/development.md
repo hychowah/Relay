@@ -32,6 +32,29 @@ them too after any change to `server/memory/`, `server/evaluation/`,
 node --import tsx --test tests/memory-eval/*.test.ts
 ```
 
+## OpenCode upgrades
+
+**Actions → OpenCode upgrade** checks npm on Mondays at 03:17 UTC. Choose
+**Run workflow** on the default branch for an earlier check. Pushing the
+workflow to the default branch activates the schedule. To let it open drafts,
+enable **Settings → Actions → General → Workflow permissions → Allow GitHub
+Actions to create and approve pull requests**.
+
+When both packages have the same newer stable version, the workflow prepares
+the CLI and plugin pins, the CLI script permission, the plugin’s exact Effect
+dependency and the lockfile. It downloads dependencies with scripts disabled.
+The CLI rebuild, type check and focused tests run in offline containers with
+synthetic providers. One chat goes from the pinned version to the candidate
+and back. Its timings and scripted token counts in the log do not measure
+real model performance.
+
+Read the run summary for failures. A separate job with write access opens a
+draft with the tested files, or links the existing open PR. Before merging,
+review the upstream changes to hooks, instructions, permissions and providers.
+A synthetic chat cannot establish that a live store can be downgraded.
+[Back up the records](running.md#keep-your-data) before deploying an upgrade.
+Live evaluations need separate spending approval.
+
 ## Structure and records checks
 
 The pre-commit hook in `tools/hooks/pre-commit` runs

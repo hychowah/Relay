@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { Harness } from "../server/harness.ts";
+import { agentPrompt, Harness } from "../server/harness.ts";
 
 test("real OpenCode retains originals through two compactions and reinjects current memory and checkpoint", { timeout: 45_000 }, async () => {
   await mkdir(resolve("tmp"), { recursive: true });
@@ -65,6 +65,7 @@ test("real OpenCode retains originals through two compactions and reinjects curr
       assert.ok(requests.length > 0, "Continuation reached the actual local provider");
       for (const request of requests) {
         const system = request.messages.filter((message) => message.role === "system").map((message) => String(message.content)).join("\n");
+        assert.ok(system.includes(agentPrompt), "Relay instructions survived compaction");
         assert.ok(system.includes(memory), "Latest corrected memory was reinjected");
         assert.ok(system.includes(checkpoint), "Latest task checkpoint was reinjected");
       }
@@ -72,6 +73,9 @@ test("real OpenCode retains originals through two compactions and reinjects curr
         assert.deepEqual(continued.messages.find((candidate) => candidate.id === message.id), message);
       }
     }
+    const all = harness["fixture"]!.requests;
+    for (const request of all.filter(request => request.tools.length > 0))
+      assert.deepEqual(request.tools.toSorted(), all[0].tools.toSorted(), "Compaction preserved the available tools");
     const compactionRequests = harness["fixture"]!.requests.filter((request) => request.messages.some((message) =>
       message.role === "user" && String(message.content).includes("<template>\n## Objective")));
     assert.equal(compactionRequests.length, 2);
