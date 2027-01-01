@@ -1,8 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/main.dart';
+import 'package:relay_flutter/projects.dart';
 import 'package:relay_flutter/relay_api.dart';
+import 'package:relay_flutter/workspace_style.dart';
 
 import 'support/fixture.dart';
 
@@ -49,6 +54,9 @@ Json snapshot(List<Json> tools, {String run = 'completed', int lines = 1}) => {
 };
 
 void main() {
+  // A tap that misses its line would prove nothing.
+  WidgetController.hitTestWarningShouldBeFatal = true;
+
   Future<Fixture> open(
     WidgetTester tester,
     Json records, {
@@ -204,6 +212,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a dialog that the panel opens keeps the workspace theme', (
+    tester,
+  ) async {
+    final f = await open(tester, snapshot([read('a', 'room.md')]));
+    Color muted(Finder inside) =>
+        Theme.of(tester.element(inside)).colorScheme.onSurfaceVariant;
+    final own = workspaceTheme(Brightness.light).colorScheme.onSurfaceVariant;
+    expect(muted(said('Read room.md')), isNot(own));
+
+    await tester.tap(find.byTooltip('Conversation history'));
+    await tester.pumpAndSettle();
+    expect(muted(find.byType(TextField).last), own);
+    Navigator.of(tester.element(find.byType(TextField).last)).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('This was wrong'));
+    await tester.pumpAndSettle();
+    expect(muted(find.byType(TextField).last), own);
+    Navigator.of(tester.element(find.byType(TextField).last)).pop();
+    await tester.pumpAndSettle();
+
+    unawaited(showProjects(tester.element(said('Read room.md')), f.w, () {}));
+    await tester.pumpAndSettle();
+    expect(muted(find.text('Projects')), own);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final (name, steps, lines) in [('short', 4, 1), ('long', 9, 60)]) {
     testWidgets('a pressed line keeps its place in a $name chat, in every '
         'frame', (tester) async {
@@ -225,7 +260,7 @@ void main() {
       if (lines > 1) {
         list.position.jumpTo(
           list.position.pixels +
-              300 -
+              500 -
               tester.getTopLeft(said('Read note3.md')).dy,
         );
         await tester.pump();
@@ -250,4 +285,128 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  for (final (height, steps) in [(1200.0, 5), (1000.0, 3), (900.0, 3)]) {
+    testWidgets('a pressed line keeps its place when all $steps steps open and '
+        'outgrow a panel $height high', (tester) async {
+      await open(
+        tester,
+        snapshot([for (var i = 0; i < steps; i++) read('t$i', 'note$i.md')]),
+        size: Size(1200, height),
+      );
+      for (final line in [find.text('Open all'), find.text('Close all')]) {
+        final at = tester.getTopLeft(line).dy;
+        await tester.tap(line);
+        for (var frame = 0; frame < 4; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final now = tester.getTopLeft(find.text('$steps steps')).dy;
+          expect(now, moreOrLessEquals(at, epsilon: 3));
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets(
+    'the text being read keeps its place as all steps hide and show',
+    (tester) async {
+      String time(int turn, int second) => '2026-12-09T08:0$turn:0${second}Z';
+      await open(tester, {
+        'messages': [
+          for (var t = 0; t < 6; t++) ...[
+            {
+              'id': 'ask$t',
+              'role': 'user',
+              'text': 'Question $t',
+              'createdAt': time(t, 0),
+            },
+            {
+              'id': 'answer$t',
+              'role': 'assistant',
+              'text': [for (var i = 0; i < 12; i++) 'Turn $t line $i']
+                  .join('\n\n'),
+              'createdAt': time(t, 9),
+            },
+          ],
+        ],
+        'runs': [
+          for (var t = 0; t < 6; t++)
+            {'id': 'run$t', 'status': 'completed', 'startedAt': time(t, 1)},
+        ],
+        'tools': [
+          for (var t = 0; t < 6; t++)
+            for (var i = 0; i < 4; i++)
+              {
+                ...read('t$t$i', 'note$t$i.md'),
+                'runId': 'run$t',
+                'createdAt': time(t, 2 + i),
+              },
+        ],
+      }, size: const Size(1200, 900));
+      final list = tester
+          .state<ScrollableState>(
+            find
+                .ancestor(
+                  of: find.text('Turn 5 line 11'),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      // The line nearest the middle of the list.
+      Finder nearest() {
+        double off(Finder line) => (tester.getCenter(line).dy - 416).abs();
+        return [
+          for (var t = 0; t < 6; t++)
+            for (var i = 0; i < 12; i++)
+              if (find.text('Turn $t line $i').evaluate().isNotEmpty)
+                find.text('Turn $t line $i'),
+        ].reduce((a, b) => off(a) < off(b) ? a : b);
+      }
+
+      for (final (part, select) in [(.3, false), (.5, false), (.7, true)]) {
+        if (select) {
+          // A turn with selected text stays built, without a place, once it is
+          // far out of sight.
+          list.jumpTo(0);
+          await tester.pumpAndSettle();
+          final text = tester.getRect(find.text('Turn 5 line 9'));
+          final drag = await tester.startGesture(
+            text.centerLeft + const Offset(2, 0),
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pump();
+          await drag.moveTo(text.centerLeft + const Offset(60, 0));
+          await tester.pump();
+          await drag.up();
+          await tester.pumpAndSettle();
+        }
+        list.jumpTo(list.maxScrollExtent * part);
+        await tester.pumpAndSettle();
+        for (final item in ['Hide all steps', 'Show all steps']) {
+          final reading = nearest();
+          final at = tester.getTopLeft(reading).dy;
+          await tester.tap(find.byTooltip('Conversation options'));
+          await tester.pumpAndSettle();
+          if (select) {
+            expect(
+              find.text('Turn 5 line 9', skipOffstage: false),
+              findsOneWidget,
+            );
+          }
+          await tester.tap(find.text(item));
+          for (var frame = 0; frame < 30; frame++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(
+              tester.getTopLeft(reading).dy,
+              moreOrLessEquals(at, epsilon: 1),
+              reason: '$item at $part, frame $frame',
+            );
+          }
+          await tester.pumpAndSettle();
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

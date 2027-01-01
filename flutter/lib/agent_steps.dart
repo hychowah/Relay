@@ -2,11 +2,11 @@
 // to what it was given and got back, and all of them fold into one line.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'chat_list.dart';
 import 'projects.dart' show projectIcon;
 import 'response_turns.dart';
 import 'step_words.dart';
@@ -119,7 +119,7 @@ class AgentSteps extends StatelessWidget {
                   ],
                 ),
               ),
-              _Unfold(
+              ChatFold(
                 open: !hidden,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -270,7 +270,7 @@ class _Step extends StatelessWidget {
                         ],
                       ),
                     ),
-                    _Unfold(open: open, child: _Facts(step, words.facts)),
+                    ChatFold(open: open, child: _Facts(step, words.facts)),
                   ],
                 ),
               ),
@@ -399,8 +399,9 @@ class _FactsState extends State<_Facts> {
   }
 }
 
-/// Words that act on a press, underlined under the mouse. [expanded] tells a
-/// screen reader whether what they open shows.
+/// Words that act on a press and keep their place through it, underlined
+/// under the mouse. [expanded] tells a screen reader whether what they open
+/// shows.
 class _Press extends StatefulWidget {
   const _Press({required this.onTap, required this.builder, this.expanded});
   final VoidCallback onTap;
@@ -421,7 +422,10 @@ class _PressState extends State<_Press> {
       button: true,
       expanded: widget.expanded,
       child: InkWell(
-        onTap: widget.onTap,
+        onTap: () {
+          ChatList.hold(context);
+          widget.onTap();
+        },
         onHover: (hovered) => setState(() => _hovered = hovered),
         borderRadius: BorderRadius.circular(4),
         hoverColor: Colors.transparent,
@@ -462,63 +466,4 @@ class _Spinner extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Shows or hides [child] below what the user pressed, which stays where it
-/// is. The chat's list is laid out from its foot up, so without this the
-/// pressed line would jump up by the height of what opens below it: the list
-/// scrolls by that height in the same frame. To know it, an opening child is
-/// first laid out unseen for one frame; a closing one stays for one.
-class _Unfold extends StatefulWidget {
-  const _Unfold({required this.open, required this.child});
-  final bool open;
-  final Widget child;
-  @override
-  State<_Unfold> createState() => _UnfoldState();
-}
-
-class _UnfoldState extends State<_Unfold> {
-  final _child = GlobalKey();
-  late bool _shown = widget.open;
-
-  @override
-  void didUpdateWidget(_Unfold old) {
-    super.didUpdateWidget(old);
-    if (widget.open == old.open) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.open == _shown) return;
-      final height = _child.currentContext?.size?.height ?? 0;
-      _keepPlace(widget.open ? height : -height);
-      setState(() => _shown = widget.open);
-    });
-  }
-
-  void _keepPlace(double grown) {
-    final position = Scrollable.maybeOf(context)?.position;
-    if (position == null) return;
-    // A chat shorter than the panel stands at its top and grows down.
-    final free = ChatRoom.of(context) - position.viewportDimension;
-    final by = grown > 0 ? max(0.0, grown - max(0.0, free)) : grown;
-    position.correctBy(max(-position.pixels, by));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.open && !_shown) return const SizedBox.shrink();
-    final child = KeyedSubtree(key: _child, child: widget.child);
-    return Offstage(offstage: !_shown, child: child);
-  }
-}
-
-/// The height the chat's messages can take, which a short chat does not fill.
-class ChatRoom extends InheritedWidget {
-  const ChatRoom({super.key, required this.height, required super.child});
-  final double height;
-
-  static double of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<ChatRoom>()?.height ?? 0;
-
-  // Read at a press, so nothing redraws for it.
-  @override
-  bool updateShouldNotify(ChatRoom old) => false;
 }

@@ -220,7 +220,7 @@ Future<void> showProjects(
   Workspace w,
   VoidCallback onSelected,
 ) async {
-  final id = await showDialog<String>(
+  final id = await showWorkspaceDialog<String>(
     context: context,
     builder: (_) => _ProjectsDialog(w),
   );
@@ -237,7 +237,7 @@ Future<void> showProject(
   String id,
   VoidCallback onSelected,
 ) async {
-  await showDialog<void>(
+  await showWorkspaceDialog<void>(
     context: context,
     builder: (_) => _ProjectDialog(w, id, onSelected),
   );
@@ -251,7 +251,7 @@ Future<Project?> _editProject(
   BuildContext context,
   Workspace w, [
   Project? project,
-]) => showDialog<Project>(
+]) => showWorkspaceDialog<Project>(
   context: context,
   builder: (_) => _ProjectEditor(w, project),
 );
@@ -447,7 +447,7 @@ class _ProjectDialogState extends State<_ProjectDialog> {
   }
 
   Future<void> edit(Project project, String text) async {
-    await showDialog<void>(
+    await showWorkspaceDialog<void>(
       context: context,
       builder: (_) => _PageEditor(api, project, text),
     );

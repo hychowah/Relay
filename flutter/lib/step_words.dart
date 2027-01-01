@@ -2,6 +2,8 @@
 // result are chosen here, and only here; the step widgets get words. Relay
 // words its own tools and its built-in Browser and Files. It has no words of
 // its own for any other app: those steps use what the app itself sent.
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import 'relay_records.dart';
@@ -103,7 +105,7 @@ StepWords describeStep(TurnStep step, StepNames names) {
     },
     facts: [
       if (appId != null) ('App', names.app(appId)),
-      ..._given(input),
+      ..._given(input, foreign: said.kind == StepKind.app),
       if (step.status == StepStatus.done) ?_got(output),
       if (failed && error != null) ('Error', error),
     ],
@@ -466,8 +468,9 @@ _Said _shown(TurnStep step, StepKind kind, String app, Json input) {
   );
 }
 
-/// Names for the arguments whose own would say nothing to the user. An empty
-/// one is an id or a check between programs and is left out.
+/// Names for Relay's own arguments, and Browser's and Files', whose own would
+/// say nothing to the user. An empty one is an id or a check between programs
+/// and is left out.
 const _factNames = {
   'appId': '',
   'sessionId': '',
@@ -486,13 +489,32 @@ const _factNames = {
   'url': 'Address',
 };
 
-/// The arguments a person can read, one level of an app's own included.
-List<(String, String)> _given(Json input) => [
+/// What Relay's [input] gave that a person can read. In a call to another app
+/// ([foreign]), what Relay only passes on is that app's own.
+List<(String, String)> _given(Json input, {required bool foreign}) => [
   for (final MapEntry(:key, :value) in input.entries)
-    if (value is Map)
-      ..._given(_map(value))
+    if (value is Map && foreign && const {'arguments', 'state'}.contains(key))
+      ..._appsOwn(_map(value))
+    else if (value is Map)
+      ..._given(_map(value), foreign: foreign)
     else if (_plain(value) case final text? when _factNames[key] != '')
       (_factNames[key] ?? _spaced(key), text),
+];
+
+/// Another app's arguments, all of them, by the app's own names: "From x" for
+/// x within from.
+List<(String, String)> _appsOwn(Json values, [String within = '']) => [
+  for (final MapEntry(:key, :value) in values.entries)
+    if (value is Map && value.isNotEmpty)
+      ..._appsOwn(_map(value), '$within$key ')
+    else
+      (
+        _spaced('$within$key'),
+        switch (value) {
+          null || '' || [] || Map() => 'Empty',
+          _ => _plain(value) ?? _short(jsonEncode(value), 400),
+        },
+      ),
 ];
 
 (String, String)? _got(Json output) {

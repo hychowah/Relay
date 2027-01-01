@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'workspace.dart';
 import 'workspace_dialogs.dart';
+import 'workspace_style.dart';
 
 /// The button that marks [answer] as wrong, or its mark, with Undo.
 class WrongAnswer extends StatelessWidget {
@@ -35,7 +36,7 @@ class WrongAnswer extends StatelessWidget {
   }
 
   Future<void> _ask(BuildContext context) async {
-    final note = await showDialog<String>(
+    final note = await showWorkspaceDialog<String>(
       context: context,
       builder: (_) => const _WrongAnswerDialog(),
     );

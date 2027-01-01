@@ -371,6 +371,7 @@ has its own module:
 | `page_stack.dart` | `PageStack`: every tab's page, split panes with their title rows and buttons, dividers, drop zones, the dim behind a tab picture |
 | `chat_dock.dart` | `ChatDock` and `ChatLayout`: dock, phone sheet, width |
 | `chat_panel.dart` | `ChatPanel` and `ChatInput`: header, transcript, composer |
+| `chat_list.dart` | `ChatList`, the chat's turns laid out from the foot up, and `ChatFold`, what opens and closes in it; the one owner of keeping the reader's place while they do |
 | `response_turns.dart` | No widgets: `ResponseTurn`, a question with the replies, steps and sources that belong to it; whether a step runs, is done, failed or was cut off by a stop |
 | `step_words.dart` | No widgets: `describeStep`, the one place that reads tool names and the shapes of their records to word a step. Another app's step uses only what that app sent: its progress message, or its description of the operation |
 | `agent_steps.dart` | `AgentSteps`, a reply's steps above its answer; `StepFolds`, the owner of which steps are open or hidden |

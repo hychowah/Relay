@@ -50,12 +50,26 @@ ThemeData workspaceTheme(Brightness brightness) =>
     _theme(brightness, brightness == Brightness.dark ? _dark : _light);
 
 /// The chat panel's theme: the workspace's with darker muted text, and with
-/// these further colours, for the panel alone. Connected apps get
+/// these further colours, for the panel alone; the dialogs it opens keep the
+/// workspace's ([showWorkspaceDialog]). Connected apps get
 /// [workspaceTheme]'s ([appTheme]). A stronger line is outlineVariant, the
 /// square behind a step's icon secondaryContainer, and words for a failure
 /// error.
 ThemeData agentPanelTheme(Brightness brightness) =>
     brightness == Brightness.dark ? _panelDark : _panelLight;
+
+/// A dialog in the workspace's own theme, also when the chat panel opens it: a
+/// plain [showDialog] takes the theme of the place it is opened from.
+Future<T?> showWorkspaceDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) => showDialog<T>(
+  context: context,
+  builder: (context) => Theme(
+    data: workspaceTheme(Theme.of(context).brightness),
+    child: Builder(builder: builder),
+  ),
+);
 
 final _panelLight = _panelTheme(
   Brightness.light,

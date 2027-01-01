@@ -191,6 +191,41 @@ void main() {
     ]);
   });
 
+  test("a connected app's arguments all show, under its own names", () {
+    const arguments = {
+      'id': 'desk',
+      'token': 'oak',
+      'url': 'https://room.example',
+      'from': <String, dynamic>{'x': 1},
+      'to': <String, dynamic>{'x': 2},
+      'points': [
+        {'x': 3},
+      ],
+      'note': '',
+    };
+    const shown = [
+      ('Id', 'desk'),
+      ('Token', 'oak'),
+      ('Url', 'https://room.example'),
+      ('From x', '1'),
+      ('To x', '2'),
+      ('Points', '[{"x":3}]'),
+      ('Note', 'Empty'),
+    ];
+    final steps = words([
+      call('room-layout', 'layout.move', arguments),
+      {
+        'name': 'app_present',
+        'input': {
+          'appId': 'room-layout',
+          'intent': <String, dynamic>{'viewId': 'room', 'state': arguments},
+        },
+      },
+    ]);
+    expect(steps.first.$2.facts.skip(2), shown);
+    expect(steps.last.$2.facts.skip(1), [('View', 'room'), ...shown]);
+  });
+
   test('a view command and the call that made it are one step', () {
     Json present(String id, String status, [String? error]) => {
       'id': id,

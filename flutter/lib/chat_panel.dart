@@ -264,7 +264,7 @@ class ChatPanel extends StatelessWidget {
                   tooltip: 'Conversation history',
                   onPressed: w.sending
                       ? null
-                      : () => showDialog<void>(
+                      : () => showWorkspaceDialog<void>(
                           context: context,
                           builder: (_) => ConversationHistory(
                             workspace: w,

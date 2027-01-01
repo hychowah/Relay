@@ -4,6 +4,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'agent_steps.dart';
 import 'chat_images.dart';
+import 'chat_list.dart';
 import 'memory_saves.dart';
 import 'pages/pages.dart';
 import 'projects.dart';
@@ -77,11 +78,8 @@ class ConversationMessages extends StatelessWidget {
     final tools = snapshot?.tools ?? const <ToolRecord>[];
     final known = responseSources(tools);
     final names = StepNames(workspace.apps, tools);
-    final list = ListView.builder(
+    final list = ChatList(
       controller: controller,
-      reverse: true,
-      // A short chat stands at the panel's top, not at its foot.
-      shrinkWrap: true,
       // A new turn moves every other one's place in the list; each keeps what
       // it holds.
       findChildIndexCallback: (key) {
@@ -297,16 +295,7 @@ class ConversationMessages extends StatelessWidget {
         // block: in this reversed list SelectableText moves a drag's start
         // the wrong way as the list scrolls, and one selection can run across
         // messages and tool calls.
-        Positioned.fill(
-          child: LayoutBuilder(
-            builder: (context, size) => ChatRoom(
-              height: size.maxHeight,
-              child: SelectionArea(
-                child: Align(alignment: Alignment.topCenter, child: list),
-              ),
-            ),
-          ),
-        ),
+        Positioned.fill(child: SelectionArea(child: list)),
         AnimatedBuilder(
           animation: controller,
           builder: (context, _) =>
