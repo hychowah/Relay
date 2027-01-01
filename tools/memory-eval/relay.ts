@@ -3,9 +3,9 @@
 // `connection` answers; it holds no real pass and nothing of the user's Relay. An
 // app that it is given answers with what that app holds.
 import { execFileSync, fork } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
 import { ReadableStream } from "node:stream/web";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -68,6 +68,9 @@ export function versionIn(folder = fileURLToPath(new URL("../..", import.meta.ur
   const git = (...args: string[]) => execFileSync("git", ["--no-optional-locks", "-C", checkout, ...args], { encoding: "utf8" }).trim();
   return { checkout, commit: git("rev-parse", "--short", "HEAD"), uncommitted: git("status", "--porcelain") !== "" };
 }
+
+/** Whether the agent's folder, whose path every model is told, tells the name of the account. */
+export const underHome = () => `${realpathSync(tmpdir())}${sep}`.startsWith(`${realpathSync(homedir())}${sep}`);
 
 /** How long after the last provider request and the last reply Relay counts as quiet. A check after a reply starts well within it. */
 const quietMs = 1000;

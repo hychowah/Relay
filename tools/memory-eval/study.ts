@@ -4,9 +4,8 @@
 // grades the answers, or checks a part of what an AI outside Relay said of them.
 // A study is private, so this prints ids, counts, states and fixed sentences, and
 // never what another error says, which can quote it.
-import { realpathSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { type Captured, charactersOf, type ChatRun, openStudy, type Study, type StudyModels, type StudyRun } from "../../server/evaluation/index.ts";
 import { MemoryError } from "../../server/memory/index.ts";
@@ -14,6 +13,7 @@ import { answerAll, planAnswers, shares } from "./answers.ts";
 import { offeredBy, takeEvidence } from "./app-source.ts";
 import { chatAll, planChats } from "./chats.ts";
 import { Refused } from "./refused.ts";
+import { underHome } from "./relay.ts";
 import { confirmPage, gradePage, permissionPage } from "./study-page.ts";
 import { chatCounts, resultCounts, runCounts, studyReport } from "./study-report.ts";
 
@@ -115,9 +115,6 @@ async function chats(study: Study, wanted: string[], models: StudyModels) {
   console.log(`${wanted.length ? "Planned" : "Going on with"} run ${id}: ${sides.map(({ model, commit }, side) => `${model} on commit ${commit} gets ${count(places.filter((place) => place.side === side).length, "chat")}`).join("; ")}.`);
   await carryOut(study, run, models, () => chatAll(study, run, models));
 }
-
-/** Whether the agent's folder, whose path every model is told, tells the name of the account. */
-const underHome = () => `${realpathSync(tmpdir())}${sep}`.startsWith(`${realpathSync(homedir())}${sep}`);
 
 /** Asks the user for what a planned run needs, does it, and says what came of it. */
 async function carryOut(study: Study, run: StudyRun | ChatRun, models: StudyModels, doIt: () => Promise<void>) {

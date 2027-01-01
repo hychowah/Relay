@@ -21,9 +21,10 @@ python3 tools/check_structure.py
 For a change to the Flutter client, also run its [checks](#flutter-client).
 The embedder's tests use fakes and need neither its packages nor a GPU.
 
-`npm test` leaves out the memory evaluation's tests that start Relays or sides. Run
-them too after any change to `server/memory/`, `server/evaluation/`,
-`tools/memory-eval.ts`, `tools/memory-eval/`, `shared/provider.ts`, or
+`npm test` leaves out the tests of the memory evaluation and of
+`tools/app-trial.ts` that start Relays or sides. Run them too after any change to
+`server/memory/`, `server/evaluation/`, `server/integrations/`,
+`tools/memory-eval.ts`, `tools/memory-eval/`, `tools/app-trial.ts`, `shared/provider.ts`, or
 `agent-tools.ts`, `harness.ts`, `provider-*.ts`, `releases.ts`, `runtime.ts` or
 `word-search.ts` in `server/`, with a
 [`TMPDIR` outside any checkout](#memory-evaluation):
@@ -961,6 +962,34 @@ that lists its revisions, its search, its pictures and the budget. The rest of
 the folder is Relay's: `reviews.json`, `frozen/`, `captured.json`, `runs/`,
 `ai-grades/`, `lock` and `pictures-kept/`, where a picture is called by its hash.
 A run's folder holds its plan, places, permissions and a person's grades.
+
+## Trial of an app's questions
+
+For phase 0 of the [assistant plan](plans/assistant/master-plan.md): what Relay
+adds to what an app already says by itself, and at what cost. One command
+starts an empty Relay that has one app and nothing else, asks it one question
+in a new chat and records what came of it:
+
+```sh
+node --import tsx tools/app-trial.ts --app <id> --name <name> --address http://127.0.0.1:<port> --folder <folder> [--max-usd 1] "<question>"
+```
+
+Without `--max-usd` it checks the app and the folder, says what the trial has
+spent, and asks nothing. With it, the question and what the app answers go to
+DeepSeek, and `RELAY_DATA_DIR` must name the folder with Relay's provider pass.
+`TMPDIR` must not point under your home folder.
+The limit, at most $1, holds for all questions of the trial together, so use
+one folder for all of them: what was spent is in its `spent.sqlite`. A request
+counts at the most that it can cost until it ends, about $0.04 or $0.08 in
+DeepSeek's peak hours. So does one that broke off or whose command was killed,
+and the agent program repeats a request that breaks off.
+
+The folder must exist, lie outside every Git checkout and be closed to other
+accounts. Each question leaves one JSON file there, with the answer, or why
+there is none (one where the app failed the last call has none), each call with
+its result, the model's steps, tokens, cost and
+seconds. It holds private text. The command prints counts only, and exits with
+1 when there was no whole answer.
 
 ## Flutter client
 
