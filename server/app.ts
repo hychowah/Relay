@@ -24,7 +24,7 @@ import type { ToolName } from "./agent-tools.ts";
 import { MemoryError, memoryTools, type MemoryToolName } from "./memory/index.ts";
 import { stepName, stepNamed } from "./run-steps.ts";
 import { createRuns } from "./runs.ts";
-import type { Store, SavedRun, ResultFile } from "./store.ts";
+import { currentAppContext, type Store, type SavedRun, type ResultFile } from "./store.ts";
 import { quoting } from "./word-search.ts";
 import { isProviderMode, effortChoices, knownEfforts, shownModel, supportsImageInput, supportsReasoningEffort } from "../shared/provider.ts";
 
@@ -34,6 +34,8 @@ export interface AppIntegration {
   discover?(signal?: AbortSignal): Promise<{ instructions?: string; operations: Operation[] }>;
   // Request cancellation disconnects upstream work without asserting remote completion.
   call?(operation: string, args: Record<string, unknown>, options: { signal?: AbortSignal; onProgress?: (progress: OperationProgress) => void }): Promise<OperationResult & { file?: ResultFile }>;
+  /** Reject an incomplete view before dispatch. Only this app's current surface can supply context. */
+  validatePresentation?(intent: ViewIntent, currentSurface?: SurfaceContext): void;
   open?(token: string, parentOrigin: string): Promise<AppView>;
   icon?(): Promise<Uint8Array | undefined>;
   view?(
@@ -189,9 +191,7 @@ export function createWorkspace(
       return { step, ...store.memory.context(step) };
     });
     const view = run.navigationSurface ? undefined : run.context;
-    const currentApp: AppContext | undefined = run.navigationSurface
-      ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
-      : run.appContext;
+    const currentApp = currentAppContext(run);
     return {
       step: stepName(step),
       guidance,
@@ -323,6 +323,8 @@ export function createWorkspace(
     app_present: appTool(async ({ run, input, appId, adapter }) => {
       if (!adapter.open) throw new Error("This app uses Relay v1 navigation.");
       const intent = viewIntent(input.intent, appId);
+      const current = currentAppContext(run);
+      adapter.validatePresentation?.(intent, current?.appId === appId ? current.surface : undefined);
       if (!runs.live(run.id)) throw new Error("The request is no longer running.");
       return awaitCommand(store.createPresentation(run, appId, intent).id);
     }),

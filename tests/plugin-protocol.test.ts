@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { HttpIntegration, AppRequestError } from "../server/integrations/http.ts";
 import { operationToolContent } from "../server/integrations/operation-image.ts";
 import { createWorkspace, type AppIntegration } from "../server/app.ts";
+import { createBrowser } from "../server/browser.ts";
 import { Store } from "../server/store.ts";
 import type { OperationProgress, PresentCommand, SurfaceContext } from "../shared/types.ts";
 
@@ -231,6 +232,62 @@ test("v2 abort disconnects the upstream operation without claiming remote cancel
     await assert.rejects(call, (error) => error instanceof Error && error.name === "AbortError");
     await until(() => app.state.closed);
   } finally { await app.close(); }
+});
+
+test("Browser needs a destination to open a page, but can comment on the page it showed", async (t) => {
+  const store = new Store(":memory:");
+  const browser = createBrowser();
+  const workspace = createWorkspace(store, () => [browser.app], provider);
+  const chat = store.createConversation("Page", "session");
+  const url = "https://example.test/guide";
+  const run = store.startRun(chat.id, "Show the guide", "desktop", "tab", undefined,
+    { appId: "rooms", viewToken: "start", surface: { viewId: "room", generation: 1, state: { url } } });
+  t.after(async () => {
+    store.finishRun(run.id, "completed");
+    await workspace.close();
+    browser.close();
+    store.close();
+  });
+  const appId = "browser";
+  const opened = await workspace.toolHandler("session", "app_call", {
+    appId, operation: "browser.open", arguments: { url },
+  }) as { data: { presentation: object } };
+  const note = { viewId: "browser", explanation: "The guide shows the layout." };
+  const present = (intent: object) => workspace.toolHandler("session", "app_present", { appId, intent });
+  const missing = await present(note);
+  const commands = () => store.snapshot(chat.id)!.commands as PresentCommand[];
+  assert.equal(commands().length, 0);
+  assert.match((missing as { error: string }).error, /state\.url/);
+
+  const retry = present({ ...opened.data.presentation, explanation: note.explanation });
+  const [command] = commands();
+  assert.deepEqual(command.intent, { ...note, state: { url } });
+  assert.equal(command.expectedViewToken, "start");
+  store.acknowledge(command.id, "applied", undefined, "shown", { viewId: "browser", generation: 2, state: { url } });
+  assert.equal((await retry as PresentCommand).status, "applied");
+
+  const comment = present(note);
+  const second = commands()[1];
+  assert.equal(second.expectedViewToken, "shown");
+  assert.deepEqual(second.intent, note);
+  store.acknowledge(second.id, "stale");
+  assert.equal((await comment as PresentCommand).status, "stale");
+});
+
+test("Browser comments need a web page and cannot replace an invalid destination", () => {
+  const browser = createBrowser();
+  try {
+    const note = { viewId: "browser", explanation: "Here is the guide." };
+    const comment = (url: string, intent = note) => browser.app.integration.validatePresentation!(
+      intent, { viewId: "browser", generation: 1, state: { url } });
+    assert.throws(() => comment("about:blank"), /state\.url/);
+    assert.throws(() => comment("http://relay.localhost:8080/"), /local page/);
+    assert.doesNotThrow(() => comment("http://localhost:8080/files/guide.pdf"));
+    for (const url of ["", 42, "not a URL", "https:example.test", "https:///example.test/path", "file:///guide"]) {
+      const invalid = { ...note, state: { url } };
+      assert.throws(() => comment("https://example.test/", invalid), /state\.url|HTTP/);
+    }
+  } finally { browser.close(); }
 });
 
 test("workspace presents app-owned state without Reports and carries acknowledged generation forward", async () => {

@@ -56,6 +56,13 @@ export interface SavedRun extends Run {
   navigationSurface?: { appId: string; context?: SurfaceContext };
 }
 
+/** Once a view has changed, only its replacement can describe what the user sees. */
+export function currentAppContext(run: SavedRun): AppContext | undefined {
+  return run.navigationSurface
+    ? { appId: run.navigationSurface.appId, viewToken: run.navigationViewToken, surface: run.navigationSurface.context }
+    : run.appContext;
+}
+
 /** A Browser page address with its counts; lastVisit is in epoch milliseconds. */
 export interface BrowserPage {
   url: string;
@@ -868,9 +875,8 @@ export class Store implements MemoryHost, EvaluationHost {
 
   createPresentation(run: SavedRun, appId: string, intent: ViewIntent): PresentCommand {
     const current = this.run(run.id) ?? run;
-    const previous = current.navigationSurface
-      ? current.navigationSurface.appId === appId ? current.navigationSurface.context : undefined
-      : run.appContext?.appId === appId ? run.appContext.surface : undefined;
+    const shown = currentAppContext(current);
+    const previous = shown?.appId === appId ? shown.surface : undefined;
     const command: PresentCommand = {
       kind: "present", id: randomUUID(), runId: run.id, deviceId: run.deviceId, tabId: run.tabId,
       expectedViewToken: current.navigationViewToken ?? run.context?.viewToken ?? run.appContext?.viewToken ?? null,

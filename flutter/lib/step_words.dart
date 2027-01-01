@@ -467,6 +467,16 @@ _Said _shown(TurnStep step, StepKind kind, String app, Json input) {
   final command = step.command;
   final intent = command?.intent ?? _map(input['intent']);
   if (kind == StepKind.web) {
+    if (_map(intent['state'])['url'] == null && intent['explanation'] != null) {
+      return const _Said(
+        StepKind.web,
+        'Showing',
+        'Showed',
+        'show',
+        'a comment',
+        'On the current page',
+      );
+    }
     return _Said(
       kind,
       'Opening',

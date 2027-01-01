@@ -252,6 +252,30 @@ void main() {
     expect(steps.last.$2.facts.skip(1), [('View', 'room'), ...shown]);
   });
 
+  test('a Browser comment does not claim that a page opened', () {
+    final steps = words(
+      [],
+      commands: [
+        for (final open in [false, true])
+          {
+            'id': 'show-$open',
+            'kind': 'present',
+            'status': 'applied',
+            'appId': 'browser',
+            'intent': {
+              'viewId': 'browser',
+              'explanation': 'The guide shows the layout.',
+              if (open) 'state': {'url': 'https://example.test/guide'},
+            },
+          },
+      ],
+    );
+    expect(steps.map((s) => line(s.$2)), [
+      'Showed a comment | On the current page',
+      'Opened example.test | Shown in the Browser',
+    ]);
+  });
+
   test('a view command and the call that made it are one step', () {
     Json present(String id, String status, [String? error]) => {
       'id': id,
