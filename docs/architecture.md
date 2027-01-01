@@ -380,6 +380,7 @@ has its own module:
 | `response_turns.dart` | No widgets: `ResponseTurn`, a question with the replies, steps and sources that belong to it; whether a step runs, is done, failed or was cut off by a stop |
 | `step_words.dart` | No widgets: `describeStep` and `workingWords`, the one place that reads tool names and the shapes of their records to word a step. Another app's step uses only what that app sent: its progress message, or its description of the operation |
 | `agent_steps.dart` | `AgentSteps`, a reply's steps above its answer; `StepFolds`, the owner of which steps are open or hidden |
+| `answer_foot.dart` | `AnswerFoot`, the row under an answer: copy, the mark for a wrong one with its form, ask again, project and time; `TurnEnding`, how an answer that was stopped, interrupted or failed ended |
 | `projects.dart` | `ProjectButton`, the shown chat's project in the chat header; `ReplyProject`, a reply's project and its correction; the Projects list, a project's screen with its page and memories, and the chat's line for a suggested page change |
 | `memory_rewrites.dart` | Proposed memory changes under a reply and the dialog for editing and deciding them |
 | `area_capture.dart` | `AreaCapture`: area picking and its attachment |

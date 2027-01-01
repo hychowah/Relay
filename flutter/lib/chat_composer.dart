@@ -8,7 +8,9 @@ import 'area_capture.dart';
 import 'chat_dock.dart';
 import 'pages/pages.dart';
 import 'provider_settings.dart';
+import 'relay_records.dart';
 import 'workspace.dart';
+import 'workspace_style.dart';
 import 'workspace_menu.dart';
 
 /// What the next message is made of, kept while the panel is closed
@@ -42,6 +44,7 @@ class ChatInput extends ChangeNotifier {
   String? _transcriptPane;
   String _onPage = '';
   bool _disposed = false;
+  bool _asking = false;
   Workspace get w => workspace;
 
   /// The message being written.
@@ -123,9 +126,13 @@ class ChatInput extends ChangeNotifier {
   bool get pictureRefused =>
       _capture.attachment != null && w.provider['supportsImageInput'] != true;
 
+  /// A question asked again is on its way, perhaps still without its
+  /// screenshot. No other message goes before it.
+  bool get asking => _asking;
+
   /// There is a message, and nothing holds it back.
   bool get canSend =>
-      _draft.text.trim().isNotEmpty && !w.busy && !pictureRefused;
+      _draft.text.trim().isNotEmpty && !w.busy && !_asking && !pictureRefused;
 
   /// Sends the draft with the attachment and the transcript selection, when it
   /// can go ([canSend]). The draft clears unless the user
@@ -146,6 +153,36 @@ class ChatInput extends ChangeNotifier {
         if (_messagesScroll.hasClients) _messagesScroll.jumpTo(0);
       }
     } catch (_) {}
+  }
+
+  /// Asks [question] once more as a new message, with the page as it is now and
+  /// the screenshot it had. The draft and its attachment stay.
+  Future<void> sendAgain(ChatMessage question) async {
+    if (w.busy || _asking) return;
+    _asking = true;
+    notifyListeners();
+    final conversation = w.conversationId;
+    try {
+      final capture = question.hasCapture
+          ? (
+              appId: question.appId!,
+              bytes: await w.api.capture(conversation!, question.id!),
+            )
+          : null;
+      if (_disposed || w.conversationId != conversation) return;
+      await w.send(
+        question.text,
+        capture: capture,
+        selection: transcriptSelection,
+      );
+      if (!_disposed && _messagesScroll.hasClients) _messagesScroll.jumpTo(0);
+    } catch (e) {
+      w.error = e.toString();
+      w.changed();
+    } finally {
+      _asking = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   /// A conversation was chosen: the draft clears; the caller redraws.
@@ -362,7 +399,7 @@ class Composer extends StatelessWidget {
       side: BorderSide(color: theme.colorScheme.secondary),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
-      minimumSize: Size(0, _target(theme)),
+      minimumSize: Size(0, pressHeight(theme, 36)),
       visualDensity: VisualDensity.standard,
     ),
     icon: const Icon(Icons.stop_rounded, size: 16),
@@ -378,8 +415,8 @@ class Composer extends StatelessWidget {
       tooltip: 'Send message',
       onPressed: input.canSend ? input.send : null,
       style: IconButton.styleFrom(
-        fixedSize: Size.square(_target(theme)),
-        minimumSize: Size.square(_target(theme)),
+        fixedSize: Size.square(pressHeight(theme, 36)),
+        minimumSize: Size.square(pressHeight(theme, 36)),
         padding: EdgeInsets.zero,
         visualDensity: VisualDensity.standard,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -392,10 +429,6 @@ class Composer extends StatelessWidget {
     ),
   );
 }
-
-/// How high a control of the box is: taller where a finger presses it.
-double _target(ThemeData theme) =>
-    theme.platform == TargetPlatform.android ? 44 : 36;
 
 /// The open page, or the text selected on it, which goes with the message
 /// unless the user presses the chip to leave it out.
@@ -435,9 +468,7 @@ class _PageChip extends StatelessWidget {
                 ..changed();
             },
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: theme.platform == TargetPlatform.android ? 44 : 28,
-              ),
+              constraints: BoxConstraints(minHeight: pressHeight(theme, 28)),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
                 child: Row(
@@ -488,7 +519,7 @@ class _ScreenshotChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final side = theme.platform == TargetPlatform.android ? 44.0 : 26.0;
+    final side = pressHeight(theme, 26);
     return Container(
       padding: const EdgeInsetsDirectional.only(start: 6),
       decoration: BoxDecoration(

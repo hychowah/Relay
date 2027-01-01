@@ -59,6 +59,8 @@ void main() {
               controller: ScrollController(),
               onSelected: () {},
               folds: StepFolds(),
+              askAgain: (_) {},
+              say: (_) {},
             ),
           ),
         ),

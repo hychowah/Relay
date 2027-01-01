@@ -32,6 +32,10 @@ class ResponseTurn {
   /// Tells this turn from every other in the conversation, also as it grows.
   String get id => messages.first.id ?? messages.first.createdAt ?? '';
 
+  /// What the user asked; null for a reply kept without its question.
+  ChatMessage? get question =>
+      messages.where((m) => m.role == 'user').firstOrNull;
+
   /// The newest run; an old conversation may have several for one question.
   ConversationRun? get run => runs.lastOrNull;
   bool get running => run?.status == 'running';
@@ -39,6 +43,10 @@ class ResponseTurn {
   /// The last reply message, once the run has ended.
   ChatMessage? get answer =>
       running ? null : messages.where((m) => m.role != 'user').lastOrNull;
+
+  /// All the reply text, as it reads in the chat.
+  String get replyText =>
+      messages.where((m) => m.role != 'user').map((m) => m.text).join('\n\n');
 
   /// Whether Relay wrote reply text after its last step began.
   bool get writing {

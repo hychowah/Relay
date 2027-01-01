@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'relay_api.dart';
 import 'workspace.dart';
+import 'workspace_style.dart';
 
 const providerNames = {
   'deepseek': 'DeepSeek',
@@ -127,10 +128,7 @@ class _ModelMenuState extends State<ModelMenu> {
           foregroundColor: colors.onSurfaceVariant,
           padding: const EdgeInsets.all(6),
           visualDensity: VisualDensity.standard,
-          minimumSize: Size(
-            0,
-            theme.platform == TargetPlatform.android ? 44 : 32,
-          ),
+          minimumSize: Size(0, pressHeight(theme, 32)),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
         child: Row(
@@ -290,10 +288,7 @@ class _Choices extends StatelessWidget {
                             : Colors.transparent,
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         visualDensity: VisualDensity.standard,
-                        minimumSize: Size(
-                          0,
-                          theme.platform == TargetPlatform.android ? 44 : 30,
-                        ),
+                        minimumSize: Size(0, pressHeight(theme, 30)),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(6),

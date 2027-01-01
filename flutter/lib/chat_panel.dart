@@ -11,6 +11,7 @@ import 'conversation_history.dart';
 import 'conversation_view.dart';
 import 'pages/pages.dart';
 import 'projects.dart';
+import 'relay_records.dart';
 import 'transcript_pane.dart';
 import 'workspace.dart';
 import 'workspace_menu.dart';
@@ -67,11 +68,23 @@ class _ChatPanelState extends State<ChatPanel> {
 
   /// Shows [notice] above the message box for six seconds, or none.
   void _say(String? notice) {
+    // A correction can end after the chat was closed.
+    if (!mounted) return;
     _hush?.cancel();
     setState(() => _notice = notice);
     if (notice != null) {
       _hush = Timer(const Duration(seconds: 6), () => _say(null));
     }
+  }
+
+  void _askAgain(ChatMessage question) {
+    if (question.hasCapture && w.provider['supportsImageInput'] != true) {
+      return _say(
+        '${w.provider['model'] ?? 'This model'} takes no pictures. Pick '
+        'another model to ask this again.',
+      );
+    }
+    unawaited(input.sendAgain(question));
   }
 
   /// Esc closes an open menu, else stops the reply. While the input method
@@ -247,6 +260,8 @@ class _ChatPanelState extends State<ChatPanel> {
                         controller: input.messages,
                         onSelected: widget.onConversationChosen,
                         folds: folds,
+                        askAgain: input.asking ? null : _askAgain,
+                        say: _say,
                         downloads: widget.downloads,
                       ),
                     ),

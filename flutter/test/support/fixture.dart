@@ -183,7 +183,7 @@ class Fixture {
     );
   }
   // A test's own answers, before the ones above.
-  http.Response? Function(http.Request request)? service;
+  FutureOr<http.Response>? Function(http.Request request)? service;
   // The server's VPN sites.
   List<String> vpnSites = [];
   final savedNewestFirst = <bool>[];

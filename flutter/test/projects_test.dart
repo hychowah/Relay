@@ -135,7 +135,7 @@ void main() {
               builder: (_, _) => Column(
                 children: [
                   ProjectButton(f.w, () {}),
-                  ReplyProject(f.w, f.w.snapshot!.runs.last),
+                  ReplyProject(f.w, f.w.snapshot!.runs.last, (_) {}),
                 ],
               ),
             ),
@@ -144,7 +144,7 @@ void main() {
       );
       expect(find.text('Hand'), findsNWidgets(2));
       expect(find.byIcon(relayChoosesIcon), findsOneWidget);
-      await tester.tap(find.text('Wrong project'));
+      await tester.tap(find.byTooltip('What this reply is about'));
       await tester.pumpAndSettle();
       expect(find.text('No project'), findsOneWidget);
       await tester.tap(find.text('Arm'));
@@ -154,13 +154,13 @@ void main() {
       show({'projectBy': 'carried'});
       await tester.pumpAndSettle();
       expect(find.text('Relay chooses'), findsOneWidget);
-      expect(find.text('Choose project'), findsOneWidget);
+      expect(find.text('No project'), findsOneWidget);
 
       const arm = {'projectId': 'arm', 'projectName': 'Arm'};
       show({...arm, 'projectBy': 'user'}, arm);
       await tester.pumpAndSettle();
       expect(find.byIcon(relayChoosesIcon), findsNothing);
-      expect(find.text('Wrong project'), findsNothing);
+      expect(find.byTooltip('What this reply is about'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       f.w.dispose();
     },

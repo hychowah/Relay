@@ -91,11 +91,17 @@ class ChatMessage {
       text = json['text'] ?? '',
       createdAt = json['createdAt'],
       hasCapture = json['hasCapture'] == true,
-      context = json['context'];
+      context = json['context'],
+      appContext = json['appContext'];
   final String role, text;
   final bool hasCapture;
   final String? id, createdAt;
-  final Json? context;
+
+  /// The saved source the user looked at, and the page, as they were sent.
+  final Json? context, appContext;
+
+  /// The app of the page that went with the message.
+  String? get appId => appContext?['appId'] as String?;
 }
 
 class ConversationRun {

@@ -77,6 +77,13 @@ or chat when one is open, then goes back to the Browser page before, or one
 step back inside a connected app that supports it; with nothing to go back to,
 it leaves Relay as usual.
 
+The row under an answer copies it, marks it as wrong, asks the question again,
+shows its project and says when it came. **Ask again** sends the same question
+as a new message, with the page as it is now and the screenshot it had; **Try
+again** does so for an answer that was stopped or failed. Both are off for a
+question whose screenshot was sent without its page, because Relay did not save
+which app that came from.
+
 ## Projects
 
 Relay works out which of your projects each message is about. Each reply shows
@@ -90,12 +97,13 @@ is separate from a bot: chats with different bots can share one.
   too, and Relay never changes it. The button is then filled. The menu also
   creates a project or opens its screen; **Workspace menu → Projects** lists
   them all.
-- **Wrong project** under a reply puts it in the right one. What it saved
-  in the wrong project moves along, and so does your message before it when the
-  decision came from there. If nothing was saved in a project, Relay checks
-  your message again. With **No project**, what it saved in the project is taken
-  back. A shared memory stays shared, and the answer stays as it was. Saying
-  "that was for the hand" also moves your message and what it saved.
+- The project's name under a reply is a button: press it to put the reply in the
+  right one. What it saved in the wrong project moves along, and so does your
+  message before it when the decision came from there. If nothing was saved in a
+  project, Relay checks your message again. With **No project**, what it saved
+  in the project is taken back. A shared memory stays shared, and the answer
+  stays as it was. Saying "that was for the hand" also moves your message and
+  what it saved.
 - **Decisions** are saved in the message's project ("Remembered in Arm: …"). A
   message sees its own project's memories, its bot's and the shared ones. A
   project's value beats a bot's, which beats a shared one.

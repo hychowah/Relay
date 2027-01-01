@@ -146,12 +146,13 @@ class _ProjectButtonState extends State<ProjectButton> with _ProjectMenu {
   }
 }
 
-/// The project a reply was given in and, where Relay chose it, a menu to put it
-/// right.
+/// The project a reply is about and, where Relay chose it, a menu to put it
+/// right. [say] tells the user that it moved.
 class ReplyProject extends StatefulWidget {
-  const ReplyProject(this.workspace, this.run, {super.key});
+  const ReplyProject(this.workspace, this.run, this.say, {super.key});
   final Workspace workspace;
   final ConversationRun run;
+  final ValueChanged<String> say;
   @override
   State<ReplyProject> createState() => _ReplyProjectState();
 }
@@ -161,54 +162,81 @@ class _ReplyProjectState extends State<ReplyProject> with _ProjectMenu {
   @override
   Workspace get w => widget.workspace;
 
-  Future<void> correct(String? project) async {
+  Future<void> correct(Project? project) async {
     setState(() => moving = true);
-    await attempt(() => w.api.correctProject(widget.run.id, project));
+    await attempt(() async {
+      await w.api.correctProject(widget.run.id, project?.id);
+      widget.say('This reply is in ${project?.name ?? 'no project'} now.');
+    });
     await w.refresh();
     if (mounted) setState(() => moving = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    final style = TextStyle(fontSize: 12, color: color);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final muted = colors.onSurfaceVariant;
     final project = widget.run.project;
-    return Row(
+    Widget named({bool menu = false}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
       children: [
-        Icon(projectIcon, size: 16, color: color),
-        const SizedBox(width: 8),
+        Icon(projectIcon, size: 16, color: muted),
         Flexible(
           child: Text(
             project?.name ?? 'No project',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: style,
+            style: TextStyle(fontSize: 12, letterSpacing: 0, color: muted),
           ),
         ),
-        if (w.project == null && widget.run.status != 'running')
-          MenuAnchor(
-            animated: !MediaQuery.disableAnimationsOf(context),
-            builder: (context, controller, child) => TextButton(
-              onPressed: moving ? null : () => toggle(controller),
-              child: Text(project == null ? 'Choose project' : 'Wrong project'),
+        if (menu) Icon(Icons.expand_more, size: 14, color: muted),
+      ],
+    );
+    if (w.project != null || widget.run.status == 'running') {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: named(),
+      );
+    }
+    Widget choice(Project? item, String name) => MenuItemButton(
+      trailingIcon: item?.id == project?.id
+          ? Icon(Icons.check, size: 16, color: colors.primary)
+          : null,
+      onPressed: () {
+        if (item?.id != project?.id) unawaited(correct(item));
+      },
+      child: Text(name),
+    );
+    return MenuAnchor(
+      animated: !MediaQuery.disableAnimationsOf(context),
+      builder: (context, controller, _) => Tooltip(
+        message: 'What this reply is about',
+        child: TextButton(
+          onPressed: moving ? null : () => toggle(controller),
+          style: TextButton.styleFrom(
+            minimumSize: Size(0, pressHeight(theme, 32)),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
             ),
-            menuChildren: [
-              const MenuLabel('THIS REPLY IS ABOUT'),
-              for (final item in projects)
-                if (item.id != project?.id)
-                  MenuItemButton(
-                    leadingIcon: const Icon(projectIcon, size: 16),
-                    onPressed: () => correct(item.id),
-                    child: Text(item.name),
-                  ),
-              if (project != null)
-                MenuItemButton(
-                  leadingIcon: const Icon(null, size: 16),
-                  onPressed: () => correct(null),
-                  child: const Text('No project'),
-                ),
-            ],
           ),
+          child: named(menu: true),
+        ),
+      ),
+      menuChildren: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: Text(
+            'This reply is about',
+            style: TextStyle(fontSize: 12, color: muted),
+          ),
+        ),
+        for (final item in projects) choice(item, item.name),
+        choice(null, 'No project'),
       ],
     );
   }

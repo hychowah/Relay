@@ -453,12 +453,21 @@ class RelayApi {
   );
 
   /// The file at [toolFileUrl]. Its bytes stay out of the bug recorder.
-  Future<Uint8List> toolFile(String conversationId, String toolId) async {
+  Future<Uint8List> toolFile(String conversationId, String toolId) =>
+      _bytes(toolFileUrl(conversationId, toolId), 'File unavailable.');
+
+  /// The screenshot at [captureUrl].
+  Future<Uint8List> capture(String conversationId, String messageId) => _bytes(
+    captureUrl(conversationId, messageId),
+    'The screenshot is no longer saved.',
+  );
+
+  Future<Uint8List> _bytes(Uri url, String missing) async {
     final response = await _client
-        .get(toolFileUrl(conversationId, toolId))
+        .get(url)
         .timeout(const Duration(seconds: 30));
     if (response.statusCode >= 400) {
-      throw RelayApiException(response.statusCode, 'File unavailable.');
+      throw RelayApiException(response.statusCode, missing);
     }
     return response.bodyBytes;
   }

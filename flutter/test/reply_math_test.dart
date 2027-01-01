@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:relay_flutter/conversation_view.dart';
@@ -35,7 +36,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(RelayApp(workspace: f.w, saveDraft: (_) async {}));
     await tester.pumpAndSettle();
-    await tester.tapAt(tester.getCenter(find.text('Relay').last));
+    final answer = find.byType(MarkdownBody);
+    await tester.tapAt(tester.getTopLeft(answer) + const Offset(3, 8));
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);

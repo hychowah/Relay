@@ -523,3 +523,8 @@ class _ConfirmDeleteButtonState extends State<ConfirmDeleteButton> {
     );
   }
 }
+
+/// How high a control of the chat panel is: [desktop], or tall enough for a
+/// finger on a phone.
+double pressHeight(ThemeData theme, double desktop) =>
+    theme.platform == TargetPlatform.android ? 44 : desktop;

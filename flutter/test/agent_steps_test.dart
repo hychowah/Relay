@@ -239,12 +239,6 @@ void main() {
     Navigator.of(tester.element(find.byType(TextField).last)).pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('This was wrong'));
-    await tester.pumpAndSettle();
-    expect(muted(find.byType(TextField).last), own);
-    Navigator.of(tester.element(find.byType(TextField).last)).pop();
-    await tester.pumpAndSettle();
-
     await tester.tap(find.text('Review changes'));
     await tester.pumpAndSettle();
     expect(muted(find.byType(TextFormField)), own);
@@ -401,7 +395,9 @@ void main() {
         ].reduce((a, b) => off(a) < off(b) ? a : b);
       }
 
-      for (final (part, select) in [(.3, false), (.5, false), (.7, true)]) {
+      // At each of these the middle of the list is in an answer, not in steps
+      // that themselves go.
+      for (final (part, select) in [(.3, false), (.5, false), (.75, true)]) {
         if (select) {
           // A turn with selected text stays built, without a place, once it is
           // far out of sight.
