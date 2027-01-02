@@ -1,11 +1,15 @@
 (function () {
-  // A nested frame we cannot inspect may itself contain a password field.
+  // A nested frame we cannot inspect may itself contain a password field. One that
+  // is inert and sealed cannot: inert alone leaves what was typed before, but
+  // without its own origin and forms the frame is no login anyone could use.
+  const sealedFrame = 'iframe[inert][sandbox]:not([sandbox~="allow-same-origin" i], [sandbox~="allow-forms" i])';
+
   function screenAllowed(root) {
     if (root.querySelector('input[type=password]')) return false;
     for (const node of root.querySelectorAll('*')) {
       if (node.shadowRoot && !screenAllowed(node.shadowRoot)) return false;
       if (node.matches('iframe,frame,object,embed')) {
-        if (!node.contentDocument || !screenAllowed(node.contentDocument)) return false;
+        if (node.contentDocument ? !screenAllowed(node.contentDocument) : !node.matches(sealedFrame)) return false;
       }
     }
     return true;

@@ -253,8 +253,10 @@ with `relay.screenChecked`, echoing the request's `id` and setting `allowed`
 only when the view is settled and the frame check finds no password field.
 These v2 messages use the same source, origin and token checks as presentation.
 Relay checks before and after taking a native picture. An inaccessible nested
-frame or a missing reply prevents sharing. Apps using the helper, including
-Room, need no callback. The app never receives the picture.
+frame prevents sharing, unless it is an iframe for pictures alone: `inert`, and
+`sandbox` without `allow-same-origin` and `allow-forms`, set before it loads. A
+missing reply also prevents sharing. Apps using the helper, including Room, need
+no callback. The app never receives the picture.
 
 `ViewIntent` is `{viewId,state?:object,targetIds?:string[],source?:Source,explanation?:string}`.
 Targets are stable app-owned identifiers, not selectors or executable code.

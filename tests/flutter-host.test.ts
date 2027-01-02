@@ -70,6 +70,7 @@ test("the hosted Room bridge checks inside its own frame before allowing a scree
   await page.route(`${host}/flutter-host.html`, route => route.fulfill({ path: "public/flutter-host.html" }));
   await page.route(`${host}/app-bridge.js`, route => route.fulfill({ path: "public/app-bridge.js" }));
   await page.route(`${app}/_relay/view?**`, route => route.fulfill({ path: "examples/room-layout/index.html" }));
+  await page.route(`${host}/login`, route => route.fulfill({ contentType: "text/html", body: '<input type="password">' }));
   await page.route(`${app}/login`, route => route.fulfill({ contentType: "text/html", body: '<input type="password">' }));
   await page.addInitScript(`window.RelayHost = {postMessage: raw => window.lastReply = JSON.parse(raw)}`);
   const view = { url: `${app}/_relay/view?token=t&parentOrigin=${host}`, origin: app, protocolVersion: 2 };
@@ -91,6 +92,29 @@ test("the hosted Room bridge checks inside its own frame before allowing a scree
     document.querySelector('input').replaceWith(child);
   })`);
   assert.equal((await check("embedded") as { allowed: boolean }).allowed, false);
+
+  const sealed = '<iframe inert sandbox="allow-scripts" srcdoc="<p>Moving picture</p>"></iframe>';
+  const closed = sealed.replace(" inert", "");
+  const otherSite = `<iframe inert src="${host}/login"></iframe>`;
+  const cases: [name: string, html: string, allowed: boolean][] = [
+    ["inert sealed frame", sealed, true],
+    ["sealed frame without inert", closed, false],
+    ["sealed frame inside an inert element", `<div inert>${closed}</div>`, false],
+    ["inert login of another site", otherSite, false],
+    ["inert frame that allows forms", sealed.replace("allow-scripts", "allow-scripts allow-forms"), false],
+    ["inert frame of another site that keeps its origin", otherSite.replace("inert", 'inert sandbox="allow-scripts allow-same-origin"'), false],
+    ["inert sealed frame beside a password field", `${sealed}<input type="password">`, false],
+    ["inert frame it can read, with a password field", '<iframe inert src="/login"></iframe>', false],
+  ];
+  for (const [name, html, allowed] of cases) {
+    const readable = await page.frames()[1].evaluate(`new Promise(resolve => {
+      document.querySelector('object, #case').outerHTML = ${JSON.stringify(`<div id="case">${html}</div>`)};
+      const frame = document.querySelector('#case iframe');
+      frame.onload = () => resolve(frame.contentDocument !== null);
+    })`);
+    assert.equal(readable, html.includes('src="/login"'), name);
+    assert.equal((await check(name) as { allowed: boolean }).allowed, allowed, name);
+  }
 });
 
 test("Back in the hosted Room shows the whole room again, where there is nothing left to go back to", async (t) => {

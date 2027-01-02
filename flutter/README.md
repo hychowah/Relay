@@ -682,7 +682,8 @@ it. The image can remain in the agent session. To keep the page private,
 click the page name above the message field to exclude it before sending.
 
 Relay skips a changed or hidden view, a page where it detects a password
-field and a page it cannot check, including unreadable embedded frames.
+field and a page it cannot check, including unreadable embedded frames,
+unless a connected app seals the frame and takes no input in it.
 The check cannot see inside closed shadow roots. Older apps without the screen check can still share text.
 
 Use **Capture an area** beside Send, then drag over the active tab
