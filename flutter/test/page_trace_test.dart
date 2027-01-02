@@ -71,6 +71,8 @@ void main() {
         await opening;
         expect(workspace.error, isNull);
         expect((await browser.read())['url'], controller.location);
+        // The server refuses a Browser comment on a local page by this.
+        expect((page.context!['state'] as Map)['local'], local ? true : null);
       },
     );
   }

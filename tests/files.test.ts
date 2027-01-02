@@ -198,9 +198,12 @@ test("a shared file opens at its address as a PDF, a picture or plain text, unde
   const head = await f.request("HEAD", "/files" + join(f.shared, "paper.pdf"));
   assert.deepEqual([head.status, head.headers.get("content-length"), await head.text()],
     [200, String(readFileSync(join(f.shared, "paper.pdf")).length), ""]);
-  // Another site's page cannot embed or probe the user's files.
-  assert.equal((await open(join(f.shared, "image.png"), { "Sec-Fetch-Site": "cross-site" })).status, 403);
-  assert.equal((await open(join(f.shared, "image.png"), { "Sec-Fetch-Site": "same-site" })).status, 200);
+  // Another site's page, or another port's, cannot embed or probe the user's files. A link on another port opens one.
+  for (const [site, dest, status] of [["cross-site", "image", 403], ["cross-site", "document", 403],
+    ["same-site", "image", 403], ["same-site", "iframe", 403], ["same-site", "empty", 403], ["same-site", undefined, 403],
+    ["same-site", "document", 200], ["same-origin", "image", 200], ["none", "document", 200], [undefined, undefined, 200]] as const)
+    assert.equal((await open(join(f.shared, "image.png"), { ...(site && { "Sec-Fetch-Site": site }),
+      ...(dest && { "Sec-Fetch-Dest": dest }) })).status, status, `${site} ${dest}`);
 });
 
 test("a long text file reads in pages that join back without breaking characters", async (t) => {

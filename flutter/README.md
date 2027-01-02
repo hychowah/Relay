@@ -427,8 +427,10 @@ between starts.
 On Mac, Windows and Android, a **local tab** opens pages served by the
 computer running the Relay backend. Type an address such as `localhost:9766`
 or follow a `localhost` or `127.0.0.1` link in chat, in an app such as Coding
-sessions or in another local tab. Relay shows the page as `relay.localhost:9766`.
-The server must accept that name. A redirect to plain `localhost` is refused.
+sessions or in another local tab. On Windows Relay opens the page at the address
+you typed or followed. On the Mac and Android it shows the page as
+`relay.localhost:9766`: the server must accept that name, and a redirect to
+plain `localhost` is refused.
 A public page's link to a local address stays refused, and the agent cannot
 open one, though it can read a local tab you opened. A local tab shows only
 those pages: a link to a public site opens in a new tab. On the Mac, images and

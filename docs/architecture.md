@@ -275,9 +275,10 @@ client and the web page from the same records.
   never gets a local tab, and the agent's presentations never open or move one.
 - Not checked by a rule: shared files leave the service at `/files/`
   (`server/files.ts`) only under the Files rules, as a PDF, a picture or plain
-  text, never to another site's request. The client lets a device tab open
-  that one path of Relay's own address (`isSharedFileAddress`) and trusts the
-  service's checks.
+  text. Where the browser says who asks (on loopback and https), another
+  site's page gets none, and another port's can only open one as a page of its
+  own. The client lets a device tab open that one path of Relay's own address
+  (`isSharedFileAddress`) and trusts the service's checks.
 - Not checked by a rule: the Flutter client talks to the service only over
   HTTP and WebSocket, and apps join only by the protocol. On the Mac every
   fetch Relay makes for a Browser tab (its PDF, its site icon, an image the

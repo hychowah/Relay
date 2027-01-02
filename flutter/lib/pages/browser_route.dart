@@ -15,13 +15,17 @@ enum BrowserRoute {
   /// Out of WSL through the Relay backend and NordVPN, where `vpnTabsOpen`.
   vpn,
 
-  /// The backend computer's localhost pages, shown as `relay.localhost`.
-  /// Mac and Android use the backend's proxy. Windows reaches the pages
-  /// directly. Only the user opens one ([of]).
+  /// The backend computer's localhost pages. Mac and Android reach them
+  /// through the backend's proxy, as `relay.localhost`. Windows loads them
+  /// directly, by the address each link has. Only the user opens one ([of]).
   local;
 
-  /// The address shown by this route, including the backend's localhost alias.
-  Uri displayAddress(Uri url) => this == local && _localHosts.contains(url.host)
+  /// The address at which this route loads and shows [url]. Windows keeps a
+  /// local address as it is, since a server may accept only its own name.
+  Uri displayAddress(Uri url) =>
+      this == local &&
+          defaultTargetPlatform != TargetPlatform.windows &&
+          _localHosts.contains(url.host)
       ? url.replace(host: _localName)
       : url;
 
@@ -59,10 +63,10 @@ bool isSharedFileAddress(Uri url) =>
     url.port == relayOrigin.port &&
     url.path.startsWith('/files/');
 
-/// The name a local tab opens this computer's localhost by; macOS never
-/// sends `localhost` or `127.0.0.1` to a proxy. The Relay backend's proxy
-/// maps it (server/browser-proxy.ts); Windows resolves any `.localhost` name
-/// to its own loopback.
+/// The name a Mac or Android local tab opens the backend computer's localhost
+/// by; macOS never sends `localhost` or `127.0.0.1` to a proxy. The Relay
+/// backend's proxy maps it (server/browser-proxy.ts). Windows resolves any
+/// `.localhost` name to its own loopback, so tabs saved by it still load.
 const _localName = 'relay.localhost';
 const _localHosts = {'localhost', '127.0.0.1', _localName};
 
@@ -95,8 +99,9 @@ Uri? namedAddress(String text) {
 
 /// What [text], typed or a link, opens in a Browser tab on [route]; throws
 /// with the reason when the route's rule refuses it. A local tab opens only
-/// local addresses, by [_localName]; the other routes only public websites,
-/// and a device tab also Relay's shared files, which Relay itself guards.
+/// local addresses ([BrowserRoute.displayAddress]); the other routes only
+/// public websites, and a device tab also Relay's shared files, which Relay
+/// itself guards.
 ///
 /// Main-frame navigation guard only. webview_flutter has no subresource
 /// interception, so this is not network isolation. A VPN tab's names are
@@ -111,7 +116,7 @@ Future<Uri> browserUrl(String text, BrowserRoute route) async {
   }
   if (route == BrowserRoute.device && isSharedFileAddress(uri)) return uri;
   if (route == BrowserRoute.local) {
-    if (!_localHosts.contains(uri.host)) {
+    if (!_localHosts.contains(uri.host) || isSharedFileAddress(uri)) {
       throw Exception('A local tab opens only localhost pages.');
     }
     return route.displayAddress(uri);
@@ -162,7 +167,7 @@ Future<Uri> browserUrl(String text, BrowserRoute route) async {
 }
 
 /// Whether a Browser page on [route], or its popup, may load [url] in its
-/// main frame: a local page only by the name [browserUrl] gives it.
+/// main frame: a local page only by the address [browserUrl] gives it.
 Future<bool> pageAllowed(String url, BrowserRoute route) async {
   if (url == 'about:blank') return true;
   final uri = Uri.tryParse(url);

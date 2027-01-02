@@ -587,9 +587,10 @@ class _BrowserPage extends _WebPage with BrowserSurface {
                 : NavigationDecision.prevent;
           }
           // A local page's link to a public site opens in a tab of its own.
-          // Plain localhost, by a full link or a redirect, is refused: the
-          // tab reaches it only as relay.localhost, and a server that
-          // redirects there would otherwise open tabs without end.
+          // On the Mac and Android plain localhost, by a full link or a
+          // redirect, is refused: the tab reaches it only as
+          // relay.localhost, and a server that redirects there would
+          // otherwise open tabs without end. On Windows it loads here.
           final target = Uri.tryParse(request.url);
           if (_route == BrowserRoute.local &&
               target != null &&
@@ -1253,6 +1254,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
         'tabId': spec.id,
         'url': _url,
         'title': _title,
+        // The server tells a local page by it, whatever name it has.
+        if (_route == BrowserRoute.local) 'local': true,
       },
       'selection': result['selection'],
     };

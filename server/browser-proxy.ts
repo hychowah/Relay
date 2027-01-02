@@ -28,9 +28,9 @@ const resolver = new Resolver();
 resolver.setServers(["1.1.1.1", "8.8.8.8"]);
 const resolveName = async (host: string) => isIP(host) ? [host] : resolver.resolve4(host);
 
-// The name a local Browser tab opens this computer's localhost by: macOS
-// never sends localhost or 127.0.0.1 to a proxy, and WebKit sends a tab's
-// login only when a 407 asks for it.
+// The name a Mac or Android local tab opens this computer's localhost by:
+// macOS never sends localhost or 127.0.0.1 to a proxy, and WebKit sends a
+// tab's login only when a 407 asks for it.
 const localName = "relay.localhost";
 const challenge = 'Basic realm="Relay tabs"';
 

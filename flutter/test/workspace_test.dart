@@ -447,7 +447,11 @@ void main() {
     expect(f.acks.last['status'], 'stale');
     expect(f.w.active!.appId, isNull);
   });
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+  for (final platform in [
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+    TargetPlatform.android,
+  ]) {
     test(
       'on $platform a typed local address gets a local page, which the agent '
       'leaves alone and the session keeps',

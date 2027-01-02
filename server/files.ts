@@ -306,13 +306,17 @@ export function createFiles(dataDir: string) {
     // and WebP pictures are served as they are; readable text of every kind,
     // HTML and scripts included, as plain text. It follows the agent's rules:
     // a refused path answers like a missing one. Answers are a plain sentence,
-    // because they show in a tab. Another site's request is refused, so a page
-    // cannot embed or probe the user's files.
+    // because they show in a tab. Where the browser says who asks (on loopback
+    // and https, not at a plain http address), another site's request is
+    // refused, and another port's unless it opens the file as a page of its
+    // own, so that page cannot embed or probe the user's files.
     server.get("/files/*", async (c) => {
       const headers = { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" };
       const answer = (status: 403 | 404 | 415, message: string) =>
         c.text(message, status, { ...headers, "Content-Type": "text/plain; charset=utf-8" });
-      if (c.req.header("sec-fetch-site") === "cross-site") return answer(403, "Open shared files from Relay.");
+      const site = c.req.header("sec-fetch-site");
+      if (site === "cross-site" || (site === "same-site" && c.req.header("sec-fetch-dest") !== "document"))
+        return answer(403, "Open shared files from Relay.");
       let real, info;
       try {
         const path = new URL(c.req.url).pathname.slice("/files".length).split("/").map(decodeURIComponent).join("/");

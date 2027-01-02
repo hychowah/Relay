@@ -448,8 +448,11 @@ percent-encoded, shows the user that file under the same rules: PDFs and PNG,
 JPEG, GIF and WebP pictures as they are, every readable text file (HTML and
 scripts included) as `text/plain`, all with `nosniff`, so nothing a browser
 runs is served from Relay's address. A refused or missing path answers 404,
-another kind of file or a folder 415, and a request another site starts
-(`Sec-Fetch-Site: cross-site`) 403, so a page cannot embed or probe the files.
+another kind of file or a folder 415. A request from another site
+(`Sec-Fetch-Site: cross-site`), or from another port of the same host
+(`same-site`) unless it opens the file as a page of its own, gets 403, so such a
+page cannot embed or probe the files. Browsers send these headers only to
+loopback and https addresses, so at a plain http address this check does nothing.
 Each answer is a plain sentence, because it shows in a tab.
 
 A path linked in chat (`[cv.pdf](/home/you/cv.pdf)`) opens there, and an app

@@ -331,6 +331,9 @@ test("Browser comments need a web page and cannot replace an invalid destination
       intent, { viewId: "browser", generation: 1, state: { url } });
     assert.throws(() => comment("about:blank"), /state\.url/);
     assert.throws(() => comment("http://relay.localhost:8080/"), /local page/);
+    for (const url of ["http://127.0.0.1:8080/", "http://localhost:8080/files/guide.pdf"])
+      assert.throws(() => browser.app.integration.validatePresentation!(
+        note, { viewId: "browser", generation: 1, state: { url, local: true } }), /local page/);
     assert.doesNotThrow(() => comment("http://localhost:8080/files/guide.pdf"));
     for (const url of ["", 42, "not a URL", "https:example.test", "https:///example.test/path", "file:///guide"]) {
       const invalid = { ...note, state: { url } };

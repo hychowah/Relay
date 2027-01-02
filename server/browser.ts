@@ -171,8 +171,9 @@ export function createBrowser(web: PublicWeb = createPublicWeb()) {
       if (typeof address !== "string" || !address.trim() || address === "about:blank")
         throw new Error("No page opened. Pass the full data.presentation from browser.open as intent, including state.url.");
       const url = webUrl(address);
-      // Flutter shows local tabs by this alias and always opens a new tab for an agent request there.
-      if (comment && url.hostname === "relay.localhost")
+      // Flutter always opens a new tab for an agent request in a local tab. It marks the tab, since on
+      // Windows the address is the page's own; an older client shows every local page by this alias.
+      if (comment && (currentSurface?.state?.local === true || url.hostname === "relay.localhost"))
         throw new Error("A local page cannot show a Browser comment. Give the explanation in chat.");
     },
     // app_present needs an opener; the native client renders the Browser itself.

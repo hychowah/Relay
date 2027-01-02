@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'package:relay_flutter/phone_bar_hiding.dart';
 import 'package:relay_flutter/tab_search.dart';
 import 'package:relay_flutter/toolbar_search_input.dart';
 import 'package:relay_flutter/toolbar_search_list.dart';
+import 'package:relay_flutter/workspace.dart';
 import 'package:relay_flutter/workspace_tabs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -215,6 +217,37 @@ void main() {
     (other.page as FakePage).url = 'https://elsewhere.example/';
     expect(mode.tabShowing(f.w, uri, BrowserRoute.vpn), vpn);
     expect(vpn.page, isNull);
+  });
+
+  test('a local link finds the tab that shows it: on Windows by its own '
+      'address, elsewhere by relay.localhost', () async {
+    SharedPreferences.setMockInitialValues({});
+    final mode = AddressSwitching(await SharedPreferences.getInstance())
+      ..turn(true);
+    addTearDown(mode.dispose);
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final tab = await f.w.openApp(f.w.apps.first, route: BrowserRoute.local);
+    final page = tab.page as FakePage;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    WorkspaceTab? showing(String host) => mode.tabShowing(
+      f.w,
+      Uri.parse('http://$host:9766'),
+      BrowserRoute.local,
+    );
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    page.url = 'http://127.0.0.1:9766/';
+    expect(showing('127.0.0.1'), tab);
+    expect(showing('localhost'), isNull);
+
+    page.url = 'http://relay.localhost:9766/';
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(showing('127.0.0.1'), tab);
+      expect(showing('localhost'), tab);
+    }
   });
 
   test('in the mode a link that opens a new tab goes to the open tab that '

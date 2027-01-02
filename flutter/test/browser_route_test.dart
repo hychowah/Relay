@@ -55,28 +55,53 @@ void main() {
     }
   });
 
-  test('a local tab opens only localhost, by relay.localhost', () async {
-    for (final text in ['localhost:9766/a', 'http://127.0.0.1:9766/a']) {
-      expect(
-        '${await browserUrl(text, BrowserRoute.local)}',
-        'http://relay.localhost:9766/a',
-      );
-    }
-    for (final text in ['https://example.com/', 'http://127.0.0.2:9766/']) {
-      await expectLater(browserUrl(text, BrowserRoute.local), throwsException);
-    }
-    // A page reaches the Mac's own localhost by the plain names.
-    expect(
-      await pageAllowed('http://relay.localhost:1/', BrowserRoute.local),
-      isTrue,
-    );
-    expect(
-      await pageAllowed('http://localhost:1/', BrowserRoute.local),
-      isFalse,
-    );
-    for (final route in [BrowserRoute.device, BrowserRoute.vpn]) {
-      expect(await pageAllowed('http://localhost:1/', route), isFalse);
-      expect(await pageAllowed('http://127.0.0.1:1/', route), isFalse);
+  test('a local tab opens only localhost: on Windows by the address the link '
+      'has, on Mac and Android by relay.localhost', () async {
+    for (final platform in [
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.android,
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      final own = platform == TargetPlatform.windows;
+      for (final host in ['localhost', '127.0.0.1', 'relay.localhost']) {
+        const rest = ':9766/a%20b?part=2&x=#form';
+        final shown = 'http://${own ? host : 'relay.localhost'}$rest';
+        final reason = '$platform $host';
+        for (final text in ['$host$rest', 'http://$host$rest']) {
+          expect(
+            '${await browserUrl(text, BrowserRoute.local)}',
+            shown,
+            reason: reason,
+          );
+        }
+        expect(
+          await pageAllowed('http://$host:1/', BrowserRoute.local),
+          own || host == 'relay.localhost',
+          reason: reason,
+        );
+        for (final route in [BrowserRoute.device, BrowserRoute.vpn]) {
+          if (host == 'relay.localhost') continue;
+          expect(
+            await pageAllowed('http://$host:1/', route),
+            isFalse,
+            reason: reason,
+          );
+        }
+      }
+      for (final text in [
+        'https://example.com/',
+        'http://127.0.0.2:9766/',
+        'http://user@127.0.0.1:9766/',
+        'file:///etc/hosts',
+      ]) {
+        await expectLater(
+          browserUrl(text, BrowserRoute.local),
+          throwsException,
+          reason: '$platform $text',
+        );
+        expect(await pageAllowed(text, BrowserRoute.local), isFalse);
+      }
     }
   });
 
@@ -93,6 +118,11 @@ void main() {
       );
     }
     expect(await browserUrl('$file', BrowserRoute.device), file);
+    // So a local page's link to one opens in a tab of its own, on Windows too.
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(await pageAllowed('$file', BrowserRoute.local), isFalse);
+    }
     await expectLater(browserUrl('$file', BrowserRoute.vpn), throwsException);
     await expectLater(
       browserUrl(

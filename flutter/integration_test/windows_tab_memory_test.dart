@@ -32,7 +32,7 @@ void main() {
     expect(empty.app, greaterThan(0));
     expect(empty.pages, isEmpty);
 
-    // Local HTTP fixture for the heavy tab (BrowserRoute.local -> relay.localhost).
+    // Local HTTP fixture for the heavy tab (BrowserRoute.local).
     final heavyServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => heavyServer.close(force: true));
     heavyServer.listen((request) async {

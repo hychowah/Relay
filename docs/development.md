@@ -960,12 +960,12 @@ give the user the address and wait.**
 
 One command at a time works on a study. It prints ids, counts and states, so put
 nothing private in an id. Open the printed link in Relay or in a browser on
-the PC running the command. The page listens on `127.0.0.1`. Relay opens it
-as `relay.localhost` on the same port. Forms require the origin of the page
-that served them. Keep the whole link private. Until the command ends,
-anyone with the link and access to the PC or Relay's proxy can read the
-page and act on it, including approving a paid run. Programs running under
-your account can also open the study folder.
+the PC running the command. The page listens on `127.0.0.1`. Relay on the Mac
+and Android opens it as `relay.localhost` on the same port. Forms require the
+origin of the page that served them. Keep the whole link private. Until the
+command ends, anyone with the link and access to the PC or Relay's proxy can
+read the page and act on it, including approving a paid run. Programs running
+under your account can also open the study folder.
 
 What `study.json` holds is typed and explained in `server/evaluation/study.ts`
 (`StudyQuestion`, `ChatCheck`, `EvidenceSource`), and an entry with a fault is
@@ -1375,9 +1375,11 @@ ms`.
   its own, so no tab sends another's login. On the Mac a local page's
   requests for other hosts carry no login, so they pass the VPN gate.
   On Android these requests carry `local` and the backend refuses them.
-  Windows local tabs load
-  `relay.localhost` directly: Windows resolves it to its own loopback, and
-  WSL's localhost forwarding carries it into WSL.
+  Windows local tabs load the address as typed or linked, directly: WSL's
+  localhost forwarding carries it into WSL. They share the normal tabs'
+  profile, and cookies and `Sec-Fetch-Site` ignore the port, so pages on one
+  loopback name share cookies and are `same-site` with each other, with Relay
+  on `127.0.0.1:3250` too.
 - The PDF viewer is the Mac's PDFKit. Relay fetches the PDF a second time for
   it, with the tab's cookies and only from the address the tab shows; a
   redirect is not followed. The viewer reads the PDF in Relay's own process,
@@ -1598,9 +1600,10 @@ frame), a refused plain http page (an empty 503 from the proxy) and a closed
 proxy give the VPN message, and a tab naming another proxy
 loads nothing. It needs no Relay server or NordVPN.
 `integration_test/windows_local_test.dart`, run the same way, checks that a
-local tab loads a loopback fixture by `relay.localhost`, that a normal tab
-refuses the same address, and that the local page's public link opens a new
-tab. It needs no Relay server.
+local tab loads a loopback fixture by exactly the address given, also where the
+fixture accepts only its own Host; that redirects and links between `localhost`
+and `127.0.0.1` stay in the tab; that a normal tab refuses the same addresses;
+and that the local page's public link opens a new tab. It needs no Relay server.
 `integration_test/back_forward_test.dart`, run the same way, checks the same
 on Windows as on the Mac (above).
 `integration_test/windows_page_picture_test.dart`, run the same way, checks
