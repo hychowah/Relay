@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import type { StoredCategory } from "./stored-data.ts";
 import type { BrowserPage, Store } from "./store.ts";
 
-const shown = 6, maxPages = 1000;
+const shown = 6, maxPages = 10_000;
 const siteStart = /^(https?:\/\/)?(www\.)?/;
 
 /** The address kept for a page, without its #fragment, or null for anything but an HTTP or HTTPS website. */
@@ -21,14 +21,14 @@ function weight(page: BrowserPage, now: number) {
   return (page.visits + 3 * page.typed) * recency;
 }
 
-/** Forgets all but the best 1000 pages. Stored data's clean-up forgets the old ones. */
-function prune(store: Store, now: number) {
+/**
+ * Forgets the pages visited longest ago past the newest 10,000. Not the ones
+ * [suggest] would rank last: those are the links followed once, however new.
+ */
+function prune(store: Store) {
   const pages = store.browserPages();
   if (pages.length <= maxPages) return;
-  const kept = new Set(pages
-    .sort((a, b) => weight(b, now) - weight(a, now) || b.lastVisit - a.lastVisit)
-    .slice(0, maxPages).map((page) => page.url));
-  store.forgetBrowserPages(pages.filter((page) => !kept.has(page.url)).map((page) => page.url));
+  store.forgetBrowserPages(pages.sort((a, b) => b.lastVisit - a.lastVisit).slice(maxPages).map((page) => page.url));
 }
 
 /** The pages that best match [text], best first. */
@@ -90,7 +90,7 @@ export function addBrowserHistory(app: Hono, store: Store, now = Date.now) {
       const address = pageAddress(url), at = now();
       if (address) {
         store.countBrowserPage(address, at, kind, kind === "visit" && typeof title === "string" ? title : "");
-        prune(store, at);
+        prune(store);
       }
       return c.body(null, 204);
     });

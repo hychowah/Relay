@@ -113,15 +113,19 @@ test("browser history shows the best six", async () => {
   assert.deepEqual(await h.suggested("site"), [8, 7, 6, 5, 4, 3].map((i) => `https://site${i}.example/`));
 });
 
-test("browser history keeps the best 1000", async () => {
+test("browser history keeps 10,000 pages and then forgets the one visited longest ago", async () => {
   const h = history();
-  await h.visit("https://kept.example/", { daysAgo: 89 });
-  for (let i = 0; i < 999; i++) {
+  await h.visit("https://favourite.example/", { visits: 5, typed: 5, daysAgo: 80 });
+  await h.visit("https://clicked.example/", { daysAgo: 1 });
+  for (let i = 0; i < 9998; i++) {
     h.store.countBrowserPage(`https://page${i}.example/`, h.clock.time, "visit");
     h.store.countBrowserPage(`https://page${i}.example/`, h.clock.time, "visit");
   }
-  await h.visit("https://page999.example/");
-  assert.equal(h.store.browserPages().length, 1000);
-  assert.deepEqual(await h.suggested("kept"), [], "the weakest page goes");
-  assert.deepEqual(await h.suggested("page999"), ["https://page999.example/"]);
+  await h.visit("https://page0.example/");
+  assert.deepEqual(await h.suggested("favourite"), ["https://favourite.example/"], "a full history loses nothing");
+  await h.visit("https://newest.example/");
+  assert.equal(h.store.browserPages().length, 10_000);
+  assert.deepEqual(await h.suggested("favourite"), [], "the oldest visit goes, however often the page was used");
+  assert.deepEqual(await h.suggested("clicked"), ["https://clicked.example/"], "a link followed once stays");
+  assert.deepEqual(await h.suggested("newest"), ["https://newest.example/"]);
 });

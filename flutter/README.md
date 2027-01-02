@@ -469,7 +469,8 @@ held.
 Esc, Enter or a pick closes the box and gives the keyboard back to the page.
 The history is kept on the Relay server, one entry per address, so every device
 using that server shares it. The agent and app integrations never get it. Pages
-not visited for 90 days drop out unless **Stored data** says otherwise.
+not visited for 90 days drop out unless **Stored data** says otherwise. Past
+10,000 pages, those visited longest ago drop out first.
 
 ### New tabs and popup windows
 
