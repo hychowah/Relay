@@ -18,7 +18,7 @@ Three things the user should be able to do:
 - Session text may go to the API provider chosen for Relay's chat, paid per use: "Yes, for questions I ask". Folder paths, private addresses and recognisable keys are removed first. This ends the hold of 2026-12-26 on reading coding sessions.
 - No folder is left out for good: "Leave out none". Hidden workspaces stay out.
 - Timed checks: "No, decide after I have used it".
-- The trial may spend at most 1 US dollar, only on DeepSeek's flash model (`deepseek-flash`). Its script runs only after one more yes.
+- Unfold takes the place of Relay Reader, which the user has retired.
 
 ## What does not change
 
@@ -32,24 +32,31 @@ Three things the user should be able to do:
 
 ### Phase 0: Trial of one question
 
-**Question to settle:** what does Relay add to the list of open decisions that Coding already makes without a model, at what cost?
+Done on 2027-01-02. "What needs me, and what can wait?" was asked three times with `deepseek-flash` on Coding's two reading operations. Coding's list is the list of open decisions that it makes without a model. Only counts are kept here: the answers are private and stay out of every repository.
 
-- **Coding gets two reading operations.** The overview: projects, sessions, states and open decisions with their own texts, and what is missing. And the latest messages of one session, because a question buried in a reply is in no list of Coding's.
-- **Cleaning comes first.** Tests with planted paths, addresses and keys pass before any real session text goes to a provider.
-- **Coding's copy** serves only these two operations, without Coding's screen, so nothing in it can start, send or approve. It asks the running Coding app, with the same reading requests as an open screen, because open approval requests exist only there. It has its own folder, and reads the list of hidden workspaces before its first answer. While Coding is stopped, it says so and answers nothing.
-- **Relay's copy** is started by the tool of the memory evaluation: empty, able to reach only the model and Coding's copy, and stopped by the spending limit. A small script asks the questions and records answers, cost and seconds.
-- Before it runs, the user agrees to the changed rule in Coding's guide and gives one more yes to the run itself. The whole trial, all three times together, spends at most 1 US dollar, only on `deepseek-flash`. Only the provider of Relay's chat is used. Another one needs a new yes.
-- "What needs me, and what can wait?" is asked at three different times. Before each, a list of what truly needs the user is written down and the user corrects it, without seeing Relay's answer.
+| Asked (HKT) | Seconds | Steps | Calls | Tokens in / out | Cost (USD) | In Coding's list | Relay named | The user's judgement |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 17:20 | 27.5 | 6 | 12 | 108,566 / 5,293 | 0.0183 | 0 | 4 | "All four are right, nothing is missing" |
+| 2027-01-01 21:07 | 13.8 | 4 | 3 | 36,462 / 1,992 | 0.0031 | 1 | The same 1 | "Right, and nothing is missing" |
+| 2027-01-02 09:37 | 93.7 | 10 | 26 | 507,807 / 21,420 | 0.0262 | 0 at the start, 1 at the end | That 1, after looking twice | "Right, and nothing is missing" |
 
-**Done when** the user has seen, for each time, what Relay found, missed and got wrong beside both lists, with its cost and seconds. They then choose: go on, change the plan, or stop. This plan keeps only the counts. The answers hold private text and stay out of every repository.
+In all: 6 found, 0 wrong, 0 missed by the user's judgement, 0.0476 US dollars. The user chose, on 2027-01-02: "Go on with phase 1 (recommended)".
+
+Weak points that phase 1 has to fix:
+
+- Answers had 400 to 670 words.
+- Relay read 10 of 29, 1 of 30 and 19 of 24 sessions, and did not say so.
+- Twice it gave UTC times beside local times.
+- It repeated an old status line although the session's state said otherwise.
+- Something that only the user can do stood under "nothing asked of you".
+- It read only the newest page of most sessions.
+- 94 seconds is a long wait.
 
 ### Phase 1: Ask about coding work
 
-Needs phase 0's yes.
-
 - **Overview, one session, one decision, and search by what was said.** Each answer names its session, who wrote the words (the user, the agent or another agent) and when. A result has at most about 12,000 characters, comes in pages, and says when something is left out.
 - **Links.** An answer's link opens the session or decision on the device where the user presses it. Today a link to a source opens in its app only when Relay can also fetch and keep a copy of that source, which Coding must not need. The app contract gets a general addition: a source can say which view to open.
-- **A second app.** Research Web is used beside Coding in one answer, with nothing about coding in the contract. Reader shows that the links are general; if it needs a change, that is made in its own repository.
+- **A second app.** Research Web is used beside Coding in one answer, with nothing about coding in the contract. Unfold, the user's study app, shows that the links are general: its page already opens a book at a passage and reports the selected words, and it needs a small change in its own repository to return links.
 
 **Done when**, shown by tests with made-up sessions:
 - planted paths, addresses and keys reach no result;
@@ -77,7 +84,7 @@ Needs phase 1.
 - Relay prepares a message to an existing session. It waits on Coding's screen as a draft with its receiver and full text. The user edits, sends or discards it.
 - Relay can show related sessions highlighted on Coding's graph.
 
-**Done when** the second story works with a passage selected in Reader; a draft reaches its session only after the user's Send; a receiver that changed is shown and confirmed first; an uncertain send is shown and never repeated by itself; and a highlight goes at the user's next press.
+**Done when** the second story works with a passage selected in Unfold; a draft reaches its session only after the user's Send; a receiver that changed is shown and confirmed first; an uncertain send is shown and never repeated by itself; and a highlight goes at the user's next press.
 
 ### Later, each with its own decision
 
@@ -90,11 +97,11 @@ Needs phase 1.
 - **Missed decisions.** Until timed checks exist, Relay finds them only when asked.
 - **Deleted sessions.** Relay reads only sessions that still exist. Claude Code deletes old ones by itself after a time the user can set.
 - **Cleaning.** It removes keys of known forms. A secret in plain words can get through.
-- **Cost.** Claude and OpenAI cost roughly ten times as much a question as DeepSeek, by an estimate from their prices. The trial measures DeepSeek.
+- **Cost.** Claude and OpenAI cost roughly ten times as much a question as DeepSeek, by an estimate from their prices. The trial measured `deepseek-flash` at 0.003 to 0.026 US dollars a question.
 
 ## Who does what
 
-One plan, kept in Relay's repository. It replaces phase 3 of the [coding sessions plan](../coding-sessions/master-plan.md) and takes over its C05 and C06. Coding builds the operations, the cleaning, the drafts and its views. Relay builds the links, the assistant's use of the operations and the trial's script. Each repository reviews and merges its own work. Every push, restart and change of guide words needs the user's word there.
+One plan, kept in Relay's repository. It replaces phase 3 of the [coding sessions plan](../coding-sessions/master-plan.md) and takes over its C05 and C06. Coding builds the operations, the cleaning, the drafts and its views. Relay builds the links and the assistant's use of the operations. Unfold returns links to its passages. Each repository reviews and merges its own work. Every push, restart and change of guide words needs the user's word there.
 
 ## Requirements and where they are met
 
@@ -119,5 +126,9 @@ Coding's own repository tracks the removal of its assistant and the test of an i
 
 ## Next
 
-1. The user agrees to the exact guide words in Coding.
-2. Phase 0, and its run after one more yes.
+1. Links that open a view in an app (Relay).
+2. Reading, link targets and made-up sessions (Coding, in its own repository).
+3. Passages with links (Unfold, in its own repository, on the user's word).
+4. How Relay answers, with the model checks within a limit that the user types. Then `tools/app-trial.ts`, its tests and its guide section go, if the memory evaluation's study has replaced them.
+5. The user's own check. Before it, each on the user's word: Relay's server is updated, then Coding, then the Windows and Android apps.
+6. Mac checks, which wait while the Mac is away: a link opens the right view. Until the Mac's next build, a pressed link does nothing there.
