@@ -1414,10 +1414,8 @@ class _BrowserPage extends _WebPage with BrowserSurface {
   }
 
   @override
-  Future<Json> presentOnCurrentView(Json command) =>
-      _loads.released && _context == null
-      ? present({...command, 'expectedGeneration': _generation})
-      : super.presentOnCurrentView(command);
+  Object get viewGeneration =>
+      _loads.released && _context == null ? _generation : super.viewGeneration;
 
   @override
   Future<Json> present(Json command) async {

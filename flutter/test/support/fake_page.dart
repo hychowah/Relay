@@ -14,6 +14,7 @@ class FakePage extends PageSurface with BrowserSurface {
   final void Function(bool) changed;
   bool disposed = false;
   Json? lastCommand, result;
+  final commands = <Json>[];
   Completer<Json>? pending;
   Completer<void>? loading;
   Uint8List? frame;
@@ -159,7 +160,7 @@ class FakePage extends PageSurface with BrowserSurface {
 
   @override
   Future<Json> present(Json command) async {
-    lastCommand = command;
+    commands.add(lastCommand = command);
     final shown = command['intent']?['state']?['url'];
     if (shown is String && answerError != null) _leave(shown, manual: false);
     final answer = pending == null

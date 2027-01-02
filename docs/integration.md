@@ -60,7 +60,7 @@ branch. Running v1 installations remain supported until refreshed.
   "id": "room-layout",
   "name": "Room layout",
   "description": "Inspect a studio's furniture and zones.",
-  "instructions": "Use layout.inspect, then present its returned intent.",
+  "instructions": "Use layout.inspect, then present the view of its link.",
   "view": { "path": "/_relay/view" },
   "icon": { "path": "/icon.png" }
 }
@@ -90,7 +90,7 @@ events and exactly one terminal result or error, followed by response completion
 
 ```jsonl
 {"type":"progress","message":"Inspecting the work zone"}
-{"type":"result","result":{"data":{"count":2,"presentation":{"viewId":"room","state":{"zone":"work"},"targetIds":["desk","lamp"]}}}}
+{"type":"result","result":{"data":{"zone":"work","count":2},"links":[{"id":"work","view":{"viewId":"room","state":{"zone":"work"},"targetIds":["desk","lamp"]}}]}}
 ```
 
 An app error uses `{type:"error",message}`. Results are
@@ -99,8 +99,8 @@ An app error uses `{type:"error",message}`. Results are
 2048 pixels per side. Relay sends it as image content to providers that accept
 images and includes its MIME type in the Relay tool record. The agent session
 can retain the attachment in its own history. Text-only providers receive the
-JSON data and a message about the attachment. Returning presentation
-intent inside data is a useful convention, not an automatic navigation trigger.
+JSON data and a message about the attachment. A presentation intent in a
+result, in `data` or as the `view` of a link, never navigates by itself.
 The agent chooses meaningful steps through `app_present`. Sources use the
 revision-pinned evidence identity; apps publishing these citations also provide
 the optional v1 read/view interface to reopen them. Tool records retain operation
@@ -108,16 +108,13 @@ data and source references.
 
 `links` name places in the app that an answer can link to. A link opens as the
 app is when it is pressed; Relay keeps no copy of it, so the app may have
-changed or lost the item since. Each is `{id,view}`:
-
-```json
-"links": [{ "id": "work", "view": { "viewId": "room", "state": { "zone": "work" }, "targetIds": ["desk", "lamp"] } }]
-```
+changed or lost the item since. Each is `{id,view}`, as in the result above:
 
 - `id` names the item within its app, the same in every result: 1 to 200 of
   `A-Z a-z 0-9 : . _ ~ -`. Use the id that the item has in `data`.
 - `view` is an intent of `viewId`, `state` and `targetIds`, as the app's own
-  `present` takes it. Relay drops any other field.
+  `present` takes it. Relay drops any other field. The agent can present it
+  too, so an item with a link does not repeat its view in `data`.
 - The model reads both, so put no path, address or secret in them.
 
 Relay adds `appId` and `href`, which is `#<appId>/<id>` with the app's id

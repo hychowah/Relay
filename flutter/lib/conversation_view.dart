@@ -55,6 +55,8 @@ class ConversationMessages extends StatelessWidget {
     List<Json> sources,
     List<ViewCommand> commands,
   ) async {
+    workspace.error = null;
+    workspace.changed();
     try {
       final tools = workspace.snapshot?.tools ?? const <ToolRecord>[];
       final source = citedSource(href, sources);

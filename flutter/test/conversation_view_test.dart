@@ -296,8 +296,9 @@ void main() {
     await press(tester, 'Work');
     expect(banner('App is down.'), findsOneWidget);
     f.appDown = false;
-    await tester.tap(find.text('Dismiss'));
+    // A press that works also takes the last one's message away.
     await press(tester, 'Work');
+    expect(find.byType(MaterialBanner), findsNothing);
     final page = f.w.active!.page! as FakePage;
     expect(page.lastCommand?['intent'], zone('work'));
     expect(f.w.error, isNull);
@@ -403,6 +404,60 @@ void main() {
     },
   );
 
+  test('a view command for an app whose first page is still being fetched '
+      'waits for it', () async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    f.w.conversationId = 'conversation';
+    final view = f.holdView = Completer();
+    final opening = f.w.openApp(f.w.apps[1]);
+    await pumpEventQueue();
+    expect(f.w.active!.page, isNull);
+    f.commands = [f.command('agent', room)];
+    final commands = f.w.refresh();
+    await pumpEventQueue();
+    expect(f.acks, isEmpty);
+    view.complete();
+    await Future.wait([opening, commands]);
+    expect(f.pages.single.lastCommand?['id'], 'agent');
+    expect(f.acks.single['status'], 'applied');
+  });
+
+  for (final next in ['link', 'source']) {
+    test('a press that a $next of the same app overtakes stays quiet when its '
+        'own view fails', () async {
+      final f = Fixture();
+      addTearDown(f.w.dispose);
+      await f.w.start();
+      f.w.conversationId = 'conversation';
+      final page = (await f.w.openApp(f.w.apps[1])).page! as FakePage;
+      final work = page.pending = Completer();
+      final first = f.w.openView(room, zone('work'));
+      await pumpEventQueue();
+      // The agent's view waits behind the press, and is overtaken there.
+      f.commands = [f.command('agent', room)];
+      final commands = f.w.refresh();
+      await pumpEventQueue();
+      final report = f.holdPages = Completer();
+      final second = next == 'link'
+          ? f.w.openView(room, zone('rest'))
+          : f.w.openSource({...deskReport, 'appId': room});
+      await pumpEventQueue();
+      page.pending = null;
+      work.complete({'status': 'failed', 'error': 'The work zone is gone.'});
+      await first;
+      report.complete();
+      await Future.wait([second, commands]);
+      expect(f.acks.single['status'], 'stale');
+      expect(
+        [for (final asked in page.commands) asked['intent']],
+        [zone('work'), if (next == 'link') zone('rest')],
+      );
+      expect(f.w.active!.error, isNull);
+    });
+  }
+
   test('a source still opening leaves no error on the view a link opened in '
       'its tab', () async {
     final f = Fixture();
@@ -419,6 +474,48 @@ void main() {
     expect(tab.report, isNull);
     expect(tab.error, isNull);
   });
+
+  test('a press that waits for a source tab to load again moves nothing once '
+      'the user has gone to another tab', () async {
+    final f = Fixture();
+    addTearDown(f.w.dispose);
+    await f.w.start();
+    final other = await f.w.openApp(f.w.apps.first);
+    final tab = await f.w.openSource(deskReport);
+    final view = f.holdView = Completer();
+    final reloading = f.w.reload();
+    await pumpEventQueue();
+    final pressed = f.w.openView('research', {'viewId': 'room'});
+    await pumpEventQueue();
+    f.w.select(other);
+    view.complete();
+    await Future.wait([reloading, pressed]);
+    expect(f.w.active, other);
+    expect(tab.report, isNotNull);
+    expect((tab.page! as FakePage).commands, isEmpty);
+  });
+
+  for (final down in [false, true]) {
+    test('a source opened while a press still opens its app keeps the tab'
+        '${down ? ', also when the app fails' : ''}', () async {
+      final f = Fixture();
+      addTearDown(f.w.dispose);
+      await f.w.start();
+      final view = f.holdView = Completer();
+      final pressed = f.w.openView('research', {'viewId': 'room'});
+      await pumpEventQueue();
+      f.holdView = null;
+      final tab = await f.w.openSource(deskReport);
+      f.appDown = down;
+      view.complete();
+      await pressed;
+      expect(f.w.tabs, [tab]);
+      expect(tab.report, isNotNull);
+      expect(tab.error, isNull);
+      expect(tab.page, f.pages.single);
+      expect(f.pages.single.commands, isEmpty);
+    });
+  }
 
   test('of two presses only the last one counts, also while the app still '
       'opens', () async {

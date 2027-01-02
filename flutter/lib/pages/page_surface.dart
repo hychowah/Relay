@@ -145,8 +145,34 @@ abstract class PageSurface {
   Future<void> sendReport(Json data) =>
       throw UnsupportedError('No report form.');
   Future<Json> present(Json command);
-  Future<Json> presentOnCurrentView(Json command) =>
-      present({...command, 'expectedGeneration': context?['generation'] ?? 0});
+
+  /// Shows a view from where the page is now. The page takes one at a time, as
+  /// an app refuses two at once and the answer to one says where the next
+  /// starts. [wanted] is asked when its turn has come: after a no the page
+  /// hears nothing, and the answer is stale.
+  Future<Json> presentOnCurrentView(Json command, {bool Function()? wanted}) =>
+      _lastView = _presentAfter(_lastView, command, wanted);
+
+  Future<Json>? _lastView;
+  Future<Json> _presentAfter(
+    Future<Json>? last,
+    Json command,
+    bool Function()? wanted,
+  ) async {
+    if (last != null) {
+      try {
+        await last;
+      } catch (_) {
+        // Whoever asked for that view hears of it.
+      }
+    }
+    if (wanted?.call() == false) return {'status': 'stale'};
+    return present({...command, 'expectedGeneration': viewGeneration});
+  }
+
+  /// The generation of the view the page shows now.
+  @protected
+  Object get viewGeneration => context?['generation'] ?? 0;
 
   /// A [selection] chosen outside the page replaces the page's own.
   MessageContext? messageContext(

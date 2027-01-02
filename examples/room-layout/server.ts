@@ -17,7 +17,7 @@ export function createRoomLayoutApp(parentOrigins: string[]) {
   app.get("/_relay/manifest", (c) => c.json({
     version: 2, id: "room-layout", name: "Room layout",
     description: "A small interactive room plan with furniture and work/rest zones.",
-    instructions: "Use layout.inspect to inspect the room or a zone. Measurements are synthetic centimetres. Present its returned presentation intent to show the matching furniture. app_present supports an optional explanation (plain text, at most 600 characters), shown beside the first target or room view. Use it to explain the dimensions you are showing. This app has no document search or read API.",
+    instructions: "Use layout.inspect to inspect the room or a zone. Measurements are synthetic centimetres. Present the view of its returned link to show the matching furniture. app_present supports an optional explanation (plain text, at most 600 characters), shown beside the first target or room view. Use it to explain the dimensions you are showing. This app has no document search or read API.",
     view: { path: "/_relay/view" }, icon: { path: "/icon.png" },
   }));
   app.get("/_relay/operations", (c) => c.json({ operations: [{
@@ -38,7 +38,6 @@ export function createRoomLayoutApp(parentOrigins: string[]) {
       { type: "progress", message: `Inspecting the ${zone === "all" ? "whole room" : `${zone} zone`}` },
       { type: "result", result: { data: {
         room: "Studio", unit: "cm", zone, items: found, count: found.length,
-        presentation: view,
       }, links: [{ id: zone, view }] } },
     ];
     return c.text(events.map((event) => JSON.stringify(event)).join("\n") + "\n", 200, { "Content-Type": "application/x-ndjson" });

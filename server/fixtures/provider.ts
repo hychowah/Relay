@@ -140,6 +140,7 @@ export async function startFixtureProvider(
         const result = replies.find((reply) => reply.name === "app_call")?.data;
         const presentation = replies.find((reply) => reply.name === "app_present")?.data;
         const operation = discovery?.operations?.[0];
+        const view = result?.data?.presentation ?? result?.links?.[0]?.view;
         tool = undefined;
         if (!discovery) tool = { name: "app_discover", arguments: JSON.stringify({ appId: activeAppId }) };
         else if (operation && !result) {
@@ -147,8 +148,8 @@ export async function startFixtureProvider(
             .filter(([, schema]) => (schema as Record<string, unknown>).default !== undefined)
             .map(([name, schema]) => [name, (schema as Record<string, unknown>).default]));
           tool = { name: "app_call", arguments: JSON.stringify({ appId: activeAppId, operation: operation.name, arguments: args }) };
-        } else if (result?.data?.presentation && !presentation)
-          tool = { name: "app_present", arguments: JSON.stringify({ appId: activeAppId, intent: result.data.presentation }) };
+        } else if (view && !presentation)
+          tool = { name: "app_present", arguments: JSON.stringify({ appId: activeAppId, intent: view }) };
         text = `Scripted demonstration — ${activeAppId}\n\n${JSON.stringify(result?.data ?? discovery?.error ?? "No operation result.", null, 2)}\n\nView request: ${presentation?.status ?? "not requested"}.`;
       }
       if (!context && !appContext && !find) {

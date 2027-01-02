@@ -20,8 +20,7 @@ test("room layout exposes operations and a native view without document APIs", a
   const events = (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(events[0].type, "progress");
   assert.deepEqual(events[1].result.data.items.map((item: { id: string }) => item.id), ["desk", "lamp"]);
-  assert.deepEqual(events[1].result.data.presentation, { viewId: "room", state: { zone: "work" }, targetIds: ["desk", "lamp"] });
-  assert.deepEqual(events[1].result.links, [{ id: "work", view: events[1].result.data.presentation }]);
+  assert.deepEqual(events[1].result.links, [{ id: "work", view: { viewId: "room", state: { zone: "work" }, targetIds: ["desk", "lamp"] } }]);
   const view = await app.request("/_relay/view?parentOrigin=https%3A%2F%2Frelay.test&token=demo");
   assert.equal(view.status, 200);
   assert.equal(view.headers.get("content-security-policy"), "frame-ancestors https://relay.test");
