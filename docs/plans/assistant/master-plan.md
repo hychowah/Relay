@@ -55,7 +55,7 @@ Weak points that phase 1 has to fix:
 ### Phase 1: Ask about coding work
 
 - **Overview, one session, one decision, and search by what was said.** Each answer names its session, who wrote the words (the user, the agent or another agent) and when. A result has at most about 12,000 characters, comes in pages, and says when something is left out.
-- **Links.** An answer's link opens the session or decision on the device where the user presses it. Today a link to a source opens in its app only when Relay can also fetch and keep a copy of that source, which Coding must not need. The app contract gets a general addition: a source can say which view to open.
+- **Links.** An answer's link opens the session or decision on the device where the user presses it. Today a link to a source opens in its app only when Relay can also fetch and keep a copy of that source, which Coding must not need. The app contract gets a general addition: a result can list `links` beside its `sources`, and each link says which view to open.
 - **A second app.** Research Web is used beside Coding in one answer, with nothing about coding in the contract. Unfold, the user's study app, shows that the links are general: its page already opens a book at a passage and reports the selected words, and it needs a small change in its own repository to return links.
 
 **Done when**, shown by tests with made-up sessions:
@@ -126,9 +126,8 @@ Coding's own repository tracks the removal of its assistant and the test of an i
 
 ## Next
 
-1. Links that open a view in an app (Relay).
-2. Reading, link targets and made-up sessions (Coding, in its own repository).
-3. Passages with links (Unfold, in its own repository, on the user's word).
-4. How Relay answers, with the model checks within a limit that the user types. Then `tools/app-trial.ts`, its tests and its guide section go, if the memory evaluation's study has replaced them.
-5. The user's own check. Before it, each on the user's word: Relay's server is updated, then Coding, then the Windows and Android apps.
-6. Mac checks, which wait while the Mac is away: a link opens the right view. Until the Mac's next build, a pressed link does nothing there.
+1. Reading, link targets and made-up sessions (Coding, in its own repository).
+2. Passages with links (Unfold, in its own repository, on the user's word).
+3. How Relay answers, with the model checks within a limit that the user types. Then `tools/app-trial.ts`, its tests and its guide section go, if the memory evaluation's study has replaced them.
+4. The user's own check. Before it, each on the user's word: Relay's server is updated, then Coding, then the Windows and Android apps.
+5. Mac checks, which wait while the Mac is away: a link opens the right view. Until the Mac's next build, a pressed link does nothing there.

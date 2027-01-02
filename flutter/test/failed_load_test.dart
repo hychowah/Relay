@@ -284,21 +284,16 @@ void main() {
   );
 
   test(
-    'an app tab closed while it opens a report says the tab changed',
+    'an app tab closed while it opens at a view ends the press quietly',
     () async {
       final (f, _) = await start();
       final ready = f.holdPages = Completer<void>();
-      final opened = f.w.openReportAttempt({
-        'appId': f.w.apps[1].id,
-        'intent': {'viewId': 'room'},
-      });
+      final opened = f.w.openView(f.w.apps[1].id, {'viewId': 'room'});
       await pumpEventQueue();
       f.w.closeTab(f.w.active!);
       ready.complete();
-      await expectLater(
-        opened,
-        throwsA(predicate((e) => '$e'.contains('The selected tab changed.'))),
-      );
+      await opened;
+      expect(f.w.error, isNull);
     },
   );
 

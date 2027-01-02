@@ -46,9 +46,21 @@ export interface OperationImage {
   base64: string;
 }
 
+/** A place in an app that an answer can link to. It opens as the app is when the link is pressed; Relay keeps no copy of it. */
+export interface AppLink {
+  /** Written by Relay. */
+  appId: string;
+  /** Names the item within its app, the same in every result: 1 to 200 of A-Z a-z 0-9 : . _ ~ -. The model reads it and `view`: no path, address or secret. */
+  id: string;
+  view: Pick<ViewIntent, "viewId" | "state" | "targetIds">;
+  /** Written by Relay: `#<appId>/<id>`, the app's id URI-encoded. It names no host. */
+  href: string;
+}
+
 export interface OperationResult {
   data: unknown;
   sources?: Source[];
+  links?: AppLink[];
   image?: OperationImage;
 }
 

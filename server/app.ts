@@ -19,7 +19,7 @@ import type {
   Operation, OperationResult, OperationProgress, ViewIntent, SurfaceContext, ReasoningEffort,
 } from "../shared/types.ts";
 import type { Harness, ToolCaller } from "./harness.ts";
-import { AppRequestError } from "./integrations/http.ts";
+import { AppRequestError, isView } from "./integrations/http.ts";
 import type { ToolName } from "./agent-tools.ts";
 import { MemoryError, memoryTools, type MemoryToolName } from "./memory/index.ts";
 import { stepName, stepNamed } from "./run-steps.ts";
@@ -79,10 +79,8 @@ const jsonObject = (value: unknown): value is Record<string, unknown> =>
 
 function viewIntent(value: unknown, appId: string): ViewIntent {
   if (!jsonObject(value)) throw new HTTPException(400, { message: "intent is required." });
-  textField(value.viewId, "viewId");
-  if ((value.explanation !== undefined && (typeof value.explanation !== "string" || !value.explanation.trim() || value.explanation.length > 600)) ||
-    (value.state !== undefined && !jsonObject(value.state)) ||
-    (value.targetIds !== undefined && (!Array.isArray(value.targetIds) || value.targetIds.some((id) => typeof id !== "string"))) ||
+  if (!isView(value) ||
+    (value.explanation !== undefined && (typeof value.explanation !== "string" || !value.explanation.trim() || value.explanation.length > 600)) ||
     (value.source !== undefined && (!jsonObject(value.source) || value.source.appId !== appId ||
       ["resourceId", "revision", "title", "sourceUrl"].some((key) => typeof (value.source as Record<string, unknown>)[key] !== "string"))))
     throw new HTTPException(400, { message: "Invalid app view intent." });

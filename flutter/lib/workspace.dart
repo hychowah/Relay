@@ -65,6 +65,21 @@ class WorkspaceTab {
   // Whether the tab's page is still loading, so it may not unload yet.
   bool _loading = false;
 
+  // The last load that [Workspace.openApp] started here. A second press waits
+  // for it while there is no page yet.
+  Future<bool>? _appLoad;
+
+  // The last view asked of the tab's page. The next one waits for its answer,
+  // as an app refuses two at once and the answer says where the next starts.
+  Future<Json>? _presenting;
+  Future<void> _answered() async {
+    try {
+      await _presenting;
+    } catch (_) {
+      // Whoever asked for that view hears of it.
+    }
+  }
+
   /// When the tab was last used: shown (alone or as a pane of the shown
   /// split) or read by the agent. Only compares with other tabs' stamps.
   int used = 0;
@@ -130,6 +145,7 @@ class WorkspaceTab {
   void dropPage() {
     page?.dispose();
     page = null;
+    _presenting = null;
     _loading = false;
     _opening = null;
   }
@@ -836,25 +852,43 @@ class Workspace extends ChangeNotifier {
   WorkspaceApp? get reportHandler =>
       apps.where((app) => app.reportHandler).firstOrNull;
 
-  Future<void> openReportAttempt(Json attempt) async {
-    final app = apps.where((a) => a.id == attempt['appId']).firstOrNull;
+  /// Opens the app [appId] at the view [intent] names, as the app is now. It
+  /// is the user's own press: what the agent was showing ends. Of the server it
+  /// asks only the page of a new tab, so no other device moves. When the user
+  /// opens something else before the app answers, it ends without an error.
+  Future<void> openView(String appId, Json intent) async {
+    final app = apps.where((a) => a.id == appId).firstOrNull;
     if (app == null) throw StateError('The linked app is unavailable.');
+    recorder.action('open view', {'appId': appId, 'intent': intent});
+    _manual();
+    final revision = _manualRevision;
     presentations++;
     changed();
-    final tab = await openApp(app, requireAppView: true);
-    await _requireLoaded(tab);
-    await tab.page?.ready.timeout(const Duration(seconds: 20));
-    if (tab != active) throw StateError('The selected tab changed.');
-    final result = await tab.page!.presentOnCurrentView({
-      'id': _uuid.v4(),
-      'kind': 'present',
-      'intent': attempt['intent'],
-    });
-    if (result['status'] != 'applied') {
-      throw StateError(
-        result['error']?.toString() ?? 'The app could not open the session.',
-      );
+    final WorkspaceTab tab;
+    final Json result;
+    try {
+      tab = await openApp(app, manual: false, requireAppView: true);
+      await _requireLoaded(tab);
+      if (tab.page == null) await tab._appLoad;
+      await tab.page?.ready.timeout(const Duration(seconds: 20));
+      await tab._answered();
+      if (revision != _manualRevision) return;
+      result = await (tab._presenting = tab.page!.presentOnCurrentView({
+        'id': _uuid.v4(),
+        'kind': 'present',
+        'intent': intent,
+      }));
+    } catch (_) {
+      if (revision != _manualRevision) return;
+      rethrow;
     }
+    // Not the revision here: the page reports the agent's view that this press
+    // ended as a manual change, and that can arrive after the press's own view
+    // was sent.
+    if (result['status'] == 'applied' || tab != active) return;
+    throw StateError(
+      result['error']?.toString() ?? 'The app could not open this.',
+    );
   }
 
   /// Shows [app] in its open tab, else in a new one, which takes a blank tab's
@@ -908,7 +942,7 @@ class Workspace extends ChangeNotifier {
     select(tab, manual: manual, opened: true);
     if (!startPage) return tab;
     try {
-      await _loadPage(tab);
+      await (tab._appLoad = _loadPage(tab));
     } catch (e) {
       _openFailed(tab, e);
       changed();
@@ -1032,7 +1066,8 @@ class Workspace extends ChangeNotifier {
         }
       }
     } catch (e) {
-      _openFailed(tab, e);
+      // Not when the tab shows something else by now, as a link's view.
+      if (tab.report == report) _openFailed(tab, e);
     }
     changed();
     return tab;
@@ -1604,6 +1639,7 @@ class Workspace extends ChangeNotifier {
       }
       if (target != null) await _requireLoaded(target);
       await target?.page?.ready.timeout(const Duration(seconds: 20));
+      await target?._answered();
       if (await overtaken()) return;
       // A listed VPN site the agent opens moves the tab to VPN first, as a
       // link does; the view then loads it on the new page.
@@ -1617,7 +1653,8 @@ class Workspace extends ChangeNotifier {
       // page's own generation is the baseline: it still catches a change the
       // page made that has not reached the app yet. The server's value is 0
       // for a request sent without context, which an open page has passed.
-      final result = await target!.page!.presentOnCurrentView(command.json);
+      final result = await (target!._presenting = target.page!
+          .presentOnCurrentView(command.json));
       if (await overtaken()) return;
       if (result['status'] == 'applied' ||
           (result['status'] == 'failed' && result['context'] != null)) {

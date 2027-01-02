@@ -33,12 +33,13 @@ export function createRoomLayoutApp(parentOrigins: string[]) {
       return c.text(JSON.stringify({ type: "error", message: "Use layout.inspect with zone all, work or rest." }) + "\n", 200, { "Content-Type": "application/x-ndjson" });
     const zone = args.zone ?? "all";
     const found = items.filter((item) => zone === "all" || item.zone === zone);
+    const view = { viewId: "room", state: { zone }, targetIds: found.map((item) => item.id) };
     const events = [
       { type: "progress", message: `Inspecting the ${zone === "all" ? "whole room" : `${zone} zone`}` },
       { type: "result", result: { data: {
-        room: "Studio", unit: "cm", items: found, count: found.length,
-        presentation: { viewId: "room", state: { zone }, targetIds: found.map((item) => item.id) },
-      } } },
+        room: "Studio", unit: "cm", zone, items: found, count: found.length,
+        presentation: view,
+      }, links: [{ id: zone, view }] } },
     ];
     return c.text(events.map((event) => JSON.stringify(event)).join("\n") + "\n", 200, { "Content-Type": "application/x-ndjson" });
   });

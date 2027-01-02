@@ -347,7 +347,7 @@ class _BugReportsDialogState extends State<BugReportsDialog> {
 
   Future<void> reopen(Json attempt) async {
     await _run(() async {
-      await widget.workspace!.openReportAttempt(attempt);
+      await widget.workspace!.openView(attempt['appId'], attempt['intent']);
       if (mounted) Navigator.pop(context);
     });
   }

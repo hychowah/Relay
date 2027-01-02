@@ -46,14 +46,24 @@ class ConversationMessages extends StatelessWidget {
   /// Desktop only. Saves an image the agent copied; without it there is no
   /// Save.
   final BrowserDownloads? downloads;
+
+  /// The form of a link to a place in an app, which a heading link lacks.
+  static final _appLink = RegExp('^#[^/]+/.');
+
   Future<void> link(
     String href,
     List<Json> sources,
     List<ViewCommand> commands,
   ) async {
     try {
+      final tools = workspace.snapshot?.tools ?? const <ToolRecord>[];
       final source = citedSource(href, sources);
-      if (source != null) {
+      if (responseLinks(tools)[href] case final place?) {
+        await workspace.openView(
+          place['appId'] as String,
+          place['view'] as Json,
+        );
+      } else if (source != null) {
         await workspace.openSource(
           source,
           focus: sourceFocus(source, commands),
@@ -63,10 +73,14 @@ class ConversationMessages extends StatelessWidget {
         if (url != null) {
           final opener = workspace.active?.id ?? '';
           await openLink(url, opener, workspace.openInNewTab);
+        } else if (_appLink.hasMatch(href)) {
+          throw StateError(
+            'Relay does not know where this link goes. Ask again for it.',
+          );
         }
       }
     } catch (e) {
-      workspace.error = e.toString();
+      workspace.error = e is StateError ? e.message : e.toString();
       workspace.changed();
     }
   }

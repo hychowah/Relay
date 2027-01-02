@@ -94,7 +94,7 @@ events and exactly one terminal result or error, followed by response completion
 ```
 
 An app error uses `{type:"error",message}`. Results are
-`{data:JSON,sources?:Source[],image?:{mimeType:"image/png",base64:string}}`.
+`{data:JSON,sources?:Source[],links?:{id,view}[],image?:{mimeType:"image/png",base64:string}}`.
 `data` belongs to the app. An optional inline PNG may be up to 2 MiB and
 2048 pixels per side. Relay sends it as image content to providers that accept
 images and includes its MIME type in the Relay tool record. The agent session
@@ -106,8 +106,31 @@ revision-pinned evidence identity; apps publishing these citations also provide
 the optional v1 read/view interface to reopen them. Tool records retain operation
 data and source references.
 
-Relay checks the protocol envelope, configured identity, source origin and
-published operation name. The app validates arguments and business rules. Bot
+`links` name places in the app that an answer can link to. A link opens as the
+app is when it is pressed; Relay keeps no copy of it, so the app may have
+changed or lost the item since. Each is `{id,view}`:
+
+```json
+"links": [{ "id": "work", "view": { "viewId": "room", "state": { "zone": "work" }, "targetIds": ["desk", "lamp"] } }]
+```
+
+- `id` names the item within its app, the same in every result: 1 to 200 of
+  `A-Z a-z 0-9 : . _ ~ -`. Use the id that the item has in `data`.
+- `view` is an intent of `viewId`, `state` and `targetIds`, as the app's own
+  `present` takes it. Relay drops any other field.
+- The model reads both, so put no path, address or secret in them.
+
+Relay adds `appId` and `href`, which is `#<appId>/<id>` with the app's id
+URI-encoded, and refuses the whole result when a link has another form. The
+agent cites an item with a Markdown link to its `href`. A press in the Flutter
+client shows the view in the app's open tab, or in a new one, on that device
+only. The link works in the chat whose results gave it. When the item is gone,
+`present` should fail with a short sentence for the user, which Relay shows.
+The React page shows the link as plain text. A result may have both `sources`,
+which are evidence pinned to a revision, and `links`.
+
+Relay checks the protocol envelope, configured identity, source origin, links
+and published operation name. The app validates arguments and business rules. Bot
 app access is enforced by Relay. Current implementations expose operations that
 read, and one that saves a draft inside its own app for the user to act on;
 discovery is not a sandbox for arbitrary third-party writes.

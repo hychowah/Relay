@@ -229,6 +229,18 @@ test("v2 operation evidence, real progress and source-less presentation remain i
   assert.equal($(".command-status").text(), "App presentation: applied");
 });
 
+test("a link to a place in an app reads as plain text and adds no source", () => {
+  const links = Array.from({ length: 30 }, (_, i) => ({ appId: "room", id: `item:${i}`, view: { viewId: "room" }, href: `#room/item:${i}` }));
+  const turn = {
+    id: "question", runs: [], commands: [],
+    messages: [{ id: "answer", role: "assistant" as const, text: "See [the desk](#room/item:7) and `#room/item:8`.", createdAt: "2026-01-01T00:00:01Z" }],
+    tools: [{ id: "operation", runId: "run", name: "app_call", input: { operation: "layout.inspect" }, output: { data: {}, sources: [source], links }, status: "completed" as const, createdAt: "2026-01-01T00:00:00Z" }],
+  };
+  const $ = load(renderToStaticMarkup(createElement(ResponseTurn, { turn, onOpenSource() {} })));
+  assert.equal($(".message-text").text().trim(), "See the desk and #room/item:8.");
+  assert.equal($(".message-text a, .message-text button").length, 0);
+  assert.equal($(".source-list button").length, 1);
+});
 
 test("citations restore only successfully presented targets from the same source revision", () => {
   const command = { kind: "present" as const, id: "shown", runId: "run", appId: source.appId,

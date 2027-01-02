@@ -172,8 +172,9 @@ class FakePage extends PageSurface with BrowserSurface {
     return answer;
   }
 
+  final cancelled = <String>[];
   @override
-  void cancel(String id) {}
+  void cancel(String id) => cancelled.add(id);
   @override
   void dispose() {
     disposed = true;

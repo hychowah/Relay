@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:relay_flutter/response_turns.dart';
 import 'package:relay_flutter/relay_api.dart';
-import 'package:relay_flutter/pages/page_surface.dart';
+import 'package:relay_flutter/pages/pages.dart';
 import 'package:relay_flutter/workspace.dart';
 
 import 'support/fake_page.dart';
@@ -100,6 +100,52 @@ void main() {
       );
     },
   );
+  Json link(String id, String zone) => {
+    'appId': 'room-layout',
+    'id': id,
+    'view': {
+      'viewId': 'room',
+      'state': {'zone': zone},
+    },
+    'href': '#room-layout/$id',
+  };
+  ToolRecord call(Json output) => ToolRecord.fromJson({
+    'runId': 'run',
+    'name': 'app_call',
+    'output': {'data': {}, ...output},
+  });
+  // These three functions are as they were in the apps already installed.
+  test(
+    'a record with links reads as before in an app that does not know them',
+    () {
+      final sources = responseSources([
+        call({
+          'sources': [source],
+          'links': [for (var i = 0; i < 30; i++) link('item:$i', 'work')],
+        }),
+      ]);
+      expect(sources, [source]);
+      expect(citedSource('#room-layout/item:7', sources), isNull);
+      expect(chatLink('#room-layout/item:7'), isNull);
+    },
+  );
+  test('the newest result with a link decides where it goes', () {
+    final links = responseLinks([
+      call({
+        'links': [link('desk', 'work'), link('sofa', 'rest')],
+      }),
+      call({
+        'sources': [source],
+      }),
+      call({
+        'links': [link('desk', 'rest')],
+      }),
+    ]);
+    expect(links, {
+      '#room-layout/desk': link('desk', 'rest'),
+      '#room-layout/sofa': link('sofa', 'rest'),
+    });
+  });
   test('source reopening requests the exact saved revision and falls back to its report', () async {
     final calls = <Uri>[];
     final w = Workspace(

@@ -710,7 +710,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(form.lastCommand?['intent'], {'viewId': 'example'});
       form.result = {'status': 'stale'};
-      await expectLater(w.openReportAttempt(attempts.last), throwsStateError);
+      await expectLater(
+        w.openView('room-layout', {'viewId': 'example'}),
+        throwsStateError,
+      );
     },
   );
 }

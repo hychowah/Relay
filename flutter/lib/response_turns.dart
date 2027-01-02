@@ -209,6 +209,15 @@ Json? citedSource(String href, List<Json> sources) {
   return matches.length == 1 ? matches.first : null;
 }
 
+/// The places in apps that [tools] gave links to, by the address a reply
+/// links to. The newest result with an address decides its view.
+Map<String, Json> responseLinks(List<ToolRecord> tools) => {
+  for (final tool in tools)
+    if ((tool.name, tool.output) case ('app_call', {'links': final List links}))
+      for (final link in links.cast<Map>())
+        link['href'] as String: Map<String, dynamic>.from(link),
+};
+
 /// Where the view commands last showed [source], to open it there again.
 Json? sourceFocus(Json source, List<ViewCommand> commands) {
   for (final c in commands.reversed) {

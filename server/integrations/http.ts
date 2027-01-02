@@ -1,4 +1,4 @@
-import type { AppView, Operation, OperationProgress, OperationResult, Report, Resource, Source } from "../../shared/types.ts";
+import type { AppLink, AppView, Operation, OperationProgress, OperationResult, Report, Resource, Source } from "../../shared/types.ts";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { RegisteredApp } from "../app.ts";
 import { isPng, operationImage } from "./operation-image.ts";
@@ -55,6 +55,13 @@ export class AppRequestError extends Error {
 
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** What names a place in an app, in a link and in an intent alike. */
+export const isView = (value: unknown): value is Record<string, unknown> & AppLink["view"] =>
+  object(value) && typeof value.viewId === "string" && value.viewId.trim() !== "" &&
+  (value.state === undefined || object(value.state)) &&
+  (value.targetIds === undefined || (Array.isArray(value.targetIds) && value.targetIds.every((id) => typeof id === "string")));
+
 const protocol = (message: string): never => { throw new AppRequestError(message, 502, "protocol"); };
 
 export class HttpIntegration {
@@ -181,6 +188,15 @@ export class HttpIntegration {
     return { ...source, sourceUrl: url.href };
   }
 
+  private link(link: unknown): AppLink {
+    if (!object(link) || typeof link.id !== "string" || !/^[A-Za-z0-9:._~-]{1,200}$/.test(link.id) || !isView(link.view))
+      return protocol("The app returned an invalid link.");
+    const { viewId, state, targetIds } = link.view;
+    return { appId: this.registration.id, id: link.id,
+      view: { viewId, ...(state ? { state } : {}), ...(targetIds ? { targetIds } : {}) },
+      href: `#${encodeURIComponent(this.registration.id)}/${link.id}` };
+  }
+
   // Discovery is scoped by Relay to one allowed app. JSON Schema describes app-owned arguments.
   async discover(signal?: AbortSignal): Promise<{ instructions?: string; operations: Operation[] }> {
     const manifest = await this.manifest(signal);
@@ -246,13 +262,14 @@ export class HttpIntegration {
       else if (value.type === "result" && object(value.result) && "data" in value.result) {
         const result = value.result;
         if (result.sources !== undefined && !Array.isArray(result.sources)) return protocol("The app returned invalid result sources.");
+        if (result.links !== undefined && !Array.isArray(result.links)) return protocol("The app returned invalid result links.");
         const image = operationImage(result.image);
         if (result.image !== undefined && !image) return protocol("The app returned an invalid PNG attachment.");
         terminal = { data: result.data, ...(image ? { image } : {}), ...(Array.isArray(result.sources) ? { sources: result.sources.map((item) => {
           const source = this.source(item as Source);
           if (typeof source.revision !== "string" || !source.revision) return protocol("The app returned invalid source revision.");
           return source;
-        }) } : {}) };
+        }) } : {}), ...(Array.isArray(result.links) ? { links: result.links.map((item) => this.link(item)) } : {}) };
       } else return protocol("The app returned an invalid operation event.");
       onEvent();
     };

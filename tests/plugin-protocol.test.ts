@@ -178,7 +178,8 @@ test("v2 requires one terminal NDJSON event and distinguishes app errors from pr
     for (const events of ['invalid\n', '{"type":"progress","message":"Working"}\n',
       '{"type":"result","result":{"data":1}}\n{"type":"result","result":{"data":2}}\n',
       '{"type":"result","result":{"sources":[]}}\n',
-      '{"type":"result","result":{"data":1,"sources":[{"appId":"other"}]}}\n']) {
+      '{"type":"result","result":{"data":1,"sources":[{"appId":"other"}]}}\n',
+      '{"type":"result","result":{"data":1,"links":{}}}\n']) {
       app.state.events = events;
       await assert.rejects(app.adapter.call("layout.inspect", {}), (error) => error instanceof AppRequestError && error.kind === "protocol");
     }
@@ -186,6 +187,54 @@ test("v2 requires one terminal NDJSON event and distinguishes app errors from pr
     await assert.rejects(app.adapter.call("layout.inspect", {}), (error) =>
       error instanceof AppRequestError && error.kind === "app" && error.message === "Unknown room");
   } finally { await app.close(); }
+});
+
+test("links reach the model and the record with an address that names no host", async () => {
+  const app = await fixture();
+  const store = new Store(":memory:");
+  const workspace = createWorkspace(store, () => [{ ...manifest, protocolVersion: 2, integration: app.adapter }], provider);
+  harness(workspace);
+  const conversation = store.createConversation("Layout", "session");
+  const answer = (result: object) => { app.state.events = JSON.stringify({ type: "result", result }) + "\n"; };
+  const view = { viewId: "room", state: { zone: "work" }, targetIds: ["desk"] };
+  const source = { appId: "rooms", resourceId: "plan", revision: "v1", title: "Plan", sourceUrl: "https://rooms.test/plan" };
+  try {
+    store.startRun(conversation.id, "What stands where?", "desktop", "tab");
+    // Relay writes the app's id and the address, whatever the app says of them.
+    answer({ data: { count: 1 }, sources: [source], links: [
+      { id: "zone:work_1.a~b-c", view: { ...view, source }, appId: "other", href: "https://rooms.test/" },
+      { id: "x".repeat(200), view: { viewId: "room" } },
+    ] });
+    const result = await workspace.toolHandler("session", "app_call", { appId: "rooms", operation: "layout.inspect", arguments: {} });
+    const expected = { data: { count: 1 }, sources: [source], links: [
+      { appId: "rooms", id: "zone:work_1.a~b-c", view, href: "#rooms/zone:work_1.a~b-c" },
+      { appId: "rooms", id: "x".repeat(200), view: { viewId: "room" }, href: `#rooms/${"x".repeat(200)}` },
+    ] };
+    assert.deepEqual(result, expected);
+    assert.deepEqual(JSON.parse(String(operationToolContent(result, false))), expected);
+    assert.deepEqual(store.snapshot(conversation.id)!.tools[0].output, expected);
+
+    for (const link of [null, { view }, { id: "", view }, { id: 7, view }, { id: "x".repeat(201), view },
+      { id: "a/b", view }, { id: "a b", view }, { id: "a%20b", view }, { id: "a\n", view },
+      { id: "a" }, { id: "a", view: {} }, { id: "a", view: { viewId: " " } },
+      { id: "a", view: { ...view, state: [] } }, { id: "a", view: { ...view, targetIds: "desk" } },
+      { id: "a", view: { ...view, targetIds: [1] } }]) {
+      answer({ data: 1, links: [link] });
+      await assert.rejects(app.adapter.call("layout.inspect", {}), (error) =>
+        error instanceof AppRequestError && error.kind === "protocol" && /invalid link/.test(error.message), JSON.stringify(link));
+    }
+    answer({ data: 1, sources: [source] });
+    assert.deepEqual(await app.adapter.call("layout.inspect", {}), { data: 1, sources: [source] });
+  } finally { await workspace.close(); store.close(); await app.close(); }
+});
+
+test("a link's address holds its app's id encoded", async (t) => {
+  const adapter = new HttpIntegration({ ...registration, id: "my rooms/1" });
+  t.mock.method(adapter, "discover", async () => ({ operations: [operation] }));
+  t.mock.method(globalThis, "fetch", async () => new Response(
+    '{"type":"result","result":{"data":1,"links":[{"id":"work","view":{"viewId":"room"}}]}}\n',
+    { headers: { "Content-Type": "application/x-ndjson" } }));
+  assert.equal((await adapter.call(operation.name, {})).links![0].href, "#my%20rooms%2F1/work");
 });
 
 test("operation images reach the harness and tool records retain only MIME metadata", async () => {
@@ -303,8 +352,9 @@ test("workspace presents app-owned state without Reports and carries acknowledge
       text: "Show the desk", deviceId: "desktop", tabId: "tab", appContext,
     })).status, 202);
     const intent = { explanation: "These dimensions are synthetic centimetres.", viewId: "room", state: { zone: "work" }, targetIds: ["desk"] };
-    for (const explanation of [42, " ", "x".repeat(601)]) {
-      const invalid = await workspace.toolHandler("session", "app_present", { appId: "rooms", intent: { ...intent, explanation } }) as {error: string};
+    for (const wrong of [{ explanation: 42 }, { explanation: " " }, { explanation: "x".repeat(601) },
+      { viewId: " " }, { state: [] }, { targetIds: [1] }]) {
+      const invalid = await workspace.toolHandler("session", "app_present", { appId: "rooms", intent: { ...intent, ...wrong } }) as {error: string};
       assert.match(invalid.error, /Invalid app view intent/);
     }
     const presenting = workspace.toolHandler("session", "app_present", { appId: "rooms", intent });
